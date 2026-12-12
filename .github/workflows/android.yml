@@ -46,10 +46,13 @@ jobs:
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           cp -r android-build/res/* android/app/src/main/res/
 
-      - name: Build APK (fixed key, so updates install over the old version)
+      - name: Build APK (private key, so updates install over the old version)
+        env:
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
         run: |
+          if [ -z "$KEYSTORE_PASSPHRASE" ]; then echo "::error::Secret KEYSTORE_PASSPHRASE is missing - refusing to build with a public key"; exit 1; fi
           mkdir -p ~/.android
-          cp android-build/debug.keystore ~/.android/debug.keystore
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android-build/release.keystore.enc -out ~/.android/debug.keystore -pass env:KEYSTORE_PASSPHRASE
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
