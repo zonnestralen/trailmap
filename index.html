@@ -87,6 +87,10 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 #updBox{position:fixed;left:12px;right:76px;top:calc(56px + env(safe-area-inset-top));z-index:1001;background:#1565c0;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:none;gap:10px;align-items:center;flex-wrap:wrap}
 #updBox a.btn{color:#1a1006;text-decoration:none;display:inline-flex;align-items:center}
 .app{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 4px;font-size:14px}
+#statMonths{margin:8px 4px}
+.mrow{display:grid;grid-template-columns:3em minmax(0,1fr) 7.5em;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.mrow i{display:block;height:14px;border-radius:3px;background:var(--accent);min-width:2px}
+.mrow span:last-child{text-align:right;opacity:.8}
 #scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
 #scrim.open{display:block}
 details.help{margin:6px 4px;font-size:14px}
@@ -106,7 +110,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <div id="updBox"><span id="updText"></span><a class="btn sm" id="updGet" href="https://github.com/zonnestralen/trailmap/releases/latest/download/TrailMap.apk" target="_blank" rel="noopener">Download</a><button class="btn ghost sm" id="updLater">Later</button></div>
 <div id="planBar" aria-label="Plan a course">
   <div class="stats" id="planStats"></div>
-  <div class="row" style="margin:0 0 6px"><input type="text" id="planName" placeholder="Course name"></div>
+  <div class="row" style="margin:0 0 6px"><label class="switch" style="margin:0"><input type="checkbox" id="planSnap"> Follow paths</label><input type="text" id="planName" placeholder="Course name"></div>
   <div class="row" style="margin:0"><button class="btn ghost sm" id="planUndo">Undo</button><button class="btn ghost sm" id="planCancel">Cancel</button><button class="btn" id="planSave">Save course</button></div>
   <p class="note" id="planNote" style="margin:6px 0 0">Tap the map to add points.</p>
 </div>
@@ -194,6 +198,14 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <p class="note" id="rangeNote"></p>
   <p class="note" id="listNote"></p>
   <div id="trackList"></div>
+  <div id="statsBox" style="display:none">
+    <div class="chips" id="statYears"></div>
+    <div class="stats" id="statTotals"></div>
+    <div id="statMonths"></div>
+    <p class="note" id="statRecords"></p>
+    <div class="row"><button class="btn ghost" id="heatBtn">Show heatmap of all tracks</button></div>
+    <p class="note">Counts your tracks (not courses). Climb uses the elevation in each track; "Correct elevation" on a track makes it more reliable.</p>
+  </div>
   <div class="row"><input type="search" id="trackSearch" placeholder="Search"></div>
   <p class="note" id="listHelp"></p>
   <div class="row" id="planRow" style="display:none"><button class="btn" id="planStart">Plan a course on the map</button></div>
@@ -211,6 +223,9 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <p class="note"><b>From Locus Map or any other app:</b> export or share the GPX and pick <b>TrailMap</b> in the share list. Opening a .gpx file from a file manager works too. Files come in as the type selected above, and anything you've already imported is skipped.</p>
   <p class="note"><b>Tracks</b> are hikes you've done (shown by date). <b>Courses</b> are routes you plan to follow; they're always available and show an estimated walking time.</p>
   <p class="note" id="importNote"></p>
+  <h2>Backup</h2>
+  <div class="row"><button class="btn" id="btnBackup">Back up everything</button><span class="note" id="backupLast"></span></div>
+  <p class="note" id="backupNote">Saves all tracks and courses in one GPX file. In the share list, pick <b>Drive</b>. To restore, share that file to TrailMap (or pick it above); its tracks and courses keep their type, and duplicates are skipped.</p>
   <details class="help" id="logDetails"><summary>Problem log</summary>
     <div id="logBox"></div>
     <div class="row"><button class="btn ghost sm" id="logCopy">Copy</button><button class="btn ghost sm" id="logClear">Clear</button></div>
@@ -220,7 +235,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -498,21 +513,9 @@ $('confirmYes').onclick = async () => { await db.clearMaps().catch(() => {}); $(
 // ---------- geometry & stats ----------
 const R = 6371000, rad = d => d * Math.PI / 180;
 function hav(a, b){ const dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]); const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon/2)**2; return 2 * R * Math.asin(Math.sqrt(h)); }
-function trackStats(segs){
-  let dist = 0, up = 0, down = 0, max = -Infinity, min = Infinity;
-  for (const s of segs){
-    let ref = null;
-    for (let i = 0; i < s.length; i++){
-      if (i) dist += hav(s[i-1], s[i]);
-      const e = s[i][2];
-      if (e != null){
-        max = Math.max(max, e); min = Math.min(min, e);
-        if (ref == null) ref = e; else if (e - ref >= 5){ up += e - ref; ref = e; } else if (ref - e >= 5){ down += ref - e; ref = e; }
-      }
-    }
-  }
-  const hasEle = isFinite(max);
-  return {dist, up:hasEle ? Math.round(up) : null, down:hasEle ? Math.round(down) : null, max:hasEle ? Math.round(max) : null, min:hasEle ? Math.round(min) : null};
+function trackStats(segs){ // same rules as stored tracks (smoothed climb)
+  const g = pack(segs.filter(s => s.length)); if (!g.segs.length) return {dist:0, up:null, down:null, max:null, min:null};
+  const {dist, up, down, max, min} = core.stats(g.segs, g.stride); return {dist, up, down, max, min};
 }
 const km = m => m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : Math.round(m) + ' m';
 const hm = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
@@ -561,23 +564,33 @@ function CORE(){
         const sre = /<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>/g; let s;
         while ((s = sre.exec(body))){ const r = points(s[1], 'trkpt'); if (when == null) when = r.t0; if (r.arr.length >= 6) segs.push(Float64Array.from(r.arr)); }
       } else { const r = points(body, 'rtept'); when = r.t0; if (r.arr.length >= 6) segs.push(Float64Array.from(r.arr)); }
-      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:3});
+      const ty = tag(head, 'type');
+      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:3, kind:/course|route|plan/i.test(ty) ? 'course' : /track|activity|hike|recorded/i.test(ty) ? 'track' : null});
     }
     return out;
   }
-  function stats(segs, st){ // packed segs
+  function stats(segs, st){ // packed segs. Climb: elevation smoothed over ±50 m of track, then 3 m hysteresis
     let dist = 0, up = 0, down = 0, max = -Infinity, min = Infinity, n = 0, s0 = 90, w0 = 180, n0 = -90, e0 = -180;
     for (const s of segs){
-      let ref = null;
+      const D = [], E = []; let dd = 0;
       for (let i = 0; i < s.length; i += st){
         const la = s[i], lo = s[i+1], e = s[i+2]; n++;
         if (la < s0) s0 = la; if (la > n0) n0 = la; if (lo < w0) w0 = lo; if (lo > e0) e0 = lo;
-        if (i) dist += havP(s[i-st], s[i-st+1], la, lo);
-        if (e === e){ if (e > max) max = e; if (e < min) min = e; if (ref == null) ref = e; else if (e - ref >= 5){ up += e - ref; ref = e; } else if (ref - e >= 5){ down += ref - e; ref = e; } }
+        if (i){ const h = havP(s[i-st], s[i-st+1], la, lo); dist += h; dd += h; }
+        if (e === e){ D.push(dd); E.push(e); }
+      }
+      if (!E.length) continue;
+      let a = 0, b = 0, sum = 0, ref = null;
+      for (let i = 0; i < E.length; i++){
+        while (b < E.length && D[b] <= D[i] + 50){ sum += E[b]; b++; }
+        while (D[a] < D[i] - 50){ sum -= E[a]; a++; }
+        const v = sum / (b - a);
+        if (v > max) max = v; if (v < min) min = v;
+        if (ref == null) ref = v; else if (v - ref >= 3){ up += v - ref; ref = v; } else if (ref - v >= 3){ down += ref - v; ref = v; }
       }
     }
     const hasEle = isFinite(max);
-    return {dist, up:hasEle ? Math.round(up) : null, down:hasEle ? Math.round(down) : null, max:hasEle ? Math.round(max) : null, min:hasEle ? Math.round(min) : null, npts:n, bbox:[s0, w0, n0, e0]};
+    return {dist, up:hasEle ? Math.round(up) : null, down:hasEle ? Math.round(down) : null, max:hasEle ? Math.round(max) : null, min:hasEle ? Math.round(min) : null, npts:n, bbox:[s0, w0, n0, e0], sv:2};
   }
   function simplify(s, st, tolM){ // Douglas-Peucker on one packed segment -> [[lat,lon],...]
     const n = s.length / st; if (n <= 2) { const o = []; for (let i = 0; i < n; i++) o.push([s[i*st], s[i*st+1]]); return o; }
@@ -661,6 +674,38 @@ async function getSegs(t){
   return segs;
 }
 
+function trkXML(t, segs){
+  const first = t.when || (t.src === 'rec' ? t.date : null);
+  const pts = s => s.map((p, i) => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${Math.round(p[2] * 10) / 10}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : (i === 0 && s === segs[0] && first ? `<time>${new Date(first).toISOString()}</time>` : '')}</trkpt>`).join('');
+  return `<trk><name>${esc(t.name)}</name>${t.desc ? `<desc>${esc(t.desc)}</desc>` : ''}<type>${isCourse(t) ? 'course' : 'track'}</type>${segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk>\n`;
+}
+const GPX_HEAD = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1">\n`, GPX_TAIL = '</gpx>\n';
+async function backupAll(){
+  const list = tracks.slice().sort((a, b) => tWhen(a) - tWhen(b));
+  if (!list.length){ $('backupNote').textContent = 'Nothing to back up yet.'; return; }
+  const name = `TrailMap backup ${new Date().toISOString().slice(0, 10)}.gpx`;
+  const say = s => $('backupNote').textContent = s;
+  try {
+    if (FS && SHARE){
+      await FS.writeFile({path:name, data:GPX_HEAD, directory:'CACHE', encoding:'utf8'});
+      let buf = '', i = 0;
+      for (const t of list){
+        buf += trkXML(t, await getSegs(t)); i++;
+        if (buf.length > 1500000){ await FS.appendFile({path:name, data:buf, directory:'CACHE', encoding:'utf8'}); buf = ''; say(`Writing backup… ${i}/${list.length}`); }
+      }
+      await FS.appendFile({path:name, data:buf + GPX_TAIL, directory:'CACHE', encoding:'utf8'});
+      const {uri} = await FS.getUri({path:name, directory:'CACHE'});
+      say(`Backup of ${list.length} tracks and courses ready. Pick Drive to save it.`);
+      await SHARE.share({title:name, url:uri, dialogTitle:'Save backup to Drive'});
+      store.set('lastBackup', Date.now()); renderBackup();
+    } else {
+      const parts = [GPX_HEAD]; for (const t of list) parts.push(trkXML(t, await getSegs(t))); parts.push(GPX_TAIL);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, {type:'application/gpx+xml'})); a.download = name; a.click();
+      store.set('lastBackup', Date.now()); renderBackup(); say(`Backup of ${list.length} tracks and courses downloaded.`);
+    }
+  } catch(e){ if (!/cancel/i.test(e?.message || '')){ say('Backup failed: ' + (e?.message || e)); logProblem('Backup: ' + (e?.message || e)); } }
+}
+function renderBackup(){ const l = store.get('lastBackup', 0); $('backupLast').textContent = l ? 'Last backup: ' + new Date(l).toLocaleDateString() : 'No backup made yet.'; }
 function toGPX(t, segs){
   const pts = s => s.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : ''}</trkpt>`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(t.name)}</name>${segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk></gpx>`;
@@ -732,7 +777,7 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
         if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
         const {segs, stride, ...meta} = tr;
         const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
-      if (kindAtStart === 'course') t.kind = 'course';
+      if ((meta.kind || kindAtStart) === 'course') t.kind = 'course'; else delete t.kind;
         t.visible = inRange(t); if (!t.visible) hidden.add(t.id);
         await db.putTrackFull(t, {id:t.id, segs, stride}); tracks.push(t); added.push(t); drawTrack(t);
       }
@@ -759,6 +804,7 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
   renderTrackList();
 }
 $('btnImport').onclick = () => $('fileIn').click();
+$('btnBackup').onclick = backupAll;
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
@@ -808,9 +854,14 @@ function inRange(t){
 }
 function renderRanges(){
   const nT = tracks.filter(t => !isCourse(t)).length, nC = tracks.length - nT;
-  $('kinds').innerHTML = `<button class="chip ${kindTab==='track'?'sel':''}" data-kind="track">Tracks (${nT})</button><button class="chip ${kindTab==='course'?'sel':''}" data-kind="course">Courses (${nC})</button>`;
+  $('kinds').innerHTML = `<button class="chip ${kindTab==='track'?'sel':''}" data-kind="track">Tracks (${nT})</button><button class="chip ${kindTab==='course'?'sel':''}" data-kind="course">Courses (${nC})</button><button class="chip ${kindTab==='stats'?'sel':''}" data-kind="stats">Statistics</button>`;
+  const statsTab = kindTab === 'stats';
+  ['ranges', 'rangeNote', 'trackList', 'trackSearch', 'listHelp'].forEach(id => ($(id).closest('.row') || $(id)).style.display = statsTab ? 'none' : '');
+  $('statsBox').style.display = statsTab ? '' : 'none';
+  if (statsTab){ $('planRow').style.display = 'none'; renderStats(); }
   const mine = tracks.filter(t => isCourse(t) === (kindTab === 'course')), n = mine.filter(t => t.visible).length;
-  if (kindTab === 'course'){
+  if (statsTab){}
+  else if (kindTab === 'course'){
     $('ranges').innerHTML = `<button class="chip" data-cshow="1">Show all</button><button class="chip" data-cshow="0">Hide all</button>`;
     $('rangeNote').textContent = nC ? `${n} of ${nC} courses on the map.` : '';
     $('listHelp').textContent = 'Tap a course to show or hide it. Open it to follow it. Import courses with the Import button (choose "Courses"), or plan one on the map.';
@@ -824,7 +875,7 @@ function renderRanges(){
   }
   $('importKind').innerHTML = `<button class="chip ${importKind==='track'?'sel':''}" data-ik="track">Tracks</button><button class="chip ${importKind==='course'?'sel':''}" data-ik="course">Courses</button>`;
 }
-$('kinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (!b) return; kindTab = b.dataset.kind; store.set('kindTab', kindTab); listLimit = 20; renderTrackList(); };
+$('kinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (!b) return; kindTab = b.dataset.kind; if (kindTab === 'stats'){ renderRanges(); return; } store.set('kindTab', kindTab); listLimit = 20; renderTrackList(); };
 $('importKind').onclick = e => { const b = e.target.closest('[data-ik]'); if (!b) return; importKind = b.dataset.ik; store.set('importKind', importKind); renderRanges(); };
 $('ranges').onclick = e => {
   const c = e.target.closest('[data-cshow]');
@@ -833,6 +884,37 @@ $('ranges').onclick = e => {
   range = b.dataset.range; store.set('range', range);
   tracks.filter(t => !isCourse(t)).forEach(t => { const v = inRange(t); if (v !== t.visible){ t.visible = v; v ? hidden.delete(t.id) : hidden.add(t.id); drawTrack(t); } });
   saveHidden(); renderTrackList();
+};
+
+// Statistics
+let statYear = 'all', heatOn = false; const heatGroup = L.layerGroup();
+function renderStats(){
+  const tr = tracks.filter(t => !isCourse(t)), yr = t => new Date(tWhen(t)).getFullYear();
+  const years = [...new Set(tr.map(yr))].sort((a, b) => b - a);
+  if (statYear !== 'all' && !years.includes(+statYear)) statYear = 'all';
+  $('statYears').innerHTML = `<button class="chip ${statYear==='all'?'sel':''}" data-y="all">All years</button>` + years.map(y => `<button class="chip ${String(statYear)===String(y)?'sel':''}" data-y="${y}">${y}</button>`).join('');
+  const sel = statYear === 'all' ? tr : tr.filter(t => yr(t) === +statYear);
+  const sum = f => sel.reduce((a, t) => a + (f(t) || 0), 0);
+  const top = sel.reduce((m, t) => (t.max || 0) > (m?.max || 0) ? t : m, null);
+  $('statTotals').innerHTML = [[sel.length, 'hikes'], [km(sum(t => t.dist)), 'distance'], [Math.round(sum(t => t.up)).toLocaleString() + ' m', 'climbed'], [top?.max ? top.max + ' m' : '–', 'highest point']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  // per month (one year) or per year (all years)
+  const buckets = statYear === 'all'
+    ? years.slice().reverse().map(y => ({label:String(y), items:tr.filter(t => yr(t) === y)}))
+    : Array.from({length:12}, (_, m) => ({label:new Date(2000, m, 1).toLocaleString([], {month:'short'}), items:sel.filter(t => new Date(tWhen(t)).getMonth() === m)}));
+  const maxD = Math.max(1, ...buckets.map(b => b.items.reduce((a, t) => a + t.dist, 0)));
+  $('statMonths').innerHTML = buckets.map(b => { const d = b.items.reduce((a, t) => a + t.dist, 0), u = b.items.reduce((a, t) => a + (t.up || 0), 0);
+    return `<div class="mrow"><span>${b.label}</span><span><i style="width:${d / maxD * 100}%"></i></span><span>${d ? km(d) + ' · ↑' + Math.round(u / 100) / 10 + 'k' : '–'}</span></div>`; }).join('');
+  const longest = sel.reduce((m, t) => t.dist > (m?.dist || 0) ? t : m, null), climb = sel.reduce((m, t) => (t.up || 0) > (m?.up || 0) ? t : m, null);
+  $('statRecords').innerHTML = sel.length ? `Longest: <b>${esc(longest.name)}</b> (${km(longest.dist)}). Biggest climb: <b>${esc(climb?.name || '–')}</b>${climb?.up ? ` (↑${climb.up} m)` : ''}. Highest: <b>${esc(top?.name || '–')}</b>${top?.max ? ` (${top.max} m)` : ''}.` : 'No tracks in this period.';
+  $('heatBtn').textContent = heatOn ? 'Hide heatmap' : 'Show heatmap of all tracks';
+}
+$('statYears').onclick = e => { const b = e.target.closest('[data-y]'); if (!b) return; statYear = b.dataset.y; renderStats(); };
+$('heatBtn').onclick = () => {
+  heatOn = !heatOn; heatGroup.clearLayers();
+  if (heatOn){ tracks.filter(t => !isCourse(t)).forEach(t => L.polyline(t.disp, {renderer:trackRenderer, color:'#ff1744', weight:3, opacity:.22, interactive:false}).addTo(heatGroup)); heatGroup.addTo(map);
+    const b = L.latLngBounds([]); tracks.filter(t => !isCourse(t)).forEach(t => b.extend(bboxLL(t.bbox))); if (b.isValid()) map.fitBounds(b, {padding:[20, 20]}); openSheet(null); }
+  else map.removeLayer(heatGroup);
+  renderStats();
 };
 
 let listLimit = 20;
@@ -885,6 +967,7 @@ function renderSelected(){
   const following = followId === t.id;
   $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
     <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>
+    <button class="btn ghost sm" data-a="ele">${t.eleSrc === 'terrain' ? 'Elevation: terrain data ✓' : 'Correct elevation'}</button>
     <button class="btn ghost sm" data-a="kind">${isCourse(t) ? 'Move to tracks' : 'Make it a course'}</button>
     <button class="btn ghost sm" data-a="close">Close</button><button class="btn ghost sm" data-a="del">Delete</button>`;
   if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
@@ -905,6 +988,7 @@ $('selBtns').onclick = async e => {
     if (followId){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
     updateGpsBox();
   }
+  if (a === 'ele'){ b.disabled = true; try { await correctElevation(t); } catch(err){ $('listNote').textContent = 'Elevation correction failed: ' + (err.message || err); logProblem('Correct elevation: ' + (err.message || err)); } return; }
   if (a === 'kind'){
     if (isCourse(t)) delete t.kind; else t.kind = 'course';
     t.visible = isCourse(t) ? true : inRange(t); t.visible ? hidden.delete(t.id) : hidden.add(t.id); saveHidden();
@@ -1040,7 +1124,27 @@ map.on('dragstart', () => { if (follow){ follow = false; btnLoc.className = 'fab
 // Recording
 function recStats(){ return trackStats(rec.segs); }
 function recElapsed(){ return (rec.state === 'paused' ? rec.pauseAt : Date.now()) - rec.start - (rec.pausedMs || 0); }
+// Barometer (if the phone has one): precise height changes; calibrated to terrain height or GPS at the start
+let baro = null; // {offset, last, listener}
+const pAlt = hPa => 44330 * (1 - Math.pow(hPa / 1013.25, 1 / 5.255));
+async function baroStart(){
+  if (!LF?.pressureStart || baro) return;
+  try {
+    const ok = await LF.pressureStart(); if (!ok?.available) return;
+    baro = {offset:null, last:null, cal:[]};
+    baro.listener = await LF.addListener('pressure', d => { if (baro) baro.last = pAlt(d.hPa); });
+    baroNote();
+  } catch(e){ logProblem('Barometer: ' + (e.message || e)); }
+}
+function baroNote(){ if (rec && baro) $('recNote').textContent = 'Height from the barometer' + (baro.offset != null ? ` (calibrated with ${baro.src})` : ' (calibrating…)') + (BG ? '. Records with the screen off too.' : '.'); }
+function baroStop(){ if (!baro) return; try { baro.listener?.remove?.(); LF?.pressureStop?.(); } catch(e){} baro = null; }
+async function baroCalibrate(lat, lng, gpsAlt, acc){
+  if (!baro || baro.offset != null || baro.last == null || baro.busy) return;
+  if (navigator.onLine){ baro.busy = true; try { const [e] = await terrainFor([[lat, lng]]); if (isFinite(e)){ baro.offset = e - baro.last; baro.src = 'terrain data'; baroNote(); } } catch(err){} baro.busy = false; }
+  if (baro && baro.offset == null && gpsAlt != null && acc < 20){ baro.cal.push(gpsAlt - baro.last); if (baro.cal.length >= 8){ const c = baro.cal.slice().sort((a, b) => a - b); baro.offset = c[4]; baro.src = 'GPS'; baroNote(); } }
+}
 function addRecPoint(lat, lng, accuracy, altitude, time){
+  if (baro){ baroCalibrate(lat, lng, altitude, accuracy); if (baro.offset != null && baro.last != null) altitude = baro.last + baro.offset; }
   if (accuracy > 30) return;
   const seg = rec.segs[rec.segs.length - 1], last = seg[seg.length - 1];
   const p = [+lat.toFixed(6), +lng.toFixed(6), altitude != null ? Math.round(altitude * 10) / 10 : null, time || Date.now()];
@@ -1074,12 +1178,12 @@ function bgStop(){ if (BG && bgWatcher){ BG.removeWatcher({id:bgWatcher}).catch(
 async function recStart(){
   rec = {state:'on', start:Date.now(), segs:[[]], pausedMs:0};
   store.set('rec', rec);
-  const bg = await syncBG();
+  const bg = await syncBG(); baroStart();
   $('recNote').textContent = bg ? 'Records with the screen off too (notification shows while recording).' : 'Keep the app open while recording: this version can only record in the foreground here.';
   renderRec();
 }
 function recPause(){ rec.state = 'paused'; rec.pauseAt = Date.now(); rec.segs.push([]); store.set('rec', rec); syncBG(); renderRec(); }
-async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state = 'on'; store.set('rec', rec); await syncBG(); renderRec(); }
+async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state = 'on'; store.set('rec', rec); await syncBG(); baroStart(); renderRec(); }
 async function recStop(save){
   const segs = rec.segs.filter(s => s.length > 1);
   if (save && segs.length){
@@ -1088,7 +1192,7 @@ async function recStop(save){
     const t = {id:'rec-' + rec.start, name, src:'rec', visible:true, when:rec.start, date:rec.start, durationMs:recElapsed(), ...core.analyse({name, ...g})};
     await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden(); drawTrack(t); selectTrack(t.id);
   }
-  rec = null; store.del('rec'); syncBG(); drawRec(); renderRec(); renderTrackList();
+  baroStop(); rec = null; store.del('rec'); syncBG(); drawRec(); renderRec(); renderTrackList();
 }
 function renderRecStats(){
   const pill = $('recPill'), on = !!rec;
@@ -1105,6 +1209,7 @@ function renderRec(){
     : rec.state === 'on' ? `<button class="btn ghost" data-r="pause">Pause</button><button class="btn red" data-r="stop">Stop & save</button>`
     : `<button class="btn" data-r="resume">Resume</button><button class="btn red" data-r="stop">Stop & save</button><button class="btn ghost sm" data-r="discard">Discard</button>`;
   if (!rec) $('recNote').textContent = BG ? 'Keeps recording with the screen off.' : '';
+  if (rec && baro) $('recNote').textContent = 'Height from the barometer' + (baro.offset != null ? ` (calibrated with ${baro.src})` : ' (calibrating…)') + '. Records with the screen off too.';
 }
 $('recBtns').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1146,6 +1251,47 @@ function densify(a, b){ // points every ~60 m along a straight leg (max 100)
   for (let i = 1; i <= n; i++) o.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, null]);
   return o;
 }
+async function terrainFor(pts){ // pts: [[lat,lon],...] -> elevations (batches of 100)
+  const out = [];
+  for (let i = 0; i < pts.length; i += 100){
+    const b = pts.slice(i, i + 100);
+    const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${b.map(p => p[0].toFixed(5)).join(',')}&longitude=${b.map(p => p[1].toFixed(5)).join(',')}`);
+    if (!r.ok) throw new Error('elevation service ' + r.status);
+    const j = await r.json(); out.push(...(j.elevation || []));
+  }
+  return out;
+}
+async function correctElevation(t){
+  if (!navigator.onLine){ $('listNote').textContent = 'Correcting elevation needs a connection.'; return; }
+  const segs = await getSegs(t);
+  // sample a point every ~40 m, look those up, interpolate the rest along the track
+  const samples = [];
+  segs.forEach((s, si) => { let d = 0, last = -1e9; s.forEach((p, i) => { if (i) d += hav(s[i-1], p); p._d = d; if (d - last >= 40 || i === s.length - 1){ samples.push({si, i, d}); last = d; } }); });
+  if (samples.length > 3000){ $('listNote').textContent = 'Track too long to correct in one go.'; return; }
+  $('listNote').textContent = `Looking up terrain height for ${samples.length} points…`;
+  const ele = await terrainFor(samples.map(x => segs[x.si][x.i]));
+  samples.forEach((x, k) => x.e = ele[k]);
+  segs.forEach((s, si) => {
+    const sm = samples.filter(x => x.si === si); let k = 0;
+    s.forEach(p => { while (k < sm.length - 2 && sm[k + 1].d < p._d) k++; const a = sm[k], b = sm[Math.min(k + 1, sm.length - 1)];
+      p[2] = b.d > a.d ? a.e + (b.e - a.e) * (p._d - a.d) / (b.d - a.d) : a.e; delete p._d; });
+  });
+  const g = pack(segs), A = core.analyse({name:t.name, ...g});
+  Object.assign(t, {dist:A.dist, up:A.up, down:A.down, max:A.max, min:A.min, sv:A.sv, eleSrc:'terrain'});
+  await db.putTrackFull(t, {id:t.id, ...g}); geomCache.delete(t.id); selProfile = null;
+  $('listNote').textContent = `Elevation corrected from terrain data: ↑${t.up} m ↓${t.down} m.`;
+  renderSelected(); renderTrackList();
+}
+// Recalculate stored climb figures with the smoothed method (once, in the background)
+async function refreshStats(){
+  const todo = tracks.filter(t => t.sv !== 2); if (!todo.length) return;
+  for (const t of todo){
+    const g = await db.getGeom(t.id); if (!g) continue;
+    Object.assign(t, core.stats(g.segs, g.stride)); await db.putTracks([t]);
+    await new Promise(r => setTimeout(r, 10));
+  }
+  renderTrackList(); if (selId) renderSelected();
+}
 async function fillElevation(leg){
   if (!navigator.onLine) return;
   try {
@@ -1153,6 +1299,19 @@ async function fillElevation(leg){
     const j = await r.json(); (j.elevation || []).forEach((e, i) => { if (leg[i] && isFinite(e)) leg[i][2] = e; });
   } catch(e){ logProblem('Elevation lookup failed: ' + (e.message || e)); }
 }
+// Routing along paths with BRouter (public server, hiking-mountain profile); falls back to straight lines
+const HTTPN = plugin('CapacitorHttp');
+async function httpJSON(url){
+  try { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  catch(e){ if (!HTTPN) throw e; const r = await HTTPN.request({url, method:'GET', responseType:'json'}); if (r.status >= 400) throw new Error('HTTP ' + r.status); return typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
+}
+async function routeLeg(a, b){
+  const j = await httpJSON(`https://brouter.de/brouter?lonlats=${a[1].toFixed(6)},${a[0].toFixed(6)}|${b[1].toFixed(6)},${b[0].toFixed(6)}&profile=hiking-mountain&alternativeidx=0&format=geojson`);
+  const c = j?.features?.[0]?.geometry?.coordinates; if (!c?.length) throw new Error('no route');
+  return c.slice(1).map(q => [+q[1].toFixed(6), +q[0].toFixed(6), q[2] != null ? q[2] : null]);
+}
+let planSnap = store.get('planSnap', true);
+$('planSnap').checked = planSnap; $('planSnap').onchange = e => { planSnap = e.target.checked; store.set('planSnap', planSnap); };
 function planSegs(){ if (!plan.pts.length) return []; const s = [[plan.pts[0][0], plan.pts[0][1], plan.start ?? null]]; plan.legs.forEach(l => s.push(...l)); return [s]; }
 function renderPlan(){
   planGroup.clearLayers();
@@ -1164,7 +1323,7 @@ function renderPlan(){
   const st = segs.length && segs[0].length > 1 ? trackStats(segs) : {dist:0, up:null, down:null, max:null};
   const hasEle = st.up != null;
   $('planStats').innerHTML = [[km(st.dist), 'distance'], [hasEle ? st.up + ' m' : '–', 'ascent'], [hasEle ? st.down + ' m' : '–', 'descent'], ['~' + hm(estTime(st)), 'walking time']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
-  $('planNote').textContent = !plan.pts.length ? 'Tap the map to add points.' : plan.pending ? 'Looking up elevation…' : !navigator.onLine ? 'Offline: distance only. Climb needs a connection.' : 'Tap to add the next point. Straight lines between points.';
+  $('planNote').textContent = !plan.pts.length ? 'Tap the map to add points.' : plan.pending ? (planSnap ? 'Finding the path…' : 'Looking up elevation…') : !navigator.onLine ? 'Offline: straight lines and distance only.' : plan.snapFail ? "Couldn't follow paths for some legs; those are straight lines." : planSnap ? 'Tap the next point. The line follows paths (BRouter, OpenStreetMap).' : 'Tap the next point. Straight lines between points.';
   $('planSave').disabled = plan.pts.length < 2;
 }
 function startPlan(){
@@ -1178,8 +1337,14 @@ map.on('click', async e => {
   const p = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
   const prev = plan.pts[plan.pts.length - 1]; plan.pts.push(p);
   if (prev){
-    const leg = densify(prev, p); plan.legs.push(leg); plan.pending++; renderPlan();
-    await fillElevation(leg); plan && plan.pending--;
+    const leg = densify(prev, p), idx = plan.legs.push(leg) - 1; plan.pending++; renderPlan();
+    let routed = null;
+    if (planSnap && navigator.onLine){ try { routed = await routeLeg(prev, p); } catch(err){ plan && (plan.snapFail = true); logProblem('Routing: ' + (err.message || err)); } }
+    if (plan){
+      if (routed){ plan.legs[idx] = routed; const last = routed[routed.length - 1]; plan.pts[plan.pts.length - 1] = [last[0], last[1]]; if (routed.some(q => q[2] == null)) await fillElevation(plan.legs[idx]); }
+      else await fillElevation(leg);
+      plan && plan.pending--;
+    }
   } else {
     plan.pending++; renderPlan();
     const one = [[p[0], p[1], null]]; await fillElevation(one); if (plan){ plan.start = one[0][2]; plan.pending--; }
@@ -1208,6 +1373,7 @@ if (safeMode){ $('safeBox').style.display = ''; logProblem('Started in safe mode
 $('safeGo').onclick = () => { safeMode = false; store.set('boot', 0); $('safeBox').style.display = 'none'; redrawAll(); };
 loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('listNote').textContent = 'Loading your tracks failed: ' + e.message; }).then(async () => {
   await prepFollow().catch(() => {}); updateGpsBox(); takeShared(); if (followId) syncBG();
+  renderBackup(); setTimeout(() => refreshStats().catch(e => logProblem('Stats refresh: ' + e.message)), 1500);
   if (rec){
     if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
     drawRec(); renderRec(); $('recNote').textContent = 'A recording was interrupted. Resume it, or stop & save.';

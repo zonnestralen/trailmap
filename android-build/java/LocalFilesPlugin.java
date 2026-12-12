@@ -98,4 +98,42 @@ public class LocalFilesPlugin extends Plugin {
 
 
 
+
+    // ---- Barometer: pressure in hPa, sent to the web app about once a second ----
+    private android.hardware.SensorEventListener pressureListener;
+    private long lastPressureSent = 0;
+
+    @PluginMethod
+    public void pressureStart(PluginCall call) {
+        android.hardware.SensorManager sm = (android.hardware.SensorManager) getContext().getSystemService(android.content.Context.SENSOR_SERVICE);
+        android.hardware.Sensor s = sm == null ? null : sm.getDefaultSensor(android.hardware.Sensor.TYPE_PRESSURE);
+        JSObject r = new JSObject();
+        r.put("available", s != null);
+        if (s != null && pressureListener == null) {
+            pressureListener = new android.hardware.SensorEventListener() {
+                @Override
+                public void onSensorChanged(android.hardware.SensorEvent e) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastPressureSent < 1000) return;
+                    lastPressureSent = now;
+                    JSObject d = new JSObject();
+                    d.put("hPa", e.values[0]);
+                    d.put("t", now);
+                    notifyListeners("pressure", d);
+                }
+                @Override
+                public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+            };
+            sm.registerListener(pressureListener, s, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void pressureStop(PluginCall call) {
+        android.hardware.SensorManager sm = (android.hardware.SensorManager) getContext().getSystemService(android.content.Context.SENSOR_SERVICE);
+        if (sm != null && pressureListener != null) sm.unregisterListener(pressureListener);
+        pressureListener = null;
+        call.resolve();
+    }
 }
