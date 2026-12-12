@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.zonnestralen.pulse",
+  "appName": "Pulse",
+  "webDir": "www",
+  "backgroundColor": "#161214",
+  "android": { "allowMixedContent": false }
+}

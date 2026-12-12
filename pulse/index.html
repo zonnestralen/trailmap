@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161214">
+<title>Pulse</title>
+<style>
+:root{--bg:#161214;--panel:#231c1f;--red:#e5484d;--red2:#ff6b70;--ink:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;overflow:hidden}
+main{height:100%;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));gap:12px}
+header{display:flex;align-items:center;gap:10px;min-height:44px}
+header .dev{flex:1;font-size:15px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;background:#666;flex:none}
+.dot.ok{background:#3ccf6e}.dot.wait{background:#f5a524}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--red);color:#fff;font:600 15px system-ui}
+button.ghost{background:rgba(255,255,255,.1)}
+#big{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+#lab{display:flex;align-items:center;gap:10px;margin-top:4px}
+#heart{color:var(--red);font-size:min(10vw,7vh);line-height:1;display:inline-block}
+#big.beat #heart{animation:b .28s ease-out}
+@keyframes b{45%{transform:scale(1.3)}}
+#bpm{font:800 min(25vw,26vh)/.95 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#unit{font-size:min(6vw,4vh);opacity:.7}
+#big.stale #bpm{opacity:.35}
+#sub{text-align:center;font-size:15px;opacity:.8;min-height:20px}
+#graphBox{background:var(--panel);border-radius:16px;padding:10px 12px 8px;height:30vh;min-height:140px;display:flex;flex-direction:column}
+#graph{flex:1;width:100%;min-height:0;display:block}
+.rng{display:flex;justify-content:space-between;font-size:13px;opacity:.7;margin-top:4px}
+.stats{display:flex;justify-content:space-around;text-align:center;font-size:13px;opacity:.85}
+.stats b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+#sheet{position:fixed;inset:auto 0 0 0;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .2s;z-index:10;max-height:80vh;overflow:auto}
+#sheet.open{transform:none}
+#sheet h2{margin:0 0 8px;font-size:19px}
+.note{font-size:14px;opacity:.8;line-height:1.45}
+.opt{display:block;width:100%;text-align:left;margin:8px 0;background:rgba(255,255,255,.07);border:2px solid transparent;padding:10px 14px;min-height:54px}
+.opt.sel{border-color:var(--red)}
+.opt small{display:block;font-weight:400;opacity:.7;margin-top:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9}
+#scrim.open{display:block}
+@media (orientation:landscape){
+  main{flex-direction:row;flex-wrap:wrap}
+  header{width:100%}
+  #big{flex:1 1 45%}
+  #right{flex:1 1 45%;display:flex;flex-direction:column;gap:10px;min-width:0}
+  #graphBox{height:auto;flex:1}
+  #bpm{font-size:min(13vw,40vh)}
+  #heart{font-size:min(6vw,10vh)}
+  #unit{font-size:min(3.5vw,6vh)}
+}
+</style>
+</head>
+<body>
+<main>
+  <header><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span><button class="ghost" id="btnDev">Watch</button></header>
+  <div id="big"><span id="bpm">--</span><div id="lab"><span id="heart">♥</span><span id="unit">bpm</span></div></div>
+  <div id="right">
+    <div id="sub">Tap Watch to connect</div>
+    <div id="graphBox"><canvas id="graph"></canvas><div class="rng"><span>−60 s</span><span id="rng"></span><span>now</span></div></div>
+    <div class="stats"><div><b id="sMin">--</b>min</div><div><b id="sAvg">--</b>avg</div><div><b id="sMax">--</b>max</div><div><b id="sTime">0:00</b>connected</div></div>
+  </div>
+</main>
+<div id="scrim"></div>
+<div id="sheet">
+  <h2>Watch</h2>
+  <p class="note" id="note">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
+  <div id="list"></div>
+  <div class="row"><button id="scan">Search</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="close">Close</button></div>
+  <p class="note" style="margin-top:14px">min / avg / max are for this session. The screen stays on while Pulse is open.</p>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = { get(k, d){ try{ const v = localStorage.getItem('pulse.' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('pulse.' + k, JSON.stringify(v)); }catch(e){} } };
+const Cap = window.Capacitor;
+const HR = Cap?.isNativePlatform?.() ? Cap.registerPlugin('HeartRate') : null;
+let saved = store.get('dev', null), found = [], on = false, last = 0, hist = [], since = 0, sum = 0, n = 0, mn = Infinity, mx = -Infinity;
+
+const sheet = $('sheet'), scrim = $('scrim');
+const openSheet = () => { sheet.classList.add('open'); scrim.classList.add('open'); render(); };
+const closeSheet = () => { sheet.classList.remove('open'); scrim.classList.remove('open'); };
+const esc = t => String(t).replace(/[<&]/g, '');
+const sub = (t, cls) => { $('sub').textContent = t; if (cls !== undefined) $('dot').className = 'dot ' + cls; };
+
+function render(){
+  $('stop').style.display = on ? '' : 'none';
+  $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>signal ${d.rssi} dBm</small></button>`).join('')
+    || (saved ? `<button class="opt sel" data-id="${saved.id}">${esc(saved.name)}<small>last used</small></button>` : '');
+}
+async function connect(d){
+  if (!HR) return;
+  try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); return; }
+  saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; sum = n = 0; mn = Infinity; mx = -Infinity;
+  $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
+}
+async function scan(){
+  found = []; render();
+  if (!HR){ $('note').textContent = 'Bluetooth only works in the installed Android app.'; return; }
+  try{ await HR.scan(); }catch(e){ $('note').textContent = e.message || String(e); }
+}
+
+if (HR){
+  HR.addListener('found', d => { if (!found.some(x => x.id === d.id)) { found.push(d); render(); } });
+  HR.addListener('hr', d => {
+    last = Date.now(); $('bpm').textContent = d.bpm || '--';
+    if (d.contact === false) { sub('No skin contact', 'wait'); return; }
+    sub('Live', 'ok');
+    if (d.bpm > 0){ hist.push([last, d.bpm]); sum += d.bpm; n++; mn = Math.min(mn, d.bpm); mx = Math.max(mx, d.bpm); }
+    const b = $('big'); b.classList.remove('stale', 'beat'); void b.offsetWidth; b.classList.add('beat');
+  });
+  HR.addListener('state', d => {
+    if (d.state.startsWith('scan')) {
+      $('note').textContent = d.state === 'scanning' ? 'Searching…' : d.state === 'scanstop'
+        ? (found.length ? 'Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?') : 'Search failed (' + d.state + ')';
+      return;
+    }
+    if (!on) return;
+    const m = {connecting:['Connecting…','wait'], connected:['Waiting for heart rate…','wait'], lost:['Connection lost, reconnecting…','wait'],
+      btoff:['Bluetooth is off','' ], noservice:['This device sends no heart rate','']};
+    if (m[d.state]) sub(...m[d.state]);
+  });
+}
+
+// graph
+const cv = $('graph'), cx = cv.getContext('2d');
+function draw(){
+  const dpr = devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const W = cv.width, H = cv.height, now = Date.now();
+  hist = hist.filter(p => now - p[0] <= 60000);
+  cx.clearRect(0, 0, W, H);
+  cx.strokeStyle = 'rgba(255,255,255,.1)'; cx.lineWidth = dpr;
+  for (let i = 1; i < 6; i++){ cx.beginPath(); cx.moveTo(W * i / 6, 0); cx.lineTo(W * i / 6, H); cx.stroke(); }
+  if (!hist.length){ $('rng').textContent = ''; return; }
+  const v = hist.map(p => p[1]); let lo = Math.min(...v), hi = Math.max(...v);
+  if (hi - lo < 20){ const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
+  lo = Math.floor(lo / 5) * 5; hi = Math.ceil(hi / 5) * 5;
+  const pad = 6 * dpr, x = t => W - (now - t) / 60000 * W, y = b => H - pad - (b - lo) / (hi - lo) * (H - 2 * pad);
+  const line = new Path2D(); hist.forEach((p, i) => i ? line.lineTo(x(p[0]), y(p[1])) : line.moveTo(x(p[0]), y(p[1])));
+  const area = new Path2D(line); area.lineTo(x(hist[hist.length-1][0]), H); area.lineTo(x(hist[0][0]), H); area.closePath();
+  cx.fillStyle = 'rgba(229,72,77,.22)'; cx.fill(area);
+  cx.strokeStyle = '#ff6b70'; cx.lineWidth = 3 * dpr; cx.lineJoin = 'round'; cx.stroke(line);
+  $('rng').textContent = `${Math.min(...v)}–${Math.max(...v)} bpm`;
+}
+setInterval(() => {
+  if (on && last && Date.now() - last > 5000) $('big').classList.add('stale');
+  if (on){ const s = Math.floor((Date.now() - since) / 1000); $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
+  draw();
+}, 1000);
+addEventListener('resize', draw);
+
+$('btnDev').onclick = () => { openSheet(); if (!on) scan(); };
+$('scan').onclick = scan;
+$('close').onclick = closeSheet; scrim.onclick = closeSheet;
+$('stop').onclick = async () => { await HR?.disconnect(); on = false; $('dev').textContent = 'No watch connected'; $('bpm').textContent = '--'; sub('Disconnected', ''); closeSheet(); };
+$('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan(); connect(d); };
+
+// reconnect to the last watch on start
+if (saved && HR) { $('dev').textContent = saved.name; connect(saved); }
+}
+</script>
+</body>
+</html>
