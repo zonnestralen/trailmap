@@ -77,6 +77,8 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 .stats small{opacity:.65;font-size:12px}
 #profile{width:100%;height:120px;display:block;margin:6px 0}
 #recBox{background:rgba(229,72,77,.12);border-radius:12px;padding:6px 4px;margin:0 0 6px}
+#safeBox{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:1001;background:#5a1d1f;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#logBox{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,monospace;background:#0f1713;border-radius:8px;padding:8px;max-height:220px;overflow:auto;margin:6px 4px}
 #scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
 #scrim.open{display:block}
 details.help{margin:6px 4px;font-size:14px}
@@ -92,6 +94,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 
 <div id="status"><span class="dot" id="netdot"></span><b id="layerName">…</b> <span id="ver"></span> <span id="recPill"></span></div>
 <div id="gps"></div>
+<div id="safeBox" style="display:none"><b>TrailMap didn't start properly last time.</b> Your tracks are kept but not drawn. <button class="btn sm" id="safeGo">Show tracks again</button></div>
 
 <button class="fab" id="btnLayers" aria-label="Map layers">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>
@@ -199,12 +202,16 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <span class="note">Folders searched, separated by ";". The first one that holds a GPX file wins.</span>
   </details>
   <p class="note" id="importNote"></p>
+  <details class="help" id="logDetails"><summary>Problem log</summary>
+    <div id="logBox"></div>
+    <div class="row"><button class="btn ghost sm" id="logCopy">Copy</button><button class="btn ghost sm" id="logClear">Clear</button></div>
+  </details>
 </div>
 
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.8';
+const VERSION = 'v0.9';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -213,6 +220,14 @@ const store = {
   set(k, v){ try{ localStorage.setItem('tm.'+k, JSON.stringify(v)); }catch(e){} },
   del(k){ try{ localStorage.removeItem('tm.'+k); }catch(e){} }
 };
+
+// Problem log (shown in the Import panel) and safe start after a failed launch
+const logProblem = msg => { const l = store.get('log', []); l.push(new Date().toLocaleString() + ' · ' + VERSION + ' · ' + msg); store.set('log', l.slice(-40)); };
+addEventListener('error', e => logProblem('Error: ' + (e.message || e.error) + (e.lineno ? ' (line ' + e.lineno + ')' : '')));
+addEventListener('unhandledrejection', e => logProblem('Error: ' + (e.reason?.message || e.reason)));
+const boots = store.get('boot', 0) + 1; store.set('boot', boots);
+let safeMode = boots >= 3;
+setTimeout(() => store.set('boot', 0), 20000);
 
 // Native plugins (only present in the Android app)
 const Cap = window.Capacitor;
@@ -345,6 +360,10 @@ function openSheet(name){
   if (name === 'tracks'){ renderRec(); renderTrackList(); renderSelected(); }
 }
 const toggle = n => () => openSheet(sheets[n].classList.contains('open') ? null : n);
+const showLog = () => { const l = store.get('log', []); $('logBox').textContent = l.length ? l.slice().reverse().join('\n') : 'No problems recorded.'; };
+$('logDetails').ontoggle = showLog;
+$('logCopy').onclick = async () => { showLog(); try { await navigator.clipboard.writeText($('logBox').textContent); $('logCopy').textContent = 'Copied'; } catch(e){ const r = document.createRange(); r.selectNodeContents($('logBox')); getSelection().removeAllRanges(); getSelection().addRange(r); $('logCopy').textContent = 'Selected: long-press to copy'; } };
+$('logClear').onclick = () => { store.del('log'); showLog(); };
 $('btnLayers').onclick = toggle('layers'); $('btnOffline').onclick = toggle('off'); $('btnTracks').onclick = toggle('tracks'); $('btnImportFab').onclick = toggle('import');
 scrim.onclick = () => openSheet(null);
 
@@ -511,10 +530,16 @@ function CORE(){
     }
     return {arr, t0};
   }
-  function parseGPX(text, fname){
-    if (!/<(?:\w+:)?gpx\b/.test(text)) throw new Error('not GPX');
+  function header(text){
     const md = /<(?:\w+:)?metadata\b[\s\S]*?<\/(?:\w+:)?metadata>/.exec(text);
-    const mdt = md ? Date.parse(tag(md[0], 'time')) : NaN, docTime = isFinite(mdt) ? mdt : null;
+    const mdt = md ? Date.parse(tag(md[0], 'time')) : NaN;
+    return {gpx:/<(?:\w+:)?gpx\b/.test(text), docTime:isFinite(mdt) ? mdt : null};
+  }
+  function parseGPX(text, fname){
+    const h = header(text); if (!h.gpx) throw new Error('not GPX');
+    return blocks(text, fname, h.docTime);
+  }
+  function blocks(text, fname, docTime){
     const out = [], block = /<(?:\w+:)?(trk|rte)\b[^>]*>([\s\S]*?)<\/(?:\w+:)?\1>/g; let m;
     while ((m = block.exec(text))){
       const body = m[2], isTrk = m[1] === 'trk';
@@ -562,24 +587,55 @@ function CORE(){
     const st = tr.stride, S = stats(tr.segs, st), f = tr.segs[0];
     return Object.assign(S, {disp:tr.segs.map(s => simplify(s, st, 5)), sig:`${tr.name}|${f[0].toFixed(6)}|${f[1].toFixed(6)}|${S.npts}`});
   }
-  return {parseGPX, analyse, stats};
+  return {parseGPX, header, blocks, analyse, stats};
 }
 const core = CORE();
-// Background worker: parse + analyse one file per message
-let worker = null, wSeq = 0; const wWait = new Map();
+// Background worker: reads one file in 4 MB pieces, parses complete tracks as they come in and
+// sends them back one batch at a time, so memory stays small even for very large files.
+const WORKER_SRC = String.raw`const core=(${CORE.toString()})();
+const CLOSE=/<\/(?:\w+:)?(?:trk|rte)\s*>/g;
+async function run(id,name,src){
+  let buf='',docTime=null,checked=false,found=0;
+  const send=tr=>{if(!tr.length)return;tr.forEach(t=>Object.assign(t,core.analyse(t)));found+=tr.length;postMessage({id,part:tr},tr.flatMap(t=>t.segs.map(s=>s.buffer)));};
+  const eat=fin=>{
+    if(!checked&&(buf.length>65536||fin)){const h=core.header(buf.slice(0,262144));if(!h.gpx)throw new Error('not a GPX file');docTime=h.docTime;checked=true;}
+    if(!checked)return;
+    let last=-1,m;CLOSE.lastIndex=0;while((m=CLOSE.exec(buf)))last=m.index+m[0].length;
+    if(last<0)return;send(core.blocks(buf.slice(0,last),name,docTime));buf=buf.slice(last);
+  };
+  if(typeof src==='string'){buf=src;eat(true);}
+  else{const dec=new TextDecoder(),CH=4194304;for(let o=0;o<src.size;o+=CH){const ab=await src.slice(o,o+CH).arrayBuffer();buf+=dec.decode(ab,{stream:o+CH<src.size});eat(false);postMessage({id,progress:Math.min(1,(o+CH)/src.size)});}eat(true);}
+  postMessage({id,done:true,found});
+}
+onmessage=e=>{const {id,name,src}=e.data;run(id,name,src).catch(err=>postMessage({id,done:true,error:String(err&&err.message||err)}));};`;
+let worker = null, wSeq = 0, wJob = null;
 function getWorker(){
   if (worker) return worker;
   try {
-    const src = `const core=(${CORE.toString()})();onmessage=e=>{const {id,name,text}=e.data;try{const found=core.parseGPX(text,name).map(t=>Object.assign(t,core.analyse(t)));postMessage({id,found},found.flatMap(t=>t.segs.map(s=>s.buffer)))}catch(err){postMessage({id,error:String(err&&err.message||err)})}}`;
-    worker = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})));
-    worker.onmessage = e => { const w = wWait.get(e.data.id); wWait.delete(e.data.id); w && w(e.data); };
-  } catch(e){ worker = false; }
+    worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], {type:'text/javascript'})));
+    worker.onmessage = e => { if (wJob && e.data.id === wJob.id) wJob.msg(e.data); };
+    worker.onerror = e => { if (wJob) wJob.fail('reader crashed: ' + (e.message || 'unknown')); };
+  } catch(e){ worker = false; logProblem('Background reader unavailable: ' + e.message); }
   return worker;
 }
-function parseFile(name, text){
+// Parse one file (Blob/File or text). onPart(tracks) is awaited for each batch. Resolves {found, error}.
+function parseStream(name, src, onPart, onProgress){
   const w = getWorker();
-  if (!w) { try { return Promise.resolve({found:core.parseGPX(text, name).map(t => Object.assign(t, core.analyse(t)))}); } catch(e){ return Promise.resolve({error:String(e.message)}); } }
-  return new Promise(res => { const id = ++wSeq; wWait.set(id, res); w.postMessage({id, name, text}); });
+  if (!w) return (async () => { try { const text = typeof src === 'string' ? src : await src.text(); const tr = core.parseGPX(text, name).map(x => Object.assign(x, core.analyse(x))); await onPart(tr); return {found:tr.length}; } catch(e){ return {error:String(e.message)}; } })();
+  return new Promise(res => {
+    const id = ++wSeq; let timer, chain = Promise.resolve();
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => job.fail('no progress for 60 s'), 60000); };
+    const finish = r => { clearTimeout(timer); wJob = null; chain.then(() => res(r)); };
+    const job = wJob = {id,
+      msg: d => { arm();
+        if (d.part) chain = chain.then(() => onPart(d.part));
+        if (d.progress != null) onProgress?.(d.progress);
+        if (d.done) finish({found:d.found, error:d.error});
+      },
+      fail: why => { try { worker.terminate(); } catch(e){} worker = null; finish({error:why}); }
+    };
+    arm(); w.postMessage({id, name, src});
+  });
 }
 // Unpack stored geometry to [[lat, lon, ele|null, time?], ...] per segment
 const unpack = (segs, st) => segs.map(s => { const o = []; for (let i = 0; i < s.length; i += st){ const p = [s[i], s[i+1], s[i+2] === s[i+2] ? s[i+2] : null]; if (st > 3) p.push(s[i+3]); o.push(p); } return o; });
@@ -642,40 +698,46 @@ async function loadTracks(){
     saveHidden();
   }
   tracks.forEach(t => t.visible = !hidden.has(t.id));
-  redrawAll();
+  if (!safeMode) redrawAll();
 }
 
-async function importTexts(files){ // files: [{name, text}] or async iterator of them
-  const have = new Set(tracks.map(t => t.sig)), added = [];
-  let bad = 0, dup = 0, nf = 0, total = files.length ?? '?';
-  const prog = () => $('importNote').textContent = $('listNote').textContent = `Importing ${nf}${total !== '?' ? '/' + total : ''} file(s)… ${added.length} new track(s) so far`;
+async function importTexts(files){ // [{name, src|load}] or async iterable; src = File/Blob/text
+  const have = new Set(tracks.map(t => t.sig)), added = [], failed = [];
+  let dup = 0, nf = 0, total = files.length ?? '?', cur = '';
+  const say = s => { $('importNote').textContent = $('listNote').textContent = s; };
+  const prog = pct => say(`Importing file ${nf}${total !== '?' ? '/' + total : ''}: ${cur}${pct != null && pct < 1 ? ` (${Math.round(pct * 100)}%)` : ''}… ${added.length} new track(s) so far`);
   for await (const f of files){
-    nf++; prog();
-    const r = await parseFile(f.name.replace(/\.[^.]+$/, ''), f.text);
-    if (r.error || !r.found?.length){ bad++; continue; }
-    const batch = [];
-    for (const tr of r.found){
-      if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
-      const {segs, stride, ...meta} = tr;
-      const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
-      t.visible = inRange(t); if (!t.visible) hidden.add(t.id);
-      batch.push([t, {id:t.id, segs, stride}]);
-    }
-    for (const [t, g] of batch){ await db.putTrackFull(t, g); tracks.push(t); added.push(t); drawTrack(t); }
+    nf++; cur = f.name; prog();
+    store.set('importing', {file:f.name, n:nf, total, at:Date.now()});
+    let src;
+    try { src = f.src ?? await f.load(); } catch(e){ failed.push(`${f.name} (${e.message || e})`); continue; }
+    const r = await parseStream(f.name.replace(/\.[^.]+$/, ''), src, async part => {
+      for (const tr of part){
+        if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
+        const {segs, stride, ...meta} = tr;
+        const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
+        t.visible = inRange(t); if (!t.visible) hidden.add(t.id);
+        await db.putTrackFull(t, {id:t.id, segs, stride}); tracks.push(t); added.push(t); drawTrack(t);
+      }
+      saveHidden(); prog();
+    }, prog);
+    f.done?.();
+    if (r.error) { failed.push(`${f.name} (${r.error})`); logProblem(`Import: ${f.name}: ${r.error}`); }
+    else if (!r.found) failed.push(`${f.name} (no tracks in it)`);
   }
-  saveHidden();
+  store.del('importing'); saveHidden();
   const shown = added.filter(t => t.visible).length;
-  let msg = `Imported ${added.length} new track(s)`;
+  let msg = `Imported ${added.length} new track(s) from ${nf - failed.length} file(s)`;
   if (dup) msg += `, skipped ${dup} already imported`;
-  if (bad) msg += `. ${bad} file(s) had no readable GPX tracks`;
   if (added.length && shown < added.length) msg += `. ${shown} shown on the map with the current date filter`;
-  $('importNote').textContent = $('listNote').textContent = msg + '.';
+  if (failed.length) msg += `. Skipped ${failed.length} file(s): ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ' …' : ''}`;
+  say(msg + '.');
   if (added.length) openSheet('tracks');
   const vis = added.filter(t => t.visible);
   if (vis.length){
     if (added.length === 1) selectTrack(added[0].id);
-    const b = L.latLngBounds(bboxLL(vis[0].bbox)); vis.forEach(t => b.extend(bboxLL(t.bbox)));
-    map.fitBounds(b, {padding:[30, 30]});
+    const bb = L.latLngBounds(bboxLL(vis[0].bbox)); vis.forEach(t => bb.extend(bboxLL(t.bbox)));
+    map.fitBounds(bb, {padding:[30, 30]});
   }
   renderTrackList();
 }
@@ -683,13 +745,16 @@ $('btnImport').onclick = () => $('fileIn').click();
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
-  // read lazily, one file at a time
-  const it = { length:files.length, async *[Symbol.asyncIterator](){ for (const f of files) yield {name:f.name, text:await f.text()}; } };
-  importTexts(it);
+  importTexts(files.map(f => ({name:f.name, src:f}))); // File objects go straight to the reader, no copy
 };
 
 // One-tap Locus import (Android app): newest GPX from the first folder that has one.
 const LF = plugin('LocalFiles');
+async function nativeBlob(path){
+  const url = Cap?.convertFileSrc ? Cap.convertFileSrc(path) : 'file://' + path;
+  const r = await fetch(url); if (!r.ok) throw new Error('could not open file (' + r.status + ')');
+  return r.blob();
+}
 const DEFAULT_DIRS = '/storage/emulated/0/Download; /storage/emulated/0/Download/Locus; /storage/emulated/0/Documents; /storage/emulated/0/Locus/export; /storage/emulated/0/Android/data/menion.android.locus/files/Locus/export';
 $('locusDirs').value = store.get('locusDirs', DEFAULT_DIRS);
 $('locusDirs').onchange = e => store.set('locusDirs', e.target.value.trim() || DEFAULT_DIRS);
@@ -710,8 +775,11 @@ $('btnLocus').onclick = async () => {
     }
     if (!pick){ $('importNote').innerHTML = 'No GPX file found. In Locus, set the export folder to <b>Download</b> (pencil icon in the export dialog) and export again.'; return; }
     $('importNote').textContent = `Reading ${pick.name} (${(pick.size / 1048576).toFixed(1)} MB, ${new Date(pick.modified).toLocaleDateString()})…`;
-    const {text} = await LF.read({path:pick.path});
-    await importTexts([{name:pick.name, text}]);
+    let tmp = null;
+    await importTexts([{name:pick.name, load:async () => {
+      try { tmp = (await LF.copyToCache({path:pick.path})).path; return await nativeBlob(tmp); }
+      catch(e){ return (await LF.read({path:pick.path})).text; } // older fallback
+    }, done:() => tmp && LF.deleteFile?.({path:tmp}).catch(() => {})}]);
     $('importNote').textContent += ` Source: ${where.replace('/storage/emulated/0/', '')}/${pick.name}.`;
   } catch(e){ $('importNote').textContent = 'Locus import failed: ' + (e?.message || e); }
 };
@@ -719,20 +787,23 @@ $('btnLocus').onclick = async () => {
 // Files shared to TrailMap (Share -> TrailMap, or "open with"): fetched one at a time
 let sharing = false;
 async function takeShared(){
-  if (!LF?.takeShared || sharing) return;
+  if (!LF?.takeShared || sharing || safeMode) return;
   sharing = true;
   try {
-    const first = await LF.takeShared();
-    if (!first?.file) return;
+    let next = await LF.takeShared();
+    if (!next?.file) return;
     openSheet('import');
-    const failed = [];
-    const it = { length:(first.remaining || 0) + 1, async *[Symbol.asyncIterator](){
-      let r = first;
-      while (r?.file){ if (r.file.text != null) yield r.file; else failed.push(r.file.name); r = await LF.takeShared(); }
+    const it = { length:(next.remaining || 0) + 1, async *[Symbol.asyncIterator](){
+      while (next?.file){
+        const f = next.file;
+        if (f.error){ logProblem(`Shared file ${f.name}: ${f.error}`); yield {name:f.name, load:async () => { throw new Error(f.error); }}; }
+        else if (f.path) yield {name:f.name, load:() => nativeBlob(f.path), done:() => LF.deleteFile?.({path:f.path}).catch(() => {})};
+        else yield {name:f.name, src:f.text ?? ''};
+        next = await LF.takeShared();
+      }
     } };
     await importTexts(it);
-    if (failed.length) $('importNote').textContent += ` Couldn't read: ${failed.join(', ')}.`;
-  } catch(e){ $('importNote').textContent = 'Shared file import failed: ' + (e?.message || e); }
+  } catch(e){ $('importNote').textContent = 'Shared file import failed: ' + (e?.message || e); logProblem('Shared import: ' + (e?.message || e)); }
   finally { sharing = false; }
 }
 try { LF?.addListener?.('shared', takeShared); } catch(e){}
@@ -1006,8 +1077,12 @@ const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' 
 addEventListener('online', net); addEventListener('offline', net); net();
 
 applyLayers(); applyFade(); renderAreas();
-loadTracks().then(async () => {
-  await prepFollow(); updateGpsBox(); takeShared();
+const stopped = store.get('importing', null);
+if (stopped){ store.del('importing'); logProblem(`An import stopped at file ${stopped.n}/${stopped.total}: ${stopped.file}`); $('importNote').textContent = $('listNote').textContent = `Last import stopped at file ${stopped.n} of ${stopped.total}: ${stopped.file}. The tracks imported before it are kept.`; }
+if (safeMode){ $('safeBox').style.display = ''; logProblem('Started in safe mode after ' + (boots - 1) + ' failed starts'); }
+$('safeGo').onclick = () => { safeMode = false; store.set('boot', 0); $('safeBox').style.display = 'none'; redrawAll(); };
+loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('listNote').textContent = 'Loading your tracks failed: ' + e.message; }).then(async () => {
+  await prepFollow().catch(() => {}); updateGpsBox(); takeShared();
   if (rec){
     if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
     drawRec(); renderRec(); $('recNote').textContent = 'A recording was interrupted. Resume it, or stop & save.';

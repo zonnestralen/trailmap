@@ -41,7 +41,20 @@ public class LocalFilesPlugin extends Plugin {
         return p != null ? p : "shared.gpx";
     }
 
-    /** Returns the next shared file (read now, one at a time) and how many are left. */
+    /** Copies a stream to a temp file in the app cache (no big strings in memory). */
+    private File toCache(java.io.InputStream in, String name) throws java.io.IOException {
+        File dir = new File(getContext().getCacheDir(), "import");
+        dir.mkdirs();
+        File out = new File(dir, System.currentTimeMillis() + "-" + name.replaceAll("[^A-Za-z0-9._-]", "_"));
+        try (java.io.OutputStream o = new java.io.FileOutputStream(out)) {
+            byte[] buf = new byte[262144];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+        }
+        return out;
+    }
+
+    /** Next shared file, copied to the app cache; JS reads it from there. Also returns how many are left. */
     @PluginMethod
     public void takeShared(PluginCall call) {
         android.net.Uri u;
@@ -53,19 +66,48 @@ public class LocalFilesPlugin extends Plugin {
         final android.net.Uri uri = u;
         new Thread(() -> {
             JSObject f = new JSObject();
-            f.put("name", nameOf(uri));
+            String name = nameOf(uri);
+            f.put("name", name);
             try (java.io.InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                f.put("text", new String(out.toByteArray(), StandardCharsets.UTF_8));
-            } catch (Exception e) {
+                File c = toCache(in, name);
+                f.put("path", c.getAbsolutePath());
+                f.put("size", c.length());
+            } catch (Throwable e) {
                 f.put("error", String.valueOf(e.getMessage()));
             }
             r.put("file", f);
             call.resolve(r);
         }).start();
+    }
+
+    /** Copies a file from shared storage (e.g. Download/Recorded.gpx) to the app cache. */
+    @PluginMethod
+    public void copyToCache(PluginCall call) {
+        final String path = call.getString("path", "");
+        new Thread(() -> {
+            try (FileInputStream in = new FileInputStream(new File(path))) {
+                File c = toCache(in, new File(path).getName());
+                JSObject r = new JSObject();
+                r.put("path", c.getAbsolutePath());
+                r.put("size", c.length());
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        }).start();
+    }
+
+    /** Deletes a temp file created above (only inside the app cache). */
+    @PluginMethod
+    public void deleteFile(PluginCall call) {
+        File f = new File(call.getString("path", ""));
+        boolean ok = false;
+        try {
+            if (f.getCanonicalPath().startsWith(getContext().getCacheDir().getCanonicalPath())) ok = f.delete();
+        } catch (Exception ignored) {}
+        JSObject r = new JSObject();
+        r.put("deleted", ok);
+        call.resolve(r);
     }
 
     private boolean granted() {

@@ -23,6 +23,8 @@ public class MainActivity extends BridgeActivity {
     /** GPX files shared to TrailMap (Share -> TrailMap) or opened with it. Files are read later, one at a time. */
     private void receive(Intent intent) {
         if (intent == null || intent.getAction() == null) return;
+        // Reopened from Recents: Android hands over the original share again. Don't import it twice.
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         ArrayList<Uri> uris = new ArrayList<>();
         String action = intent.getAction();
         if (Intent.ACTION_SEND.equals(action)) {
