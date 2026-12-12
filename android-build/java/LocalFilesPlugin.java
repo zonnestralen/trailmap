@@ -21,29 +21,51 @@ import java.nio.charset.StandardCharsets;
 @CapacitorPlugin(name = "LocalFiles")
 public class LocalFilesPlugin extends Plugin {
 
-    private static final java.util.List<JSObject> shared = new java.util.ArrayList<>();
+    private static final java.util.List<android.net.Uri> shared = new java.util.ArrayList<>();
     private static LocalFilesPlugin instance;
 
     @Override
     public void load() { instance = this; }
 
-    /** Called by MainActivity when a file is shared to / opened with TrailMap. */
-    static void addShared(String name, String text, String error) {
-        JSObject o = new JSObject();
-        o.put("name", name);
-        if (text != null) o.put("text", text);
-        if (error != null) o.put("error", error);
-        synchronized (shared) { shared.add(o); }
+    /** Called by MainActivity when files are shared to / opened with TrailMap. */
+    static void addShared(java.util.List<android.net.Uri> uris) {
+        synchronized (shared) { shared.addAll(uris); }
         if (instance != null) instance.notifyListeners("shared", new JSObject(), true);
     }
 
+    private String nameOf(android.net.Uri u) {
+        try (android.database.Cursor c = getContext().getContentResolver().query(u, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {}
+        String p = u.getLastPathSegment();
+        return p != null ? p : "shared.gpx";
+    }
+
+    /** Returns the next shared file (read now, one at a time) and how many are left. */
     @PluginMethod
     public void takeShared(PluginCall call) {
-        JSArray files = new JSArray();
-        synchronized (shared) { for (JSObject o : shared) files.put(o); shared.clear(); }
+        android.net.Uri u;
+        int left;
+        synchronized (shared) { u = shared.isEmpty() ? null : shared.remove(0); left = shared.size(); }
         JSObject r = new JSObject();
-        r.put("files", files);
-        call.resolve(r);
+        r.put("remaining", left);
+        if (u == null) { call.resolve(r); return; }
+        final android.net.Uri uri = u;
+        new Thread(() -> {
+            JSObject f = new JSObject();
+            f.put("name", nameOf(uri));
+            try (java.io.InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                f.put("text", new String(out.toByteArray(), StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                f.put("error", String.valueOf(e.getMessage()));
+            }
+            r.put("file", f);
+            call.resolve(r);
+        }).start();
     }
 
     private boolean granted() {

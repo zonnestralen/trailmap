@@ -15,7 +15,10 @@
 :root{--bg:#1f3a2e;--ink:#fff;--accent:#ff7a1a;--panel:rgba(20,30,25,.92);--sheet:#18231e;--rec:#e5484d}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:none}
-#map{position:fixed;inset:0;background:#dfe6dc}
+#map{position:fixed;inset:0;background:#f7f7f4}
+.fade{display:flex;align-items:center;gap:12px;margin:14px 4px 4px;font-size:15px}
+.fade input{flex:1;accent-color:var(--accent);height:32px}
+.fade output{min-width:3.5em;text-align:right;opacity:.8}
 .fab{position:fixed;right:calc(12px + env(safe-area-inset-right));width:52px;height:52px;border-radius:50%;border:0;background:var(--panel);color:#fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.35);z-index:1000;font-size:0}
 .fab svg{width:26px;height:26px}
 .fab:focus-visible,button:focus-visible{outline:3px solid var(--accent)}
@@ -116,6 +119,8 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <p class="note">Thunderforest maps need a free API key (Hobby plan, 150,000 tiles a month). Create an account at thunderforest.com and paste the key from your dashboard. One key works for all Thunderforest maps.</p>
     <div class="row"><input type="text" id="tfKey" placeholder="Thunderforest API key" autocomplete="off" spellcheck="false"><button class="btn" id="tfSave">Save</button></div>
   </div>
+  <label class="fade" for="fadeIn">Fade map <input type="range" id="fadeIn" min="0" max="70" step="5"> <output id="fadeOut"></output></label>
+  <p class="note">Fades the map so your tracks stand out.</p>
   <h2>Overlays</h2>
   <div class="opts" id="overOpts"></div>
 </div>
@@ -199,7 +204,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.7';
+const VERSION = 'v0.8';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -240,12 +245,13 @@ const DL_CAP = 4000, DL_PARALLEL = 2, AVG_KB = 25;
 const db = (() => {
   let p;
   const open = () => p || (p = new Promise((res, rej) => {
-    const r = indexedDB.open('trailmap', 2);
+    const r = indexedDB.open('trailmap', 3);
     r.onupgradeneeded = () => {
       const d = r.result, have = n => d.objectStoreNames.contains(n);
       if (!have('tiles')) d.createObjectStore('tiles');
       if (!have('areas')) d.createObjectStore('areas', {keyPath:'id'});
       if (!have('tracks')) d.createObjectStore('tracks', {keyPath:'id'});
+      if (!have('geom')) d.createObjectStore('geom', {keyPath:'id'});
     };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
@@ -264,8 +270,14 @@ const db = (() => {
     delArea: id => tx('areas', 'readwrite', s => s.delete(id)),
     clearMaps: () => Promise.all([tx('tiles', 'readwrite', s => s.clear()), tx('areas', 'readwrite', s => s.clear())]),
     tracks: () => tx('tracks', 'readonly', s => s.getAll()).then(a => a || []).catch(() => []),
-    putTracks: list => tx('tracks', 'readwrite', s => { list.forEach(t => s.put(t)); }),
-    delTrack: id => tx('tracks', 'readwrite', s => s.delete(id))
+    putTracks: list => tx('tracks', 'readwrite', s => { list.forEach(t => { const {visible, ...m} = t; s.put(m); }); }),
+    putTrackFull: (t, g) => open().then(d => new Promise((res, rej) => {
+      const x = d.transaction(['tracks', 'geom'], 'readwrite'); const {visible, ...m} = t;
+      x.objectStore('tracks').put(m); x.objectStore('geom').put(g);
+      x.oncomplete = res; x.onerror = () => rej(x.error); x.onabort = () => rej(x.error);
+    })),
+    getGeom: id => tx('geom', 'readonly', s => s.get(id)).catch(() => null),
+    delTrack: id => open().then(d => new Promise(res => { const x = d.transaction(['tracks', 'geom'], 'readwrite'); x.objectStore('tracks').delete(id); x.objectStore('geom').delete(id); x.oncomplete = res; x.onerror = res; }))
   };
 })();
 
@@ -306,6 +318,9 @@ let overOn = new Set(store.get('over', []));
 const baseDef = () => BASES.find(b => b.id === baseId);
 let catSel = baseDef().cat, pendingKeyLayer = null;
 
+let fade = store.get('fade', 0);
+function applyFade(){ for (const l of Object.values(baseLayers)) l.setOpacity(1 - fade / 100); $('fadeIn').value = fade; $('fadeOut').textContent = fade ? fade + '%' : 'off'; }
+$('fadeIn').oninput = e => { fade = +e.target.value; store.set('fade', fade); applyFade(); };
 function applyLayers(){
   for (const [id, l] of Object.entries(baseLayers)) (id === baseId) ? l.addTo(map) : map.removeLayer(l);
   for (const [id, l] of Object.entries(overLayers)) overOn.has(id) ? l.addTo(map) : map.removeLayer(l);
@@ -475,34 +490,116 @@ const statsHTML = (st, extra = []) => [
   [km(st.dist), 'distance'], [st.up != null ? st.up + ' m' : '–', 'ascent'], [st.down != null ? st.down + ' m' : '–', 'descent'], [st.max != null ? st.max + ' m' : '–', 'highest'], ...extra
 ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
 
-// ---------- GPX ----------
-const kids = (el, name) => [...el.children].filter(c => c.localName === name);
-const kidText = (el, name) => kids(el, name)[0]?.textContent.trim() || '';
-const ptOf = p => { const e = kids(p, 'ele')[0]; const v = e ? parseFloat(e.textContent) : NaN; return [+(+p.getAttribute('lat')).toFixed(6), +(+p.getAttribute('lon')).toFixed(6), isFinite(v) ? Math.round(v * 10) / 10 : null]; };
-function parseGPX(text, fname){
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new Error('not valid GPX');
-  const all = (el, n) => [...el.getElementsByTagNameNS('*', n)];
-  const out = [];
-  const firstTime = el => { const tm = all(el, 'time')[0]; const v = tm ? Date.parse(tm.textContent.trim()) : NaN; return isFinite(v) ? v : null; };
-  const md = all(doc, 'metadata')[0], docTime = md ? firstTime(md) : null;
-  for (const trk of all(doc, 'trk')){
-    const segs = all(trk, 'trkseg').map(s => all(s, 'trkpt').map(ptOf)).filter(s => s.length > 1);
-    if (segs.length) out.push({name:kidText(trk, 'name') || fname, segs, desc:kidText(trk, 'desc'), when:firstTime(trk) || docTime});
+// ---------- GPX core (runs in a background worker; also usable on the main thread) ----------
+// Tracks are stored as packed Float64Arrays (lat, lon, ele[, time]) per segment: compact and fast to store.
+function CORE(){
+  const R = 6371000, rad = d => d * Math.PI / 180;
+  const havP = (a1, o1, a2, o2) => { const dLat = rad(a2 - a1), dLon = rad(o2 - o1); const h = Math.sin(dLat/2)**2 + Math.cos(rad(a1)) * Math.cos(rad(a2)) * Math.sin(dLon/2)**2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const ent = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+  const tag = (s, n) => { const m = new RegExp('<(?:\\w+:)?' + n + '\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?' + n + '>').exec(s); return m ? ent(m[1]) : ''; };
+  const num = (s, re) => { const m = re.exec(s); return m ? parseFloat(m[1]) : NaN; };
+  const LAT = /\blat\s*=\s*["']([^"']+)/, LON = /\blon\s*=\s*["']([^"']+)/, ELE = /<(?:\w+:)?ele>\s*([^<]+)/, TIME = /<(?:\w+:)?time>\s*([^<]+)/;
+  function points(body, kind){ // -> {arr:number[], first time}
+    const re = new RegExp('<(?:\\w+:)?' + kind + '\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?' + kind + '>)', 'g');
+    const arr = []; let m, t0 = null;
+    while ((m = re.exec(body))){
+      const lat = num(m[1], LAT), lon = num(m[1], LON); if (!isFinite(lat) || !isFinite(lon)) continue;
+      const inner = m[2] || '', e = num(inner, ELE);
+      if (t0 == null){ const tm = TIME.exec(inner); if (tm){ const v = Date.parse(tm[1].trim()); if (isFinite(v)) t0 = v; } }
+      arr.push(lat, lon, isFinite(e) ? e : NaN);
+    }
+    return {arr, t0};
   }
-  for (const rte of all(doc, 'rte')){
-    const seg = all(rte, 'rtept').map(ptOf);
-    if (seg.length > 1) out.push({name:kidText(rte, 'name') || fname, segs:[seg], desc:kidText(rte, 'desc'), when:firstTime(rte) || docTime});
+  function parseGPX(text, fname){
+    if (!/<(?:\w+:)?gpx\b/.test(text)) throw new Error('not GPX');
+    const md = /<(?:\w+:)?metadata\b[\s\S]*?<\/(?:\w+:)?metadata>/.exec(text);
+    const mdt = md ? Date.parse(tag(md[0], 'time')) : NaN, docTime = isFinite(mdt) ? mdt : null;
+    const out = [], block = /<(?:\w+:)?(trk|rte)\b[^>]*>([\s\S]*?)<\/(?:\w+:)?\1>/g; let m;
+    while ((m = block.exec(text))){
+      const body = m[2], isTrk = m[1] === 'trk';
+      const cut = body.search(isTrk ? /<(?:\w+:)?trkseg\b/ : /<(?:\w+:)?rtept\b/), head = cut >= 0 ? body.slice(0, cut) : body;
+      const segs = []; let when = null;
+      if (isTrk){
+        const sre = /<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>/g; let s;
+        while ((s = sre.exec(body))){ const r = points(s[1], 'trkpt'); if (when == null) when = r.t0; if (r.arr.length >= 6) segs.push(Float64Array.from(r.arr)); }
+      } else { const r = points(body, 'rtept'); when = r.t0; if (r.arr.length >= 6) segs.push(Float64Array.from(r.arr)); }
+      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:3});
+    }
+    return out;
   }
-  return out;
+  function stats(segs, st){ // packed segs
+    let dist = 0, up = 0, down = 0, max = -Infinity, min = Infinity, n = 0, s0 = 90, w0 = 180, n0 = -90, e0 = -180;
+    for (const s of segs){
+      let ref = null;
+      for (let i = 0; i < s.length; i += st){
+        const la = s[i], lo = s[i+1], e = s[i+2]; n++;
+        if (la < s0) s0 = la; if (la > n0) n0 = la; if (lo < w0) w0 = lo; if (lo > e0) e0 = lo;
+        if (i) dist += havP(s[i-st], s[i-st+1], la, lo);
+        if (e === e){ if (e > max) max = e; if (e < min) min = e; if (ref == null) ref = e; else if (e - ref >= 5){ up += e - ref; ref = e; } else if (ref - e >= 5){ down += ref - e; ref = e; } }
+      }
+    }
+    const hasEle = isFinite(max);
+    return {dist, up:hasEle ? Math.round(up) : null, down:hasEle ? Math.round(down) : null, max:hasEle ? Math.round(max) : null, min:hasEle ? Math.round(min) : null, npts:n, bbox:[s0, w0, n0, e0]};
+  }
+  function simplify(s, st, tolM){ // Douglas-Peucker on one packed segment -> [[lat,lon],...]
+    const n = s.length / st; if (n <= 2) { const o = []; for (let i = 0; i < n; i++) o.push([s[i*st], s[i*st+1]]); return o; }
+    const k = Math.cos(rad(s[0])) , tol = tolM / 111320, tol2 = tol * tol, keep = new Uint8Array(n); keep[0] = keep[n-1] = 1;
+    const stack = [[0, n - 1]];
+    while (stack.length){
+      const [a, b] = stack.pop(); const ax = s[a*st+1] * k, ay = s[a*st], bx = s[b*st+1] * k, by = s[b*st];
+      const dx = bx - ax, dy = by - ay, l2 = dx*dx + dy*dy; let md = -1, mi = -1;
+      for (let i = a + 1; i < b; i++){
+        const px = s[i*st+1] * k, py = s[i*st]; let u = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        const ex = ax + u * dx - px, ey = ay + u * dy - py, d2 = ex*ex + ey*ey; if (d2 > md){ md = d2; mi = i; }
+      }
+      if (md > tol2){ keep[mi] = 1; stack.push([a, mi], [mi, b]); }
+    }
+    const o = []; for (let i = 0; i < n; i++) if (keep[i]) o.push([+s[i*st].toFixed(6), +s[i*st+1].toFixed(6)]);
+    return o;
+  }
+  function analyse(tr){ // add stats, display geometry and duplicate signature
+    const st = tr.stride, S = stats(tr.segs, st), f = tr.segs[0];
+    return Object.assign(S, {disp:tr.segs.map(s => simplify(s, st, 5)), sig:`${tr.name}|${f[0].toFixed(6)}|${f[1].toFixed(6)}|${S.npts}`});
+  }
+  return {parseGPX, analyse, stats};
 }
-function toGPX(t){
+const core = CORE();
+// Background worker: parse + analyse one file per message
+let worker = null, wSeq = 0; const wWait = new Map();
+function getWorker(){
+  if (worker) return worker;
+  try {
+    const src = `const core=(${CORE.toString()})();onmessage=e=>{const {id,name,text}=e.data;try{const found=core.parseGPX(text,name).map(t=>Object.assign(t,core.analyse(t)));postMessage({id,found},found.flatMap(t=>t.segs.map(s=>s.buffer)))}catch(err){postMessage({id,error:String(err&&err.message||err)})}}`;
+    worker = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})));
+    worker.onmessage = e => { const w = wWait.get(e.data.id); wWait.delete(e.data.id); w && w(e.data); };
+  } catch(e){ worker = false; }
+  return worker;
+}
+function parseFile(name, text){
+  const w = getWorker();
+  if (!w) { try { return Promise.resolve({found:core.parseGPX(text, name).map(t => Object.assign(t, core.analyse(t)))}); } catch(e){ return Promise.resolve({error:String(e.message)}); } }
+  return new Promise(res => { const id = ++wSeq; wWait.set(id, res); w.postMessage({id, name, text}); });
+}
+// Unpack stored geometry to [[lat, lon, ele|null, time?], ...] per segment
+const unpack = (segs, st) => segs.map(s => { const o = []; for (let i = 0; i < s.length; i += st){ const p = [s[i], s[i+1], s[i+2] === s[i+2] ? s[i+2] : null]; if (st > 3) p.push(s[i+3]); o.push(p); } return o; });
+const pack = segs => { const st = segs.some(s => s.some(p => p[3])) ? 4 : 3; return {stride:st, segs:segs.map(s => { const a = new Float64Array(s.length * st); s.forEach((p, i) => { a[i*st] = p[0]; a[i*st+1] = p[1]; a[i*st+2] = p[2] ?? NaN; if (st > 3) a[i*st+3] = p[3] || 0; }); return a; })}; };
+const geomCache = new Map();
+async function getSegs(t){
+  if (geomCache.has(t.id)) return geomCache.get(t.id);
+  const g = await db.getGeom(t.id); if (!g) return [];
+  const segs = unpack(g.segs, g.stride);
+  geomCache.set(t.id, segs); if (geomCache.size > 4) geomCache.delete(geomCache.keys().next().value);
+  return segs;
+}
+
+function toGPX(t, segs){
   const pts = s => s.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : ''}</trkpt>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(t.name)}</name>${t.segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk></gpx>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(t.name)}</name>${segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk></gpx>`;
 }
 const fileName = n => (n.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'track').slice(0, 60) + '.gpx';
 async function exportTrack(t){
-  const gpx = toGPX(t), name = fileName(t.name);
+  const gpx = toGPX(t, await getSegs(t)), name = fileName(t.name);
   if (FS && SHARE){
     try {
       const r = await FS.writeFile({path:name, data:gpx, directory:'CACHE', encoding:'utf8'});
@@ -515,37 +612,58 @@ async function exportTrack(t){
 
 // ---------- tracks ----------
 let tracks = [], selId = store.get('selTrack', null), followId = store.get('followTrack', null);
+let hidden = new Set(store.get('hidden', []));
+const saveHidden = () => store.set('hidden', [...hidden]);
 const lines = new Map();
 const COL = {imp:'#c2185b', rec:'#1565c0', sel:'#ff7a1a'};
+const bboxLL = b => [[b[0], b[1]], [b[2], b[3]]];
 function drawTrack(t){
   lines.get(t.id)?.remove(); lines.delete(t.id);
-  if (!t.visible && t.id !== selId) return;
+  if (!t.visible && t.id !== selId && t.id !== followId) return;
   const sel = t.id === selId || t.id === followId;
-  const l = L.polyline(t.segs.map(s => s.map(p => [p[0], p[1]])), {renderer:trackRenderer, color:sel ? COL.sel : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85});
+  const l = L.polyline(t.disp, {renderer:trackRenderer, color:sel ? COL.sel : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85});
   l.on('click', () => { selectTrack(t.id); openSheet('tracks'); });
   l.addTo(map); lines.set(t.id, l);
   if (sel) l.bringToFront();
 }
 const redrawAll = () => tracks.forEach(drawTrack);
-async function loadTracks(){ tracks = await db.tracks(); redrawAll(); }
-
-// Same track imported twice? Compare name, first point and point count.
-const sig = t => { const f = t.segs[0][0]; return `${t.name}|${f[0]}|${f[1]}|${t.segs.reduce((n, s) => n + s.length, 0)}`; };
-async function importTexts(files){ // files: [{name, text}]
-  const have = new Set(tracks.map(sig)), added = [];
-  let bad = 0, dup = 0;
-  for (const f of files){
-    try {
-      const found = parseGPX(f.text, f.name.replace(/\.[^.]+$/, ''));
-      if (!found.length) bad++;
-      for (const t of found){
-        const s = sig(t); if (have.has(s)){ dup++; continue; } have.add(s);
-        added.push({id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), name:t.name, desc:t.desc, file:f.name, segs:t.segs, src:'imp', when:t.when || null, date:Date.now(), ...trackStats(t.segs)});
-      }
-    } catch(err){ bad++; }
+async function loadTracks(){
+  tracks = await db.tracks();
+  // One-time upgrade of tracks saved by v0.4-v0.7 (full geometry inside the track record)
+  const old = tracks.filter(t => t.segs);
+  if (old.length){
+    if (!store.get('hidden', null)) old.forEach(t => { if (t.visible === false) hidden.add(t.id); });
+    for (const t of old){
+      const g = pack(t.segs), A = core.analyse({name:t.name, ...g});
+      delete t.segs; Object.assign(t, A);
+      await db.putTrackFull(t, {id:t.id, ...g});
+      await new Promise(r => setTimeout(r));
+    }
+    saveHidden();
   }
-  added.forEach(t => t.visible = inRange(t));
-  if (added.length){ await db.putTracks(added); tracks.push(...added); added.forEach(drawTrack); }
+  tracks.forEach(t => t.visible = !hidden.has(t.id));
+  redrawAll();
+}
+
+async function importTexts(files){ // files: [{name, text}] or async iterator of them
+  const have = new Set(tracks.map(t => t.sig)), added = [];
+  let bad = 0, dup = 0, nf = 0, total = files.length ?? '?';
+  const prog = () => $('importNote').textContent = $('listNote').textContent = `Importing ${nf}${total !== '?' ? '/' + total : ''} file(s)… ${added.length} new track(s) so far`;
+  for await (const f of files){
+    nf++; prog();
+    const r = await parseFile(f.name.replace(/\.[^.]+$/, ''), f.text);
+    if (r.error || !r.found?.length){ bad++; continue; }
+    const batch = [];
+    for (const tr of r.found){
+      if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
+      const {segs, stride, ...meta} = tr;
+      const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
+      t.visible = inRange(t); if (!t.visible) hidden.add(t.id);
+      batch.push([t, {id:t.id, segs, stride}]);
+    }
+    for (const [t, g] of batch){ await db.putTrackFull(t, g); tracks.push(t); added.push(t); drawTrack(t); }
+  }
+  saveHidden();
   const shown = added.filter(t => t.visible).length;
   let msg = `Imported ${added.length} new track(s)`;
   if (dup) msg += `, skipped ${dup} already imported`;
@@ -556,7 +674,8 @@ async function importTexts(files){ // files: [{name, text}]
   const vis = added.filter(t => t.visible);
   if (vis.length){
     if (added.length === 1) selectTrack(added[0].id);
-    map.fitBounds(L.latLngBounds(vis.flatMap(t => t.segs.flat().map(p => [p[0], p[1]]))), {padding:[30, 30]});
+    const b = L.latLngBounds(bboxLL(vis[0].bbox)); vis.forEach(t => b.extend(bboxLL(t.bbox)));
+    map.fitBounds(b, {padding:[30, 30]});
   }
   renderTrackList();
 }
@@ -564,8 +683,9 @@ $('btnImport').onclick = () => $('fileIn').click();
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
-  $('importNote').textContent = `Reading ${files.length} file(s)…`;
-  importTexts(await Promise.all(files.map(async f => ({name:f.name, text:await f.text()}))));
+  // read lazily, one file at a time
+  const it = { length:files.length, async *[Symbol.asyncIterator](){ for (const f of files) yield {name:f.name, text:await f.text()}; } };
+  importTexts(it);
 };
 
 // One-tap Locus import (Android app): newest GPX from the first folder that has one.
@@ -596,17 +716,24 @@ $('btnLocus').onclick = async () => {
   } catch(e){ $('importNote').textContent = 'Locus import failed: ' + (e?.message || e); }
 };
 
-// Files shared to TrailMap (Share -> TrailMap, or "open with")
+// Files shared to TrailMap (Share -> TrailMap, or "open with"): fetched one at a time
+let sharing = false;
 async function takeShared(){
-  if (!LF?.takeShared) return;
+  if (!LF?.takeShared || sharing) return;
+  sharing = true;
   try {
-    const {files} = await LF.takeShared();
-    if (!files?.length) return;
-    const ok = files.filter(f => f.text != null), failed = files.filter(f => f.text == null);
+    const first = await LF.takeShared();
+    if (!first?.file) return;
     openSheet('import');
-    if (ok.length){ $('importNote').textContent = `Importing ${ok.length} shared file(s)…`; await importTexts(ok); }
-    if (failed.length) $('importNote').textContent += ` Couldn't read: ${failed.map(f => f.name).join(', ')}.`;
+    const failed = [];
+    const it = { length:(first.remaining || 0) + 1, async *[Symbol.asyncIterator](){
+      let r = first;
+      while (r?.file){ if (r.file.text != null) yield r.file; else failed.push(r.file.name); r = await LF.takeShared(); }
+    } };
+    await importTexts(it);
+    if (failed.length) $('importNote').textContent += ` Couldn't read: ${failed.join(', ')}.`;
   } catch(e){ $('importNote').textContent = 'Shared file import failed: ' + (e?.message || e); }
+  finally { sharing = false; }
 }
 try { LF?.addListener?.('shared', takeShared); } catch(e){}
 
@@ -624,11 +751,11 @@ function renderRanges(){
   const n = tracks.filter(t => t.visible).length, undated = tracks.filter(t => !t.when && t.src !== 'rec').length;
   $('rangeNote').textContent = tracks.length ? `${n} of ${tracks.length} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${undated} track(s) have no date in the GPX; they count by import date.` : '') : '';
 }
-$('ranges').onclick = async e => {
+$('ranges').onclick = e => {
   const b = e.target.closest('[data-range]'); if (!b) return;
   range = b.dataset.range; store.set('range', range);
-  tracks.forEach(t => t.visible = inRange(t));
-  await db.putTracks(tracks); redrawAll(); renderTrackList();
+  tracks.forEach(t => { const v = inRange(t); if (v !== t.visible){ t.visible = v; v ? hidden.delete(t.id) : hidden.add(t.id); drawTrack(t); } });
+  saveHidden(); renderTrackList();
 };
 
 let listLimit = 20;
@@ -644,21 +771,30 @@ function renderTrackList(){
     (list.length > shown.length ? (q ? `<p class="note">Showing 150 of ${list.length}. Search more precisely.</p>` : `<div class="row"><button class="btn ghost sm" id="moreTracks">Show more (${list.length - shown.length} older)</button></div>`) : '');
 }
 $('trackSearch').oninput = renderTrackList;
-const setVisible = async (id, vis) => { const t = tracks.find(x => x.id === id); t.visible = vis; await db.putTracks([t]); drawTrack(t); renderTrackList(); };
-$('trackList').onclick = async e => {
+const setVisible = (id, vis) => { const t = tracks.find(x => x.id === id); t.visible = vis; vis ? hidden.delete(id) : hidden.add(id); saveHidden(); drawTrack(t); renderTrackList(); };
+$('trackList').onclick = e => {
   if (e.target.id === 'moreTracks'){ listLimit += 30; renderTrackList(); return; }
   const v = e.target.closest('[data-vis]');
-  if (v){ await setVisible(v.dataset.vis, v.checked); return; }
+  if (v){ setVisible(v.dataset.vis, v.checked); return; }
   const g = e.target.closest('[data-tog]');
-  if (g){ const t = tracks.find(x => x.id === g.dataset.tog); await setVisible(t.id, !t.visible); return; }
+  if (g){ const t = tracks.find(x => x.id === g.dataset.tog); setVisible(t.id, !t.visible); return; }
   const s = e.target.closest('[data-sel]');
   if (s){ selectTrack(s.dataset.sel); sheets.tracks.scrollTo({top:0, behavior:'smooth'}); }
 };
 
+let selProfile = null; // {id, pts:[[dist, ele]], total}
 function selectTrack(id){
   const prev = selId; selId = id; store.set('selTrack', id);
   [prev, id].forEach(x => { const t = tracks.find(y => y.id === x); if (t) drawTrack(t); });
   renderSelected(); renderTrackList();
+}
+async function loadProfile(t){
+  const segs = await getSegs(t); const pts = []; let d = 0;
+  segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2]]); }));
+  // keep at most ~1500 points for drawing
+  const step = Math.max(1, Math.floor(pts.length / 1500));
+  selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d};
+  drawProfile();
 }
 function renderSelected(){
   const t = tracks.find(x => x.id === selId);
@@ -670,28 +806,28 @@ function renderSelected(){
   $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : 'Follow this track'}</button>
     <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>
     <button class="btn ghost sm" data-a="close">Close</button><button class="btn ghost sm" data-a="del">Delete</button>`;
-  requestAnimationFrame(drawProfile);
+  if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
 }
 $('selBtns').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   const t = tracks.find(x => x.id === selId); if (!t) return;
   const a = b.dataset.a;
-  if (a === 'zoom'){ map.fitBounds(lines.get(t.id)?.getBounds() || L.latLngBounds(t.segs.flat().map(p => [p[0], p[1]])), {padding:[30, 30]}); openSheet(null); }
+  if (a === 'zoom'){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
   if (a === 'export') exportTrack(t);
   if (a === 'close'){ selId = null; store.del('selTrack'); drawTrack(t); renderSelected(); renderTrackList(); }
   if (a === 'follow'){
     const prev = followId; followId = followId === t.id ? null : t.id; store.set('followTrack', followId);
     [prev, t.id].forEach(x => { const y = tracks.find(z => z.id === x); if (y) drawTrack(y); });
-    prepFollow(); renderSelected();
+    await prepFollow(); renderSelected();
     if (followId && watchId === null) startGPS();
-    if (followId){ map.fitBounds(lines.get(t.id).getBounds(), {padding:[30, 30]}); openSheet(null); }
+    if (followId){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
     updateGpsBox();
   }
   if (a === 'del'){
     if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm delete'; b.className = 'btn red sm'; return; }
-    await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id);
-    tracks = tracks.filter(x => x.id !== t.id);
-    if (followId === t.id){ followId = null; store.del('followTrack'); prepFollow(); }
+    await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); geomCache.delete(t.id);
+    tracks = tracks.filter(x => x.id !== t.id); hidden.delete(t.id); saveHidden();
+    if (followId === t.id){ followId = null; store.del('followTrack'); await prepFollow(); }
     selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
   }
 };
@@ -702,10 +838,12 @@ function drawProfile(){
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
-  const pts = []; let d = 0;
-  t.segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2]]); }));
-  if (pts.length < 2){ g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '13px system-ui'; g.fillText('No elevation data in this track', 8, H / 2); return; }
-  const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = Math.max(hi - lo, 20), L0 = 38, B = 16;
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '13px system-ui';
+  if (!selProfile || selProfile.id !== t.id){ g.fillText('Loading profile…', 8, H / 2); return; }
+  const pts = selProfile.pts, d = selProfile.total;
+  if (pts.length < 2){ g.fillText('No elevation data in this track', 8, H / 2); return; }
+  let lo = Infinity, hi = -Infinity; for (const p of pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  const span = Math.max(hi - lo, 20), L0 = 38, B = 16;
   const X = v => L0 + v / d * (W - L0 - 4), Y = v => 6 + (1 - (v - lo) / span) * (H - B - 10);
   g.beginPath(); g.moveTo(X(0), H - B); pts.forEach(p => g.lineTo(X(p[0]), Y(p[1]))); g.lineTo(X(d), H - B); g.closePath();
   g.fillStyle = 'rgba(255,122,26,.25)'; g.fill();
@@ -718,12 +856,13 @@ addEventListener('resize', () => requestAnimationFrame(drawProfile));
 
 // Following: distance along track and off-track distance
 let followPts = null, progress = null;
-function prepFollow(){
+async function prepFollow(){
   const t = tracks.find(x => x.id === followId);
   followPts = null; progress = null;
   if (!t) return;
+  const segs = await getSegs(t);
   const flat = []; let d = 0;
-  t.segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); flat.push([p[0], p[1], d]); }));
+  segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); flat.push([p[0], p[1], d]); }));
   followPts = {pts:flat, total:d, name:t.name};
 }
 function nearest(lat, lon){
@@ -829,8 +968,9 @@ async function recStop(save){
   const segs = rec.segs.filter(s => s.length > 1);
   if (save && segs.length){
     const d = new Date(rec.start);
-    const t = {id:'rec-' + rec.start, name:`Recording ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`, segs, src:'rec', visible:true, when:rec.start, date:rec.start, durationMs:recElapsed(), ...trackStats(segs)};
-    await db.putTracks([t]); tracks.push(t); drawTrack(t); selectTrack(t.id);
+    const g = pack(segs), name = `Recording ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`;
+    const t = {id:'rec-' + rec.start, name, src:'rec', visible:true, when:rec.start, date:rec.start, durationMs:recElapsed(), ...core.analyse({name, ...g})};
+    await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden(); drawTrack(t); selectTrack(t.id);
   }
   rec = null; store.del('rec'); drawRec(); renderRec(); renderTrackList();
 }
@@ -865,9 +1005,9 @@ setInterval(() => { if (rec?.state === 'on') renderRecStats(); }, 1000);
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
 addEventListener('online', net); addEventListener('offline', net); net();
 
-applyLayers(); renderAreas();
-loadTracks().then(() => {
-  prepFollow(); updateGpsBox(); takeShared();
+applyLayers(); applyFade(); renderAreas();
+loadTracks().then(async () => {
+  await prepFollow(); updateGpsBox(); takeShared();
   if (rec){
     if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
     drawRec(); renderRec(); $('recNote').textContent = 'A recording was interrupted. Resume it, or stop & save.';
