@@ -1401,8 +1401,6 @@ loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('
 });
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.serviceWorker.register('sw.js').catch(() => {});
-}
-
 // ---------- heart rate from watch (BLE Heart Rate Service) ----------
 (() => {
   const HR = plugin('HeartRate'), btn = $('btnHr'), pill = $('hrPill'), sheet = $('hrSheet');
@@ -1447,6 +1445,8 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
     const d = found.find(x => x.id === b.dataset.hr) || saved; HR.stopScan(); connect(d); };
   window.hrNow = () => (on && Date.now() - last < 5000) ? +$('hrBpm').textContent || null : null; // for later: HR in recorded tracks
 })();
+
+}
 </script>
 </body>
 </html>
