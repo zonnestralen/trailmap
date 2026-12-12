@@ -109,6 +109,7 @@ public class HeartRatePlugin extends Plugin {
         scanner = adapter().getBluetoothLeScanner();
         if (scanner == null) { call.reject("Bluetooth scanner not available"); return; }
         final Set<String> seen = new HashSet<>();
+        final boolean all = Boolean.TRUE.equals(call.getBoolean("all", false));
         scanCb = new ScanCallback() {
             @Override public void onScanResult(int type, ScanResult r) {
                 BluetoothDevice d = r.getDevice();
@@ -116,7 +117,12 @@ public class HeartRatePlugin extends Plugin {
                 String n = null;
                 try { n = d.getName(); } catch (SecurityException ignored) {}
                 if (n == null && r.getScanRecord() != null) n = r.getScanRecord().getDeviceName();
+                boolean hr = false;
+                if (r.getScanRecord() != null && r.getScanRecord().getServiceUuids() != null)
+                    for (ParcelUuid u : r.getScanRecord().getServiceUuids()) if (HR_SERVICE.equals(u.getUuid())) hr = true;
+                if (all && n == null && !hr) { seen.remove(d.getAddress()); return; } // skip anonymous noise
                 JSObject o = new JSObject();
+                o.put("hr", hr || !all);
                 o.put("id", d.getAddress());
                 o.put("name", n == null ? "Heart rate sensor" : n);
                 o.put("rssi", r.getRssi());
@@ -125,7 +131,7 @@ public class HeartRatePlugin extends Plugin {
             @Override public void onScanFailed(int code) { state("scanfail:" + code); }
         };
         List<ScanFilter> f = new ArrayList<>();
-        f.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(HR_SERVICE)).build());
+        if (!all) f.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(HR_SERVICE)).build());
         ScanSettings s = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
         // A watch already connected to this phone (e.g. by TrailMap or Pulse) stops advertising, so list those too.
         try {
@@ -144,7 +150,8 @@ public class HeartRatePlugin extends Plugin {
         } catch (Exception ignored) {}
         scanner.startScan(f, s, scanCb);
         state("scanning");
-        main.postDelayed(this::stopScanInternal, 12000);
+        main.removeCallbacksAndMessages(null);
+        main.postDelayed(this::stopScanInternal, all ? 20000 : 12000);
         call.resolve();
     }
 

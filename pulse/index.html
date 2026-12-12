@@ -70,7 +70,7 @@ button.ghost{background:rgba(255,255,255,.1)}
   <h2>Watch</h2>
   <p class="note" id="note">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
   <div id="list"></div>
-  <div class="row"><button id="scan">Search</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="close">Close</button></div>
+  <div class="row"><button id="scan">Search</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="close">Close</button></div>
   <p class="note" style="margin-top:14px">min / avg / max are for this session. The screen stays on while Pulse is open.</p>
   <div class="upd"><span class="note" id="ver"></span><button class="ghost" id="updCheck">Check for updates</button><span class="note" id="updRes"></span></div>
 </div>
@@ -98,7 +98,8 @@ const sub = (t, cls) => { $('sub').textContent = t; if (cls !== undefined) $('do
 
 function render(){
   $('stop').style.display = on ? '' : 'none';
-  $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}</small></button>`).join('')
+  found.sort((a, b) => (b.hr !== false) - (a.hr !== false) || (b.rssi || -999) - (a.rssi || -999));
+  $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}${d.hr === false ? ' · no heart rate advertised' : d.hr ? ' · heart rate ✓' : ''}</small></button>`).join('')
     || (saved ? `<button class="opt sel" data-id="${saved.id}">${esc(saved.name)}<small>last used</small></button>` : '');
 }
 async function connect(d){
@@ -107,11 +108,11 @@ async function connect(d){
   saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; sum = n = 0; mn = Infinity; mx = -Infinity;
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
-async function scan(){
-  found = []; render();
+async function scan(all){
+  all = all === true; found = []; render();
   if (!HR){ $('note').textContent = 'Bluetooth only works in the installed Android app.'; return; }
   $('note').textContent = 'Starting search…';
-  try{ await HR.scan(); }catch(e){ $('note').textContent = e.message || String(e); showErr(e.message || String(e)); }
+  try{ await HR.scan({all}); }catch(e){ $('note').textContent = e.message || String(e); showErr(e.message || String(e)); }
 }
 
 if (HR){
@@ -126,7 +127,7 @@ if (HR){
   HR.addListener('state', d => {
     if (d.state.startsWith('scan')) {
       $('note').textContent = d.state === 'scanning' ? 'Searching…' : d.state === 'scanstop'
-        ? (found.length ? 'Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?') : 'Search failed (' + d.state + ')';
+        ? (found.length ? 'Search finished. Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?') : 'Search failed (' + d.state + ')';
       return;
     }
     if (!on) return;
@@ -166,7 +167,8 @@ setInterval(() => {
 addEventListener('resize', draw);
 
 $('btnDev').onclick = () => { openSheet(); if (!on) scan(); };
-$('scan').onclick = scan;
+$('scan').onclick = () => scan(false);
+$('scanAll').onclick = () => scan(true);
 $('close').onclick = closeSheet; scrim.onclick = closeSheet;
 $('stop').onclick = async () => { await HR?.disconnect(); on = false; $('dev').textContent = 'No watch connected'; $('bpm').textContent = '--'; sub('Disconnected', ''); closeSheet(); };
 $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan(); connect(d); };
