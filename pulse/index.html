@@ -65,40 +65,21 @@ select{min-height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.2);
 #sheet2.open{transform:none}
 #sheet2 h2{margin:0 0 8px;font-size:19px}
 #tabs{align-items:center}
-#btnTurn{margin-left:auto;min-height:32px;padding:0 12px;border-radius:999px;font-size:13px;background:rgba(255,255,255,.08)}
-#mini{display:none;font:800 30px/1 system-ui;font-variant-numeric:tabular-nums;align-items:center;gap:8px}
-#mini small{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px}
-body.gmode #big,body.gmode #zBar,body.gmode #zTimes,body.gmode .stats,body.gmode #sub{display:none !important}
-body.gmode #mini{display:flex}
-body.gmode header .dev{display:none}
-body.gmode #btnDev{margin-left:auto}
-body.gmode main{display:flex;flex-direction:column}
-body.gmode #right{flex:1;display:flex;flex-direction:column;gap:6px;min-height:0;overflow:visible}
-body.gmode #graphBox{flex:1;height:auto;min-height:0}
-body.gmode #acts button{min-height:38px}
+#btnTurn{white-space:nowrap;margin-left:auto;min-height:32px;padding:0 12px;border-radius:999px;font-size:13px;background:rgba(255,255,255,.08)}
+body.gfull header,body.gfull #big,body.gfull #sub,body.gfull #acts,body.gfull #lapInfo,body.gfull #recInfo,body.gfull #zBar,body.gfull #zTimes,body.gfull .stats{display:none !important}
+body.gfull #graphBox{position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);top:0;bottom:0;border-radius:0;height:auto;min-height:0;padding:6px 12px 4px;z-index:5;background:var(--bg)}
+.gx{display:none !important}
+body.gfull .gx{display:inline-flex !important;align-items:center}
+#gMini{font:800 30px/1 system-ui;font-variant-numeric:tabular-nums;align-items:center;gap:6px;margin-right:8px}
+#gMini small{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:#6b6b73}
+#gRec{font-size:13px;opacity:.9;margin-left:6px}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9}
 #scrim.open{display:block}
-@media (orientation:landscape){
-  main{flex-direction:row;flex-wrap:wrap}
-  header{width:100%}
-  #big{flex:1 1 45%}
-  main{flex-wrap:nowrap;display:grid;grid-template-columns:1fr 1.1fr;grid-template-rows:auto minmax(0,1fr);gap:6px 16px}
-  header{grid-column:1 / 3}
-  #big{min-height:0}
-  #right{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;overflow:auto}
-  #graphBox{height:auto;flex:1 0 235px}
-  #acts button{min-height:40px}
-  #sub{flex:none;min-height:18px}
-  .stats b{font-size:18px}
-  #bpm{font-size:min(13vw,40vh)}
-  #heart{font-size:min(6vw,10vh)}
-  #unit{font-size:min(3.5vw,6vh)}
-}
 </style>
 </head>
 <body>
 <main>
-  <header><span class="dot" id="dot"></span><span id="mini"><span id="mBpm">--</span><small id="mZone">--</small></span><span class="dev" id="dev">No watch connected</span><button class="ghost" id="btnDev">Watch</button></header>
+  <header><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span><button class="ghost" id="btnDev">Watch</button></header>
   <div id="big"><span id="bpm">--</span><div id="lab"><span id="heart">♥</span><span id="unit">bpm</span><span id="zone">--</span></div></div>
   <div id="right">
     <div id="sub">Tap Watch to connect</div>
@@ -241,9 +222,10 @@ function zoneTable(){
 }
 function showZone(b){
   const z = zoneOf(b), el = $('zone');
-  $('mBpm').textContent = b; const mz = $('mZone'); mz.textContent = z ? ZONES[z-1].n : '<Z1'; mz.style.background = zColor(z); mz.style.color = z === 3 || z === 4 ? '#111' : '#fff'; $('mBpm').style.color = zColor(z) === '#6b6b73' ? '#fff' : zColor(z);
+  if (document.body.classList.contains('gfull')){ const g = $('gMini'); if (g) g.firstChild.textContent = b; }
   el.textContent = z ? `${ZONES[z-1].n} · ${ZONES[z-1].name}` : `below Z1`;
   el.style.background = zColor(z); el.style.color = z === 3 || z === 4 ? '#111' : '#fff';
+  const gz = $('gZone'); if (gz){ gz.textContent = el.textContent; gz.style.cssText = el.style.cssText; }
   $('heart').style.color = zColor(z);
 }
 function zoneBar(){
@@ -256,10 +238,13 @@ function zoneBar(){
 // ---------- graph ----------
 const WINS = [60000, 120000, 300000, 600000, 1800000];
 let win = store.get('win', 60000); if (!WINS.includes(win)) win = 60000;
-function tabs(){ $('tabs').innerHTML = WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}">${w/60000}m</button>`).join('') + `<button id="btnTurn">${gmode ? '⤡ Normal' : '⤢ Big graph'}</button>`; $('rngL').textContent = '−' + (win/60000) + ' min'; }
+function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" style="${$('zone').style.cssText}">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}">${w/60000}m</button>`).join('') + `<button class="tab gx" id="gLap">Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win/60000) + ' min'; }
 let gmode = false;
-function setG(v){ gmode = v; document.body.classList.toggle('gmode', v); HR?.orient?.({landscape: v})?.catch?.(() => {}); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
-$('tabs').onclick = e => { if (e.target.closest('#btnTurn')) { setG(!gmode); return; } const b = e.target.closest('[data-w]'); if (!b) return; win = +b.dataset.w; store.set('win', win); tabs(); draw(); };
+function setG(v){ gmode = v; HR?.orient?.({landscape: v, portrait: !v})?.catch?.(() => {}); if (!HR) { document.body.classList.toggle('gfull', v); tabs(); draw(); } }
+const landMQ = matchMedia('(orientation: landscape)');
+function applyFull(){ document.body.classList.toggle('gfull', landMQ.matches); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
+landMQ.addEventListener ? landMQ.addEventListener('change', applyFull) : landMQ.addListener(applyFull);
+$('tabs').onclick = e => { if (e.target.closest('#btnTurn')) { setG(!document.body.classList.contains('gfull')); return; } if (e.target.closest('#gLap')) { $('btnLap').click(); return; } const b = e.target.closest('[data-w]'); if (!b) return; win = +b.dataset.w; store.set('win', win); tabs(); draw(); };
 const cv = $('graph'), cx = cv.getContext('2d');
 function draw(){
   const dpr = devicePixelRatio || 1, r = cv.getBoundingClientRect();
@@ -344,6 +329,7 @@ $('btnLap').onclick = () => {
 let rec = null; const recLog = store.get('rec', []);
 const atTime = t => { let best = null; for (const p of hist) { if (p[0] >= t){ best = p; break; } } return best; };
 function recTick(){
+  const gr = $('gRec'); if (gr) gr.textContent = rec ? 'Recovery ' + Math.max(0, 60 - Math.floor((Date.now() - rec.t0) / 1000)) + ' s' : '';
   if (!rec){ return; }
   const now = Date.now(), el = (now - rec.t0) / 1000;
   const end = atTime(rec.t0 + 60000);
@@ -378,8 +364,9 @@ scrim.addEventListener('click', () => sheet2.classList.remove('open'));
 let alHi = store.get('alHi', 0), alLo = store.get('alLo', 0), alSnd = store.get('alSnd', true);
 $('alHi').value = alHi; $('alLo').value = alLo; $('alSnd').checked = alSnd;
 function pushAlarm(){
-  const hi = alHi ? bound(alHi) : 0, lo = alLo ? bound(alLo - 1) : 0;   // above Zk = from Z(k+1) lower bound; below Zk = under Zk lower bound
-  $('alNote').textContent = (hi || lo ? `Alarm ${hi ? 'at ' + hi + ' bpm or more' : ''}${hi && lo ? ', and ' : ''}${lo ? 'under ' + lo + ' bpm' : ''}. ` : 'Alarm off. ') + 'Vibrates (and beeps) after 5 s outside the range, then every 30 s while it lasts. Works with the screen off. "Too low" only starts once you\'ve been above it.';
+  let hi = alHi ? bound(alHi) : 0, lo = alLo ? bound(alLo - 1) : 0, clash = hi && lo && lo >= hi;
+  if (clash) lo = 0;   // above Zk = from Z(k+1) lower bound; below Zk = under Zk lower bound
+  $('alNote').textContent = (clash ? '"Too low" must be below "Too high" – too-low alarm is off. ' : '') + (hi || lo ? `Alarm ${hi ? 'at ' + hi + ' bpm or more' : ''}${hi && lo ? ', and ' : ''}${lo ? 'under ' + lo + ' bpm' : ''}. ` : 'Alarm off. ') + 'Vibrates (and beeps) after 5 s outside the range, then every 30 s while it lasts (too low: max 3 times until you\'re back above). Works with the screen off and on silent. "Too low" only starts once you\'ve been above it.';
   HR?.setAlarm?.({hi, lo, hiText: alHi ? 'above Z' + alHi : '', loText: alLo ? 'below Z' + alLo : '', sound: alSnd}).catch?.(() => {});
 }
 $('alHi').onchange = () => { alHi = +$('alHi').value; store.set('alHi', alHi); pushAlarm(); };
@@ -410,7 +397,7 @@ setTimeout(() => checkUpdate(true), 3000);
 $('inMax').value = hrMax; $('inRest').value = hrRest;
 const setZ = () => { const a = +$('inMax').value, b = +$('inRest').value; if (a > b + 30 && a <= 240 && b >= 25){ hrMax = a; hrRest = b; store.set('max', a); store.set('rest', b); zoneTable(); draw(); pushAlarm(); if (hist.length) showZone(hist[hist.length-1][1]); } };
 $('inMax').onchange = $('inRest').onchange = setZ;
-zoneTable(); tabs(); zoneBar(); draw(); pushAlarm();
+zoneTable(); applyFull(); zoneBar(); draw(); pushAlarm();
 
 // reconnect to the last watch on start
 if (saved && HR) { $('dev').textContent = saved.name; connect(saved); }

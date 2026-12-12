@@ -67,10 +67,9 @@ public class HeartRatePlugin extends Plugin {
     private static final ArrayDeque<long[]> buf = new ArrayDeque<>();
     private long lastNote = 0;
     // zone alarm (evaluated here so it also works with the screen off)
-    private int alarmHi = 0, alarmLo = 0;      // bpm thresholds, 0 = off
+    private final AlarmLogic alarm = new AlarmLogic();
     private String hiText = "", loText = "";
-    private boolean alarmSound = true, loArmed = false;
-    private int cond = 0; private long condSince = 0, lastAlarm = 0;
+    private boolean alarmSound = true;
 
     private String alias() { return Build.VERSION.SDK_INT >= 31 ? "ble" : "bleOld"; }
 
@@ -178,12 +177,10 @@ public class HeartRatePlugin extends Plugin {
     /** setAlarm({hi, lo, hiText, loText, sound}) – bpm thresholds, 0 = off. */
     @PluginMethod
     public void setAlarm(PluginCall call) {
-        alarmHi = call.getInt("hi", 0);
-        alarmLo = call.getInt("lo", 0);
+        alarm.set(call.getInt("hi", 0), call.getInt("lo", 0));
         hiText = call.getString("hiText", "");
         loText = call.getString("loText", "");
         alarmSound = Boolean.TRUE.equals(call.getBoolean("sound", true));
-        cond = 0; loArmed = false;
         call.resolve();
     }
 
@@ -191,8 +188,10 @@ public class HeartRatePlugin extends Plugin {
     @PluginMethod
     public void orient(PluginCall call) {
         final boolean l = Boolean.TRUE.equals(call.getBoolean("landscape", false));
+        final boolean p = Boolean.TRUE.equals(call.getBoolean("portrait", false));
         getActivity().runOnUiThread(() -> getActivity().setRequestedOrientation(l
             ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : p ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
         call.resolve();
     }
@@ -205,12 +204,9 @@ public class HeartRatePlugin extends Plugin {
     }
 
     private void checkAlarm(int bpm, long now) {
-        if (alarmLo > 0 && bpm >= alarmLo + 3) loArmed = true; // no "too low" alarm while still warming up
-        int c = alarmHi > 0 && bpm >= alarmHi ? 1 : (alarmLo > 0 && loArmed && bpm < alarmLo ? -1 : 0);
-        if (c != cond) { cond = c; condSince = now; return; }
-        if (c == 0 || now - condSince < 5000) return;              // must hold 5 s
-        if (now - lastAlarm < 30000) return;                        // repeat every 30 s while it lasts
-        lastAlarm = now;
+        int c = alarm.sample(bpm, now);
+        if (c == 0) return;
+        lastNote = now; // keep the alarm text in the notification for a moment
         String msg = (c > 0 ? "▲ " + bpm + " bpm – " + hiText : "▼ " + bpm + " bpm – " + loText);
         vibrate(c > 0 ? new long[] { 0, 500, 200, 500 } : new long[] { 0, 150, 120, 150, 120, 150 });
         if (alarmSound) beep(c > 0);
@@ -227,13 +223,16 @@ public class HeartRatePlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= 31) v = ((android.os.VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator();
             else v = (android.os.Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
             if (v == null) return;
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1)); else v.vibrate(pattern, -1);
+            android.os.VibrationEffect e = Build.VERSION.SDK_INT >= 26 ? android.os.VibrationEffect.createWaveform(pattern, -1) : null;
+            if (Build.VERSION.SDK_INT >= 33) v.vibrate(e, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM));
+            else if (Build.VERSION.SDK_INT >= 26) v.vibrate(e, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+            else v.vibrate(pattern, -1);
         } catch (Exception ignored) {}
     }
 
     private void beep(boolean high) {
         try {
-            final android.media.ToneGenerator tg = new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90);
+            final android.media.ToneGenerator tg = new android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 90);
             tg.startTone(high ? android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD : android.media.ToneGenerator.TONE_PROP_BEEP2, 700);
             main.postDelayed(tg::release, 1200);
         } catch (Exception ignored) {}
@@ -361,7 +360,12 @@ public class HeartRatePlugin extends Plugin {
             while (!buf.isEmpty() && now - buf.peekFirst()[0] > 1800000) buf.removeFirst();
         }
         if (contact) checkAlarm(bpm, now);
-        if (now - lastNote > 2000) { lastNote = now; try { HrService.update("♥ " + bpm + " bpm" + (contact ? "" : " (no skin contact)")); } catch (Exception ignored) {} }
+        if (now - lastNote > 2000) {
+            lastNote = now;
+            int h = alarm.holding(now);
+            String t = (h > 0 ? "▲ " : h < 0 ? "▼ " : "♥ ") + bpm + " bpm" + (h > 0 ? " – " + hiText : h < 0 ? " – " + loText : "") + (contact ? "" : " (no skin contact)");
+            try { HrService.update(t); } catch (Exception ignored) {}
+        }
         JSObject o = new JSObject();
         o.put("bpm", bpm);
         o.put("contact", contact);
