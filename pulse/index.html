@@ -87,7 +87,8 @@ const store = { get(k, d){ try{ const v = localStorage.getItem('pulse.' + k); re
   set(k, v){ try{ localStorage.setItem('pulse.' + k, JSON.stringify(v)); }catch(e){} } };
 const Cap = window.Capacitor;
 let HR = null;
-try { HR = Cap?.isNativePlatform?.() ? Cap.registerPlugin('HeartRate') : null; } catch (e) { setTimeout(() => showErr('Bluetooth plugin failed to load: ' + e.message)); }
+try { HR = Cap?.isNativePlatform?.() ? (Cap.Plugins?.HeartRate || (typeof Cap.registerPlugin === 'function' ? Cap.registerPlugin('HeartRate') : null)) : null;
+  if (Cap?.isNativePlatform?.() && !HR) setTimeout(() => showErr('Bluetooth plugin not found in this build.')); } catch (e) { setTimeout(() => showErr('Bluetooth plugin failed to load: ' + e.message)); }
 let saved = store.get('dev', null), found = [], on = false, last = 0, hist = [], since = 0, sum = 0, n = 0, mn = Infinity, mx = -Infinity;
 
 const sheet = $('sheet'), scrim = $('scrim');
