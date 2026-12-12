@@ -83,7 +83,7 @@ input[type=number]{width:80px;min-height:40px;margin-left:6px;border-radius:10px
   <p class="note" id="note">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
   <div id="list"></div>
   <div class="row"><button id="scan">Search</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="close">Close</button></div>
-  <p class="note" style="margin-top:14px">min / avg / max are for this session. The screen stays on while Pulse is open.</p>
+  <p class="note" style="margin-top:14px">min / avg / max are for this session. The screen stays on while Pulse is open. In the background Pulse keeps receiving (see the notification) and fills in the graph when you come back.</p>
   <h2 style="margin-top:16px">Heart rate zones</h2>
   <div class="row" style="align-items:center"><label class="note">Max <input type="number" id="inMax" inputmode="numeric" min="100" max="230"></label><label class="note">Resting <input type="number" id="inRest" inputmode="numeric" min="30" max="100"></label></div>
   <div id="zTable"></div>
@@ -122,7 +122,7 @@ function render(){
 async function connect(d){
   if (!HR) return;
   try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); showErr(e.message || String(e)); return; }
-  saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; zt = [0,0,0,0,0,0]; sum = n = 0; mn = Infinity; mx = -Infinity;
+  saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; zt = [0,0,0,0,0,0]; lastT = 0; sum = n = 0; mn = Infinity; mx = -Infinity;
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
 async function scan(all){
@@ -132,17 +132,39 @@ async function scan(all){
   try{ await HR.scan({all}); }catch(e){ $('note').textContent = e.message || String(e); showErr(e.message || String(e)); }
 }
 
+// one place that takes a sample (live event or from the native buffer after being in the background)
+let lastT = 0;
+function addSample(t, bpm, contact){
+  if (t <= lastT || t < since) return false;      // already have it / from before this session
+  lastT = t; last = Math.max(last, t);
+  if (!contact || !(bpm > 0)) return true;
+  const prev = hist[hist.length - 1];
+  if (prev && t - prev[0] < 5000) zt[zoneOf(prev[1])] += t - prev[0];
+  hist.push([t, bpm]); sum += bpm; n++; mn = Math.min(mn, bpm); mx = Math.max(mx, bpm);
+  return true;
+}
+async function catchUp(){
+  if (!HR || !on || typeof HR.history !== 'function') return;
+  try{
+    const r = await HR.history({since: lastT});
+    const s = r?.samples || [];
+    s.forEach(([t, bpm, c]) => addSample(t, bpm, c));
+    const l = s[s.length - 1];
+    if (l){ $('bpm').textContent = l[1]; if (l[2]) showZone(l[1]); }
+    draw(); zoneBar();
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(); });
+addEventListener('focus', catchUp);
+
 if (HR){
   HR.addListener('found', d => { if (!found.some(x => x.id === d.id)) { found.push(d); render(); } });
   HR.addListener('hr', d => {
-    last = Date.now(); $('bpm').textContent = d.bpm || '--';
+    if (!addSample(d.t || Date.now(), d.bpm, d.contact !== false)) return;
+    $('bpm').textContent = d.bpm || '--';
     if (d.contact === false) { sub('No skin contact', 'wait'); return; }
     sub('Live', 'ok');
-    if (d.bpm > 0){
-      const prev = hist[hist.length - 1];
-      if (prev && last - prev[0] < 5000) zt[zoneOf(prev[1])] += last - prev[0];
-      hist.push([last, d.bpm]); sum += d.bpm; n++; mn = Math.min(mn, d.bpm); mx = Math.max(mx, d.bpm); showZone(d.bpm);
-    }
+    if (d.bpm > 0) showZone(d.bpm);
     const b = $('big'); b.classList.remove('stale', 'beat'); void b.offsetWidth; b.classList.add('beat');
   });
   HR.addListener('state', d => {

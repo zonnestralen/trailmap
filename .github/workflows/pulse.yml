@@ -6,6 +6,7 @@ on:
     paths:
       - 'pulse/**'
       - 'android-build/java/HeartRatePlugin.java'
+      - 'android-build/java/HrService.java'
       - '.github/workflows/pulse.yml'
   workflow_dispatch:
 
@@ -48,7 +49,7 @@ jobs:
           D=android/app/src/main/java/io/github/zonnestralen/pulse
           cp android-build/java/*.java $D/
           # Same Bluetooth code as TrailMap, different package
-          sed 's/^package io.github.zonnestralen.trailmap;/package io.github.zonnestralen.pulse;/' ../android-build/java/HeartRatePlugin.java > $D/HeartRatePlugin.java
+          for f in HeartRatePlugin HrService; do sed "s/^package io.github.zonnestralen.trailmap;/package io.github.zonnestralen.pulse;/" ../android-build/java/$f.java > $D/$f.java; done
           cp -r android-build/res/* android/app/src/main/res/
           npx cap sync android
 

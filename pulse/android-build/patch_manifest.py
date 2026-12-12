@@ -12,5 +12,12 @@ add = '''    <uses-permission android:name="android.permission.ACCESS_FINE_LOCAT
 if 'xmlns:tools=' not in m:
     m = m.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
 m = m.replace('</manifest>', add + '</manifest>')
+m = m.replace('</application>', '''        <service android:name=".HrService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+''' + '    </application>', 1)
+for x in '''    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+'''.splitlines():
+    if x.split('"')[1] not in m: m = m.replace('</manifest>', x + '\n</manifest>')
 open(p, 'w').write(m)
 print(m)

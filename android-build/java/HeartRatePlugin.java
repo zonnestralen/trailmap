@@ -29,7 +29,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import com.getcapacitor.JSArray;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -61,6 +63,9 @@ public class HeartRatePlugin extends Plugin {
     private String wantedName = "";
     private boolean userStopped = true;
     private int retry = 0;
+    /** Last 5 min of samples {t, bpm, contact}, so the screen can catch up after being in the background. */
+    private static final ArrayDeque<long[]> buf = new ArrayDeque<>();
+    private long lastNote = 0;
 
     private String alias() { return Build.VERSION.SDK_INT >= 31 ? "ble" : "bleOld"; }
 
@@ -70,6 +75,7 @@ public class HeartRatePlugin extends Plugin {
     }
 
     private void state(String s) {
+        if (s.equals("lost")) try { HrService.update("Connection lost, reconnecting…"); } catch (Exception ignored) {}
         JSObject o = new JSObject();
         o.put("state", s);
         o.put("name", wantedName);
@@ -164,6 +170,19 @@ public class HeartRatePlugin extends Plugin {
         scanCb = null;
     }
 
+    /** history({since}) -> {samples: [[t, bpm, contact], ...]} newer than since. */
+    @PluginMethod
+    public void history(PluginCall call) {
+        long since = call.getLong("since", 0L);
+        JSArray a = new JSArray();
+        synchronized (buf) {
+            for (long[] p : buf) if (p[0] > since) { JSArray r = new JSArray(); r.put(p[0]); r.put(p[1]); r.put(p[2] == 1); a.put(r); }
+        }
+        JSObject o = new JSObject();
+        o.put("samples", a);
+        call.resolve(o);
+    }
+
     @PluginMethod
     public void stopScan(PluginCall call) { stopScanInternal(); call.resolve(); }
 
@@ -178,6 +197,9 @@ public class HeartRatePlugin extends Plugin {
         wantedName = call.getString("name", "");
         userStopped = false;
         retry = 0;
+        if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            try { getActivity().requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 4243); } catch (Exception ignored) {}
+        try { HrService.update("Connecting to " + (wantedName.isEmpty() ? "watch" : wantedName) + "…"); HrService.start(getContext()); } catch (Exception ignored) {}
         open();
         call.resolve();
     }
@@ -215,6 +237,7 @@ public class HeartRatePlugin extends Plugin {
         main.removeCallbacksAndMessages(null);
         stopScanInternal();
         closeGatt();
+        try { HrService.stop(getContext()); } catch (Exception ignored) {}
         state("off");
         call.resolve();
     }
@@ -262,10 +285,17 @@ public class HeartRatePlugin extends Plugin {
         if (v == null || v.length < 2) return;
         int flags = v[0] & 0xff;
         int bpm = (flags & 1) != 0 && v.length >= 3 ? ((v[1] & 0xff) | ((v[2] & 0xff) << 8)) : (v[1] & 0xff);
+        boolean contact = (flags & 0x06) != 0x04; // 0b10 = supported but no contact
+        long now = System.currentTimeMillis();
+        synchronized (buf) {
+            buf.addLast(new long[] { now, bpm, contact ? 1 : 0 });
+            while (!buf.isEmpty() && now - buf.peekFirst()[0] > 300000) buf.removeFirst();
+        }
+        if (now - lastNote > 2000) { lastNote = now; try { HrService.update("♥ " + bpm + " bpm" + (contact ? "" : " (no skin contact)")); } catch (Exception ignored) {} }
         JSObject o = new JSObject();
         o.put("bpm", bpm);
-        o.put("contact", (flags & 0x06) != 0x04); // 0b10 = supported but no contact
-        o.put("t", System.currentTimeMillis());
+        o.put("contact", contact);
+        o.put("t", now);
         notifyListeners("hr", o);
     }
 
@@ -275,5 +305,6 @@ public class HeartRatePlugin extends Plugin {
         main.removeCallbacksAndMessages(null);
         stopScanInternal();
         closeGatt();
+        try { HrService.stop(getContext()); } catch (Exception ignored) {}
     }
 }
