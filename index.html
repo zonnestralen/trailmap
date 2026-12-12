@@ -79,6 +79,14 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 #recBox{background:rgba(229,72,77,.12);border-radius:12px;padding:6px 4px;margin:0 0 6px}
 #safeBox{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:1001;background:#5a1d1f;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #logBox{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,monospace;background:#0f1713;border-radius:8px;padding:8px;max-height:220px;overflow:auto;margin:6px 4px}
+#planBar{position:fixed;left:0;right:0;bottom:0;z-index:1040;background:var(--sheet);border-radius:16px 16px 0 0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:none;box-shadow:0 -2px 12px rgba(0,0,0,.4)}
+#planBar.on{display:block}
+#planBar .stats{margin:0 0 8px}
+#toast{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:1200;background:#b3261e;color:#fff;padding:12px 14px;border-radius:12px;font-weight:600;display:none;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#toast.ok{background:#2e7d32}
+#updBox{position:fixed;left:12px;right:76px;top:calc(56px + env(safe-area-inset-top));z-index:1001;background:#1565c0;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:none;gap:10px;align-items:center;flex-wrap:wrap}
+#updBox a.btn{color:#1a1006;text-decoration:none;display:inline-flex;align-items:center}
+.app{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 4px;font-size:14px}
 #scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
 #scrim.open{display:block}
 details.help{margin:6px 4px;font-size:14px}
@@ -94,6 +102,14 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 
 <div id="status"><span class="dot" id="netdot"></span><b id="layerName">…</b> <span id="ver"></span> <span id="recPill"></span></div>
 <div id="gps"></div>
+<div id="toast" role="alert"></div>
+<div id="updBox"><span id="updText"></span><a class="btn sm" id="updGet" href="https://github.com/zonnestralen/trailmap/releases/latest/download/TrailMap.apk" target="_blank" rel="noopener">Download</a><button class="btn ghost sm" id="updLater">Later</button></div>
+<div id="planBar" aria-label="Plan a course">
+  <div class="stats" id="planStats"></div>
+  <div class="row" style="margin:0 0 6px"><input type="text" id="planName" placeholder="Course name"></div>
+  <div class="row" style="margin:0"><button class="btn ghost sm" id="planUndo">Undo</button><button class="btn ghost sm" id="planCancel">Cancel</button><button class="btn" id="planSave">Save course</button></div>
+  <p class="note" id="planNote" style="margin:6px 0 0">Tap the map to add points.</p>
+</div>
 <div id="safeBox" style="display:none"><b>TrailMap didn't start properly last time.</b> Your tracks are kept but not drawn. <button class="btn sm" id="safeGo">Show tracks again</button></div>
 
 <button class="fab" id="btnLayers" aria-label="Map layers">
@@ -126,6 +142,8 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <p class="note">Fades the map so your tracks stand out.</p>
   <h2>Overlays</h2>
   <div class="opts" id="overOpts"></div>
+  <h2>App</h2>
+  <div class="app"><span id="appVer"></span><button class="btn ghost sm" id="updCheck">Check for updates</button><span id="updResult" class="note"></span></div>
 </div>
 
 <!-- Offline -->
@@ -167,6 +185,8 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <div class="stats" id="selStats"></div>
     <canvas id="profile" aria-label="Elevation profile"></canvas>
     <div class="row" id="selBtns"></div>
+    <div class="row"><label>Off-course alarm</label></div>
+    <div class="chips" id="alarmChips"></div>
   </div>
 
   <div class="chips" id="kinds" style="margin-top:14px"></div>
@@ -176,6 +196,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <div id="trackList"></div>
   <div class="row"><input type="search" id="trackSearch" placeholder="Search"></div>
   <p class="note" id="listHelp"></p>
+  <div class="row" id="planRow" style="display:none"><button class="btn" id="planStart">Plan a course on the map</button></div>
 </div>
 
 <!-- Import -->
@@ -199,7 +220,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.0';
+const VERSION = 'v1.1';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -220,7 +241,8 @@ setTimeout(() => store.set('boot', 0), 20000);
 // Native plugins (only present in the Android app)
 const Cap = window.Capacitor;
 const plugin = n => { try{ return Cap?.isNativePlatform?.() ? (Cap.registerPlugin ? Cap.registerPlugin(n) : Cap.Plugins?.[n]) : null; }catch(e){ return null; } };
-const BG = plugin('BackgroundGeolocation'), FS = plugin('Filesystem'), SHARE = plugin('Share');
+const BG = plugin('BackgroundGeolocation'), FS = plugin('Filesystem'), SHARE = plugin('Share'), NOTIF = plugin('LocalNotifications'), HAP = plugin('Haptics');
+const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
 
 // ---------- map sources ----------
 // dl:true = area download allowed (OSM, openmaps.fr and Thunderforest's free plan forbid prefetching).
@@ -672,7 +694,7 @@ function drawTrack(t){
   if (!t.visible && t.id !== selId && t.id !== followId) return;
   const sel = t.id === selId || t.id === followId;
   const l = L.polyline(t.disp, {renderer:trackRenderer, color:sel ? COL.sel : isCourse(t) ? COL.course : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85, dashArray:isCourse(t) && !sel ? '10 7' : null});
-  l.on('click', () => { selectTrack(t.id); openSheet('tracks'); });
+  l.on('click', () => { if (plan) return; selectTrack(t.id); openSheet('tracks'); });
   l.addTo(map); lines.set(t.id, l);
   if (sel) l.bringToFront();
 }
@@ -775,7 +797,7 @@ async function takeShared(){
 try { LF?.addListener?.('shared', takeShared); } catch(e){}
 
 // Date filter for what's shown on the map
-const RANGES = [{id:'1m', name:'Last month', days:31}, {id:'6m', name:'6 months', days:183}, {id:'1y', name:'Last year', days:366}, {id:'all', name:'All'}, {id:'none', name:'None'}];
+const RANGES = [{id:'1m', name:'Last month', days:31}, {id:'3m', name:'3 months', days:92}, {id:'6m', name:'6 months', days:183}, {id:'1y', name:'Last year', days:366}, {id:'all', name:'All'}, {id:'none', name:'None'}];
 let range = store.get('range', 'all');
 const tWhen = t => t.when || t.date;
 function inRange(t){
@@ -791,12 +813,14 @@ function renderRanges(){
   if (kindTab === 'course'){
     $('ranges').innerHTML = `<button class="chip" data-cshow="1">Show all</button><button class="chip" data-cshow="0">Hide all</button>`;
     $('rangeNote').textContent = nC ? `${n} of ${nC} courses on the map.` : '';
-    $('listHelp').textContent = 'Tap a course to show or hide it. Open it to follow it. Import courses with the Import button (choose "Courses").';
+    $('listHelp').textContent = 'Tap a course to show or hide it. Open it to follow it. Import courses with the Import button (choose "Courses"), or plan one on the map.';
+    $('planRow').style.display = '';
   } else {
     $('ranges').innerHTML = RANGES.map(r => `<button class="chip ${r.id===range?'sel':''}" data-range="${r.id}">${r.name}</button>`).join('');
     const undated = mine.filter(t => !t.when && t.src !== 'rec').length;
     $('rangeNote').textContent = nT ? `${n} of ${nT} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${undated} track(s) have no date in the GPX; they count by import date.` : '') : '';
     $('listHelp').textContent = 'Tap a track to show or hide it on the map. Get tracks in with the Import button.';
+    $('planRow').style.display = 'none';
   }
   $('importKind').innerHTML = `<button class="chip ${importKind==='track'?'sel':''}" data-ik="track">Tracks</button><button class="chip ${importKind==='course'?'sel':''}" data-ik="course">Courses</button>`;
 }
@@ -857,6 +881,7 @@ function renderSelected(){
   if (!t) return;
   $('selName').textContent = t.name;
   $('selStats').innerHTML = statsHTML(t, isCourse(t) ? [['~' + hm(estTime(t)), 'walking time']] : []);
+  renderAlarm();
   const following = followId === t.id;
   $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
     <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>
@@ -874,8 +899,9 @@ $('selBtns').onclick = async e => {
   if (a === 'follow'){
     const prev = followId; followId = followId === t.id ? null : t.id; store.set('followTrack', followId);
     [prev, t.id].forEach(x => { const y = tracks.find(z => z.id === x); if (y) drawTrack(y); });
-    await prepFollow(); renderSelected();
+    await prepFollow(); offState = {off:false, n:0, last:0}; renderSelected();
     if (followId && watchId === null) startGPS();
+    syncBG(); if (followId && alarm) NOTIF?.requestPermissions?.().catch(() => {});
     if (followId){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
     updateGpsBox();
   }
@@ -955,7 +981,7 @@ function onPos(lat, lng, accuracy, altitude, time){
     if (watchId !== null) map.setView(ll, Math.max(map.getZoom(), 15));
   } else { me.setLatLng(ll); acc.setLatLng(ll).setRadius(accuracy); }
   if (follow) map.panTo(ll);
-  if (followPts) progress = nearest(lat, lng);
+  if (followPts){ progress = nearest(lat, lng); checkOffCourse(accuracy); }
   if (rec?.state === 'on') addRecPoint(lat, lng, accuracy, altitude, time);
   updateGpsBox();
 }
@@ -965,12 +991,34 @@ function updateGpsBox(){
   if (lastPos) h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '');
   if (followPts){
     h += `<div class="fl">${esc(followPts.name)}: ` + (progress
-      ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > 40 ? ` · <b>${km(progress.off)} off track</b>` : ''}`
+      ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > (alarm || 40) ? ` · <b>${km(progress.off)} off course</b>` : ''}`
       : 'waiting for GPS…') + '</div>';
   }
   gpsBox.innerHTML = h; gpsBox.style.display = 'block';
   if (sheets.tracks.classList.contains('open')) drawProfile();
 }
+// Off-course alarm: two fixes in a row beyond the limit (and beyond GPS accuracy) -> vibrate + notification
+let alarm = store.get('alarm', 50), offState = {off:false, n:0, last:0}, toastT;
+function toast(msg, ok){ const el = $('toast'); el.textContent = msg; el.className = ok ? 'ok' : ''; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', ok ? 4000 : 9000); }
+function warn(msg, strong){
+  toast(msg, !strong);
+  try { HAP ? HAP.vibrate({duration:strong ? 900 : 250}) : navigator.vibrate?.(strong ? [500, 200, 500] : 200); } catch(e){}
+  if (NOTIF) NOTIF.schedule({notifications:[{id:4711, title:'TrailMap', body:msg}]}).catch(e => logProblem('Notification: ' + (e?.message || e)));
+}
+function checkOffCourse(acc){
+  if (!followPts || !progress || !alarm){ offState.off = false; offState.n = 0; return; }
+  const d = progress.off;
+  if (!offState.off){
+    if (d > alarm && d > acc){ if (++offState.n >= 2){ offState.off = true; offState.last = Date.now(); warn(`Off course: ${Math.round(d)} m from ${followPts.name}`, true); } }
+    else offState.n = 0;
+  } else if (d < alarm * 0.6){ offState.off = false; offState.n = 0; warn('Back on course', false); }
+  else if (Date.now() - offState.last > 120000){ offState.last = Date.now(); warn(`Still off course: ${Math.round(d)} m`, true); }
+}
+function renderAlarm(){
+  $('alarmChips').innerHTML = [[0, 'Off'], [30, '30 m'], [50, '50 m'], [100, '100 m']].map(([v, l]) => `<button class="chip ${alarm===v?'sel':''}" data-alarm="${v}">${l}</button>`).join('');
+}
+$('alarmChips').onclick = e => { const b = e.target.closest('[data-alarm]'); if (!b) return; alarm = +b.dataset.alarm; store.set('alarm', alarm); offState = {off:false, n:0, last:0}; renderAlarm(); if (alarm) NOTIF?.requestPermissions?.().catch(() => {}); };
+
 function gpsErr(e){ gpsBox.style.display = 'block'; gpsBox.textContent = 'GPS: ' + (e.code === 1 ? 'permission denied' : e.code === 2 ? 'no signal' : 'timeout, retrying…'); }
 function startGPS(){
   if (!('geolocation' in navigator)) return gpsErr({code:2});
@@ -1006,10 +1054,18 @@ function drawRec(){
   const ll = rec.segs.map(s => s.map(p => [p[0], p[1]]));
   if (!recLine) recLine = L.polyline(ll, {renderer:trackRenderer, color:'#e5484d', weight:5, opacity:.9}).addTo(map); else recLine.setLatLngs(ll);
 }
+// Background GPS (Android app) runs while recording or following, so both keep working with the screen off
+const bgNeeded = () => rec?.state === 'on' || !!followId;
+async function syncBG(){
+  if (bgNeeded() && !bgWatcher){ const ok = await bgStart(); if (!ok && watchId === null) startGPS(); return ok; }
+  if (!bgNeeded() && bgWatcher) bgStop();
+  return !!bgWatcher;
+}
 async function bgStart(){
   if (!BG) return false;
   try {
-    bgWatcher = await BG.addWatcher({backgroundTitle:'TrailMap is recording', backgroundMessage:'Recording your track. Tap to open.', requestPermissions:true, stale:false, distanceFilter:5},
+    const recording = rec?.state === 'on';
+    bgWatcher = await BG.addWatcher({backgroundTitle:recording ? 'TrailMap is recording' : 'TrailMap is following your route', backgroundMessage:recording ? 'Recording your track. Tap to open.' : 'Watching for going off course. Tap to open.', requestPermissions:true, stale:false, distanceFilter:5},
       (loc, err) => { if (err){ $('recNote').textContent = 'GPS: ' + (err.code === 'NOT_AUTHORIZED' ? 'location permission needed' : err.message); return; } if (loc) onPos(loc.latitude, loc.longitude, loc.accuracy, loc.altitude, loc.time); });
     return true;
   } catch(e){ $('recNote').textContent = 'Background GPS unavailable: ' + (e?.message || e); return false; }
@@ -1018,15 +1074,13 @@ function bgStop(){ if (BG && bgWatcher){ BG.removeWatcher({id:bgWatcher}).catch(
 async function recStart(){
   rec = {state:'on', start:Date.now(), segs:[[]], pausedMs:0};
   store.set('rec', rec);
-  const bg = await bgStart();
-  if (!bg && watchId === null) startGPS();
+  const bg = await syncBG();
   $('recNote').textContent = bg ? 'Records with the screen off too (notification shows while recording).' : 'Keep the app open while recording: this version can only record in the foreground here.';
   renderRec();
 }
-function recPause(){ rec.state = 'paused'; rec.pauseAt = Date.now(); rec.segs.push([]); store.set('rec', rec); bgStop(); renderRec(); }
-async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state = 'on'; store.set('rec', rec); if (!(await bgStart()) && watchId === null) startGPS(); renderRec(); }
+function recPause(){ rec.state = 'paused'; rec.pauseAt = Date.now(); rec.segs.push([]); store.set('rec', rec); syncBG(); renderRec(); }
+async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state = 'on'; store.set('rec', rec); await syncBG(); renderRec(); }
 async function recStop(save){
-  bgStop();
   const segs = rec.segs.filter(s => s.length > 1);
   if (save && segs.length){
     const d = new Date(rec.start);
@@ -1034,7 +1088,7 @@ async function recStop(save){
     const t = {id:'rec-' + rec.start, name, src:'rec', visible:true, when:rec.start, date:rec.start, durationMs:recElapsed(), ...core.analyse({name, ...g})};
     await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden(); drawTrack(t); selectTrack(t.id);
   }
-  rec = null; store.del('rec'); drawRec(); renderRec(); renderTrackList();
+  rec = null; store.del('rec'); syncBG(); drawRec(); renderRec(); renderTrackList();
 }
 function renderRecStats(){
   const pill = $('recPill'), on = !!rec;
@@ -1063,6 +1117,86 @@ $('recBtns').onclick = e => {
 };
 setInterval(() => { if (rec?.state === 'on') renderRecStats(); }, 1000);
 
+// ---------- updates (Android app) ----------
+$('appVer').textContent = `TrailMap ${VERSION}${BUILD ? ' · build ' + BUILD : ''}`;
+async function checkUpdate(manual){
+  if (!BUILD){ if (manual) $('updResult').textContent = 'Update check works in the Android app.'; return; }
+  if (!navigator.onLine){ if (manual) $('updResult').textContent = 'No connection.'; return; }
+  try {
+    if (manual) $('updResult').textContent = 'Checking…';
+    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/releases/latest', {cache:'no-store'});
+    const j = await r.json(), latest = parseInt(String(j.tag_name || '').replace(/\D+/g, ''), 10) || 0;
+    store.set('updChecked', Date.now());
+    if (latest > BUILD){
+      $('updText').textContent = `Update available: build ${latest} (you have ${BUILD}).`; $('updBox').style.display = 'flex';
+      if (manual) $('updResult').textContent = `Build ${latest} is available.`;
+    } else if (manual) $('updResult').textContent = "You're up to date.";
+  } catch(e){ if (manual) $('updResult').textContent = 'Check failed: ' + (e.message || e); }
+}
+$('updCheck').onclick = () => checkUpdate(true);
+$('updLater').onclick = () => { $('updBox').style.display = 'none'; store.set('updChecked', Date.now()); };
+$('updGet').onclick = () => { $('updBox').style.display = 'none'; };
+if (BUILD && Date.now() - store.get('updChecked', 0) > 12 * 3600e3) setTimeout(() => checkUpdate(false), 4000);
+
+// ---------- plan a course by tapping the map ----------
+let plan = null; // {pts:[[lat,lon]], legs:[[[lat,lon,ele|null],...]], line, marks}
+const planGroup = L.layerGroup();
+function densify(a, b){ // points every ~60 m along a straight leg (max 100)
+  const d = hav(a, b), n = Math.min(100, Math.max(1, Math.ceil(d / 60))), o = [];
+  for (let i = 1; i <= n; i++) o.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, null]);
+  return o;
+}
+async function fillElevation(leg){
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${leg.map(p => p[0].toFixed(5)).join(',')}&longitude=${leg.map(p => p[1].toFixed(5)).join(',')}`);
+    const j = await r.json(); (j.elevation || []).forEach((e, i) => { if (leg[i] && isFinite(e)) leg[i][2] = e; });
+  } catch(e){ logProblem('Elevation lookup failed: ' + (e.message || e)); }
+}
+function planSegs(){ if (!plan.pts.length) return []; const s = [[plan.pts[0][0], plan.pts[0][1], plan.start ?? null]]; plan.legs.forEach(l => s.push(...l)); return [s]; }
+function renderPlan(){
+  planGroup.clearLayers();
+  const segs = planSegs();
+  if (segs.length){
+    L.polyline(segs[0].map(p => [p[0], p[1]]), {color:COL.course, weight:5, dashArray:'10 7'}).addTo(planGroup);
+    plan.pts.forEach((p, i) => L.circleMarker(p, {radius:i ? 5 : 7, color:'#fff', weight:2, fillColor:COL.course, fillOpacity:1, interactive:false}).addTo(planGroup));
+  }
+  const st = segs.length && segs[0].length > 1 ? trackStats(segs) : {dist:0, up:null, down:null, max:null};
+  const hasEle = st.up != null;
+  $('planStats').innerHTML = [[km(st.dist), 'distance'], [hasEle ? st.up + ' m' : '–', 'ascent'], [hasEle ? st.down + ' m' : '–', 'descent'], ['~' + hm(estTime(st)), 'walking time']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('planNote').textContent = !plan.pts.length ? 'Tap the map to add points.' : plan.pending ? 'Looking up elevation…' : !navigator.onLine ? 'Offline: distance only. Climb needs a connection.' : 'Tap to add the next point. Straight lines between points.';
+  $('planSave').disabled = plan.pts.length < 2;
+}
+function startPlan(){
+  plan = {pts:[], legs:[], start:null, pending:0};
+  openSheet(null); planGroup.addTo(map); $('planBar').classList.add('on'); gpsBox.style.visibility = 'hidden';
+  $('planName').value = ''; map.getContainer().style.cursor = 'crosshair'; renderPlan();
+}
+function endPlan(){ plan = null; planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; }
+map.on('click', async e => {
+  if (!plan) return;
+  const p = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
+  const prev = plan.pts[plan.pts.length - 1]; plan.pts.push(p);
+  if (prev){
+    const leg = densify(prev, p); plan.legs.push(leg); plan.pending++; renderPlan();
+    await fillElevation(leg); plan && plan.pending--;
+  } else {
+    plan.pending++; renderPlan();
+    const one = [[p[0], p[1], null]]; await fillElevation(one); if (plan){ plan.start = one[0][2]; plan.pending--; }
+  }
+  if (plan) renderPlan();
+});
+$('planStart').onclick = startPlan;
+$('planUndo').onclick = () => { if (!plan?.pts.length) return; plan.pts.pop(); if (plan.legs.length >= plan.pts.length && plan.legs.length) plan.legs.pop(); renderPlan(); };
+$('planCancel').onclick = endPlan;
+$('planSave').onclick = async () => {
+  if (!plan || plan.pts.length < 2) return;
+  const segs = planSegs(), g = pack(segs), name = $('planName').value.trim() || `Course ${new Date().toLocaleDateString()}`;
+  const t = {id:'plan-' + Date.now(), name, src:'plan', kind:'course', visible:true, date:Date.now(), ...core.analyse({name, ...g})};
+  await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden();
+  endPlan(); drawTrack(t); kindTab = 'course'; store.set('kindTab', kindTab); openSheet('tracks'); selectTrack(t.id);
+};
+
 // ---------- online indicator & start ----------
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
 addEventListener('online', net); addEventListener('offline', net); net();
@@ -1073,7 +1207,7 @@ if (stopped){ store.del('importing'); logProblem(`An import stopped at file ${st
 if (safeMode){ $('safeBox').style.display = ''; logProblem('Started in safe mode after ' + (boots - 1) + ' failed starts'); }
 $('safeGo').onclick = () => { safeMode = false; store.set('boot', 0); $('safeBox').style.display = 'none'; redrawAll(); };
 loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('listNote').textContent = 'Loading your tracks failed: ' + e.message; }).then(async () => {
-  await prepFollow().catch(() => {}); updateGpsBox(); takeShared();
+  await prepFollow().catch(() => {}); updateGpsBox(); takeShared(); if (followId) syncBG();
   if (rec){
     if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
     drawRec(); renderRec(); $('recNote').textContent = 'A recording was interrupted. Resume it, or stop & save.';

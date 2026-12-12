@@ -27,11 +27,12 @@ jobs:
         run: |
           mkdir -p www
           cp index.html sw.js manifest.webmanifest leaflet.js leaflet.css icon-*.png www/
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
 
       - name: Install Capacitor
         run: |
           npm init -y >/dev/null
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor-community/background-geolocation@1
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor-community/background-geolocation@1 @capacitor/local-notifications@6 @capacitor/haptics@6
 
       - name: Create Android project
         run: |
