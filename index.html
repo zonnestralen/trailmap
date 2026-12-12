@@ -12,14 +12,15 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-:root{--bg:#1f3a2e;--ink:#fff;--accent:#ff7a1a;--panel:rgba(20,30,25,.92)}
+:root{--bg:#1f3a2e;--ink:#fff;--accent:#ff7a1a;--panel:rgba(20,30,25,.92);--sheet:#18231e}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:none}
 #map{position:fixed;inset:0;background:#dfe6dc}
 .fab{position:fixed;right:calc(12px + env(safe-area-inset-right));width:52px;height:52px;border-radius:50%;border:0;background:var(--panel);color:#fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.35);z-index:1000;font-size:0}
 .fab svg{width:26px;height:26px}
-.fab:focus-visible{outline:3px solid var(--accent)}
+.fab:focus-visible,button:focus-visible{outline:3px solid var(--accent)}
 #btnLayers{top:calc(12px + env(safe-area-inset-top))}
+#btnOffline{top:calc(74px + env(safe-area-inset-top))}
 #btnLocate{bottom:calc(96px + env(safe-area-inset-bottom))}
 #btnLocate.on{background:var(--accent)}
 #btnLocate.follow{background:#2a7de1}
@@ -27,13 +28,31 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #status b{font-weight:600}
 #gps{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));z-index:1000;background:var(--panel);padding:8px 12px;border-radius:10px;font:13px/1.4 ui-monospace,Menlo,monospace;display:none}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:#18231e;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:75vh;overflow:auto}
-#sheet.open{transform:none}
-#sheet h2{font-size:15px;margin:4px 4px 10px;font-weight:600;opacity:.8}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:80vh;overflow:auto}
+.sheet.open{transform:none}
+.sheet h2{font-size:15px;margin:14px 4px 10px;font-weight:600;opacity:.8}
+.sheet h2:first-child{margin-top:4px}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .opt{min-height:48px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;font:inherit;text-align:left;padding:10px 12px}
 .opt small{display:block;opacity:.65;font-size:12px}
 .opt.sel{border-color:var(--accent);background:rgba(255,122,26,.18)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 4px}
+.row label{opacity:.8;font-size:14px}
+input[type=text],select{font:16px system-ui;padding:10px;border-radius:8px;border:1px solid #456;background:#0f1713;color:#fff;min-height:44px}
+input[type=text]{flex:1;min-width:0}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--accent);color:#1a1006;font:600 15px system-ui}
+.btn.ghost{background:rgba(255,255,255,.1);color:#fff}
+.btn:disabled{opacity:.4}
+.note{font-size:13px;opacity:.75;margin:6px 4px;line-height:1.4}
+.warn{color:#ffb37a}
+.bar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;margin:8px 4px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.area{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 4px;border-top:1px solid rgba(255,255,255,.08)}
+.area div{min-width:0}
+.area b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.area small{opacity:.65;font-size:12px}
+.switch{display:flex;align-items:center;gap:10px;margin:8px 4px;font-size:15px}
+.switch input{width:22px;height:22px;accent-color:var(--accent)}
 #scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
 #scrim.open{display:block}
 .leaflet-control-attribution{font-size:10px}
@@ -50,27 +69,67 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 <button class="fab" id="btnLayers" aria-label="Map layers">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>
 </button>
+<button class="fab" id="btnOffline" aria-label="Offline maps">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+</button>
 <button class="fab" id="btnLocate" aria-label="Show my location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
 </button>
 
 <div id="scrim"></div>
-<div id="sheet" role="dialog" aria-label="Choose map">
+
+<div class="sheet" id="layerSheet" role="dialog" aria-label="Choose map">
   <h2>Base map</h2>
   <div class="opts" id="baseOpts"></div>
-  <h2 style="margin-top:16px">Overlays</h2>
+  <div id="keyRow" style="display:none">
+    <p class="note">Thunderforest Outdoors needs a free API key (Hobby plan, 150,000 tiles a month). Create an account at thunderforest.com and paste the key from your dashboard.</p>
+    <div class="row"><input type="text" id="tfKey" placeholder="Thunderforest API key" autocomplete="off" spellcheck="false"><button class="btn" id="tfSave">Save</button></div>
+  </div>
+  <h2>Overlays</h2>
   <div class="opts" id="overOpts"></div>
+</div>
+
+<div class="sheet" id="offSheet" role="dialog" aria-label="Offline maps">
+  <h2>Download this area</h2>
+  <div id="dlForm">
+    <p class="note" id="dlLayerNote"></p>
+    <div class="row"><label for="dlMax">Detail up to zoom</label>
+      <select id="dlMax"><option>13</option><option>14</option><option selected>15</option><option>16</option><option>17</option></select>
+    </div>
+    <div class="row"><input type="text" id="dlName" placeholder="Name, e.g. Huayna Potosí"></div>
+    <p class="note" id="dlEstimate"></p>
+    <div class="row"><button class="btn" id="dlStart">Download</button><button class="btn ghost" id="dlCancel" style="display:none">Cancel</button></div>
+    <div class="bar" id="dlBar" style="display:none"><i></i></div>
+    <p class="note" id="dlProgress"></p>
+  </div>
+
+  <h2>While browsing</h2>
+  <label class="switch"><input type="checkbox" id="saveViewed"> Keep every map tile I look at, for offline use</label>
+  <p class="note">Works with every map. Before a hike, zoom through the route at the detail levels you'll need while you still have signal.</p>
+
+  <h2>Saved areas</h2>
+  <label class="switch"><input type="checkbox" id="showAreas"> Show saved areas on the map</label>
+  <div id="areaList"></div>
+  <p class="note" id="storageNote"></p>
+  <div class="row"><button class="btn ghost" id="clearAll">Delete all offline data</button></div>
+  <div class="row" id="confirmRow" style="display:none"><span class="warn">Delete all saved tiles and areas?</span><button class="btn" id="confirmYes">Yes, delete</button><button class="btn ghost" id="confirmNo">Keep</button></div>
 </div>
 
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.2';
+const VERSION = 'v0.3';
 document.getElementById('ver').textContent = VERSION;
+const $ = id => document.getElementById(id);
 
+// ---------- map sources ----------
+// dl:true = area download allowed. OSM, openmaps.fr and Thunderforest (free plan) forbid prefetching;
+// all of them allow keeping tiles the user actually viewed.
 const osmAttr = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const BASES = [
-  {id:'topo', name:'OpenTopoMap', note:'Contours, hiking', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+  {id:'topo', name:'OpenTopoMap', note:'Contours · downloadable', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+  {id:'hiking', name:'Outdoor', note:'OpenHikingMap', url:'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png', max:17, attr:'© <a href="https://github.com/sletuffe/OpenHikingMap">OpenHikingMap</a> <a href="https://openmaps.fr/donate">❤ Donation</a> '+osmAttr},
+  {id:'tfout', name:'Outdoors', note:'Thunderforest · key', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:'Maps © <a href="https://www.thunderforest.com">Thunderforest</a>, '+osmAttr},
   {id:'osm', name:'OpenStreetMap', note:'Standard', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max:19, attr:osmAttr},
   {id:'cyclosm', name:'CyclOSM', note:'Paths & surfaces', url:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max:20, attr:osmAttr+' | <a href="https://www.cyclosm.org">CyclOSM</a>'},
   {id:'hot', name:'Humanitarian', note:'High contrast', url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max:19, attr:osmAttr+' | HOT'},
@@ -81,52 +140,229 @@ const OVERLAYS = [
   {id:'trails', name:'Hiking trails', note:'Waymarked Trails', url:'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max:18, attr:'Trails © <a href="https://hiking.waymarkedtrails.org">waymarkedtrails.org</a>'},
   {id:'hill', name:'Hillshade', note:'Relief shading', url:'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', max:16, attr:'Hillshade © Esri', opacity:.35}
 ];
+const DL_CAP = 4000;          // max tiles per area download
+const DL_PARALLEL = 2;        // polite: 2 connections
+const AVG_KB = 25;            // rough size per tile for estimates
 
 const store = {
   get(k, d){ try{ const v = localStorage.getItem('tm.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('tm.'+k, JSON.stringify(v)); }catch(e){} }
 };
 
-const view = store.get('view', {lat:-16.5, lng:-68.13, z:12}); // default: La Paz
+// ---------- IndexedDB tile store ----------
+const db = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('trailmap', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('tiles'); r.result.createObjectStore('areas', {keyPath:'id'}); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = (st, mode, fn) => open().then(d => new Promise((res, rej) => {
+    const t = d.transaction(st, mode), s = t.objectStore(st); let out;
+    const q = fn(s); if (q) q.onsuccess = () => out = q.result;
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }));
+  return {
+    get: k => tx('tiles', 'readonly', s => s.get(k)).catch(() => undefined),
+    has: k => tx('tiles', 'readonly', s => s.count(k)).then(n => n > 0).catch(() => false),
+    put: (k, b) => tx('tiles', 'readwrite', s => s.put(b, k)).catch(() => {}),
+    del: keys => tx('tiles', 'readwrite', s => { keys.forEach(k => s.delete(k)); }),
+    areas: () => tx('areas', 'readonly', s => s.getAll()).then(a => a || []).catch(() => []),
+    putArea: a => tx('areas', 'readwrite', s => s.put(a)),
+    delArea: id => tx('areas', 'readwrite', s => s.delete(id)),
+    clear: () => Promise.all([tx('tiles', 'readwrite', s => s.clear()), tx('areas', 'readwrite', s => s.clear())])
+  };
+})();
+
+let saveViewed = store.get('saveViewed', true);
+const tileKey = (layer, z, x, y) => `${layer}/${z}/${x}/${y}`;
+
+// Tile layer that serves from the offline store first, then the network.
+const CachedLayer = L.TileLayer.extend({
+  createTile(c, done){
+    const img = document.createElement('img');
+    img.alt = ''; img.setAttribute('role', 'presentation');
+    const key = tileKey(this.options.id, c.z, c.x, c.y);
+    const url = this.getTileUrl(c);
+    const show = src => { img.onload = () => done(null, img); img.onerror = e => done(e, img); img.src = src; };
+    db.get(key).then(blob => {
+      if (blob) return show(URL.createObjectURL(blob));
+      if (!navigator.onLine) return done(new Error('offline'), img);
+      if (saveViewed){
+        fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+          .then(b => { db.put(key, b); show(URL.createObjectURL(b)); })
+          .catch(() => show(url));
+      } else show(url);
+    });
+    return img;
+  }
+});
+
+// ---------- map ----------
+const view = store.get('view', {lat:-16.5, lng:-68.13, z:12});
 const map = L.map('map', {zoomControl:false, center:[view.lat, view.lng], zoom:view.z, maxZoom:20});
 L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
 
-const mk = d => L.tileLayer(d.url, {maxZoom:20, maxNativeZoom:d.max, attribution:d.attr, subdomains:'abc', opacity:d.opacity ?? 1, crossOrigin:true});
+let tfKey = store.get('tfKey', '');
+const mk = d => new CachedLayer(d.url, {id:d.id, maxZoom:20, maxNativeZoom:d.max, attribution:d.attr, subdomains:'abc', opacity:d.opacity ?? 1, key:tfKey});
 const baseLayers = Object.fromEntries(BASES.map(d => [d.id, mk(d)]));
 const overLayers = Object.fromEntries(OVERLAYS.map(d => [d.id, mk(d)]));
 
 let baseId = store.get('base', 'topo');
-if (!baseLayers[baseId]) baseId = 'topo';
+if (!baseLayers[baseId] || (baseId === 'tfout' && !tfKey)) baseId = 'topo';
 let overOn = new Set(store.get('over', []));
+const baseDef = () => BASES.find(b => b.id === baseId);
 
 function applyLayers(){
   for (const [id, l] of Object.entries(baseLayers)) (id === baseId) ? l.addTo(map) : map.removeLayer(l);
   for (const [id, l] of Object.entries(overLayers)) overOn.has(id) ? l.addTo(map) : map.removeLayer(l);
-  document.getElementById('layerName').textContent = BASES.find(b => b.id === baseId).name;
+  $('layerName').textContent = baseDef().name;
   store.set('base', baseId); store.set('over', [...overOn]);
-  renderOpts();
+  renderOpts(); updateEstimate();
 }
 function renderOpts(){
-  document.getElementById('baseOpts').innerHTML = BASES.map(b =>
-    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.note}</small></button>`).join('');
-  document.getElementById('overOpts').innerHTML = OVERLAYS.map(o =>
+  $('baseOpts').innerHTML = BASES.map(b =>
+    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? 'Thunderforest · tap to add key' : b.note}</small></button>`).join('');
+  $('overOpts').innerHTML = OVERLAYS.map(o =>
     `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small></button>`).join('');
 }
 
-const sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim');
-const toggleSheet = open => { sheet.classList.toggle('open', open); scrim.classList.toggle('open', open); };
-document.getElementById('btnLayers').onclick = () => toggleSheet(!sheet.classList.contains('open'));
-scrim.onclick = () => toggleSheet(false);
-sheet.onclick = e => {
+// ---------- sheets ----------
+const sheets = {layers:$('layerSheet'), off:$('offSheet')}, scrim = $('scrim');
+function openSheet(name){
+  for (const [n, s] of Object.entries(sheets)) s.classList.toggle('open', n === name);
+  scrim.classList.toggle('open', !!name);
+  if (name === 'off') { updateEstimate(); renderAreas(); }
+}
+$('btnLayers').onclick = () => openSheet(sheets.layers.classList.contains('open') ? null : 'layers');
+$('btnOffline').onclick = () => openSheet(sheets.off.classList.contains('open') ? null : 'off');
+scrim.onclick = () => openSheet(null);
+
+sheets.layers.onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.base){ baseId = b.dataset.base; applyLayers(); toggleSheet(false); }
+  if (b.dataset.base){
+    const id = b.dataset.base;
+    if (id === 'tfout' && !tfKey){ $('keyRow').style.display = 'block'; $('tfKey').focus(); return; }
+    baseId = id; applyLayers(); openSheet(null);
+  }
   if (b.dataset.over){ const id = b.dataset.over; overOn.has(id) ? overOn.delete(id) : overOn.add(id); applyLayers(); }
 };
+$('tfSave').onclick = () => {
+  tfKey = $('tfKey').value.trim(); store.set('tfKey', tfKey);
+  baseLayers.tfout.options.key = tfKey; baseLayers.tfout.redraw();
+  $('keyRow').style.display = 'none';
+  if (tfKey){ baseId = 'tfout'; applyLayers(); openSheet(null); } else renderOpts();
+};
 
-map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); });
+map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); updateEstimate(); });
 
-// --- GPS ---
-const btnLoc = document.getElementById('btnLocate'), gpsBox = document.getElementById('gps');
+// ---------- area download ----------
+const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
+const lat2y = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+function tileList(bounds, zmin, zmax){
+  const out = [];
+  for (let z = zmin; z <= zmax; z++){
+    const x0 = lon2x(bounds.w, z), x1 = lon2x(bounds.e, z), y0 = lat2y(bounds.n, z), y1 = lat2y(bounds.s, z);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y]);
+  }
+  return out;
+}
+const curBounds = () => { const b = map.getBounds(); return {n:b.getNorth(), s:b.getSouth(), e:b.getEast(), w:b.getWest()}; };
+const zRange = () => { const zmax = Math.min(+$('dlMax').value, baseDef().max); return [Math.max(8, Math.min(zmax, Math.floor(map.getZoom()) - 2)), zmax]; };
+let job = null;
+
+function updateEstimate(){
+  if (job) return;
+  const d = baseDef();
+  if (!d.dl){
+    $('dlLayerNote').innerHTML = `<span class="warn">${d.name} doesn't allow downloading areas in advance.</span> Switch to OpenTopoMap to download, or use "keep tiles I look at" below.`;
+    $('dlEstimate').textContent = ''; $('dlStart').disabled = true; return;
+  }
+  const [zmin, zmax] = zRange(), n = tileList(curBounds(), zmin, zmax).length;
+  $('dlLayerNote').textContent = `Map: ${d.name}. Downloads what's on screen now, zoom ${zmin} to ${zmax}.`;
+  $('dlEstimate').innerHTML = n > DL_CAP
+    ? `<span class="warn">${n.toLocaleString()} tiles is over the ${DL_CAP.toLocaleString()} limit.</span> Zoom in, or pick less detail.`
+    : `${n.toLocaleString()} tiles, about ${Math.max(1, Math.round(n * AVG_KB / 1024))} MB.`;
+  $('dlStart').disabled = n > DL_CAP || n === 0;
+}
+$('dlMax').onchange = updateEstimate;
+
+$('dlStart').onclick = async () => {
+  const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds();
+  const tiles = tileList(bounds, zmin, zmax);
+  if (!d.dl || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
+  job = {cancel:false};
+  $('dlStart').style.display = 'none'; $('dlCancel').style.display = ''; $('dlBar').style.display = '';
+  let done = 0, failed = 0, bytes = 0, i = 0;
+  const step = () => { $('dlBar').firstElementChild.style.width = (done / tiles.length * 100) + '%'; $('dlProgress').textContent = `${done} / ${tiles.length} tiles${failed ? ` · ${failed} failed` : ''}`; };
+  const worker = async () => {
+    while (!job.cancel && i < tiles.length){
+      const [z, x, y] = tiles[i++], key = tileKey(d.id, z, x, y);
+      try {
+        if (!(await db.has(key))){
+          const r = await fetch(layer.getTileUrl({z, x, y}));
+          if (!r.ok) throw new Error(r.status);
+          const b = await r.blob(); bytes += b.size; await db.put(key, b);
+          await new Promise(s => setTimeout(s, 60));
+        }
+      } catch(e){ failed++; }
+      done++; step();
+    }
+  };
+  step();
+  await Promise.all(Array.from({length:DL_PARALLEL}, worker));
+  const cancelled = job.cancel; job = null;
+  if (!cancelled || done > 0){
+    const name = $('dlName').value.trim() || `${d.name} ${new Date().toLocaleDateString()}`;
+    await db.putArea({id:Date.now(), name, layer:d.id, bounds, zmin, zmax, tiles:done - failed, bytes, date:Date.now(), partial:cancelled || failed > 0});
+  }
+  $('dlProgress').textContent = cancelled ? `Stopped after ${done} tiles (kept).` : `Done: ${done - failed} tiles saved${failed ? `, ${failed} failed (run again to retry)` : ''}.`;
+  $('dlStart').style.display = ''; $('dlCancel').style.display = 'none'; $('dlName').value = '';
+  renderAreas(); updateEstimate();
+};
+$('dlCancel').onclick = () => { if (job) job.cancel = true; };
+
+// ---------- saved areas ----------
+let areaLayer = L.layerGroup();
+let showAreas = store.get('showAreas', true);
+$('showAreas').checked = showAreas;
+$('showAreas').onchange = e => { showAreas = e.target.checked; store.set('showAreas', showAreas); renderAreas(); };
+$('saveViewed').checked = saveViewed;
+$('saveViewed').onchange = e => { saveViewed = e.target.checked; store.set('saveViewed', saveViewed); };
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function renderAreas(){
+  const areas = await db.areas();
+  areaLayer.clearLayers();
+  if (showAreas) areas.forEach(a => L.rectangle([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]], {color:'#ff7a1a', weight:2, fill:false, dashArray:'6 4', interactive:false}).addTo(areaLayer));
+  showAreas ? areaLayer.addTo(map) : map.removeLayer(areaLayer);
+  $('areaList').innerHTML = areas.length ? areas.sort((a, b) => b.date - a.date).map(a => `
+    <div class="area"><div><b>${esc(a.name)}</b><small>${esc(BASES.find(b => b.id === a.layer)?.name || a.layer)} · zoom ${a.zmin}–${a.zmax} · ${a.tiles} tiles · ${(a.bytes / 1048576).toFixed(1)} MB${a.partial ? ' · incomplete' : ''}</small></div>
+    <div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost" data-go="${a.id}">Show</button><button class="btn ghost" data-del="${a.id}">Delete</button></div></div>`).join('')
+    : '<p class="note">No downloaded areas yet.</p>';
+  if (navigator.storage?.estimate){
+    const {usage} = await navigator.storage.estimate().catch(() => ({}));
+    if (usage != null) $('storageNote').textContent = `Offline data on this phone: ${(usage / 1048576).toFixed(1)} MB`;
+  }
+}
+$('areaList').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const areas = await db.areas();
+  if (b.dataset.go){ const a = areas.find(x => x.id == b.dataset.go); map.fitBounds([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]]); openSheet(null); }
+  if (b.dataset.del){
+    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm'; b.className = 'btn'; return; }
+    const a = areas.find(x => x.id == b.dataset.del), others = areas.filter(x => x.id !== a.id && x.layer === a.layer);
+    const inOther = (z, x, y) => others.some(o => z >= o.zmin && z <= o.zmax && x >= lon2x(o.bounds.w, z) && x <= lon2x(o.bounds.e, z) && y >= lat2y(o.bounds.n, z) && y <= lat2y(o.bounds.s, z));
+    const keys = tileList(a.bounds, a.zmin, a.zmax).filter(([z, x, y]) => !inOther(z, x, y)).map(([z, x, y]) => tileKey(a.layer, z, x, y));
+    await db.del(keys).catch(() => {}); await db.delArea(a.id); renderAreas();
+  }
+};
+$('clearAll').onclick = () => { $('confirmRow').style.display = 'flex'; };
+$('confirmNo').onclick = () => { $('confirmRow').style.display = 'none'; };
+$('confirmYes').onclick = async () => { await db.clear().catch(() => {}); $('confirmRow').style.display = 'none'; renderAreas(); };
+
+// ---------- GPS ----------
+const btnLoc = $('btnLocate'), gpsBox = $('gps');
 let watchId = null, follow = false, me = null, acc = null;
 function onPos(p){
   const {latitude:lat, longitude:lng, accuracy, altitude} = p.coords;
@@ -159,13 +395,12 @@ btnLoc.onclick = () => {
 };
 map.on('dragstart', () => { if (follow){ follow = false; btnLoc.className = 'fab on'; } });
 
-// --- online indicator ---
-const netdot = document.getElementById('netdot');
-const net = () => { netdot.style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; netdot.title = navigator.onLine ? 'online' : 'offline'; };
+// ---------- online indicator ----------
+const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
 addEventListener('online', net); addEventListener('offline', net); net();
 
-applyLayers();
-
+applyLayers(); renderAreas();
+if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
