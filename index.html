@@ -29,9 +29,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #btnImportFab{top:calc(198px + env(safe-area-inset-top))}
 #btnHr{top:calc(260px + env(safe-area-inset-top))}
 #btnHr.on{background:var(--rec)}
-#hrPill{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(52px + env(safe-area-inset-top));z-index:1000;background:var(--panel);padding:4px 12px 6px;border-radius:12px;display:none;align-items:baseline;gap:6px;color:#fff}
-#hrPill b{font:700 34px/1 system-ui;font-variant-numeric:tabular-nums}
-#hrPill .h{color:var(--rec);font-size:20px}
+#hrPill{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(52px + env(safe-area-inset-top));z-index:1000;background:var(--panel);padding:6px 12px 8px;border-radius:14px;display:none;flex-direction:column;gap:4px;color:#fff}
+#hrPill .top{display:flex;align-items:baseline;gap:8px}
+#hrPill b{font:800 64px/.95 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+#hrPill .h{color:var(--rec);font-size:30px;display:inline-block}
+#hrPill canvas{display:block;width:200px;height:56px}
+#hrPill .rng{font-size:11px;opacity:.7;display:flex;justify-content:space-between}
 #hrPill.beat .h{animation:hrb .25s ease-out}
 @keyframes hrb{50%{transform:scale(1.35)}}
 #hrPill small{font-size:12px;opacity:.75}
@@ -141,7 +144,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <button class="fab" id="btnHr" aria-label="Heart rate from watch">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/><path d="M3.5 12h4l1.5-3 3 6 1.5-3h7" stroke-linecap="round"/></svg>
 </button>
-<div id="hrPill" role="status" aria-live="off"><span class="h">♥</span><b id="hrBpm">--</b><small id="hrSub">bpm</small></div>
+<div id="hrPill" role="status" aria-live="off"><div class="top"><span class="h">♥</span><b id="hrBpm">--</b><small id="hrSub">bpm</small></div><canvas id="hrGraph" width="400" height="112"></canvas><div class="rng"><span>−60 s</span><span id="hrRng"></span><span>now</span></div></div>
 <div class="sheet" id="hrSheet">
   <h2>Heart rate</h2>
   <p class="note" id="hrNote">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
@@ -1405,7 +1408,27 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
 (() => {
   const HR = plugin('HeartRate'), btn = $('btnHr'), pill = $('hrPill'), sheet = $('hrSheet');
   if (!HR) { btn.style.display = 'none'; return; } // native only
-  let saved = store.get('hrDev', null), last = 0, found = [], on = false;
+  let saved = store.get('hrDev', null), last = 0, found = [], on = false, hist = [];
+  const cv = $('hrGraph'), cx = cv.getContext('2d');
+  function draw(){
+    const W = cv.width, H = cv.height, now = Date.now();
+    hist = hist.filter(p => now - p[0] <= 60000);
+    cx.clearRect(0, 0, W, H);
+    if (!hist.length){ $('hrRng').textContent = ''; return; }
+    const v = hist.map(p => p[1]); let lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < 20){ const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
+    lo = Math.floor(lo / 5) * 5; hi = Math.ceil(hi / 5) * 5;
+    const x = t => W - (now - t) / 60000 * W, y = b => H - 4 - (b - lo) / (hi - lo) * (H - 8);
+    cx.strokeStyle = 'rgba(255,255,255,.12)'; cx.lineWidth = 2;
+    for (let i = 1; i < 4; i++){ cx.beginPath(); cx.moveTo(W * i / 4, 0); cx.lineTo(W * i / 4, H); cx.stroke(); }
+    cx.beginPath(); hist.forEach((p, i) => i ? cx.lineTo(x(p[0]), y(p[1])) : cx.moveTo(x(p[0]), y(p[1])));
+    const line = new Path2D(); hist.forEach((p, i) => i ? line.lineTo(x(p[0]), y(p[1])) : line.moveTo(x(p[0]), y(p[1])));
+    cx.lineTo(x(hist[hist.length-1][0]), H); cx.lineTo(x(hist[0][0]), H); cx.closePath();
+    cx.fillStyle = 'rgba(229,72,77,.22)'; cx.fill();
+    cx.strokeStyle = '#ff6b70'; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.stroke(line);
+    $('hrRng').textContent = `${Math.min(...v)}–${Math.max(...v)}`;
+  }
+
   const sub = t => $('hrSub').textContent = t;
   const openHr = () => { openSheet('hr'); render(); };
   const closeHr = () => openSheet(null);
@@ -1422,6 +1445,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   HR.addListener('found', d => { if (!found.some(x => x.id === d.id)) { found.push(d); render(); } });
   HR.addListener('hr', d => {
     last = Date.now(); $('hrBpm').textContent = d.bpm || '--';
+    if (d.bpm > 0 && d.contact !== false) hist.push([last, d.bpm]);
     sub(d.contact ? 'bpm' : 'no skin contact');
     pill.classList.remove('stale', 'beat'); void pill.offsetWidth; pill.classList.add('beat');
   });
@@ -1431,7 +1455,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
     if (d.state.startsWith('scan')) { $('hrNote').textContent = m[d.state] || ('Search failed (' + d.state + ')'); }
     else if (m[d.state] && on) sub(m[d.state]);
   });
-  setInterval(() => { if (on && last && Date.now() - last > 5000) pill.classList.add('stale'); }, 1000);
+  setInterval(() => { if (!on) return; if (last && Date.now() - last > 5000) pill.classList.add('stale'); draw(); }, 1000);
   async function scan(){
     found = []; render();
     try{ await HR.scan(); }catch(e){ toast(e.message || String(e)); }
@@ -1440,7 +1464,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   pill.onclick = openHr;
   $('hrScan').onclick = scan;
   $('hrClose').onclick = closeHr;
-  $('hrStop').onclick = async () => { await HR.disconnect(); on = false; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
+  $('hrStop').onclick = async () => { await HR.disconnect(); on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
   $('hrList').onclick = e => { const b = e.target.closest('[data-hr]'); if (!b) return;
     const d = found.find(x => x.id === b.dataset.hr) || saved; HR.stopScan(); connect(d); };
   window.hrNow = () => (on && Date.now() - last < 5000) ? +$('hrBpm').textContent || null : null; // for later: HR in recorded tracks
