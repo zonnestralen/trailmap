@@ -23,6 +23,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #btnOffline{top:calc(74px + env(safe-area-inset-top))}
 #btnTracks{top:calc(136px + env(safe-area-inset-top))}
 #btnTracks.rec{background:var(--rec)}
+#btnImportFab{top:calc(198px + env(safe-area-inset-top))}
 #btnLocate{bottom:calc(96px + env(safe-area-inset-bottom))}
 #btnLocate.on{background:var(--accent)}
 #btnLocate.follow{background:#2a7de1}
@@ -63,7 +64,8 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 .item small{opacity:.65;font-size:12px}
 .item .acts{display:flex;gap:6px;flex:none}
 .item.on b{color:#ffd2ad}
-.vis{width:24px;height:24px;accent-color:var(--accent);flex:none}
+.vis{width:28px;height:28px;accent-color:var(--accent);flex:none}
+.item.hid b{opacity:.55}
 .switch{display:flex;align-items:center;gap:10px;margin:8px 4px;font-size:15px}
 .switch input{width:22px;height:22px;accent-color:var(--accent)}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 4px}
@@ -94,8 +96,11 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <button class="fab" id="btnOffline" aria-label="Offline maps">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
 </button>
-<button class="fab" id="btnTracks" aria-label="Tracks and recording">
+<button class="fab" id="btnTracks" aria-label="Tracking: record and your tracks">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>
+</button>
+<button class="fab" id="btnImportFab" aria-label="Import GPX tracks">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M4 13h4l1 2h6l1-2h4"/></svg>
 </button>
 <button class="fab" id="btnLocate" aria-label="Show my location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
@@ -142,7 +147,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 
 <!-- Tracks -->
 <div class="sheet" id="trackSheet" role="dialog" aria-label="Tracks">
-  <h2>Record</h2>
+  <h2>Tracking</h2>
   <div id="recBox">
     <div class="stats" id="recStats"></div>
     <div class="row" id="recBtns"></div>
@@ -156,7 +161,18 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <div class="row" id="selBtns"></div>
   </div>
 
-  <h2>Tracks</h2>
+  <h2>Recent tracks</h2>
+  <div class="chips" id="ranges"></div>
+  <p class="note" id="rangeNote"></p>
+  <p class="note" id="listNote"></p>
+  <div id="trackList"></div>
+  <div class="row"><input type="search" id="trackSearch" placeholder="Search all tracks"></div>
+  <p class="note">Tick a track to show it on the map. Get tracks in with the Import button.</p>
+</div>
+
+<!-- Import -->
+<div class="sheet" id="importSheet" role="dialog" aria-label="Import tracks">
+  <h2>Import tracks</h2>
   <div class="row">
     <button class="btn" id="btnLocus">Import from Locus</button>
     <button class="btn ghost" id="btnImport">Pick GPX files</button>
@@ -177,18 +193,13 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <div class="row"><input type="text" id="locusDirs" spellcheck="false" aria-label="Folders to search"></div>
     <span class="note">Folders searched, separated by ";". The first one that holds a GPX file wins.</span>
   </details>
-  <h2>Show on map</h2>
-  <div class="chips" id="ranges"></div>
   <p class="note" id="importNote"></p>
-  <div class="row"><input type="search" id="trackSearch" placeholder="Search tracks"></div>
-  <p class="note" id="rangeNote"></p>
-  <div id="trackList"></div>
 </div>
 
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.6';
+const VERSION = 'v0.7';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -311,7 +322,7 @@ function renderOpts(){
 }
 
 // ---------- sheets ----------
-const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet')}, scrim = $('scrim');
+const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet')}, scrim = $('scrim');
 function openSheet(name){
   for (const [n, s] of Object.entries(sheets)) s.classList.toggle('open', n === name);
   scrim.classList.toggle('open', !!name);
@@ -319,7 +330,7 @@ function openSheet(name){
   if (name === 'tracks'){ renderRec(); renderTrackList(); renderSelected(); }
 }
 const toggle = n => () => openSheet(sheets[n].classList.contains('open') ? null : n);
-$('btnLayers').onclick = toggle('layers'); $('btnOffline').onclick = toggle('off'); $('btnTracks').onclick = toggle('tracks');
+$('btnLayers').onclick = toggle('layers'); $('btnOffline').onclick = toggle('off'); $('btnTracks').onclick = toggle('tracks'); $('btnImportFab').onclick = toggle('import');
 scrim.onclick = () => openSheet(null);
 
 sheets.layers.onclick = e => {
@@ -497,7 +508,7 @@ async function exportTrack(t){
       const r = await FS.writeFile({path:name, data:gpx, directory:'CACHE', encoding:'utf8'});
       await SHARE.share({title:t.name, url:r.uri, dialogTitle:'Share GPX'});
       return;
-    } catch(e){ if (!/cancel/i.test(e?.message || '')) $('importNote').textContent = 'Export failed: ' + (e?.message || e); return; }
+    } catch(e){ if (!/cancel/i.test(e?.message || '')) $('listNote').textContent = 'Export failed: ' + (e?.message || e); return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpx], {type:'application/gpx+xml'})); a.download = name; a.click();
 }
@@ -540,7 +551,8 @@ async function importTexts(files){ // files: [{name, text}]
   if (dup) msg += `, skipped ${dup} already imported`;
   if (bad) msg += `. ${bad} file(s) had no readable GPX tracks`;
   if (added.length && shown < added.length) msg += `. ${shown} shown on the map with the current date filter`;
-  $('importNote').textContent = msg + '.';
+  $('importNote').textContent = $('listNote').textContent = msg + '.';
+  if (added.length) openSheet('tracks');
   const vis = added.filter(t => t.visible);
   if (vis.length){
     if (added.length === 1) selectTrack(added[0].id);
@@ -591,7 +603,7 @@ async function takeShared(){
     const {files} = await LF.takeShared();
     if (!files?.length) return;
     const ok = files.filter(f => f.text != null), failed = files.filter(f => f.text == null);
-    openSheet('tracks');
+    openSheet('import');
     if (ok.length){ $('importNote').textContent = `Importing ${ok.length} shared file(s)…`; await importTexts(ok); }
     if (failed.length) $('importNote').textContent += ` Couldn't read: ${failed.map(f => f.name).join(', ')}.`;
   } catch(e){ $('importNote').textContent = 'Shared file import failed: ' + (e?.message || e); }
@@ -619,21 +631,26 @@ $('ranges').onclick = async e => {
   await db.putTracks(tracks); redrawAll(); renderTrackList();
 };
 
+let listLimit = 20;
 function renderTrackList(){
   const q = $('trackSearch').value.trim().toLowerCase();
   renderRanges();
   const list = tracks.filter(t => !q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)).sort((a, b) => tWhen(b) - tWhen(a) || a.name.localeCompare(b.name));
-  const shown = list.slice(0, 150);
+  const shown = list.slice(0, q ? 150 : listLimit);
   $('trackList').innerHTML = (list.length ? '' : `<p class="note">${tracks.length ? 'No match.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
-    shown.map(t => `<div class="item ${t.id===selId?'on':''}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show on map">
-      <div data-sel="${t.id}"><b>${esc(t.name)}</b><small>${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}</small></div>
+    shown.map(t => `<div class="item ${t.id===selId?'on':''} ${t.visible?'':'hid'}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show ${esc(t.name)} on map">
+      <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}</small></div>
       <div class="acts"><button class="btn ghost sm" data-sel="${t.id}">Open</button></div></div>`).join('') +
-    (list.length > shown.length ? `<p class="note">Showing 150 of ${list.length}. Search to narrow down.</p>` : '');
+    (list.length > shown.length ? (q ? `<p class="note">Showing 150 of ${list.length}. Search more precisely.</p>` : `<div class="row"><button class="btn ghost sm" id="moreTracks">Show more (${list.length - shown.length} older)</button></div>`) : '');
 }
 $('trackSearch').oninput = renderTrackList;
+const setVisible = async (id, vis) => { const t = tracks.find(x => x.id === id); t.visible = vis; await db.putTracks([t]); drawTrack(t); renderTrackList(); };
 $('trackList').onclick = async e => {
+  if (e.target.id === 'moreTracks'){ listLimit += 30; renderTrackList(); return; }
   const v = e.target.closest('[data-vis]');
-  if (v){ const t = tracks.find(x => x.id === v.dataset.vis); t.visible = v.checked; await db.putTracks([t]); drawTrack(t); renderRanges(); return; }
+  if (v){ await setVisible(v.dataset.vis, v.checked); return; }
+  const g = e.target.closest('[data-tog]');
+  if (g){ const t = tracks.find(x => x.id === g.dataset.tog); await setVisible(t.id, !t.visible); return; }
   const s = e.target.closest('[data-sel]');
   if (s){ selectTrack(s.dataset.sel); sheets.tracks.scrollTo({top:0, behavior:'smooth'}); }
 };

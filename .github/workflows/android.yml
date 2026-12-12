@@ -42,7 +42,6 @@ jobs:
 
       - name: App icon
         run: |
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
           cp -r android-build/res/* android/app/src/main/res/
 
       - name: Build APK signed with the private key
