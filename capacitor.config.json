@@ -5,5 +5,5 @@
   "android": {
     "allowMixedContent": false
   },
-  "appendUserAgent": "TrailMap/0.3 (personal hiking app; github.com/zonnestralen/trailmap)"
+  "appendUserAgent": "TrailMap/0.4 (personal hiking app; github.com/zonnestralen/trailmap)"
 }

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-:root{--bg:#1f3a2e;--ink:#fff;--accent:#ff7a1a;--panel:rgba(20,30,25,.92);--sheet:#18231e}
+:root{--bg:#1f3a2e;--ink:#fff;--accent:#ff7a1a;--panel:rgba(20,30,25,.92);--sheet:#18231e;--rec:#e5484d}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:none}
 #map{position:fixed;inset:0;background:#dfe6dc}
@@ -21,40 +21,62 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .fab:focus-visible,button:focus-visible{outline:3px solid var(--accent)}
 #btnLayers{top:calc(12px + env(safe-area-inset-top))}
 #btnOffline{top:calc(74px + env(safe-area-inset-top))}
+#btnTracks{top:calc(136px + env(safe-area-inset-top))}
+#btnTracks.rec{background:var(--rec)}
 #btnLocate{bottom:calc(96px + env(safe-area-inset-bottom))}
 #btnLocate.on{background:var(--accent)}
 #btnLocate.follow{background:#2a7de1}
 #status{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:1000;background:var(--panel);padding:6px 10px;border-radius:10px;font-size:13px;line-height:1.3;max-width:calc(100% - 90px)}
 #status b{font-weight:600}
-#gps{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));z-index:1000;background:var(--panel);padding:8px 12px;border-radius:10px;font:13px/1.4 ui-monospace,Menlo,monospace;display:none}
+#recPill{display:none;color:#ffb0b2;font-weight:600}
+#gps{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));z-index:1000;background:var(--panel);padding:8px 12px;border-radius:10px;font:13px/1.45 ui-monospace,Menlo,monospace;display:none;width:fit-content;max-width:calc(100% - 88px)}
+#gps .fl{font-family:system-ui;color:#ffd2ad}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:80vh;overflow:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:82vh;overflow:auto}
 .sheet.open{transform:none}
-.sheet h2{font-size:15px;margin:14px 4px 10px;font-weight:600;opacity:.8}
+.sheet h2{font-size:15px;margin:16px 4px 10px;font-weight:600;opacity:.8}
 .sheet h2:first-child{margin-top:4px}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .opt{min-height:48px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;font:inherit;text-align:left;padding:10px 12px}
 .opt small{display:block;opacity:.65;font-size:12px}
 .opt.sel{border-color:var(--accent);background:rgba(255,122,26,.18)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:0;background:rgba(255,255,255,.08);color:#fff;font:500 15px system-ui}
+.chip.sel{background:#fff;color:#18231e}
+.chip i{font-style:normal;color:var(--accent);margin-left:4px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 4px}
 .row label{opacity:.8;font-size:14px}
-input[type=text],select{font:16px system-ui;padding:10px;border-radius:8px;border:1px solid #456;background:#0f1713;color:#fff;min-height:44px}
-input[type=text]{flex:1;min-width:0}
+input[type=text],input[type=search],select{font:16px system-ui;padding:10px;border-radius:8px;border:1px solid #456;background:#0f1713;color:#fff;min-height:44px}
+input[type=text],input[type=search]{flex:1;min-width:0}
 .btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--accent);color:#1a1006;font:600 15px system-ui}
 .btn.ghost{background:rgba(255,255,255,.1);color:#fff}
+.btn.red{background:var(--rec);color:#fff}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
 .btn:disabled{opacity:.4}
-.note{font-size:13px;opacity:.75;margin:6px 4px;line-height:1.4}
+.note{font-size:13px;opacity:.75;margin:6px 4px;line-height:1.45}
 .warn{color:#ffb37a}
 .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;margin:8px 4px}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-.area{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 4px;border-top:1px solid rgba(255,255,255,.08)}
-.area div{min-width:0}
-.area b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.area small{opacity:.65;font-size:12px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 4px;border-top:1px solid rgba(255,255,255,.08)}
+.item>div:first-child{min-width:0;flex:1}
+.item b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{opacity:.65;font-size:12px}
+.item .acts{display:flex;gap:6px;flex:none}
+.item.on b{color:#ffd2ad}
+.vis{width:24px;height:24px;accent-color:var(--accent);flex:none}
 .switch{display:flex;align-items:center;gap:10px;margin:8px 4px;font-size:15px}
 .switch input{width:22px;height:22px;accent-color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 4px}
+.stats div{background:rgba(255,255,255,.06);border-radius:8px;padding:8px}
+.stats b{display:block;font-size:17px}
+.stats small{opacity:.65;font-size:12px}
+#profile{width:100%;height:120px;display:block;margin:6px 0}
+#recBox{background:rgba(229,72,77,.12);border-radius:12px;padding:6px 4px;margin:0 0 6px}
 #scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
 #scrim.open{display:block}
+details.help{margin:6px 4px;font-size:14px}
+details.help summary{cursor:pointer;opacity:.85;min-height:32px}
+details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-bottom.leaflet-left{bottom:calc(env(safe-area-inset-bottom) + 70px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -63,7 +85,7 @@ input[type=text]{flex:1;min-width:0}
 <body>
 <div id="map" role="application" aria-label="Map"></div>
 
-<div id="status"><span class="dot" id="netdot"></span><b id="layerName">…</b> <span id="ver"></span></div>
+<div id="status"><span class="dot" id="netdot"></span><b id="layerName">…</b> <span id="ver"></span> <span id="recPill"></span></div>
 <div id="gps"></div>
 
 <button class="fab" id="btnLayers" aria-label="Map layers">
@@ -72,36 +94,39 @@ input[type=text]{flex:1;min-width:0}
 <button class="fab" id="btnOffline" aria-label="Offline maps">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
 </button>
+<button class="fab" id="btnTracks" aria-label="Tracks and recording">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>
+</button>
 <button class="fab" id="btnLocate" aria-label="Show my location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
 </button>
 
 <div id="scrim"></div>
 
+<!-- Layers -->
 <div class="sheet" id="layerSheet" role="dialog" aria-label="Choose map">
-  <h2>Base map</h2>
+  <div class="chips" id="cats"></div>
   <div class="opts" id="baseOpts"></div>
   <div id="keyRow" style="display:none">
-    <p class="note">Thunderforest Outdoors needs a free API key (Hobby plan, 150,000 tiles a month). Create an account at thunderforest.com and paste the key from your dashboard.</p>
+    <p class="note">Thunderforest maps need a free API key (Hobby plan, 150,000 tiles a month). Create an account at thunderforest.com and paste the key from your dashboard. One key works for all Thunderforest maps.</p>
     <div class="row"><input type="text" id="tfKey" placeholder="Thunderforest API key" autocomplete="off" spellcheck="false"><button class="btn" id="tfSave">Save</button></div>
   </div>
   <h2>Overlays</h2>
   <div class="opts" id="overOpts"></div>
 </div>
 
+<!-- Offline -->
 <div class="sheet" id="offSheet" role="dialog" aria-label="Offline maps">
   <h2>Download this area</h2>
-  <div id="dlForm">
-    <p class="note" id="dlLayerNote"></p>
-    <div class="row"><label for="dlMax">Detail up to zoom</label>
-      <select id="dlMax"><option>13</option><option>14</option><option selected>15</option><option>16</option><option>17</option></select>
-    </div>
-    <div class="row"><input type="text" id="dlName" placeholder="Name, e.g. Huayna Potosí"></div>
-    <p class="note" id="dlEstimate"></p>
-    <div class="row"><button class="btn" id="dlStart">Download</button><button class="btn ghost" id="dlCancel" style="display:none">Cancel</button></div>
-    <div class="bar" id="dlBar" style="display:none"><i></i></div>
-    <p class="note" id="dlProgress"></p>
+  <p class="note" id="dlLayerNote"></p>
+  <div class="row"><label for="dlMax">Detail up to zoom</label>
+    <select id="dlMax"><option>13</option><option>14</option><option selected>15</option><option>16</option><option>17</option></select>
   </div>
+  <div class="row"><input type="text" id="dlName" placeholder="Name, e.g. Huayna Potosí"></div>
+  <p class="note" id="dlEstimate"></p>
+  <div class="row"><button class="btn" id="dlStart">Download</button><button class="btn ghost" id="dlCancel" style="display:none">Cancel</button></div>
+  <div class="bar" id="dlBar" style="display:none"><i></i></div>
+  <p class="note" id="dlProgress"></p>
 
   <h2>While browsing</h2>
   <label class="switch"><input type="checkbox" id="saveViewed"> Keep every map tile I look at, for offline use</label>
@@ -111,50 +136,97 @@ input[type=text]{flex:1;min-width:0}
   <label class="switch"><input type="checkbox" id="showAreas"> Show saved areas on the map</label>
   <div id="areaList"></div>
   <p class="note" id="storageNote"></p>
-  <div class="row"><button class="btn ghost" id="clearAll">Delete all offline data</button></div>
-  <div class="row" id="confirmRow" style="display:none"><span class="warn">Delete all saved tiles and areas?</span><button class="btn" id="confirmYes">Yes, delete</button><button class="btn ghost" id="confirmNo">Keep</button></div>
+  <div class="row"><button class="btn ghost" id="clearAll">Delete all offline map data</button></div>
+  <div class="row" id="confirmRow" style="display:none"><span class="warn">Delete all saved map tiles and areas? Tracks are kept.</span><button class="btn" id="confirmYes">Yes, delete</button><button class="btn ghost" id="confirmNo">Keep</button></div>
+</div>
+
+<!-- Tracks -->
+<div class="sheet" id="trackSheet" role="dialog" aria-label="Tracks">
+  <h2>Record</h2>
+  <div id="recBox">
+    <div class="stats" id="recStats"></div>
+    <div class="row" id="recBtns"></div>
+    <p class="note" id="recNote"></p>
+  </div>
+
+  <div id="selBox" style="display:none">
+    <h2 id="selName"></h2>
+    <div class="stats" id="selStats"></div>
+    <canvas id="profile" aria-label="Elevation profile"></canvas>
+    <div class="row" id="selBtns"></div>
+  </div>
+
+  <h2>Tracks</h2>
+  <div class="row">
+    <button class="btn" id="btnImport">Import GPX files</button>
+    <input type="file" id="fileIn" multiple hidden>
+    <button class="btn ghost sm" id="showAll">Show all</button><button class="btn ghost sm" id="hideAll">Hide all</button>
+  </div>
+  <details class="help"><summary>Import all tracks from Locus Map</summary>
+    <ol>
+      <li>In Locus Map, open the menu and go to your tracks (My library / Tracks).</li>
+      <li>Open a folder, tap the select icon and choose <b>Select all</b>. Repeat per folder, or export folder by folder.</li>
+      <li>Choose <b>Export</b>, format <b>GPX</b>, and save the file to Downloads (or share it to Files).</li>
+      <li>Here, tap <b>Import GPX files</b> and pick the exported file(s). One file with hundreds of tracks is fine.</li>
+    </ol>
+    <span class="note">Menu names differ a little between Locus versions. TrailMap can't read Locus's own storage directly: Android keeps each app's files private.</span>
+  </details>
+  <p class="note" id="importNote"></p>
+  <div class="row"><input type="search" id="trackSearch" placeholder="Search tracks"></div>
+  <div id="trackList"></div>
 </div>
 
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.3';
-document.getElementById('ver').textContent = VERSION;
+const VERSION = 'v0.4';
 const $ = id => document.getElementById(id);
+$('ver').textContent = VERSION;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('tm.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('tm.'+k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem('tm.'+k); }catch(e){} }
+};
+
+// Native plugins (only present in the Android app)
+const Cap = window.Capacitor;
+const plugin = n => { try{ return Cap?.isNativePlatform?.() ? (Cap.registerPlugin ? Cap.registerPlugin(n) : Cap.Plugins?.[n]) : null; }catch(e){ return null; } };
+const BG = plugin('BackgroundGeolocation'), FS = plugin('Filesystem'), SHARE = plugin('Share');
 
 // ---------- map sources ----------
-// dl:true = area download allowed. OSM, openmaps.fr and Thunderforest (free plan) forbid prefetching;
-// all of them allow keeping tiles the user actually viewed.
+// dl:true = area download allowed (OSM, openmaps.fr and Thunderforest's free plan forbid prefetching).
+const CATS = [{id:'hiking', name:'Hiking'}, {id:'biking', name:'Biking'}, {id:'city', name:'City'}, {id:'sat', name:'Satellite'}];
 const osmAttr = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const tfAttr = 'Maps © <a href="https://www.thunderforest.com">Thunderforest</a>, ' + osmAttr;
 const BASES = [
-  {id:'topo', name:'OpenTopoMap', note:'Contours · downloadable', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
-  {id:'hiking', name:'Outdoor', note:'OpenHikingMap', url:'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png', max:17, attr:'© <a href="https://github.com/sletuffe/OpenHikingMap">OpenHikingMap</a> <a href="https://openmaps.fr/donate">❤ Donation</a> '+osmAttr},
-  {id:'tfout', name:'Outdoors', note:'Thunderforest · key', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:'Maps © <a href="https://www.thunderforest.com">Thunderforest</a>, '+osmAttr},
-  {id:'osm', name:'OpenStreetMap', note:'Standard', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max:19, attr:osmAttr},
-  {id:'cyclosm', name:'CyclOSM', note:'Paths & surfaces', url:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max:20, attr:osmAttr+' | <a href="https://www.cyclosm.org">CyclOSM</a>'},
-  {id:'hot', name:'Humanitarian', note:'High contrast', url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max:19, attr:osmAttr+' | HOT'},
-  {id:'esritopo', name:'Esri Topo', note:'Shaded relief', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri'},
-  {id:'sat', name:'Satellite', note:'Esri imagery', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri, Maxar, Earthstar'}
+  {id:'topo', cat:'hiking', name:'OpenTopoMap', note:'Contours · downloadable', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+  {id:'hiking', cat:'hiking', name:'Outdoor', note:'OpenHikingMap', url:'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png', max:17, attr:'© <a href="https://github.com/sletuffe/OpenHikingMap">OpenHikingMap</a> <a href="https://openmaps.fr/donate">❤ Donation</a> '+osmAttr},
+  {id:'tfout', cat:'hiking', name:'Outdoors', note:'Thunderforest', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
+  {id:'esritopo', cat:'hiking', name:'Esri Topo', note:'Shaded relief', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri'},
+  {id:'cyclosm', cat:'biking', name:'CyclOSM', note:'Paths & surfaces', url:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max:20, attr:osmAttr+' | <a href="https://www.cyclosm.org">CyclOSM</a>'},
+  {id:'tfcycle', cat:'biking', name:'OpenCycleMap', note:'Thunderforest', url:'https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
+  {id:'osm', cat:'city', name:'OpenStreetMap', note:'Standard', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max:19, attr:osmAttr},
+  {id:'hot', cat:'city', name:'Humanitarian', note:'High contrast', url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max:19, attr:osmAttr+' | HOT'},
+  {id:'sat', cat:'sat', name:'Satellite', note:'Esri imagery', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri, Maxar, Earthstar'}
 ];
 const OVERLAYS = [
   {id:'trails', name:'Hiking trails', note:'Waymarked Trails', url:'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max:18, attr:'Trails © <a href="https://hiking.waymarkedtrails.org">waymarkedtrails.org</a>'},
   {id:'hill', name:'Hillshade', note:'Relief shading', url:'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', max:16, attr:'Hillshade © Esri', opacity:.35}
 ];
-const DL_CAP = 4000;          // max tiles per area download
-const DL_PARALLEL = 2;        // polite: 2 connections
-const AVG_KB = 25;            // rough size per tile for estimates
+const DL_CAP = 4000, DL_PARALLEL = 2, AVG_KB = 25;
 
-const store = {
-  get(k, d){ try{ const v = localStorage.getItem('tm.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem('tm.'+k, JSON.stringify(v)); }catch(e){} }
-};
-
-// ---------- IndexedDB tile store ----------
+// ---------- IndexedDB ----------
 const db = (() => {
   let p;
   const open = () => p || (p = new Promise((res, rej) => {
-    const r = indexedDB.open('trailmap', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('tiles'); r.result.createObjectStore('areas', {keyPath:'id'}); };
+    const r = indexedDB.open('trailmap', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result, have = n => d.objectStoreNames.contains(n);
+      if (!have('tiles')) d.createObjectStore('tiles');
+      if (!have('areas')) d.createObjectStore('areas', {keyPath:'id'});
+      if (!have('tracks')) d.createObjectStore('tracks', {keyPath:'id'});
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
   const tx = (st, mode, fn) => open().then(d => new Promise((res, rej) => {
@@ -170,20 +242,20 @@ const db = (() => {
     areas: () => tx('areas', 'readonly', s => s.getAll()).then(a => a || []).catch(() => []),
     putArea: a => tx('areas', 'readwrite', s => s.put(a)),
     delArea: id => tx('areas', 'readwrite', s => s.delete(id)),
-    clear: () => Promise.all([tx('tiles', 'readwrite', s => s.clear()), tx('areas', 'readwrite', s => s.clear())])
+    clearMaps: () => Promise.all([tx('tiles', 'readwrite', s => s.clear()), tx('areas', 'readwrite', s => s.clear())]),
+    tracks: () => tx('tracks', 'readonly', s => s.getAll()).then(a => a || []).catch(() => []),
+    putTracks: list => tx('tracks', 'readwrite', s => { list.forEach(t => s.put(t)); }),
+    delTrack: id => tx('tracks', 'readwrite', s => s.delete(id))
   };
 })();
 
 let saveViewed = store.get('saveViewed', true);
 const tileKey = (layer, z, x, y) => `${layer}/${z}/${x}/${y}`;
-
-// Tile layer that serves from the offline store first, then the network.
 const CachedLayer = L.TileLayer.extend({
   createTile(c, done){
     const img = document.createElement('img');
     img.alt = ''; img.setAttribute('role', 'presentation');
-    const key = tileKey(this.options.id, c.z, c.x, c.y);
-    const url = this.getTileUrl(c);
+    const key = tileKey(this.options.id, c.z, c.x, c.y), url = this.getTileUrl(c);
     const show = src => { img.onload = () => done(null, img); img.onerror = e => done(e, img); img.src = src; };
     db.get(key).then(blob => {
       if (blob) return show(URL.createObjectURL(blob));
@@ -198,20 +270,21 @@ const CachedLayer = L.TileLayer.extend({
   }
 });
 
-// ---------- map ----------
+// ---------- map & layers ----------
 const view = store.get('view', {lat:-16.5, lng:-68.13, z:12});
 const map = L.map('map', {zoomControl:false, center:[view.lat, view.lng], zoom:view.z, maxZoom:20});
 L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
+const trackRenderer = L.canvas({padding:.5});
 
 let tfKey = store.get('tfKey', '');
 const mk = d => new CachedLayer(d.url, {id:d.id, maxZoom:20, maxNativeZoom:d.max, attribution:d.attr, subdomains:'abc', opacity:d.opacity ?? 1, key:tfKey});
 const baseLayers = Object.fromEntries(BASES.map(d => [d.id, mk(d)]));
 const overLayers = Object.fromEntries(OVERLAYS.map(d => [d.id, mk(d)]));
-
 let baseId = store.get('base', 'topo');
-if (!baseLayers[baseId] || (baseId === 'tfout' && !tfKey)) baseId = 'topo';
+if (!baseLayers[baseId] || (BASES.find(b => b.id === baseId).key && !tfKey)) baseId = 'topo';
 let overOn = new Set(store.get('over', []));
 const baseDef = () => BASES.find(b => b.id === baseId);
+let catSel = baseDef().cat, pendingKeyLayer = null;
 
 function applyLayers(){
   for (const [id, l] of Object.entries(baseLayers)) (id === baseId) ? l.addTo(map) : map.removeLayer(l);
@@ -221,48 +294,50 @@ function applyLayers(){
   renderOpts(); updateEstimate();
 }
 function renderOpts(){
-  $('baseOpts').innerHTML = BASES.map(b =>
-    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? 'Thunderforest · tap to add key' : b.note}</small></button>`).join('');
+  $('cats').innerHTML = CATS.map(c => `<button class="chip ${c.id===catSel?'sel':''}" data-cat="${c.id}">${c.name}${c.id===baseDef().cat?'<i>●</i>':''}</button>`).join('');
+  $('baseOpts').innerHTML = BASES.filter(b => b.cat === catSel).map(b =>
+    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? b.note + ' · tap to add key' : b.note}</small></button>`).join('');
   $('overOpts').innerHTML = OVERLAYS.map(o =>
     `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small></button>`).join('');
 }
 
 // ---------- sheets ----------
-const sheets = {layers:$('layerSheet'), off:$('offSheet')}, scrim = $('scrim');
+const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet')}, scrim = $('scrim');
 function openSheet(name){
   for (const [n, s] of Object.entries(sheets)) s.classList.toggle('open', n === name);
   scrim.classList.toggle('open', !!name);
-  if (name === 'off') { updateEstimate(); renderAreas(); }
+  if (name === 'off'){ updateEstimate(); renderAreas(); }
+  if (name === 'tracks'){ renderRec(); renderTrackList(); renderSelected(); }
 }
-$('btnLayers').onclick = () => openSheet(sheets.layers.classList.contains('open') ? null : 'layers');
-$('btnOffline').onclick = () => openSheet(sheets.off.classList.contains('open') ? null : 'off');
+const toggle = n => () => openSheet(sheets[n].classList.contains('open') ? null : n);
+$('btnLayers').onclick = toggle('layers'); $('btnOffline').onclick = toggle('off'); $('btnTracks').onclick = toggle('tracks');
 scrim.onclick = () => openSheet(null);
 
 sheets.layers.onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cat){ catSel = b.dataset.cat; $('keyRow').style.display = 'none'; renderOpts(); return; }
   if (b.dataset.base){
-    const id = b.dataset.base;
-    if (id === 'tfout' && !tfKey){ $('keyRow').style.display = 'block'; $('tfKey').focus(); return; }
-    baseId = id; applyLayers(); openSheet(null);
+    const d = BASES.find(x => x.id === b.dataset.base);
+    if (d.key && !tfKey){ pendingKeyLayer = d.id; $('keyRow').style.display = 'block'; $('tfKey').focus(); return; }
+    baseId = d.id; applyLayers(); openSheet(null);
   }
   if (b.dataset.over){ const id = b.dataset.over; overOn.has(id) ? overOn.delete(id) : overOn.add(id); applyLayers(); }
 };
 $('tfSave').onclick = () => {
   tfKey = $('tfKey').value.trim(); store.set('tfKey', tfKey);
-  baseLayers.tfout.options.key = tfKey; baseLayers.tfout.redraw();
+  BASES.filter(b => b.key).forEach(b => { baseLayers[b.id].options.key = tfKey; baseLayers[b.id].redraw(); });
   $('keyRow').style.display = 'none';
-  if (tfKey){ baseId = 'tfout'; applyLayers(); openSheet(null); } else renderOpts();
+  if (tfKey && pendingKeyLayer){ baseId = pendingKeyLayer; applyLayers(); openSheet(null); } else renderOpts();
 };
-
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); updateEstimate(); });
 
 // ---------- area download ----------
 const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const lat2y = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
-function tileList(bounds, zmin, zmax){
+function tileList(b, zmin, zmax){
   const out = [];
   for (let z = zmin; z <= zmax; z++){
-    const x0 = lon2x(bounds.w, z), x1 = lon2x(bounds.e, z), y0 = lat2y(bounds.n, z), y1 = lat2y(bounds.s, z);
+    const x0 = lon2x(b.w, z), x1 = lon2x(b.e, z), y0 = lat2y(b.n, z), y1 = lat2y(b.s, z);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y]);
   }
   return out;
@@ -270,12 +345,11 @@ function tileList(bounds, zmin, zmax){
 const curBounds = () => { const b = map.getBounds(); return {n:b.getNorth(), s:b.getSouth(), e:b.getEast(), w:b.getWest()}; };
 const zRange = () => { const zmax = Math.min(+$('dlMax').value, baseDef().max); return [Math.max(8, Math.min(zmax, Math.floor(map.getZoom()) - 2)), zmax]; };
 let job = null;
-
 function updateEstimate(){
   if (job) return;
   const d = baseDef();
   if (!d.dl){
-    $('dlLayerNote').innerHTML = `<span class="warn">${d.name} doesn't allow downloading areas in advance.</span> Switch to OpenTopoMap to download, or use "keep tiles I look at" below.`;
+    $('dlLayerNote').innerHTML = `<span class="warn">${esc(d.name)} doesn't allow downloading areas in advance.</span> Switch to OpenTopoMap to download, or use "keep tiles I look at" below.`;
     $('dlEstimate').textContent = ''; $('dlStart').disabled = true; return;
   }
   const [zmin, zmax] = zRange(), n = tileList(curBounds(), zmin, zmax).length;
@@ -286,10 +360,8 @@ function updateEstimate(){
   $('dlStart').disabled = n > DL_CAP || n === 0;
 }
 $('dlMax').onchange = updateEstimate;
-
 $('dlStart').onclick = async () => {
-  const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds();
-  const tiles = tileList(bounds, zmin, zmax);
+  const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds(), tiles = tileList(bounds, zmin, zmax);
   if (!d.dl || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
   job = {cancel:false};
   $('dlStart').style.display = 'none'; $('dlCancel').style.display = ''; $('dlBar').style.display = '';
@@ -322,23 +394,20 @@ $('dlStart').onclick = async () => {
 };
 $('dlCancel').onclick = () => { if (job) job.cancel = true; };
 
-// ---------- saved areas ----------
-let areaLayer = L.layerGroup();
+const areaLayer = L.layerGroup();
 let showAreas = store.get('showAreas', true);
 $('showAreas').checked = showAreas;
 $('showAreas').onchange = e => { showAreas = e.target.checked; store.set('showAreas', showAreas); renderAreas(); };
 $('saveViewed').checked = saveViewed;
 $('saveViewed').onchange = e => { saveViewed = e.target.checked; store.set('saveViewed', saveViewed); };
-
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function renderAreas(){
   const areas = await db.areas();
   areaLayer.clearLayers();
   if (showAreas) areas.forEach(a => L.rectangle([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]], {color:'#ff7a1a', weight:2, fill:false, dashArray:'6 4', interactive:false}).addTo(areaLayer));
   showAreas ? areaLayer.addTo(map) : map.removeLayer(areaLayer);
   $('areaList').innerHTML = areas.length ? areas.sort((a, b) => b.date - a.date).map(a => `
-    <div class="area"><div><b>${esc(a.name)}</b><small>${esc(BASES.find(b => b.id === a.layer)?.name || a.layer)} · zoom ${a.zmin}–${a.zmax} · ${a.tiles} tiles · ${(a.bytes / 1048576).toFixed(1)} MB${a.partial ? ' · incomplete' : ''}</small></div>
-    <div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost" data-go="${a.id}">Show</button><button class="btn ghost" data-del="${a.id}">Delete</button></div></div>`).join('')
+    <div class="item"><div><b>${esc(a.name)}</b><small>${esc(BASES.find(b => b.id === a.layer)?.name || a.layer)} · zoom ${a.zmin}–${a.zmax} · ${a.tiles} tiles · ${(a.bytes / 1048576).toFixed(1)} MB${a.partial ? ' · incomplete' : ''}</small></div>
+    <div class="acts"><button class="btn ghost sm" data-go="${a.id}">Show</button><button class="btn ghost sm" data-del="${a.id}">Delete</button></div></div>`).join('')
     : '<p class="note">No downloaded areas yet.</p>';
   if (navigator.storage?.estimate){
     const {usage} = await navigator.storage.estimate().catch(() => ({}));
@@ -350,7 +419,7 @@ $('areaList').onclick = async e => {
   const areas = await db.areas();
   if (b.dataset.go){ const a = areas.find(x => x.id == b.dataset.go); map.fitBounds([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]]); openSheet(null); }
   if (b.dataset.del){
-    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm'; b.className = 'btn'; return; }
+    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm'; b.className = 'btn sm'; return; }
     const a = areas.find(x => x.id == b.dataset.del), others = areas.filter(x => x.id !== a.id && x.layer === a.layer);
     const inOther = (z, x, y) => others.some(o => z >= o.zmin && z <= o.zmax && x >= lon2x(o.bounds.w, z) && x <= lon2x(o.bounds.e, z) && y >= lat2y(o.bounds.n, z) && y <= lat2y(o.bounds.s, z));
     const keys = tileList(a.bounds, a.zmin, a.zmax).filter(([z, x, y]) => !inOther(z, x, y)).map(([z, x, y]) => tileKey(a.layer, z, x, y));
@@ -359,49 +428,352 @@ $('areaList').onclick = async e => {
 };
 $('clearAll').onclick = () => { $('confirmRow').style.display = 'flex'; };
 $('confirmNo').onclick = () => { $('confirmRow').style.display = 'none'; };
-$('confirmYes').onclick = async () => { await db.clear().catch(() => {}); $('confirmRow').style.display = 'none'; renderAreas(); };
+$('confirmYes').onclick = async () => { await db.clearMaps().catch(() => {}); $('confirmRow').style.display = 'none'; renderAreas(); };
 
-// ---------- GPS ----------
+// ---------- geometry & stats ----------
+const R = 6371000, rad = d => d * Math.PI / 180;
+function hav(a, b){ const dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]); const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon/2)**2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function trackStats(segs){
+  let dist = 0, up = 0, down = 0, max = -Infinity, min = Infinity;
+  for (const s of segs){
+    let ref = null;
+    for (let i = 0; i < s.length; i++){
+      if (i) dist += hav(s[i-1], s[i]);
+      const e = s[i][2];
+      if (e != null){
+        max = Math.max(max, e); min = Math.min(min, e);
+        if (ref == null) ref = e; else if (e - ref >= 5){ up += e - ref; ref = e; } else if (ref - e >= 5){ down += ref - e; ref = e; }
+      }
+    }
+  }
+  const hasEle = isFinite(max);
+  return {dist, up:hasEle ? Math.round(up) : null, down:hasEle ? Math.round(down) : null, max:hasEle ? Math.round(max) : null, min:hasEle ? Math.round(min) : null};
+}
+const km = m => m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : Math.round(m) + ' m';
+const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const statsHTML = (st, extra = []) => [
+  [km(st.dist), 'distance'], [st.up != null ? st.up + ' m' : '–', 'ascent'], [st.down != null ? st.down + ' m' : '–', 'descent'], [st.max != null ? st.max + ' m' : '–', 'highest'], ...extra
+].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+
+// ---------- GPX ----------
+const kids = (el, name) => [...el.children].filter(c => c.localName === name);
+const kidText = (el, name) => kids(el, name)[0]?.textContent.trim() || '';
+const ptOf = p => { const e = kids(p, 'ele')[0]; const v = e ? parseFloat(e.textContent) : NaN; return [+(+p.getAttribute('lat')).toFixed(6), +(+p.getAttribute('lon')).toFixed(6), isFinite(v) ? Math.round(v * 10) / 10 : null]; };
+function parseGPX(text, fname){
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('not valid GPX');
+  const all = (el, n) => [...el.getElementsByTagNameNS('*', n)];
+  const out = [];
+  for (const trk of all(doc, 'trk')){
+    const segs = all(trk, 'trkseg').map(s => all(s, 'trkpt').map(ptOf)).filter(s => s.length > 1);
+    if (segs.length) out.push({name:kidText(trk, 'name') || fname, segs, desc:kidText(trk, 'desc')});
+  }
+  for (const rte of all(doc, 'rte')){
+    const seg = all(rte, 'rtept').map(ptOf);
+    if (seg.length > 1) out.push({name:kidText(rte, 'name') || fname, segs:[seg], desc:kidText(rte, 'desc')});
+  }
+  return out;
+}
+function toGPX(t){
+  const pts = s => s.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : ''}</trkpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(t.name)}</name>${t.segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk></gpx>`;
+}
+const fileName = n => (n.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'track').slice(0, 60) + '.gpx';
+async function exportTrack(t){
+  const gpx = toGPX(t), name = fileName(t.name);
+  if (FS && SHARE){
+    try {
+      const r = await FS.writeFile({path:name, data:gpx, directory:'CACHE', encoding:'utf8'});
+      await SHARE.share({title:t.name, url:r.uri, dialogTitle:'Share GPX'});
+      return;
+    } catch(e){ if (!/cancel/i.test(e?.message || '')) $('importNote').textContent = 'Export failed: ' + (e?.message || e); return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpx], {type:'application/gpx+xml'})); a.download = name; a.click();
+}
+
+// ---------- tracks ----------
+let tracks = [], selId = store.get('selTrack', null), followId = store.get('followTrack', null);
+const lines = new Map();
+const COL = {imp:'#c2185b', rec:'#1565c0', sel:'#ff7a1a'};
+function drawTrack(t){
+  lines.get(t.id)?.remove(); lines.delete(t.id);
+  if (!t.visible && t.id !== selId) return;
+  const sel = t.id === selId || t.id === followId;
+  const l = L.polyline(t.segs.map(s => s.map(p => [p[0], p[1]])), {renderer:trackRenderer, color:sel ? COL.sel : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85});
+  l.on('click', () => { selectTrack(t.id); openSheet('tracks'); });
+  l.addTo(map); lines.set(t.id, l);
+  if (sel) l.bringToFront();
+}
+const redrawAll = () => tracks.forEach(drawTrack);
+async function loadTracks(){ tracks = await db.tracks(); redrawAll(); }
+
+$('btnImport').onclick = () => $('fileIn').click();
+$('fileIn').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  let added = [], bad = 0;
+  $('importNote').textContent = `Reading ${files.length} file(s)…`;
+  for (const f of files){
+    try {
+      const base = f.name.replace(/\.[^.]+$/, '');
+      const found = parseGPX(await f.text(), base);
+      if (!found.length) bad++;
+      for (const t of found){
+        const st = trackStats(t.segs);
+        added.push({id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), name:t.name, desc:t.desc, file:f.name, segs:t.segs, src:'imp', visible:true, date:Date.now(), ...st});
+      }
+    } catch(err){ bad++; }
+  }
+  if (added.length){ await db.putTracks(added); tracks.push(...added); added.forEach(drawTrack); }
+  $('importNote').textContent = `Imported ${added.length} track(s) from ${files.length - bad} file(s)` + (bad ? `. ${bad} file(s) had no readable GPX tracks.` : '.');
+  if (added.length){
+    const b = L.latLngBounds(added.flatMap(t => t.segs.flat().map(p => [p[0], p[1]])));
+    if (added.length === 1) selectTrack(added[0].id);
+    map.fitBounds(b, {padding:[30, 30]});
+  }
+  renderTrackList();
+};
+
+function renderTrackList(){
+  const q = $('trackSearch').value.trim().toLowerCase();
+  const list = tracks.filter(t => !q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)).sort((a, b) => b.date - a.date || a.name.localeCompare(b.name));
+  const shown = list.slice(0, 150);
+  $('trackList').innerHTML = (list.length ? '' : `<p class="note">${tracks.length ? 'No match.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
+    shown.map(t => `<div class="item ${t.id===selId?'on':''}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show on map">
+      <div data-sel="${t.id}"><b>${esc(t.name)}</b><small>${t.src === 'rec' ? 'Recorded' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}</small></div>
+      <div class="acts"><button class="btn ghost sm" data-sel="${t.id}">Open</button></div></div>`).join('') +
+    (list.length > shown.length ? `<p class="note">Showing 150 of ${list.length}. Search to narrow down.</p>` : '');
+}
+$('trackSearch').oninput = renderTrackList;
+$('trackList').onclick = async e => {
+  const v = e.target.closest('[data-vis]');
+  if (v){ const t = tracks.find(x => x.id === v.dataset.vis); t.visible = v.checked; await db.putTracks([t]); drawTrack(t); return; }
+  const s = e.target.closest('[data-sel]');
+  if (s){ selectTrack(s.dataset.sel); sheets.tracks.scrollTo({top:0, behavior:'smooth'}); }
+};
+const setAll = vis => async () => { tracks.forEach(t => t.visible = vis); await db.putTracks(tracks); redrawAll(); renderTrackList(); };
+$('showAll').onclick = setAll(true); $('hideAll').onclick = setAll(false);
+
+function selectTrack(id){
+  const prev = selId; selId = id; store.set('selTrack', id);
+  [prev, id].forEach(x => { const t = tracks.find(y => y.id === x); if (t) drawTrack(t); });
+  renderSelected(); renderTrackList();
+}
+function renderSelected(){
+  const t = tracks.find(x => x.id === selId);
+  $('selBox').style.display = t ? '' : 'none';
+  if (!t) return;
+  $('selName').textContent = t.name;
+  $('selStats').innerHTML = statsHTML(t);
+  const following = followId === t.id;
+  $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : 'Follow this track'}</button>
+    <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>
+    <button class="btn ghost sm" data-a="close">Close</button><button class="btn ghost sm" data-a="del">Delete</button>`;
+  requestAnimationFrame(drawProfile);
+}
+$('selBtns').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = tracks.find(x => x.id === selId); if (!t) return;
+  const a = b.dataset.a;
+  if (a === 'zoom'){ map.fitBounds(lines.get(t.id)?.getBounds() || L.latLngBounds(t.segs.flat().map(p => [p[0], p[1]])), {padding:[30, 30]}); openSheet(null); }
+  if (a === 'export') exportTrack(t);
+  if (a === 'close'){ selId = null; store.del('selTrack'); drawTrack(t); renderSelected(); renderTrackList(); }
+  if (a === 'follow'){
+    const prev = followId; followId = followId === t.id ? null : t.id; store.set('followTrack', followId);
+    [prev, t.id].forEach(x => { const y = tracks.find(z => z.id === x); if (y) drawTrack(y); });
+    prepFollow(); renderSelected();
+    if (followId && watchId === null) startGPS();
+    if (followId){ map.fitBounds(lines.get(t.id).getBounds(), {padding:[30, 30]}); openSheet(null); }
+    updateGpsBox();
+  }
+  if (a === 'del'){
+    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm delete'; b.className = 'btn red sm'; return; }
+    await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id);
+    tracks = tracks.filter(x => x.id !== t.id);
+    if (followId === t.id){ followId = null; store.del('followTrack'); prepFollow(); }
+    selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
+  }
+};
+
+// Elevation profile
+function drawProfile(){
+  const t = tracks.find(x => x.id === selId), cv = $('profile'); if (!t || !cv.clientWidth) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const pts = []; let d = 0;
+  t.segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2]]); }));
+  if (pts.length < 2){ g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '13px system-ui'; g.fillText('No elevation data in this track', 8, H / 2); return; }
+  const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = Math.max(hi - lo, 20), L0 = 38, B = 16;
+  const X = v => L0 + v / d * (W - L0 - 4), Y = v => 6 + (1 - (v - lo) / span) * (H - B - 10);
+  g.beginPath(); g.moveTo(X(0), H - B); pts.forEach(p => g.lineTo(X(p[0]), Y(p[1]))); g.lineTo(X(d), H - B); g.closePath();
+  g.fillStyle = 'rgba(255,122,26,.25)'; g.fill();
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = '#ff7a1a'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '11px system-ui';
+  g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.fillText(km(d), W - 50, H - 3);
+  if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke(); }
+}
+addEventListener('resize', () => requestAnimationFrame(drawProfile));
+
+// Following: distance along track and off-track distance
+let followPts = null, progress = null;
+function prepFollow(){
+  const t = tracks.find(x => x.id === followId);
+  followPts = null; progress = null;
+  if (!t) return;
+  const flat = []; let d = 0;
+  t.segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); flat.push([p[0], p[1], d]); }));
+  followPts = {pts:flat, total:d, name:t.name};
+}
+function nearest(lat, lon){
+  const P = followPts.pts, k = Math.cos(rad(lat));
+  let best = {off:Infinity, done:0};
+  for (let i = 1; i < P.length; i++){
+    const ax = (P[i-1][1] - lon) * k, ay = P[i-1][0] - lat, bx = (P[i][1] - lon) * k, by = P[i][0] - lat;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    let u = l2 ? -(ax * dx + ay * dy) / l2 : 0; u = Math.max(0, Math.min(1, u));
+    const px = ax + u * dx, py = ay + u * dy, off = Math.sqrt(px * px + py * py) * R * Math.PI / 180;
+    if (off < best.off) best = {off, done:P[i-1][2] + u * (P[i][2] - P[i-1][2])};
+  }
+  return best;
+}
+
+// ---------- GPS & recording ----------
 const btnLoc = $('btnLocate'), gpsBox = $('gps');
-let watchId = null, follow = false, me = null, acc = null;
-function onPos(p){
-  const {latitude:lat, longitude:lng, accuracy, altitude} = p.coords;
+let watchId = null, follow = false, me = null, acc = null, lastPos = null;
+let rec = store.get('rec', null); // {state:'on'|'paused', start, segs:[[...]], pausedMs, pauseAt}
+let recLine = null, bgWatcher = null;
+
+function onPos(lat, lng, accuracy, altitude, time){
+  lastPos = {lat, lng, accuracy, altitude};
   const ll = [lat, lng];
   if (!me){
     me = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#2a7de1', fillOpacity:1}).addTo(map);
     acc = L.circle(ll, {radius:accuracy, color:'#2a7de1', weight:1, fillOpacity:.12, interactive:false}).addTo(map);
-    map.setView(ll, Math.max(map.getZoom(), 15));
+    if (watchId !== null) map.setView(ll, Math.max(map.getZoom(), 15));
   } else { me.setLatLng(ll); acc.setLatLng(ll).setRadius(accuracy); }
   if (follow) map.panTo(ll);
-  gpsBox.style.display = 'block';
-  gpsBox.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}  ±${Math.round(accuracy)} m` + (altitude != null ? `  ▲${Math.round(altitude)} m` : '');
+  if (followPts) progress = nearest(lat, lng);
+  if (rec?.state === 'on') addRecPoint(lat, lng, accuracy, altitude, time);
+  updateGpsBox();
 }
-function onErr(e){
-  gpsBox.style.display = 'block';
-  gpsBox.textContent = 'GPS: ' + (e.code === 1 ? 'permission denied' : e.code === 2 ? 'no signal' : 'timeout, retrying…');
+function updateGpsBox(){
+  if (!lastPos && !followPts){ gpsBox.style.display = 'none'; return; }
+  let h = '';
+  if (lastPos) h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '');
+  if (followPts){
+    h += `<div class="fl">${esc(followPts.name)}: ` + (progress
+      ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > 40 ? ` · <b>${km(progress.off)} off track</b>` : ''}`
+      : 'waiting for GPS…') + '</div>';
+  }
+  gpsBox.innerHTML = h; gpsBox.style.display = 'block';
+  if (sheets.tracks.classList.contains('open')) drawProfile();
+}
+function gpsErr(e){ gpsBox.style.display = 'block'; gpsBox.textContent = 'GPS: ' + (e.code === 1 ? 'permission denied' : e.code === 2 ? 'no signal' : 'timeout, retrying…'); }
+function startGPS(){
+  if (!('geolocation' in navigator)) return gpsErr({code:2});
+  watchId = navigator.geolocation.watchPosition(p => onPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.altitude, p.timestamp), gpsErr, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
+  btnLoc.className = 'fab on';
+}
+function stopGPS(){
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; follow = false; btnLoc.className = 'fab';
+  if (!rec){ if (me){ map.removeLayer(me); map.removeLayer(acc); me = acc = null; } lastPos = null; updateGpsBox(); }
 }
 btnLoc.onclick = () => {
-  if (!('geolocation' in navigator)){ onErr({code:2}); return; }
-  if (watchId === null){
-    watchId = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
-    btnLoc.className = 'fab on'; follow = false;
-  } else if (!follow){
-    follow = true; btnLoc.className = 'fab follow'; if (me) map.panTo(me.getLatLng());
-  } else {
-    navigator.geolocation.clearWatch(watchId); watchId = null; follow = false; btnLoc.className = 'fab';
-    if (me){ map.removeLayer(me); map.removeLayer(acc); me = acc = null; }
-    gpsBox.style.display = 'none';
-  }
+  if (watchId === null){ startGPS(); follow = false; if (lastPos) map.setView([lastPos.lat, lastPos.lng], Math.max(map.getZoom(), 15)); }
+  else if (!follow){ follow = true; btnLoc.className = 'fab follow'; if (me) map.panTo(me.getLatLng()); }
+  else stopGPS();
 };
 map.on('dragstart', () => { if (follow){ follow = false; btnLoc.className = 'fab on'; } });
 
-// ---------- online indicator ----------
+// Recording
+function recStats(){ return trackStats(rec.segs); }
+function recElapsed(){ return (rec.state === 'paused' ? rec.pauseAt : Date.now()) - rec.start - (rec.pausedMs || 0); }
+function addRecPoint(lat, lng, accuracy, altitude, time){
+  if (accuracy > 30) return;
+  const seg = rec.segs[rec.segs.length - 1], last = seg[seg.length - 1];
+  const p = [+lat.toFixed(6), +lng.toFixed(6), altitude != null ? Math.round(altitude * 10) / 10 : null, time || Date.now()];
+  if (last && hav(last, p) < Math.max(5, accuracy / 2)) return;
+  seg.push(p);
+  if (seg.length % 5 === 0) store.set('rec', rec);
+  drawRec(); renderRecStats();
+}
+function drawRec(){
+  if (!rec){ recLine?.remove(); recLine = null; return; }
+  const ll = rec.segs.map(s => s.map(p => [p[0], p[1]]));
+  if (!recLine) recLine = L.polyline(ll, {renderer:trackRenderer, color:'#e5484d', weight:5, opacity:.9}).addTo(map); else recLine.setLatLngs(ll);
+}
+async function bgStart(){
+  if (!BG) return false;
+  try {
+    bgWatcher = await BG.addWatcher({backgroundTitle:'TrailMap is recording', backgroundMessage:'Recording your track. Tap to open.', requestPermissions:true, stale:false, distanceFilter:5},
+      (loc, err) => { if (err){ $('recNote').textContent = 'GPS: ' + (err.code === 'NOT_AUTHORIZED' ? 'location permission needed' : err.message); return; } if (loc) onPos(loc.latitude, loc.longitude, loc.accuracy, loc.altitude, loc.time); });
+    return true;
+  } catch(e){ $('recNote').textContent = 'Background GPS unavailable: ' + (e?.message || e); return false; }
+}
+function bgStop(){ if (BG && bgWatcher){ BG.removeWatcher({id:bgWatcher}).catch(() => {}); } bgWatcher = null; }
+async function recStart(){
+  rec = {state:'on', start:Date.now(), segs:[[]], pausedMs:0};
+  store.set('rec', rec);
+  const bg = await bgStart();
+  if (!bg && watchId === null) startGPS();
+  $('recNote').textContent = bg ? 'Records with the screen off too (notification shows while recording).' : 'Keep the app open while recording: this version can only record in the foreground here.';
+  renderRec();
+}
+function recPause(){ rec.state = 'paused'; rec.pauseAt = Date.now(); rec.segs.push([]); store.set('rec', rec); bgStop(); renderRec(); }
+async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state = 'on'; store.set('rec', rec); if (!(await bgStart()) && watchId === null) startGPS(); renderRec(); }
+async function recStop(save){
+  bgStop();
+  const segs = rec.segs.filter(s => s.length > 1);
+  if (save && segs.length){
+    const d = new Date(rec.start);
+    const t = {id:'rec-' + rec.start, name:`Recording ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`, segs, src:'rec', visible:true, date:rec.start, durationMs:recElapsed(), ...trackStats(segs)};
+    await db.putTracks([t]); tracks.push(t); drawTrack(t); selectTrack(t.id);
+  }
+  rec = null; store.del('rec'); drawRec(); renderRec(); renderTrackList();
+}
+function renderRecStats(){
+  const pill = $('recPill'), on = !!rec;
+  $('btnTracks').classList.toggle('rec', rec?.state === 'on');
+  pill.style.display = on ? 'inline' : 'none';
+  if (!on){ $('recStats').innerHTML = [['0 m', 'distance'], ['0:00:00', 'time'], ['0 m', 'ascent'], ['0 m', 'descent']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join(''); return; }
+  const st = recStats(), el = recElapsed();
+  pill.textContent = `${rec.state === 'on' ? '● REC' : '❚❚'} ${km(st.dist)}`;
+  $('recStats').innerHTML = [[km(st.dist), 'distance'], [hms(el), 'time'], [(st.up ?? 0) + ' m', 'ascent'], [(st.down ?? 0) + ' m', 'descent']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+}
+function renderRec(){
+  renderRecStats();
+  $('recBtns').innerHTML = !rec ? `<button class="btn red" data-r="start">● Start recording</button>`
+    : rec.state === 'on' ? `<button class="btn ghost" data-r="pause">Pause</button><button class="btn red" data-r="stop">Stop & save</button>`
+    : `<button class="btn" data-r="resume">Resume</button><button class="btn red" data-r="stop">Stop & save</button><button class="btn ghost sm" data-r="discard">Discard</button>`;
+  if (!rec) $('recNote').textContent = BG ? 'Keeps recording with the screen off.' : '';
+}
+$('recBtns').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const a = b.dataset.r;
+  if (a === 'start') recStart();
+  if (a === 'pause') recPause();
+  if (a === 'resume') recResume();
+  if (a === 'stop') recStop(true);
+  if (a === 'discard'){ if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm discard'; return; } recStop(false); }
+};
+setInterval(() => { if (rec?.state === 'on') renderRecStats(); }, 1000);
+
+// ---------- online indicator & start ----------
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
 addEventListener('online', net); addEventListener('offline', net); net();
 
 applyLayers(); renderAreas();
+loadTracks().then(() => {
+  prepFollow(); updateGpsBox();
+  if (rec){
+    if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
+    drawRec(); renderRec(); $('recNote').textContent = 'A recording was interrupted. Resume it, or stop & save.';
+  } else renderRec();
+});
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
