@@ -21,6 +21,31 @@ import java.nio.charset.StandardCharsets;
 @CapacitorPlugin(name = "LocalFiles")
 public class LocalFilesPlugin extends Plugin {
 
+    private static final java.util.List<JSObject> shared = new java.util.ArrayList<>();
+    private static LocalFilesPlugin instance;
+
+    @Override
+    public void load() { instance = this; }
+
+    /** Called by MainActivity when a file is shared to / opened with TrailMap. */
+    static void addShared(String name, String text, String error) {
+        JSObject o = new JSObject();
+        o.put("name", name);
+        if (text != null) o.put("text", text);
+        if (error != null) o.put("error", error);
+        synchronized (shared) { shared.add(o); }
+        if (instance != null) instance.notifyListeners("shared", new JSObject(), true);
+    }
+
+    @PluginMethod
+    public void takeShared(PluginCall call) {
+        JSArray files = new JSArray();
+        synchronized (shared) { for (JSObject o : shared) files.put(o); shared.clear(); }
+        JSObject r = new JSObject();
+        r.put("files", files);
+        call.resolve(r);
+    }
+
     private boolean granted() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
         return getContext().checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;

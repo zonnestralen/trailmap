@@ -166,12 +166,14 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <p class="note">TrailMap needs <b>All files access</b> to read the Locus export in your Download folder. Tap below, switch it on for TrailMap, then come back and tap Import from Locus again.</p>
     <div class="row"><button class="btn" id="btnGrant">Open permission setting</button></div>
   </div>
-  <details class="help"><summary>Locus setup (once)</summary>
+  <details class="help"><summary>How to get tracks from Locus Map</summary>
+    <p class="note"><b>Easiest, no extra permission:</b> in Locus, export your tracks as GPX with <b>Share exported data</b> ticked, then pick <b>TrailMap</b> in the share list. TrailMap opens and imports them. Opening a .gpx file from a file manager works the same way.</p>
+    <p class="note"><b>One-tap button:</b></p>
     <ol>
-      <li>In Locus Map, export your tracks as <b>GPX</b> as you do now (one file, e.g. "Recorded").</li>
-      <li>In the export dialog, tap the <b>pencil icon</b> next to the path and pick <b>Download</b>. Locus's default folder (Android/data/…/Locus/export) can't be read by other apps on Android 11 and later.</li>
-      <li>Here, tap <b>Import from Locus</b>. TrailMap takes the newest GPX file from the folders below and skips tracks you've already imported, so you can simply re-export everything.</li>
+      <li>In Locus's export dialog, tap the <b>pencil icon</b> next to the path and pick <b>Download</b>. Locus's default folder (Android/data/…/Locus/export) can't be read by other apps on Android 11 and later.</li>
+      <li>Here, tap <b>Import from Locus</b>. TrailMap takes the newest GPX file from the folders below. It needs <b>All files access</b> for this, which lets it read all your shared storage; skip this route if you'd rather not grant that.</li>
     </ol>
+    <p class="note">Either way, tracks you've already imported are skipped, so re-exporting everything is fine.</p>
     <div class="row"><input type="text" id="locusDirs" spellcheck="false" aria-label="Folders to search"></div>
     <span class="note">Folders searched, separated by ";". The first one that holds a GPX file wins.</span>
   </details>
@@ -186,7 +188,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.5';
+const VERSION = 'v0.6';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -582,6 +584,20 @@ $('btnLocus').onclick = async () => {
   } catch(e){ $('importNote').textContent = 'Locus import failed: ' + (e?.message || e); }
 };
 
+// Files shared to TrailMap (Share -> TrailMap, or "open with")
+async function takeShared(){
+  if (!LF?.takeShared) return;
+  try {
+    const {files} = await LF.takeShared();
+    if (!files?.length) return;
+    const ok = files.filter(f => f.text != null), failed = files.filter(f => f.text == null);
+    openSheet('tracks');
+    if (ok.length){ $('importNote').textContent = `Importing ${ok.length} shared file(s)…`; await importTexts(ok); }
+    if (failed.length) $('importNote').textContent += ` Couldn't read: ${failed.map(f => f.name).join(', ')}.`;
+  } catch(e){ $('importNote').textContent = 'Shared file import failed: ' + (e?.message || e); }
+}
+try { LF?.addListener?.('shared', takeShared); } catch(e){}
+
 // Date filter for what's shown on the map
 const RANGES = [{id:'1m', name:'Last month', days:31}, {id:'6m', name:'6 months', days:183}, {id:'1y', name:'Last year', days:366}, {id:'all', name:'All'}, {id:'none', name:'None'}];
 let range = store.get('range', 'all');
@@ -834,7 +850,7 @@ addEventListener('online', net); addEventListener('offline', net); net();
 
 applyLayers(); renderAreas();
 loadTracks().then(() => {
-  prepFollow(); updateGpsBox();
+  prepFollow(); updateGpsBox(); takeShared();
   if (rec){
     if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
     drawRec(); renderRec(); $('recNote').textContent = 'A recording was interrupted. Resume it, or stop & save.';
