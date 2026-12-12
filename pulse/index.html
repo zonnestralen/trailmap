@@ -70,6 +70,10 @@ body.gfull header,body.gfull #big,body.gfull #sub,body.gfull #acts,body.gfull #l
 body.gfull #graphBox{position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);top:0;bottom:0;border-radius:0;height:auto;min-height:0;padding:6px 12px 4px;z-index:5;background:var(--bg)}
 .gx{display:none !important}
 body.gfull .gx{display:inline-flex !important;align-items:center}
+#gBig{display:none;position:absolute;inset:44px 0 22px 0;align-items:center;justify-content:center;font:900 min(62vh,34vw)/1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:#fff;opacity:.16;pointer-events:none;z-index:0;transition:color .4s}
+body.gfull #gBig{display:flex}
+body.gfull #graph,body.gfull #tabs,body.gfull .rng{position:relative;z-index:1}
+body.gfull.stale #gBig{opacity:.06}
 #gMini{font:800 30px/1 system-ui;font-variant-numeric:tabular-nums;align-items:center;gap:6px;margin-right:8px}
 #gMini small{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:#6b6b73}
 #gRec{font-size:13px;opacity:.9;margin-left:6px}
@@ -83,7 +87,7 @@ body.gfull .gx{display:inline-flex !important;align-items:center}
   <div id="big"><span id="bpm">--</span><div id="lab"><span id="heart">♥</span><span id="unit">bpm</span><span id="zone">--</span></div></div>
   <div id="right">
     <div id="sub">Tap Watch to connect</div>
-    <div id="graphBox"><div id="tabs"></div><canvas id="graph"></canvas><div class="rng"><span id="rngL">−1 min</span><span id="rng"></span><span>now</span></div></div>
+    <div id="graphBox"><div id="gBig" aria-hidden="true">--</div><div id="tabs"></div><canvas id="graph"></canvas><div class="rng"><span id="rngL">−1 min</span><span id="rng"></span><span>now</span></div></div>
     <div id="acts"><button class="ghost" id="btnLap">Lap</button><button class="ghost" id="btnRec">Recovery</button><button class="ghost" id="btnLog">Log</button></div>
     <div id="lapInfo"></div><div id="recInfo"></div>
     <div id="zBar"></div><div class="stats" id="zTimes"></div>
@@ -223,6 +227,7 @@ function zoneTable(){
 function showZone(b){
   const z = zoneOf(b), el = $('zone');
   if (document.body.classList.contains('gfull')){ const g = $('gMini'); if (g) g.firstChild.textContent = b; }
+  const gb = $('gBig'); gb.textContent = b; gb.style.color = z ? zColor(z) : '#fff';
   el.textContent = z ? `${ZONES[z-1].n} · ${ZONES[z-1].name}` : `below Z1`;
   el.style.background = zColor(z); el.style.color = z === 1 || z === 3 || z === 4 ? '#111' : '#fff';
   const gz = $('gZone'); if (gz){ gz.textContent = el.textContent; gz.style.cssText = el.style.cssText; }
@@ -294,7 +299,7 @@ function draw(){
   $('rng').textContent = `${Math.min(...v)}–${Math.max(...v)} bpm · avg ${Math.round(v.reduce((a, b) => a + b, 0) / v.length)}`;
 }
 setInterval(() => {
-  if (on && last && Date.now() - last > 5000) $('big').classList.add('stale');
+  const st = on && last && Date.now() - last > 5000; if (st) $('big').classList.add('stale'); document.body.classList.toggle('stale', !!st);
   if (on){ const s = Math.floor((Date.now() - since) / 1000); $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   zoneBar(); lapInfo(); recTick();
   $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
