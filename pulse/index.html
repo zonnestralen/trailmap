@@ -38,6 +38,9 @@ button.ghost{background:rgba(255,255,255,.1)}
 .opt.sel{border-color:var(--red)}
 .opt small{display:block;font-weight:400;opacity:.7;margin-top:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#err{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top));background:#b3261e;color:#fff;padding:10px 12px;border-radius:12px;font-size:14px;z-index:20;display:none}
+.upd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}
+.upd a{color:#fff;background:var(--red);border-radius:12px;padding:12px 16px;font-weight:600;text-decoration:none}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9}
 #scrim.open{display:block}
 @media (orientation:landscape){
@@ -69,14 +72,22 @@ button.ghost{background:rgba(255,255,255,.1)}
   <div id="list"></div>
   <div class="row"><button id="scan">Search</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="close">Close</button></div>
   <p class="note" style="margin-top:14px">min / avg / max are for this session. The screen stays on while Pulse is open.</p>
+  <div class="upd"><span class="note" id="ver"></span><button class="ghost" id="updCheck">Check for updates</button><span class="note" id="updRes"></span></div>
 </div>
+<div id="err"></div>
 <script>
 {
 const $ = id => document.getElementById(id);
+const showErr = m => { const e = $('err'); e.textContent = m; e.style.display = 'block'; clearTimeout(showErr.t); showErr.t = setTimeout(() => e.style.display = 'none', 10000); };
+addEventListener('error', e => showErr('Error: ' + (e.message || e.error) + (e.lineno ? ' (line ' + e.lineno + ')' : '')));
+addEventListener('unhandledrejection', e => showErr('Error: ' + (e.reason?.message || e.reason)));
+$('err').onclick = () => $('err').style.display = 'none';
+const BUILD = parseInt('__BUILD__', 10) || 0;
 const store = { get(k, d){ try{ const v = localStorage.getItem('pulse.' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('pulse.' + k, JSON.stringify(v)); }catch(e){} } };
 const Cap = window.Capacitor;
-const HR = Cap?.isNativePlatform?.() ? Cap.registerPlugin('HeartRate') : null;
+let HR = null;
+try { HR = Cap?.isNativePlatform?.() ? Cap.registerPlugin('HeartRate') : null; } catch (e) { setTimeout(() => showErr('Bluetooth plugin failed to load: ' + e.message)); }
 let saved = store.get('dev', null), found = [], on = false, last = 0, hist = [], since = 0, sum = 0, n = 0, mn = Infinity, mx = -Infinity;
 
 const sheet = $('sheet'), scrim = $('scrim');
@@ -87,19 +98,20 @@ const sub = (t, cls) => { $('sub').textContent = t; if (cls !== undefined) $('do
 
 function render(){
   $('stop').style.display = on ? '' : 'none';
-  $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>signal ${d.rssi} dBm</small></button>`).join('')
+  $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}</small></button>`).join('')
     || (saved ? `<button class="opt sel" data-id="${saved.id}">${esc(saved.name)}<small>last used</small></button>` : '');
 }
 async function connect(d){
   if (!HR) return;
-  try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); return; }
+  try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); showErr(e.message || String(e)); return; }
   saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; sum = n = 0; mn = Infinity; mx = -Infinity;
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
 async function scan(){
   found = []; render();
   if (!HR){ $('note').textContent = 'Bluetooth only works in the installed Android app.'; return; }
-  try{ await HR.scan(); }catch(e){ $('note').textContent = e.message || String(e); }
+  $('note').textContent = 'Starting search…';
+  try{ await HR.scan(); }catch(e){ $('note').textContent = e.message || String(e); showErr(e.message || String(e)); }
 }
 
 if (HR){
@@ -158,6 +170,23 @@ $('scan').onclick = scan;
 $('close').onclick = closeSheet; scrim.onclick = closeSheet;
 $('stop').onclick = async () => { await HR?.disconnect(); on = false; $('dev').textContent = 'No watch connected'; $('bpm').textContent = '--'; sub('Disconnected', ''); closeSheet(); };
 $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan(); connect(d); };
+
+// ---------- updates (Pulse releases are tagged pulse-N in the TrailMap repo) ----------
+$('ver').textContent = BUILD ? 'Pulse build ' + BUILD : 'Pulse (dev)';
+async function checkUpdate(quiet){
+  try{
+    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=50', {cache:'no-store'});
+    if (!r.ok) throw new Error('GitHub answered ' + r.status);
+    const rel = (await r.json()).map(x => ({n: parseInt((x.tag_name.match(/^pulse-(\d+)$/) || [])[1], 10), x})).filter(o => o.n).sort((a, b) => b.n - a.n)[0];
+    if (rel && rel.n > BUILD){
+      const url = `https://github.com/zonnestralen/trailmap/releases/download/pulse-${rel.n}/Pulse.apk`;
+      $('updRes').innerHTML = `Build ${rel.n} is available. <a href="${url}" target="_blank" rel="noopener">Download</a>`;
+      if (quiet) $('btnDev').textContent = 'Watch •';
+    } else if (!quiet) $('updRes').textContent = 'You have the newest version.';
+  }catch(e){ if (!quiet) $('updRes').textContent = 'Could not check: ' + e.message; }
+}
+$('updCheck').onclick = () => { $('updRes').textContent = 'Checking…'; checkUpdate(false); };
+setTimeout(() => checkUpdate(true), 3000);
 
 // reconnect to the last watch on start
 if (saved && HR) { $('dev').textContent = saved.name; connect(saved); }

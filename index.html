@@ -1434,7 +1434,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   const closeHr = () => openSheet(null);
   function render(){
     $('hrStop').style.display = on ? '' : 'none';
-    $('hrList').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-hr="${d.id}">${d.name.replace(/[<&]/g,'')}<small>signal ${d.rssi} dBm</small></button>`).join('')
+    $('hrList').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-hr="${d.id}">${d.name.replace(/[<&]/g,'')}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}</small></button>`).join('')
       || (saved ? `<button class="opt sel" data-hr="${saved.id}">${saved.name.replace(/[<&]/g,'')}<small>last used</small></button>` : '');
   }
   async function connect(d){

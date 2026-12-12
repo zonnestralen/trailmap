@@ -34,6 +34,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html icon-192.png www/
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
 
       - name: Install Capacitor
         run: |

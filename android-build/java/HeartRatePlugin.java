@@ -127,6 +127,21 @@ public class HeartRatePlugin extends Plugin {
         List<ScanFilter> f = new ArrayList<>();
         f.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(HR_SERVICE)).build());
         ScanSettings s = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+        // A watch already connected to this phone (e.g. by TrailMap or Pulse) stops advertising, so list those too.
+        try {
+            BluetoothManager bm = (BluetoothManager) getContext().getSystemService(Context.BLUETOOTH_SERVICE);
+            for (BluetoothDevice d : bm.getConnectedDevices(BluetoothProfile.GATT)) {
+                if (!seen.add(d.getAddress())) continue;
+                String n = null;
+                try { n = d.getName(); } catch (SecurityException ignored) {}
+                JSObject o = new JSObject();
+                o.put("id", d.getAddress());
+                o.put("name", n == null ? d.getAddress() : n);
+                o.put("rssi", 0);
+                o.put("connected", true);
+                notifyListeners("found", o);
+            }
+        } catch (Exception ignored) {}
         scanner.startScan(f, s, scanCb);
         state("scanning");
         main.postDelayed(this::stopScanInternal, 12000);
