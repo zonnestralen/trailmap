@@ -17,6 +17,7 @@ m = m.replace('</application>', '''        <service android:name=".HrService" an
 for x in '''    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 '''.splitlines():
     if x.split('"')[1] not in m: m = m.replace('</manifest>', x + '\n</manifest>')
 open(p, 'w').write(m)

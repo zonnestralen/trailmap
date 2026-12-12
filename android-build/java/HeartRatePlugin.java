@@ -63,9 +63,14 @@ public class HeartRatePlugin extends Plugin {
     private String wantedName = "";
     private boolean userStopped = true;
     private int retry = 0;
-    /** Last 5 min of samples {t, bpm, contact}, so the screen can catch up after being in the background. */
+    /** Last 30 min of samples {t, bpm, contact}, so the screen can catch up after being in the background. */
     private static final ArrayDeque<long[]> buf = new ArrayDeque<>();
     private long lastNote = 0;
+    // zone alarm (evaluated here so it also works with the screen off)
+    private int alarmHi = 0, alarmLo = 0;      // bpm thresholds, 0 = off
+    private String hiText = "", loText = "";
+    private boolean alarmSound = true, loArmed = false;
+    private int cond = 0; private long condSince = 0, lastAlarm = 0;
 
     private String alias() { return Build.VERSION.SDK_INT >= 31 ? "ble" : "bleOld"; }
 
@@ -168,6 +173,60 @@ public class HeartRatePlugin extends Plugin {
             state("scanstop");
         }
         scanCb = null;
+    }
+
+    /** setAlarm({hi, lo, hiText, loText, sound}) – bpm thresholds, 0 = off. */
+    @PluginMethod
+    public void setAlarm(PluginCall call) {
+        alarmHi = call.getInt("hi", 0);
+        alarmLo = call.getInt("lo", 0);
+        hiText = call.getString("hiText", "");
+        loText = call.getString("loText", "");
+        alarmSound = Boolean.TRUE.equals(call.getBoolean("sound", true));
+        cond = 0; loArmed = false;
+        call.resolve();
+    }
+
+    /** buzz({ms}) – short vibration, e.g. for a lap. */
+    @PluginMethod
+    public void buzz(PluginCall call) {
+        vibrate(new long[] { 0, call.getInt("ms", 80) });
+        call.resolve();
+    }
+
+    private void checkAlarm(int bpm, long now) {
+        if (alarmLo > 0 && bpm >= alarmLo + 3) loArmed = true; // no "too low" alarm while still warming up
+        int c = alarmHi > 0 && bpm >= alarmHi ? 1 : (alarmLo > 0 && loArmed && bpm < alarmLo ? -1 : 0);
+        if (c != cond) { cond = c; condSince = now; return; }
+        if (c == 0 || now - condSince < 5000) return;              // must hold 5 s
+        if (now - lastAlarm < 30000) return;                        // repeat every 30 s while it lasts
+        lastAlarm = now;
+        String msg = (c > 0 ? "▲ " + bpm + " bpm – " + hiText : "▼ " + bpm + " bpm – " + loText);
+        vibrate(c > 0 ? new long[] { 0, 500, 200, 500 } : new long[] { 0, 150, 120, 150, 120, 150 });
+        if (alarmSound) beep(c > 0);
+        try { HrService.update(msg); } catch (Exception ignored) {}
+        JSObject o = new JSObject();
+        o.put("dir", c); o.put("bpm", bpm); o.put("text", msg); o.put("t", now);
+        notifyListeners("alarm", o, true);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void vibrate(long[] pattern) {
+        try {
+            android.os.Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) v = ((android.os.VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator();
+            else v = (android.os.Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null) return;
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1)); else v.vibrate(pattern, -1);
+        } catch (Exception ignored) {}
+    }
+
+    private void beep(boolean high) {
+        try {
+            final android.media.ToneGenerator tg = new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90);
+            tg.startTone(high ? android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD : android.media.ToneGenerator.TONE_PROP_BEEP2, 700);
+            main.postDelayed(tg::release, 1200);
+        } catch (Exception ignored) {}
     }
 
     /** history({since}) -> {samples: [[t, bpm, contact], ...]} newer than since. */
@@ -289,8 +348,9 @@ public class HeartRatePlugin extends Plugin {
         long now = System.currentTimeMillis();
         synchronized (buf) {
             buf.addLast(new long[] { now, bpm, contact ? 1 : 0 });
-            while (!buf.isEmpty() && now - buf.peekFirst()[0] > 300000) buf.removeFirst();
+            while (!buf.isEmpty() && now - buf.peekFirst()[0] > 1800000) buf.removeFirst();
         }
+        if (contact) checkAlarm(bpm, now);
         if (now - lastNote > 2000) { lastNote = now; try { HrService.update("♥ " + bpm + " bpm" + (contact ? "" : " (no skin contact)")); } catch (Exception ignored) {} }
         JSObject o = new JSObject();
         o.put("bpm", bpm);
