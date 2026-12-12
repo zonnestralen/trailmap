@@ -64,6 +64,18 @@ select{min-height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.2);
 #sheet2{position:fixed;inset:auto 0 0 0;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .2s;z-index:10;max-height:80vh;overflow:auto}
 #sheet2.open{transform:none}
 #sheet2 h2{margin:0 0 8px;font-size:19px}
+#tabs{align-items:center}
+#btnTurn{margin-left:auto;min-height:32px;padding:0 12px;border-radius:999px;font-size:13px;background:rgba(255,255,255,.08)}
+#mini{display:none;font:800 30px/1 system-ui;font-variant-numeric:tabular-nums;align-items:center;gap:8px}
+#mini small{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px}
+body.gmode #big,body.gmode #zBar,body.gmode #zTimes,body.gmode .stats,body.gmode #sub{display:none !important}
+body.gmode #mini{display:flex}
+body.gmode header .dev{display:none}
+body.gmode #btnDev{margin-left:auto}
+body.gmode main{display:flex;flex-direction:column}
+body.gmode #right{flex:1;display:flex;flex-direction:column;gap:6px;min-height:0;overflow:visible}
+body.gmode #graphBox{flex:1;height:auto;min-height:0}
+body.gmode #acts button{min-height:38px}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9}
 #scrim.open{display:block}
 @media (orientation:landscape){
@@ -86,7 +98,7 @@ select{min-height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.2);
 </head>
 <body>
 <main>
-  <header><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span><button class="ghost" id="btnDev">Watch</button></header>
+  <header><span class="dot" id="dot"></span><span id="mini"><span id="mBpm">--</span><small id="mZone">--</small></span><span class="dev" id="dev">No watch connected</span><button class="ghost" id="btnDev">Watch</button></header>
   <div id="big"><span id="bpm">--</span><div id="lab"><span id="heart">♥</span><span id="unit">bpm</span><span id="zone">--</span></div></div>
   <div id="right">
     <div id="sub">Tap Watch to connect</div>
@@ -229,6 +241,7 @@ function zoneTable(){
 }
 function showZone(b){
   const z = zoneOf(b), el = $('zone');
+  $('mBpm').textContent = b; const mz = $('mZone'); mz.textContent = z ? ZONES[z-1].n : '<Z1'; mz.style.background = zColor(z); mz.style.color = z === 3 || z === 4 ? '#111' : '#fff'; $('mBpm').style.color = zColor(z) === '#6b6b73' ? '#fff' : zColor(z);
   el.textContent = z ? `${ZONES[z-1].n} · ${ZONES[z-1].name}` : `below Z1`;
   el.style.background = zColor(z); el.style.color = z === 3 || z === 4 ? '#111' : '#fff';
   $('heart').style.color = zColor(z);
@@ -243,8 +256,10 @@ function zoneBar(){
 // ---------- graph ----------
 const WINS = [60000, 120000, 300000, 600000, 1800000];
 let win = store.get('win', 60000); if (!WINS.includes(win)) win = 60000;
-function tabs(){ $('tabs').innerHTML = WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}">${w/60000}m</button>`).join(''); $('rngL').textContent = '−' + (win/60000) + ' min'; }
-$('tabs').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; win = +b.dataset.w; store.set('win', win); tabs(); draw(); };
+function tabs(){ $('tabs').innerHTML = WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}">${w/60000}m</button>`).join('') + `<button id="btnTurn">${gmode ? '⤡ Normal' : '⤢ Big graph'}</button>`; $('rngL').textContent = '−' + (win/60000) + ' min'; }
+let gmode = false;
+function setG(v){ gmode = v; document.body.classList.toggle('gmode', v); HR?.orient?.({landscape: v})?.catch?.(() => {}); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
+$('tabs').onclick = e => { if (e.target.closest('#btnTurn')) { setG(!gmode); return; } const b = e.target.closest('[data-w]'); if (!b) return; win = +b.dataset.w; store.set('win', win); tabs(); draw(); };
 const cv = $('graph'), cx = cv.getContext('2d');
 function draw(){
   const dpr = devicePixelRatio || 1, r = cv.getBoundingClientRect();

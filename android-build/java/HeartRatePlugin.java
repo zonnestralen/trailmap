@@ -187,6 +187,16 @@ public class HeartRatePlugin extends Plugin {
         call.resolve();
     }
 
+    /** orient({landscape}) – lock to landscape (either way round) or back to normal. */
+    @PluginMethod
+    public void orient(PluginCall call) {
+        final boolean l = Boolean.TRUE.equals(call.getBoolean("landscape", false));
+        getActivity().runOnUiThread(() -> getActivity().setRequestedOrientation(l
+            ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        call.resolve();
+    }
+
     /** buzz({ms}) – short vibration, e.g. for a lap. */
     @PluginMethod
     public void buzz(PluginCall call) {
