@@ -71,7 +71,7 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 .item.hid b{opacity:.55}
 .switch{display:flex;align-items:center;gap:10px;margin:8px 4px;font-size:15px}
 .switch input{width:22px;height:22px;accent-color:var(--accent)}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px;margin:8px 4px}
 .stats div{background:rgba(255,255,255,.06);border-radius:8px;padding:8px}
 .stats b{display:block;font-size:17px}
 .stats small{opacity:.65;font-size:12px}
@@ -169,38 +169,26 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <div class="row" id="selBtns"></div>
   </div>
 
-  <h2>Recent tracks</h2>
+  <div class="chips" id="kinds" style="margin-top:14px"></div>
   <div class="chips" id="ranges"></div>
   <p class="note" id="rangeNote"></p>
   <p class="note" id="listNote"></p>
   <div id="trackList"></div>
-  <div class="row"><input type="search" id="trackSearch" placeholder="Search all tracks"></div>
-  <p class="note">Tick a track to show it on the map. Get tracks in with the Import button.</p>
+  <div class="row"><input type="search" id="trackSearch" placeholder="Search"></div>
+  <p class="note" id="listHelp"></p>
 </div>
 
 <!-- Import -->
 <div class="sheet" id="importSheet" role="dialog" aria-label="Import tracks">
-  <h2>Import tracks</h2>
+  <h2>Import GPX</h2>
+  <div class="row"><label>Import as</label></div>
+  <div class="chips" id="importKind"></div>
   <div class="row">
-    <button class="btn" id="btnLocus">Import from Locus</button>
-    <button class="btn ghost" id="btnImport">Pick GPX files</button>
+    <button class="btn" id="btnImport">Pick GPX files</button>
     <input type="file" id="fileIn" multiple hidden>
   </div>
-  <div id="locusPerm" style="display:none">
-    <p class="note">TrailMap needs <b>All files access</b> to read the Locus export in your Download folder. Tap below, switch it on for TrailMap, then come back and tap Import from Locus again.</p>
-    <div class="row"><button class="btn" id="btnGrant">Open permission setting</button></div>
-  </div>
-  <details class="help"><summary>How to get tracks from Locus Map</summary>
-    <p class="note"><b>Easiest, no extra permission:</b> in Locus, export your tracks as GPX with <b>Share exported data</b> ticked, then pick <b>TrailMap</b> in the share list. TrailMap opens and imports them. Opening a .gpx file from a file manager works the same way.</p>
-    <p class="note"><b>One-tap button:</b></p>
-    <ol>
-      <li>In Locus's export dialog, tap the <b>pencil icon</b> next to the path and pick <b>Download</b>. Locus's default folder (Android/data/…/Locus/export) can't be read by other apps on Android 11 and later.</li>
-      <li>Here, tap <b>Import from Locus</b>. TrailMap takes the newest GPX file from the folders below. It needs <b>All files access</b> for this, which lets it read all your shared storage; skip this route if you'd rather not grant that.</li>
-    </ol>
-    <p class="note">Either way, tracks you've already imported are skipped, so re-exporting everything is fine.</p>
-    <div class="row"><input type="text" id="locusDirs" spellcheck="false" aria-label="Folders to search"></div>
-    <span class="note">Folders searched, separated by ";". The first one that holds a GPX file wins.</span>
-  </details>
+  <p class="note"><b>From Locus Map or any other app:</b> export or share the GPX and pick <b>TrailMap</b> in the share list. Opening a .gpx file from a file manager works too. Files come in as the type selected above, and anything you've already imported is skipped.</p>
+  <p class="note"><b>Tracks</b> are hikes you've done (shown by date). <b>Courses</b> are routes you plan to follow; they're always available and show an estimated walking time.</p>
   <p class="note" id="importNote"></p>
   <details class="help" id="logDetails"><summary>Problem log</summary>
     <div id="logBox"></div>
@@ -211,7 +199,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.9';
+const VERSION = 'v1.0';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -358,6 +346,7 @@ function openSheet(name){
   scrim.classList.toggle('open', !!name);
   if (name === 'off'){ updateEstimate(); renderAreas(); }
   if (name === 'tracks'){ renderRec(); renderTrackList(); renderSelected(); }
+  if (name === 'import') renderRanges();
 }
 const toggle = n => () => openSheet(sheets[n].classList.contains('open') ? null : n);
 const showLog = () => { const l = store.get('log', []); $('logBox').textContent = l.length ? l.slice().reverse().join('\n') : 'No problems recorded.'; };
@@ -504,6 +493,7 @@ function trackStats(segs){
   return {dist, up:hasEle ? Math.round(up) : null, down:hasEle ? Math.round(down) : null, max:hasEle ? Math.round(max) : null, min:hasEle ? Math.round(min) : null};
 }
 const km = m => m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : Math.round(m) + ' m';
+const hm = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const statsHTML = (st, extra = []) => [
   [km(st.dist), 'distance'], [st.up != null ? st.up + ' m' : '–', 'ascent'], [st.down != null ? st.down + ' m' : '–', 'descent'], [st.max != null ? st.max + ' m' : '–', 'highest'], ...extra
@@ -671,13 +661,17 @@ let tracks = [], selId = store.get('selTrack', null), followId = store.get('foll
 let hidden = new Set(store.get('hidden', []));
 const saveHidden = () => store.set('hidden', [...hidden]);
 const lines = new Map();
-const COL = {imp:'#c2185b', rec:'#1565c0', sel:'#ff7a1a'};
+const COL = {imp:'#c2185b', rec:'#1565c0', sel:'#ff7a1a', course:'#6a1b9a'};
+const isCourse = t => t.kind === 'course';
+let kindTab = store.get('kindTab', 'track'), importKind = store.get('importKind', 'track');
+// Naismith-style walking time: 4.5 km/h on the flat, +1 h per 600 m up, +1 h per 1200 m down
+const estTime = t => (t.dist / 4500 + (t.up || 0) / 600 + (t.down || 0) / 1200) * 3600e3;
 const bboxLL = b => [[b[0], b[1]], [b[2], b[3]]];
 function drawTrack(t){
   lines.get(t.id)?.remove(); lines.delete(t.id);
   if (!t.visible && t.id !== selId && t.id !== followId) return;
   const sel = t.id === selId || t.id === followId;
-  const l = L.polyline(t.disp, {renderer:trackRenderer, color:sel ? COL.sel : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85});
+  const l = L.polyline(t.disp, {renderer:trackRenderer, color:sel ? COL.sel : isCourse(t) ? COL.course : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85, dashArray:isCourse(t) && !sel ? '10 7' : null});
   l.on('click', () => { selectTrack(t.id); openSheet('tracks'); });
   l.addTo(map); lines.set(t.id, l);
   if (sel) l.bringToFront();
@@ -702,7 +696,7 @@ async function loadTracks(){
 }
 
 async function importTexts(files){ // [{name, src|load}] or async iterable; src = File/Blob/text
-  const have = new Set(tracks.map(t => t.sig)), added = [], failed = [];
+  const have = new Set(tracks.map(t => t.sig)), added = [], failed = [], kindAtStart = importKind;
   let dup = 0, nf = 0, total = files.length ?? '?', cur = '';
   const say = s => { $('importNote').textContent = $('listNote').textContent = s; };
   const prog = pct => say(`Importing file ${nf}${total !== '?' ? '/' + total : ''}: ${cur}${pct != null && pct < 1 ? ` (${Math.round(pct * 100)}%)` : ''}… ${added.length} new track(s) so far`);
@@ -716,6 +710,7 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
         if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
         const {segs, stride, ...meta} = tr;
         const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
+      if (kindAtStart === 'course') t.kind = 'course';
         t.visible = inRange(t); if (!t.visible) hidden.add(t.id);
         await db.putTrackFull(t, {id:t.id, segs, stride}); tracks.push(t); added.push(t); drawTrack(t);
       }
@@ -732,7 +727,7 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
   if (added.length && shown < added.length) msg += `. ${shown} shown on the map with the current date filter`;
   if (failed.length) msg += `. Skipped ${failed.length} file(s): ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ' …' : ''}`;
   say(msg + '.');
-  if (added.length) openSheet('tracks');
+  if (added.length){ kindTab = kindAtStart; store.set('kindTab', kindTab); openSheet('tracks'); }
   const vis = added.filter(t => t.visible);
   if (vis.length){
     if (added.length === 1) selectTrack(added[0].id);
@@ -755,35 +750,6 @@ async function nativeBlob(path){
   const r = await fetch(url); if (!r.ok) throw new Error('could not open file (' + r.status + ')');
   return r.blob();
 }
-const DEFAULT_DIRS = '/storage/emulated/0/Download; /storage/emulated/0/Download/Locus; /storage/emulated/0/Documents; /storage/emulated/0/Locus/export; /storage/emulated/0/Android/data/menion.android.locus/files/Locus/export';
-$('locusDirs').value = store.get('locusDirs', DEFAULT_DIRS);
-$('locusDirs').onchange = e => store.set('locusDirs', e.target.value.trim() || DEFAULT_DIRS);
-$('btnGrant').onclick = () => LF?.request().catch(() => {});
-$('btnLocus').onclick = async () => {
-  if (!LF){ $('importNote').textContent = 'One-tap Locus import works in the Android app. Here, use Pick GPX files.'; $('fileIn').click(); return; }
-  try {
-    const st = await LF.status();
-    if (!st.granted){ $('locusPerm').style.display = ''; $('importNote').textContent = ''; return; }
-    $('locusPerm').style.display = 'none';
-    $('importNote').textContent = 'Looking for the Locus export…';
-    const dirs = ($('locusDirs').value || DEFAULT_DIRS).split(';').map(s => s.trim()).filter(Boolean);
-    let pick = null, where = null;
-    for (const d of dirs){
-      const r = await LF.list({dir:d}).catch(() => null);
-      const fs = (r?.files || []).sort((a, b) => b.modified - a.modified);
-      if (fs.length){ pick = fs.find(f => /^recorded/i.test(f.name)) || fs[0]; where = d; break; }
-    }
-    if (!pick){ $('importNote').innerHTML = 'No GPX file found. In Locus, set the export folder to <b>Download</b> (pencil icon in the export dialog) and export again.'; return; }
-    $('importNote').textContent = `Reading ${pick.name} (${(pick.size / 1048576).toFixed(1)} MB, ${new Date(pick.modified).toLocaleDateString()})…`;
-    let tmp = null;
-    await importTexts([{name:pick.name, load:async () => {
-      try { tmp = (await LF.copyToCache({path:pick.path})).path; return await nativeBlob(tmp); }
-      catch(e){ return (await LF.read({path:pick.path})).text; } // older fallback
-    }, done:() => tmp && LF.deleteFile?.({path:tmp}).catch(() => {})}]);
-    $('importNote').textContent += ` Source: ${where.replace('/storage/emulated/0/', '')}/${pick.name}.`;
-  } catch(e){ $('importNote').textContent = 'Locus import failed: ' + (e?.message || e); }
-};
-
 // Files shared to TrailMap (Share -> TrailMap, or "open with"): fetched one at a time
 let sharing = false;
 async function takeShared(){
@@ -813,19 +779,35 @@ const RANGES = [{id:'1m', name:'Last month', days:31}, {id:'6m', name:'6 months'
 let range = store.get('range', 'all');
 const tWhen = t => t.when || t.date;
 function inRange(t){
+  if (isCourse(t)) return true; // courses aren't filtered by date
   const r = RANGES.find(x => x.id === range);
   if (r.id === 'all') return true; if (r.id === 'none') return false;
   return tWhen(t) >= Date.now() - r.days * 864e5;
 }
 function renderRanges(){
-  $('ranges').innerHTML = RANGES.map(r => `<button class="chip ${r.id===range?'sel':''}" data-range="${r.id}">${r.name}</button>`).join('');
-  const n = tracks.filter(t => t.visible).length, undated = tracks.filter(t => !t.when && t.src !== 'rec').length;
-  $('rangeNote').textContent = tracks.length ? `${n} of ${tracks.length} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${undated} track(s) have no date in the GPX; they count by import date.` : '') : '';
+  const nT = tracks.filter(t => !isCourse(t)).length, nC = tracks.length - nT;
+  $('kinds').innerHTML = `<button class="chip ${kindTab==='track'?'sel':''}" data-kind="track">Tracks (${nT})</button><button class="chip ${kindTab==='course'?'sel':''}" data-kind="course">Courses (${nC})</button>`;
+  const mine = tracks.filter(t => isCourse(t) === (kindTab === 'course')), n = mine.filter(t => t.visible).length;
+  if (kindTab === 'course'){
+    $('ranges').innerHTML = `<button class="chip" data-cshow="1">Show all</button><button class="chip" data-cshow="0">Hide all</button>`;
+    $('rangeNote').textContent = nC ? `${n} of ${nC} courses on the map.` : '';
+    $('listHelp').textContent = 'Tap a course to show or hide it. Open it to follow it. Import courses with the Import button (choose "Courses").';
+  } else {
+    $('ranges').innerHTML = RANGES.map(r => `<button class="chip ${r.id===range?'sel':''}" data-range="${r.id}">${r.name}</button>`).join('');
+    const undated = mine.filter(t => !t.when && t.src !== 'rec').length;
+    $('rangeNote').textContent = nT ? `${n} of ${nT} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${undated} track(s) have no date in the GPX; they count by import date.` : '') : '';
+    $('listHelp').textContent = 'Tap a track to show or hide it on the map. Get tracks in with the Import button.';
+  }
+  $('importKind').innerHTML = `<button class="chip ${importKind==='track'?'sel':''}" data-ik="track">Tracks</button><button class="chip ${importKind==='course'?'sel':''}" data-ik="course">Courses</button>`;
 }
+$('kinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (!b) return; kindTab = b.dataset.kind; store.set('kindTab', kindTab); listLimit = 20; renderTrackList(); };
+$('importKind').onclick = e => { const b = e.target.closest('[data-ik]'); if (!b) return; importKind = b.dataset.ik; store.set('importKind', importKind); renderRanges(); };
 $('ranges').onclick = e => {
+  const c = e.target.closest('[data-cshow]');
+  if (c){ const v = c.dataset.cshow === '1'; tracks.filter(isCourse).forEach(t => { if (t.visible !== v){ t.visible = v; v ? hidden.delete(t.id) : hidden.add(t.id); drawTrack(t); } }); saveHidden(); renderTrackList(); return; }
   const b = e.target.closest('[data-range]'); if (!b) return;
   range = b.dataset.range; store.set('range', range);
-  tracks.forEach(t => { const v = inRange(t); if (v !== t.visible){ t.visible = v; v ? hidden.delete(t.id) : hidden.add(t.id); drawTrack(t); } });
+  tracks.filter(t => !isCourse(t)).forEach(t => { const v = inRange(t); if (v !== t.visible){ t.visible = v; v ? hidden.delete(t.id) : hidden.add(t.id); drawTrack(t); } });
   saveHidden(); renderTrackList();
 };
 
@@ -833,11 +815,13 @@ let listLimit = 20;
 function renderTrackList(){
   const q = $('trackSearch').value.trim().toLowerCase();
   renderRanges();
-  const list = tracks.filter(t => !q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)).sort((a, b) => tWhen(b) - tWhen(a) || a.name.localeCompare(b.name));
+  const course = kindTab === 'course';
+  const list = tracks.filter(t => isCourse(t) === course && (!q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)))
+    .sort(course ? (a, b) => a.name.localeCompare(b.name) : (a, b) => tWhen(b) - tWhen(a) || a.name.localeCompare(b.name));
   const shown = list.slice(0, q ? 150 : listLimit);
-  $('trackList').innerHTML = (list.length ? '' : `<p class="note">${tracks.length ? 'No match.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
+  $('trackList').innerHTML = (list.length ? '' : `<p class="note">${q ? 'No match.' : course ? 'No courses yet. Import a GPX as a course to plan a hike.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
     shown.map(t => `<div class="item ${t.id===selId?'on':''} ${t.visible?'':'hid'}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show ${esc(t.name)} on map">
-      <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}</small></div>
+      <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${isCourse(t) ? `${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''} · ~${hm(estTime(t))}` : `${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}`}</small></div>
       <div class="acts"><button class="btn ghost sm" data-sel="${t.id}">Open</button></div></div>`).join('') +
     (list.length > shown.length ? (q ? `<p class="note">Showing 150 of ${list.length}. Search more precisely.</p>` : `<div class="row"><button class="btn ghost sm" id="moreTracks">Show more (${list.length - shown.length} older)</button></div>`) : '');
 }
@@ -872,10 +856,11 @@ function renderSelected(){
   $('selBox').style.display = t ? '' : 'none';
   if (!t) return;
   $('selName').textContent = t.name;
-  $('selStats').innerHTML = statsHTML(t);
+  $('selStats').innerHTML = statsHTML(t, isCourse(t) ? [['~' + hm(estTime(t)), 'walking time']] : []);
   const following = followId === t.id;
-  $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : 'Follow this track'}</button>
+  $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
     <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>
+    <button class="btn ghost sm" data-a="kind">${isCourse(t) ? 'Move to tracks' : 'Make it a course'}</button>
     <button class="btn ghost sm" data-a="close">Close</button><button class="btn ghost sm" data-a="del">Delete</button>`;
   if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
 }
@@ -893,6 +878,12 @@ $('selBtns').onclick = async e => {
     if (followId && watchId === null) startGPS();
     if (followId){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
     updateGpsBox();
+  }
+  if (a === 'kind'){
+    if (isCourse(t)) delete t.kind; else t.kind = 'course';
+    t.visible = isCourse(t) ? true : inRange(t); t.visible ? hidden.delete(t.id) : hidden.add(t.id); saveHidden();
+    await db.putTracks([t]); kindTab = isCourse(t) ? 'course' : 'track'; store.set('kindTab', kindTab);
+    drawTrack(t); renderSelected(); renderTrackList(); return;
   }
   if (a === 'del'){
     if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm delete'; b.className = 'btn red sm'; return; }

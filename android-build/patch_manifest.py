@@ -3,7 +3,7 @@ import sys
 p = sys.argv[1]
 m = open(p).read()
 perms = ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION',
-         'POST_NOTIFICATIONS', 'MANAGE_EXTERNAL_STORAGE', 'READ_EXTERNAL_STORAGE']
+         'POST_NOTIFICATIONS']
 add = ''.join(f'    <uses-permission android:name="android.permission.{x}" />\n' for x in perms if f'permission.{x}"' not in m)
 m = m.replace('</manifest>', add + '</manifest>')
 mimes = ['application/gpx+xml', 'application/gpx', 'application/octet-stream', 'application/xml', 'text/xml']
