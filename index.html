@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>TrailMap</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{--bg:#1f3a2e;--ink:#fff;--accent:#ff7a1a;--panel:rgba(20,30,25,.92)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:none}
+#map{position:fixed;inset:0;background:#dfe6dc}
+.fab{position:fixed;right:calc(12px + env(safe-area-inset-right));width:52px;height:52px;border-radius:50%;border:0;background:var(--panel);color:#fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.35);z-index:1000;font-size:0}
+.fab svg{width:26px;height:26px}
+.fab:focus-visible{outline:3px solid var(--accent)}
+#btnLayers{top:calc(12px + env(safe-area-inset-top))}
+#btnLocate{bottom:calc(96px + env(safe-area-inset-bottom))}
+#btnLocate.on{background:var(--accent)}
+#btnLocate.follow{background:#2a7de1}
+#status{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:1000;background:var(--panel);padding:6px 10px;border-radius:10px;font-size:13px;line-height:1.3;max-width:calc(100% - 90px)}
+#status b{font-weight:600}
+#gps{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));z-index:1000;background:var(--panel);padding:8px 12px;border-radius:10px;font:13px/1.4 ui-monospace,Menlo,monospace;display:none}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:#18231e;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:75vh;overflow:auto}
+#sheet.open{transform:none}
+#sheet h2{font-size:15px;margin:4px 4px 10px;font-weight:600;opacity:.8}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.opt{min-height:48px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;font:inherit;text-align:left;padding:10px 12px}
+.opt small{display:block;opacity:.65;font-size:12px}
+.opt.sel{border-color:var(--accent);background:rgba(255,122,26,.18)}
+#scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
+#scrim.open{display:block}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-bottom.leaflet-left{bottom:calc(env(safe-area-inset-bottom) + 70px)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Map"></div>
+
+<div id="status"><span class="dot" id="netdot"></span><b id="layerName">…</b> <span id="ver"></span></div>
+<div id="gps"></div>
+
+<button class="fab" id="btnLayers" aria-label="Map layers">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>
+</button>
+<button class="fab" id="btnLocate" aria-label="Show my location">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+</button>
+
+<div id="scrim"></div>
+<div id="sheet" role="dialog" aria-label="Choose map">
+  <h2>Base map</h2>
+  <div class="opts" id="baseOpts"></div>
+  <h2 style="margin-top:16px">Overlays</h2>
+  <div class="opts" id="overOpts"></div>
+</div>
+
+<script src="leaflet.js"></script>
+<script>
+{
+const VERSION = 'stage 1 · v0.1';
+document.getElementById('ver').textContent = VERSION;
+
+const osmAttr = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const BASES = [
+  {id:'topo', name:'OpenTopoMap', note:'Contours, hiking', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+  {id:'osm', name:'OpenStreetMap', note:'Standard', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max:19, attr:osmAttr},
+  {id:'cyclosm', name:'CyclOSM', note:'Paths & surfaces', url:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max:20, attr:osmAttr+' | <a href="https://www.cyclosm.org">CyclOSM</a>'},
+  {id:'hot', name:'Humanitarian', note:'High contrast', url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max:19, attr:osmAttr+' | HOT'},
+  {id:'esritopo', name:'Esri Topo', note:'Shaded relief', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri'},
+  {id:'sat', name:'Satellite', note:'Esri imagery', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri, Maxar, Earthstar'}
+];
+const OVERLAYS = [
+  {id:'trails', name:'Hiking trails', note:'Waymarked Trails', url:'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max:18, attr:'Trails © <a href="https://hiking.waymarkedtrails.org">waymarkedtrails.org</a>'},
+  {id:'hill', name:'Hillshade', note:'Relief shading', url:'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', max:16, attr:'Hillshade © Esri', opacity:.35}
+];
+
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('tm.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('tm.'+k, JSON.stringify(v)); }catch(e){} }
+};
+
+const view = store.get('view', {lat:-16.5, lng:-68.13, z:12}); // default: La Paz
+const map = L.map('map', {zoomControl:false, center:[view.lat, view.lng], zoom:view.z, maxZoom:20});
+L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
+
+const mk = d => L.tileLayer(d.url, {maxZoom:20, maxNativeZoom:d.max, attribution:d.attr, subdomains:'abc', opacity:d.opacity ?? 1, crossOrigin:true});
+const baseLayers = Object.fromEntries(BASES.map(d => [d.id, mk(d)]));
+const overLayers = Object.fromEntries(OVERLAYS.map(d => [d.id, mk(d)]));
+
+let baseId = store.get('base', 'topo');
+if (!baseLayers[baseId]) baseId = 'topo';
+let overOn = new Set(store.get('over', []));
+
+function applyLayers(){
+  for (const [id, l] of Object.entries(baseLayers)) (id === baseId) ? l.addTo(map) : map.removeLayer(l);
+  for (const [id, l] of Object.entries(overLayers)) overOn.has(id) ? l.addTo(map) : map.removeLayer(l);
+  document.getElementById('layerName').textContent = BASES.find(b => b.id === baseId).name;
+  store.set('base', baseId); store.set('over', [...overOn]);
+  renderOpts();
+}
+function renderOpts(){
+  document.getElementById('baseOpts').innerHTML = BASES.map(b =>
+    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.note}</small></button>`).join('');
+  document.getElementById('overOpts').innerHTML = OVERLAYS.map(o =>
+    `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small></button>`).join('');
+}
+
+const sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim');
+const toggleSheet = open => { sheet.classList.toggle('open', open); scrim.classList.toggle('open', open); };
+document.getElementById('btnLayers').onclick = () => toggleSheet(!sheet.classList.contains('open'));
+scrim.onclick = () => toggleSheet(false);
+sheet.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.base){ baseId = b.dataset.base; applyLayers(); toggleSheet(false); }
+  if (b.dataset.over){ const id = b.dataset.over; overOn.has(id) ? overOn.delete(id) : overOn.add(id); applyLayers(); }
+};
+
+map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); });
+
+// --- GPS ---
+const btnLoc = document.getElementById('btnLocate'), gpsBox = document.getElementById('gps');
+let watchId = null, follow = false, me = null, acc = null;
+function onPos(p){
+  const {latitude:lat, longitude:lng, accuracy, altitude} = p.coords;
+  const ll = [lat, lng];
+  if (!me){
+    me = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#2a7de1', fillOpacity:1}).addTo(map);
+    acc = L.circle(ll, {radius:accuracy, color:'#2a7de1', weight:1, fillOpacity:.12, interactive:false}).addTo(map);
+    map.setView(ll, Math.max(map.getZoom(), 15));
+  } else { me.setLatLng(ll); acc.setLatLng(ll).setRadius(accuracy); }
+  if (follow) map.panTo(ll);
+  gpsBox.style.display = 'block';
+  gpsBox.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}  ±${Math.round(accuracy)} m` + (altitude != null ? `  ▲${Math.round(altitude)} m` : '');
+}
+function onErr(e){
+  gpsBox.style.display = 'block';
+  gpsBox.textContent = 'GPS: ' + (e.code === 1 ? 'permission denied' : e.code === 2 ? 'no signal' : 'timeout, retrying…');
+}
+btnLoc.onclick = () => {
+  if (!('geolocation' in navigator)){ onErr({code:2}); return; }
+  if (watchId === null){
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
+    btnLoc.className = 'fab on'; follow = false;
+  } else if (!follow){
+    follow = true; btnLoc.className = 'fab follow'; if (me) map.panTo(me.getLatLng());
+  } else {
+    navigator.geolocation.clearWatch(watchId); watchId = null; follow = false; btnLoc.className = 'fab';
+    if (me){ map.removeLayer(me); map.removeLayer(acc); me = acc = null; }
+    gpsBox.style.display = 'none';
+  }
+};
+map.on('dragstart', () => { if (follow){ follow = false; btnLoc.className = 'fab on'; } });
+
+// --- online indicator ---
+const netdot = document.getElementById('netdot');
+const net = () => { netdot.style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; netdot.title = navigator.onLine ? 'online' : 'offline'; };
+addEventListener('online', net); addEventListener('offline', net); net();
+
+applyLayers();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
