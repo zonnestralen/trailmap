@@ -158,28 +158,35 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 
   <h2>Tracks</h2>
   <div class="row">
-    <button class="btn" id="btnImport">Import GPX files</button>
+    <button class="btn" id="btnLocus">Import from Locus</button>
+    <button class="btn ghost" id="btnImport">Pick GPX files</button>
     <input type="file" id="fileIn" multiple hidden>
-    <button class="btn ghost sm" id="showAll">Show all</button><button class="btn ghost sm" id="hideAll">Hide all</button>
   </div>
-  <details class="help"><summary>Import all tracks from Locus Map</summary>
+  <div id="locusPerm" style="display:none">
+    <p class="note">TrailMap needs <b>All files access</b> to read the Locus export in your Download folder. Tap below, switch it on for TrailMap, then come back and tap Import from Locus again.</p>
+    <div class="row"><button class="btn" id="btnGrant">Open permission setting</button></div>
+  </div>
+  <details class="help"><summary>Locus setup (once)</summary>
     <ol>
-      <li>In Locus Map, open the menu and go to your tracks (My library / Tracks).</li>
-      <li>Open a folder, tap the select icon and choose <b>Select all</b>. Repeat per folder, or export folder by folder.</li>
-      <li>Choose <b>Export</b>, format <b>GPX</b>, and save the file to Downloads (or share it to Files).</li>
-      <li>Here, tap <b>Import GPX files</b> and pick the exported file(s). One file with hundreds of tracks is fine.</li>
+      <li>In Locus Map, export your tracks as <b>GPX</b> as you do now (one file, e.g. "Recorded").</li>
+      <li>In the export dialog, tap the <b>pencil icon</b> next to the path and pick <b>Download</b>. Locus's default folder (Android/data/…/Locus/export) can't be read by other apps on Android 11 and later.</li>
+      <li>Here, tap <b>Import from Locus</b>. TrailMap takes the newest GPX file from the folders below and skips tracks you've already imported, so you can simply re-export everything.</li>
     </ol>
-    <span class="note">Menu names differ a little between Locus versions. TrailMap can't read Locus's own storage directly: Android keeps each app's files private.</span>
+    <div class="row"><input type="text" id="locusDirs" spellcheck="false" aria-label="Folders to search"></div>
+    <span class="note">Folders searched, separated by ";". The first one that holds a GPX file wins.</span>
   </details>
+  <h2>Show on map</h2>
+  <div class="chips" id="ranges"></div>
   <p class="note" id="importNote"></p>
   <div class="row"><input type="search" id="trackSearch" placeholder="Search tracks"></div>
+  <p class="note" id="rangeNote"></p>
   <div id="trackList"></div>
 </div>
 
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v0.4';
+const VERSION = 'v0.5';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -464,13 +471,15 @@ function parseGPX(text, fname){
   if (doc.getElementsByTagName('parsererror').length) throw new Error('not valid GPX');
   const all = (el, n) => [...el.getElementsByTagNameNS('*', n)];
   const out = [];
+  const firstTime = el => { const tm = all(el, 'time')[0]; const v = tm ? Date.parse(tm.textContent.trim()) : NaN; return isFinite(v) ? v : null; };
+  const md = all(doc, 'metadata')[0], docTime = md ? firstTime(md) : null;
   for (const trk of all(doc, 'trk')){
     const segs = all(trk, 'trkseg').map(s => all(s, 'trkpt').map(ptOf)).filter(s => s.length > 1);
-    if (segs.length) out.push({name:kidText(trk, 'name') || fname, segs, desc:kidText(trk, 'desc')});
+    if (segs.length) out.push({name:kidText(trk, 'name') || fname, segs, desc:kidText(trk, 'desc'), when:firstTime(trk) || docTime});
   }
   for (const rte of all(doc, 'rte')){
     const seg = all(rte, 'rtept').map(ptOf);
-    if (seg.length > 1) out.push({name:kidText(rte, 'name') || fname, segs:[seg], desc:kidText(rte, 'desc')});
+    if (seg.length > 1) out.push({name:kidText(rte, 'name') || fname, segs:[seg], desc:kidText(rte, 'desc'), when:firstTime(rte) || docTime});
   }
   return out;
 }
@@ -507,52 +516,111 @@ function drawTrack(t){
 const redrawAll = () => tracks.forEach(drawTrack);
 async function loadTracks(){ tracks = await db.tracks(); redrawAll(); }
 
+// Same track imported twice? Compare name, first point and point count.
+const sig = t => { const f = t.segs[0][0]; return `${t.name}|${f[0]}|${f[1]}|${t.segs.reduce((n, s) => n + s.length, 0)}`; };
+async function importTexts(files){ // files: [{name, text}]
+  const have = new Set(tracks.map(sig)), added = [];
+  let bad = 0, dup = 0;
+  for (const f of files){
+    try {
+      const found = parseGPX(f.text, f.name.replace(/\.[^.]+$/, ''));
+      if (!found.length) bad++;
+      for (const t of found){
+        const s = sig(t); if (have.has(s)){ dup++; continue; } have.add(s);
+        added.push({id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), name:t.name, desc:t.desc, file:f.name, segs:t.segs, src:'imp', when:t.when || null, date:Date.now(), ...trackStats(t.segs)});
+      }
+    } catch(err){ bad++; }
+  }
+  added.forEach(t => t.visible = inRange(t));
+  if (added.length){ await db.putTracks(added); tracks.push(...added); added.forEach(drawTrack); }
+  const shown = added.filter(t => t.visible).length;
+  let msg = `Imported ${added.length} new track(s)`;
+  if (dup) msg += `, skipped ${dup} already imported`;
+  if (bad) msg += `. ${bad} file(s) had no readable GPX tracks`;
+  if (added.length && shown < added.length) msg += `. ${shown} shown on the map with the current date filter`;
+  $('importNote').textContent = msg + '.';
+  const vis = added.filter(t => t.visible);
+  if (vis.length){
+    if (added.length === 1) selectTrack(added[0].id);
+    map.fitBounds(L.latLngBounds(vis.flatMap(t => t.segs.flat().map(p => [p[0], p[1]]))), {padding:[30, 30]});
+  }
+  renderTrackList();
+}
 $('btnImport').onclick = () => $('fileIn').click();
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
-  let added = [], bad = 0;
   $('importNote').textContent = `Reading ${files.length} file(s)…`;
-  for (const f of files){
-    try {
-      const base = f.name.replace(/\.[^.]+$/, '');
-      const found = parseGPX(await f.text(), base);
-      if (!found.length) bad++;
-      for (const t of found){
-        const st = trackStats(t.segs);
-        added.push({id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), name:t.name, desc:t.desc, file:f.name, segs:t.segs, src:'imp', visible:true, date:Date.now(), ...st});
-      }
-    } catch(err){ bad++; }
-  }
-  if (added.length){ await db.putTracks(added); tracks.push(...added); added.forEach(drawTrack); }
-  $('importNote').textContent = `Imported ${added.length} track(s) from ${files.length - bad} file(s)` + (bad ? `. ${bad} file(s) had no readable GPX tracks.` : '.');
-  if (added.length){
-    const b = L.latLngBounds(added.flatMap(t => t.segs.flat().map(p => [p[0], p[1]])));
-    if (added.length === 1) selectTrack(added[0].id);
-    map.fitBounds(b, {padding:[30, 30]});
-  }
-  renderTrackList();
+  importTexts(await Promise.all(files.map(async f => ({name:f.name, text:await f.text()}))));
+};
+
+// One-tap Locus import (Android app): newest GPX from the first folder that has one.
+const LF = plugin('LocalFiles');
+const DEFAULT_DIRS = '/storage/emulated/0/Download; /storage/emulated/0/Download/Locus; /storage/emulated/0/Documents; /storage/emulated/0/Locus/export; /storage/emulated/0/Android/data/menion.android.locus/files/Locus/export';
+$('locusDirs').value = store.get('locusDirs', DEFAULT_DIRS);
+$('locusDirs').onchange = e => store.set('locusDirs', e.target.value.trim() || DEFAULT_DIRS);
+$('btnGrant').onclick = () => LF?.request().catch(() => {});
+$('btnLocus').onclick = async () => {
+  if (!LF){ $('importNote').textContent = 'One-tap Locus import works in the Android app. Here, use Pick GPX files.'; $('fileIn').click(); return; }
+  try {
+    const st = await LF.status();
+    if (!st.granted){ $('locusPerm').style.display = ''; $('importNote').textContent = ''; return; }
+    $('locusPerm').style.display = 'none';
+    $('importNote').textContent = 'Looking for the Locus export…';
+    const dirs = ($('locusDirs').value || DEFAULT_DIRS).split(';').map(s => s.trim()).filter(Boolean);
+    let pick = null, where = null;
+    for (const d of dirs){
+      const r = await LF.list({dir:d}).catch(() => null);
+      const fs = (r?.files || []).sort((a, b) => b.modified - a.modified);
+      if (fs.length){ pick = fs.find(f => /^recorded/i.test(f.name)) || fs[0]; where = d; break; }
+    }
+    if (!pick){ $('importNote').innerHTML = 'No GPX file found. In Locus, set the export folder to <b>Download</b> (pencil icon in the export dialog) and export again.'; return; }
+    $('importNote').textContent = `Reading ${pick.name} (${(pick.size / 1048576).toFixed(1)} MB, ${new Date(pick.modified).toLocaleDateString()})…`;
+    const {text} = await LF.read({path:pick.path});
+    await importTexts([{name:pick.name, text}]);
+    $('importNote').textContent += ` Source: ${where.replace('/storage/emulated/0/', '')}/${pick.name}.`;
+  } catch(e){ $('importNote').textContent = 'Locus import failed: ' + (e?.message || e); }
+};
+
+// Date filter for what's shown on the map
+const RANGES = [{id:'1m', name:'Last month', days:31}, {id:'6m', name:'6 months', days:183}, {id:'1y', name:'Last year', days:366}, {id:'all', name:'All'}, {id:'none', name:'None'}];
+let range = store.get('range', 'all');
+const tWhen = t => t.when || t.date;
+function inRange(t){
+  const r = RANGES.find(x => x.id === range);
+  if (r.id === 'all') return true; if (r.id === 'none') return false;
+  return tWhen(t) >= Date.now() - r.days * 864e5;
+}
+function renderRanges(){
+  $('ranges').innerHTML = RANGES.map(r => `<button class="chip ${r.id===range?'sel':''}" data-range="${r.id}">${r.name}</button>`).join('');
+  const n = tracks.filter(t => t.visible).length, undated = tracks.filter(t => !t.when && t.src !== 'rec').length;
+  $('rangeNote').textContent = tracks.length ? `${n} of ${tracks.length} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${undated} track(s) have no date in the GPX; they count by import date.` : '') : '';
+}
+$('ranges').onclick = async e => {
+  const b = e.target.closest('[data-range]'); if (!b) return;
+  range = b.dataset.range; store.set('range', range);
+  tracks.forEach(t => t.visible = inRange(t));
+  await db.putTracks(tracks); redrawAll(); renderTrackList();
 };
 
 function renderTrackList(){
   const q = $('trackSearch').value.trim().toLowerCase();
-  const list = tracks.filter(t => !q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)).sort((a, b) => b.date - a.date || a.name.localeCompare(b.name));
+  renderRanges();
+  const list = tracks.filter(t => !q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)).sort((a, b) => tWhen(b) - tWhen(a) || a.name.localeCompare(b.name));
   const shown = list.slice(0, 150);
   $('trackList').innerHTML = (list.length ? '' : `<p class="note">${tracks.length ? 'No match.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
     shown.map(t => `<div class="item ${t.id===selId?'on':''}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show on map">
-      <div data-sel="${t.id}"><b>${esc(t.name)}</b><small>${t.src === 'rec' ? 'Recorded' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}</small></div>
+      <div data-sel="${t.id}"><b>${esc(t.name)}</b><small>${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}</small></div>
       <div class="acts"><button class="btn ghost sm" data-sel="${t.id}">Open</button></div></div>`).join('') +
     (list.length > shown.length ? `<p class="note">Showing 150 of ${list.length}. Search to narrow down.</p>` : '');
 }
 $('trackSearch').oninput = renderTrackList;
 $('trackList').onclick = async e => {
   const v = e.target.closest('[data-vis]');
-  if (v){ const t = tracks.find(x => x.id === v.dataset.vis); t.visible = v.checked; await db.putTracks([t]); drawTrack(t); return; }
+  if (v){ const t = tracks.find(x => x.id === v.dataset.vis); t.visible = v.checked; await db.putTracks([t]); drawTrack(t); renderRanges(); return; }
   const s = e.target.closest('[data-sel]');
   if (s){ selectTrack(s.dataset.sel); sheets.tracks.scrollTo({top:0, behavior:'smooth'}); }
 };
-const setAll = vis => async () => { tracks.forEach(t => t.visible = vis); await db.putTracks(tracks); redrawAll(); renderTrackList(); };
-$('showAll').onclick = setAll(true); $('hideAll').onclick = setAll(false);
 
 function selectTrack(id){
   const prev = selId; selId = id; store.set('selTrack', id);
@@ -728,7 +796,7 @@ async function recStop(save){
   const segs = rec.segs.filter(s => s.length > 1);
   if (save && segs.length){
     const d = new Date(rec.start);
-    const t = {id:'rec-' + rec.start, name:`Recording ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`, segs, src:'rec', visible:true, date:rec.start, durationMs:recElapsed(), ...trackStats(segs)};
+    const t = {id:'rec-' + rec.start, name:`Recording ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`, segs, src:'rec', visible:true, when:rec.start, date:rec.start, durationMs:recElapsed(), ...trackStats(segs)};
     await db.putTracks([t]); tracks.push(t); drawTrack(t); selectTrack(t.id);
   }
   rec = null; store.del('rec'); drawRec(); renderRec(); renderTrackList();
