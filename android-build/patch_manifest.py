@@ -5,6 +5,14 @@ m = open(p).read()
 perms = ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION',
          'POST_NOTIFICATIONS']
 add = ''.join(f'    <uses-permission android:name="android.permission.{x}" />\n' for x in perms if f'permission.{x}"' not in m)
+add += '''    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+'''
+if 'xmlns:tools=' not in m:
+    m = m.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
 m = m.replace('</manifest>', add + '</manifest>')
 mimes = ['application/gpx+xml', 'application/gpx', 'application/octet-stream', 'application/xml', 'text/xml']
 data = ''.join(f'                <data android:mimeType="{x}" />\n' for x in mimes)

@@ -27,6 +27,16 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #btnTracks{top:calc(136px + env(safe-area-inset-top))}
 #btnTracks.rec{background:var(--rec)}
 #btnImportFab{top:calc(198px + env(safe-area-inset-top))}
+#btnHr{top:calc(260px + env(safe-area-inset-top))}
+#btnHr.on{background:var(--rec)}
+#hrPill{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(52px + env(safe-area-inset-top));z-index:1000;background:var(--panel);padding:4px 12px 6px;border-radius:12px;display:none;align-items:baseline;gap:6px;color:#fff}
+#hrPill b{font:700 34px/1 system-ui;font-variant-numeric:tabular-nums}
+#hrPill .h{color:var(--rec);font-size:20px}
+#hrPill.beat .h{animation:hrb .25s ease-out}
+@keyframes hrb{50%{transform:scale(1.35)}}
+#hrPill small{font-size:12px;opacity:.75}
+#hrPill.stale b{opacity:.4}
+#hrList .opt{width:100%}
 #btnLocate{bottom:calc(96px + env(safe-area-inset-bottom))}
 #btnLocate.on{background:var(--accent)}
 #btnLocate.follow{background:#2a7de1}
@@ -128,6 +138,16 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <button class="fab" id="btnImportFab" aria-label="Import GPX tracks">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M4 13h4l1 2h6l1-2h4"/></svg>
 </button>
+<button class="fab" id="btnHr" aria-label="Heart rate from watch">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/><path d="M3.5 12h4l1.5-3 3 6 1.5-3h7" stroke-linecap="round"/></svg>
+</button>
+<div id="hrPill" role="status" aria-live="off"><span class="h">♥</span><b id="hrBpm">--</b><small id="hrSub">bpm</small></div>
+<div class="sheet" id="hrSheet">
+  <h2>Heart rate</h2>
+  <p class="note" id="hrNote">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
+  <div id="hrList"></div>
+  <div class="row"><button class="btn" id="hrScan">Search</button><button class="btn ghost" id="hrStop" style="display:none">Disconnect</button><button class="btn ghost sm" id="hrClose">Close</button></div>
+</div>
 <button class="fab" id="btnLocate" aria-label="Show my location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
 </button>
@@ -377,7 +397,7 @@ function renderOpts(){
 }
 
 // ---------- sheets ----------
-const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet')}, scrim = $('scrim');
+const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet')}, scrim = $('scrim');
 function openSheet(name){
   for (const [n, s] of Object.entries(sheets)) s.classList.toggle('open', n === name);
   scrim.classList.toggle('open', !!name);
@@ -1382,6 +1402,51 @@ loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// ---------- heart rate from watch (BLE Heart Rate Service) ----------
+(() => {
+  const HR = plugin('HeartRate'), btn = $('btnHr'), pill = $('hrPill'), sheet = $('hrSheet');
+  if (!HR) { btn.style.display = 'none'; return; } // native only
+  let saved = store.get('hrDev', null), last = 0, found = [], on = false;
+  const sub = t => $('hrSub').textContent = t;
+  const openHr = () => { openSheet('hr'); render(); };
+  const closeHr = () => openSheet(null);
+  function render(){
+    $('hrStop').style.display = on ? '' : 'none';
+    $('hrList').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-hr="${d.id}">${d.name.replace(/[<&]/g,'')}<small>signal ${d.rssi} dBm</small></button>`).join('')
+      || (saved ? `<button class="opt sel" data-hr="${saved.id}">${saved.name.replace(/[<&]/g,'')}<small>last used</small></button>` : '');
+  }
+  async function connect(d){
+    try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ toast(e.message || String(e)); return; }
+    saved = d; store.set('hrDev', d); on = true; btn.classList.add('on');
+    pill.style.display = 'flex'; $('hrBpm').textContent = '--'; sub('connecting…'); closeHr();
+  }
+  HR.addListener('found', d => { if (!found.some(x => x.id === d.id)) { found.push(d); render(); } });
+  HR.addListener('hr', d => {
+    last = Date.now(); $('hrBpm').textContent = d.bpm || '--';
+    sub(d.contact ? 'bpm' : 'no skin contact');
+    pill.classList.remove('stale', 'beat'); void pill.offsetWidth; pill.classList.add('beat');
+  });
+  HR.addListener('state', d => {
+    const m = {scanning:'Searching…', scanstop: found.length ? 'Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?',
+      connecting:'connecting…', connected:'bpm', lost:'reconnecting…', btoff:'Bluetooth off', noservice:'no heart rate on this device'};
+    if (d.state.startsWith('scan')) { $('hrNote').textContent = m[d.state] || ('Search failed (' + d.state + ')'); }
+    else if (m[d.state] && on) sub(m[d.state]);
+  });
+  setInterval(() => { if (on && last && Date.now() - last > 5000) pill.classList.add('stale'); }, 1000);
+  async function scan(){
+    found = []; render();
+    try{ await HR.scan(); }catch(e){ toast(e.message || String(e)); }
+  }
+  btn.onclick = () => { openHr(); if (!on) scan(); };
+  pill.onclick = openHr;
+  $('hrScan').onclick = scan;
+  $('hrClose').onclick = closeHr;
+  $('hrStop').onclick = async () => { await HR.disconnect(); on = false; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
+  $('hrList').onclick = e => { const b = e.target.closest('[data-hr]'); if (!b) return;
+    const d = found.find(x => x.id === b.dataset.hr) || saved; HR.stopScan(); connect(d); };
+  window.hrNow = () => (on && Date.now() - last < 5000) ? +$('hrBpm').textContent || null : null; // for later: HR in recorded tracks
+})();
 </script>
 </body>
 </html>
