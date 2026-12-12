@@ -202,29 +202,37 @@ function draw(){
   if (pts.length){ const v = pts.map(p => p[1]); lo = Math.min(...v); hi = Math.max(...v); }
   else { lo = bound(0); hi = bound(2); }
   if (hi - lo < 20){ const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
-  lo = Math.floor(lo / 5) * 5 - 5; hi = Math.ceil(hi / 5) * 5 + 5;
-  const pad = 4 * dpr, x = t => W - (now - t) / win * W, y = b => H - pad - (b - lo) / (hi - lo) * (H - 2 * pad);
+  lo = Math.floor(lo / 10) * 10 - 5; hi = Math.ceil(hi / 10) * 10 + 5;
+  const L = 34 * dpr, Rg = 24 * dpr, pad = 4 * dpr, PW = W - L - Rg;        // left: bpm axis, right: zone names
+  const x = t => L + PW - (now - t) / win * PW, y = b => H - pad - (b - lo) / (hi - lo) * (H - 2 * pad);
   // zone bands
   for (let z = 0; z <= 5; z++){
-    const top = z === 5 ? hi : (z === 0 ? bound(0) : bound(z)), bot = z === 0 ? lo : bound(z - 1);
+    const top = z === 5 ? hi : bound(z), bot = z === 0 ? lo : bound(z - 1);
     const a = Math.max(bot, lo), b = Math.min(top, hi); if (b <= a) continue;
-    cx.fillStyle = zColor(z) + (z ? '26' : '14'); cx.fillRect(0, y(b), W, y(a) - y(b));
-    if (z){ cx.fillStyle = zColor(z) + 'cc'; cx.font = `${11 * dpr}px system-ui`; cx.fillText(ZONES[z-1].n, 4 * dpr, Math.min(y(a) - 3 * dpr, H - 3 * dpr)); }
+    cx.fillStyle = zColor(z) + (z ? '1f' : '0d'); cx.fillRect(L, y(b), PW, y(a) - y(b));
+    if (z && y(a) - y(b) > 11 * dpr){ cx.fillStyle = zColor(z); cx.font = `600 ${11 * dpr}px system-ui`; cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillText(ZONES[z-1].n, L + PW + 4 * dpr, (y(a) + y(b)) / 2); }
   }
-  // time grid: one line per minute (per 30 s for the 1-min tab)
+  // y axis: bpm gridlines
+  const span = hi - lo, st = span > 90 ? 20 : 10;
+  cx.font = `${11 * dpr}px system-ui`; cx.textAlign = 'right'; cx.textBaseline = 'middle';
+  for (let b = Math.ceil(lo / st) * st; b <= hi; b += st){
+    cx.strokeStyle = 'rgba(255,255,255,.12)'; cx.lineWidth = dpr; cx.beginPath(); cx.moveTo(L, y(b)); cx.lineTo(L + PW, y(b)); cx.stroke();
+    cx.fillStyle = 'rgba(255,255,255,.6)'; cx.fillText(b, L - 5 * dpr, y(b));
+  }
+  // time grid
   const step = win <= 60000 ? 10000 : win <= 120000 ? 30000 : 60000;
-  cx.strokeStyle = 'rgba(255,255,255,.08)'; cx.lineWidth = dpr;
-  for (let t = step; t < win; t += step){ cx.beginPath(); cx.moveTo(W - t / win * W, 0); cx.lineTo(W - t / win * W, H); cx.stroke(); }
+  cx.strokeStyle = 'rgba(255,255,255,.07)';
+  for (let t = step; t < win; t += step){ cx.beginPath(); cx.moveTo(x(now - t), 0); cx.lineTo(x(now - t), H); cx.stroke(); }
   if (!pts.length){ $('rng').textContent = ''; return; }
-  // line coloured by zone
-  cx.lineWidth = 3 * dpr; cx.lineJoin = cx.lineCap = 'round';
+  // fill + line, coloured per zone
+  cx.lineWidth = 4 * dpr; cx.lineJoin = cx.lineCap = 'round';
   for (let i = 1; i < pts.length; i++){
     const [t0, b0] = pts[i-1], [t1, b1] = pts[i];
-    if (t1 - t0 > 10000) continue; // gap: don't draw across lost connection
+    if (t1 - t0 > 10000) continue;
     cx.strokeStyle = zColor(zoneOf(b1)); cx.beginPath(); cx.moveTo(x(t0), y(b0)); cx.lineTo(x(t1), y(b1)); cx.stroke();
   }
   const v = pts.map(p => p[1]);
-  $('rng').textContent = `${Math.min(...v)}–${Math.max(...v)} bpm`;
+  $('rng').textContent = `${Math.min(...v)}–${Math.max(...v)} bpm · avg ${Math.round(v.reduce((a, b) => a + b, 0) / v.length)}`;
 }
 setInterval(() => {
   if (on && last && Date.now() - last > 5000) $('big').classList.add('stale');
