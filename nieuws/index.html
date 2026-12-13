@@ -70,7 +70,7 @@ footer a{color:var(--acc)}
 </main>
 <div id="sheet"><div>
   <strong id="sheetT">Plaats kiezen</strong>
-  <input id="pq" placeholder="Zoek plaats…" autocomplete="off">
+  <input id="pq" placeholder="Plaats, of “straat, plaats”…" autocomplete="off">
   <div id="plist"></div>
   <button class="chip" id="pclose" style="align-self:flex-end">Sluiten</button>
 </div></div>
@@ -121,6 +121,7 @@ const SEED = [
 ];
 let items = store.get('items', null);
 if (!items){ items = {}; SEED.forEach(s => items[s.id] = {...s, seen:Date.now()}); }
+Object.values(items).forEach(i => { if (!i.prec && typeof i.lat === 'number' && !i.manual) i.prec = 'town'; });
 const save = () => store.set('items', items);
 const lastOpen = store.get('lastOpen', 0);
 
@@ -145,7 +146,7 @@ $('per').onclick = e => { const b = e.target.closest('[data-p]'); if (b){ per = 
 const visible = () => { const now = new Date(); return Object.values(items).filter(i => (cat==='all' || i.cat===cat) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
 function pick(id, fly){
   sel = id; document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', el.dataset.id === id));
-  const m = marks[id]; if (m){ if (fly) map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 11), {duration:.6}); m.openPopup(); }
+  const m = marks[id]; if (m){ if (fly) map.flyTo(m.getLatLng(), items[id]?.prec === 'street' ? 16 : 12, {duration:.6}); m.openPopup(); }
   if (!fly){ const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`); el?.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 function render(){
@@ -154,14 +155,16 @@ function render(){
   const spot = {};
   v.forEach(i => { if (typeof i.lat !== 'number') return; const k = i.lat.toFixed(3)+','+i.lng.toFixed(3), n = spot[k] = (spot[k]||0) + 1;
     const off = n > 1 ? [Math.cos(n*2.4)*.004*Math.sqrt(n), Math.sin(n*2.4)*.006*Math.sqrt(n)] : [0,0];
-    const m = L.circleMarker([i.lat+off[0], i.lng+off[1]], {radius:9, color:'#fff', weight:2, fillColor:css((CATS[i.cat]||CATS.organisatie)[1]), fillOpacity:1})
-      .bindPopup(`<b>${esc(i.title)}</b><br>${esc(i.place)} · ${esc(fmt(i.date))}`).on('click', () => pick(i.id, false));
+    const col = css((CATS[i.cat]||CATS.organisatie)[1]), exact = i.prec === 'street';
+    if (!exact) L.circle([i.lat+off[0], i.lng+off[1]], {radius:1500, stroke:true, weight:1, dashArray:'4 4', color:col, fillColor:col, fillOpacity:.12, interactive:false}).addTo(layer);
+    const m = L.circleMarker([i.lat+off[0], i.lng+off[1]], {radius:exact ? 9 : 7, color:'#fff', weight:2, fillColor:col, fillOpacity:exact ? 1 : .75})
+      .bindPopup(`<b>${esc(i.title)}</b><br>${exact ? esc(i.street) + ', ' : ''}${esc(i.place || '')} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}`).on('click', () => pick(i.id, false));
     m.addTo(layer); marks[i.id] = m; });
   $('status').textContent = v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${Object.keys(marks).length} op de kaart` : 'Geen berichten voor dit filter.';
   $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
     return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}"><span class="dot" style="background:var(${c[1]})"></span><div>
       <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}</h2>
-      <div class="meta">${esc(fmt(i.date))} · ${i.place?esc(i.place):'<span class="tag">geen plaats</span>'} · ${esc(c[0])}${i.source?' · '+esc(i.source):''}</div>
+      <div class="meta">${esc(fmt(i.date))} · ${i.prec==='street'&&i.street?esc(i.street)+', ':''}${i.place?esc(i.place):'<span class="tag">geen plaats</span>'}${i.place&&i.prec!=='street'?'<span class="tag">± plaats</span>':''} · ${esc(c[0])}${i.source?' · '+esc(i.source):''}</div>
       ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:''}
       ${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Lees artikel ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats</button>
     </div></li>`; }).join('');
@@ -175,11 +178,19 @@ $('list').onclick = e => {
 // ---------- manual place correction ----------
 let sheetId = null;
 function openSheet(id){ sheetId = id; $('pq').value = ''; fillPl(''); $('sheet').classList.add('on'); }
-function fillPl(q){ const ql = q.toLowerCase(); $('plist').innerHTML = ['— geen plaats (regiobreed)', ...Object.keys(PL).sort()].filter(n => n.toLowerCase().includes(ql)).slice(0, 60).map(n => `<button data-n="${esc(n)}">${esc(n)}</button>`).join(''); }
+function fillPl(q){ const ql = q.toLowerCase(); $('plist').innerHTML = (q.trim().length >= 3 ? `<button data-q="${esc(q.trim())}"><b>Zoek adres: ${esc(q.trim())}</b></button>` : '') + ['— geen plaats (regiobreed)', ...Object.keys(PL).sort()].filter(n => n.toLowerCase().includes(ql)).slice(0, 60).map(n => `<button data-n="${esc(n)}">${esc(n)}</button>`).join(''); }
 $('pq').oninput = e => fillPl(e.target.value);
 $('pclose').onclick = () => $('sheet').classList.remove('on');
-$('plist').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; const it = items[sheetId], n = b.dataset.n;
-  if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; } else { it.place = null; delete it.lat; delete it.lng; }
+$('plist').onclick = async e => {
+  const qb = e.target.closest('[data-q]');
+  if (qb){ const it = items[sheetId]; qb.textContent = 'Zoeken…';
+    try { const h = await geocode(qb.dataset.q + ', Nederland', null) || await geocode(qb.dataset.q, null);
+      if (!h){ qb.textContent = 'Niet gevonden — probeer “straat, plaats”'; return; }
+      it.lat = h.lat; it.lng = h.lng; it.prec = 'street'; it.street = qb.dataset.q; it.place = findPlaces(qb.dataset.q)[0] || it.place; it.manual = true;
+      save(); $('sheet').classList.remove('on'); render(); pick(it.id, true); } catch(err){ qb.textContent = 'Zoeken mislukt: ' + err.message; }
+    return; }
+  const b = e.target.closest('[data-n]'); if (!b) return; const it = items[sheetId], n = b.dataset.n;
+  if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; it.prec = 'town'; delete it.street; } else { it.place = null; delete it.lat; delete it.lng; }
   it.manual = true; save(); $('sheet').classList.remove('on'); render(); };
 
 // ---------- fetching ----------
@@ -208,7 +219,36 @@ async function articlePlace(it){
   try { const html = await getText(it.url); const txt = strip(html.replace(/<(script|style|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 20000);
     if (!/evides/i.test(txt)) return null;
     const c = countPlaces(txt); const best = Object.entries(c).sort((a, b) => (BROAD.has(a[0]) - BROAD.has(b[0])) || b[1] - a[1])[0];
-    return best ? best[0] : null; } catch(e){ return null; }
+    return {place: best ? best[0] : null, street: findStreet(txt, true)}; } catch(e){ return null; }
+}
+
+// ---------- street-level location via OpenStreetMap (Nominatim, max 1 request/s) ----------
+const SUF = 'straat|weg|laan|dijk|plein|kade|singel|gracht|dreef|hof|boulevard|steeg|pad|baan|ring|markt|kanaal|haven|polder|park';
+const STREET_RX = new RegExp(`(?:\\p{Lu}[\\p{L}'’.-]*\\s){0,2}\\p{Lu}[\\p{L}'’-]*(?:${SUF})(?![\\p{L}])`, 'gu');
+const NOT_STREET = /^(Maasvlakte|Rijkswaterstaat|Waterschap|Hoogheemraadschap|Nieuwe Waterweg|Waterpark|Haven|Rotterdamse Haven)$/i;
+function findStreet(text, nearWord){
+  for (const m of String(text).matchAll(STREET_RX)){
+    const st = m[0].trim(); if (NOT_STREET.test(st) || PL[st]) continue;
+    if (!nearWord || /evides|leiding|breuk|lek|water|werkzaamheden|kookadvies/i.test(text.slice(Math.max(0, m.index - 200), m.index + 200))) return st;
+  }
+  return null;
+}
+const km = (a, b) => { const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) * r / 2), y = (b[0] - a[0]) * r; return Math.sqrt(x*x + y*y) * 6371; };
+let lastGeo = 0;
+async function geocode(q, near){
+  const wait = 1100 - (Date.now() - lastGeo); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastGeo = Date.now();
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=nl,be&accept-language=nl&q=' + encodeURIComponent(q) + (near ? '' : '&viewbox=3.3,52.15,4.95,51.2&bounded=1');
+  let txt;
+  if (HTTPN){ const r = await HTTPN.request({url, method:'GET', responseType:'text', headers:{'User-Agent':'EvidesNieuws/1.0 (personal news map; github.com/zonnestralen/trailmap)'}}); if (r.status >= 400) throw new Error('HTTP ' + r.status); txt = typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }
+  else txt = await (await fetch(url)).text();
+  const hit = JSON.parse(txt).map(h => ({lat:+h.lat, lng:+h.lon, name:h.name || h.display_name})).find(h => !near || km(near, [h.lat, h.lng]) < 12);
+  return hit || null;
+}
+async function locateStreet(it, street){
+  if (!street) return false;
+  try { const h = await geocode(it.place && PL[it.place] ? `${street}, ${it.place}` : street, it.place && PL[it.place]);
+    if (h){ it.lat = h.lat; it.lng = h.lng; it.street = street; it.prec = 'street'; return true; } } catch(e){}
+  return false;
 }
 let busy = false;
 async function refresh(manual){
@@ -223,14 +263,19 @@ async function refresh(manual){
     const k = norm(g.title); if (!k || known.has(k)) continue; known.add(k);
     const id = hash(k), text = g.title + ' ' + g.desc, place = pickPlace(findPlaces(g.title)) || pickPlace(findPlaces(g.desc));
     const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now()};
-    if (place) [it.lat, it.lng] = PL[place]; else todo.push(it);
+    if (place){ [it.lat, it.lng] = PL[place]; it.prec = 'town'; } else todo.push(it);
     items[id] = it; added++;
   }
   // look inside articles for a place, a few at a time
   const pending = [...todo, ...Object.values(items).filter(i => !i.place && !i.manual && !i.tried && !todo.includes(i))].slice(0, 12);
   for (let i = 0; i < pending.length; i += 4){
-    await Promise.all(pending.slice(i, i + 4).map(async it => { const p = await articlePlace(it); it.tried = true; if (p){ it.place = p; [it.lat, it.lng] = PL[p]; } }));
+    await Promise.all(pending.slice(i, i + 4).map(async it => { const p = await articlePlace(it); it.tried = true;
+      if (p?.place){ it.place = p.place; [it.lat, it.lng] = PL[p.place]; it.prec = 'town'; } if (p?.street) it.artStreet = p.street; }));
   }
+  // street-level pass: street named in title/summary, else in the article
+  $('upd').textContent = 'Straten opzoeken…';
+  const streetTodo = Object.values(items).filter(i => !i.manual && !i.geoTried).slice(0, 20);
+  for (const it of streetTodo){ it.geoTried = true; await locateStreet(it, findStreet(it.title + '. ' + (it.summary || ''), false) || it.artStreet); }
   // keep a year, max 400 items
   const cut = Date.now() - 365 * 864e5;
   Object.values(items).sort((a, b) => pd(b.date) - pd(a.date)).forEach((i, n) => { if (n >= 400 || pd(i.date) < cut) delete items[i.id]; });
