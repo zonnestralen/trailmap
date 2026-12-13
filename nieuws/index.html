@@ -124,7 +124,9 @@ const SEED = [
 ];
 let items = store.get('items', null);
 if (!items){ items = {}; SEED.forEach(s => items[s.id] = {...s, seen:Date.now()}); }
-Object.values(items).forEach(i => { if (!i.prec && typeof i.lat === 'number' && !i.manual) i.prec = 'town'; });
+Object.values(items).forEach(i => { if (!i.prec && typeof i.lat === 'number' && !i.manual) i.prec = 'town';
+  if (!i.mig5){ i.mig5 = true; if (!i.manual && i.prec !== 'street') delete i.geoTried; if (!i.how) i.how = i.id.startsWith('s') ? 'startlijst (plaats)' : i.prec === 'street' ? 'straat via OpenStreetMap' : i.place ? 'plaats uit titel' : ''; } });
+if (items.s1 && !items.s1.manual && items.s1.prec !== 'street') Object.assign(items.s1, {lat:51.8474, lng:4.3257, prec:'street', street:'Groene Kruisstraat', how:'straat via OpenStreetMap', geoTried:true});
 // all items are kept: in a file in the app's own storage (no size limit) and, as a fallback, in localStorage
 const FILE = 'nieuws-items.json';
 let writing = Promise.resolve(); let fileLoaded = false;
@@ -175,7 +177,7 @@ function render(){
     const col = css((CATS[i.cat]||CATS.organisatie)[1]), exact = i.prec === 'street';
     if (!exact) L.circle([i.lat+off[0], i.lng+off[1]], {radius:1500, stroke:true, weight:1, dashArray:'4 4', color:col, fillColor:col, fillOpacity:.12, interactive:false}).addTo(layer);
     const m = L.circleMarker([i.lat+off[0], i.lng+off[1]], {radius:exact ? 9 : 7, color:'#fff', weight:2, fillColor:col, fillOpacity:exact ? 1 : .75})
-      .bindPopup(`<b>${esc(i.title)}</b><br>${exact ? esc(i.street) + ', ' : ''}${esc(i.place || '')} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}`).on('click', () => pick(i.id, false));
+      .bindPopup(`<b>${esc(i.title)}</b><br>${exact ? esc(i.street) + ', ' : ''}${esc(i.place || '')} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}`).on('click', () => pick(i.id, false));
     m.addTo(layer); marks[i.id] = m; });
   const tot = Object.keys(items).length; $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${Object.keys(marks).length} op de kaart` : 'Geen berichten voor dit filter.') + ` · ${tot} opgeslagen`;
   $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
@@ -203,11 +205,11 @@ $('plist').onclick = async e => {
   if (qb){ const it = items[sheetId]; qb.textContent = 'Zoeken…';
     try { const h = await geocode(qb.dataset.q + ', Nederland', null) || await geocode(qb.dataset.q, null);
       if (!h){ qb.textContent = 'Niet gevonden — probeer “straat, plaats”'; return; }
-      it.lat = h.lat; it.lng = h.lng; it.prec = 'street'; it.street = qb.dataset.q; it.place = findPlaces(qb.dataset.q)[0] || it.place; it.manual = true;
+      it.lat = h.lat; it.lng = h.lng; it.prec = 'street'; it.street = qb.dataset.q; it.place = findPlaces(qb.dataset.q)[0] || it.place; it.manual = true; it.how = 'handmatig (adres)';
       save(); $('sheet').classList.remove('on'); render(); pick(it.id, true); } catch(err){ qb.textContent = 'Zoeken mislukt: ' + err.message; }
     return; }
   const b = e.target.closest('[data-n]'); if (!b) return; const it = items[sheetId], n = b.dataset.n;
-  if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; it.prec = 'town'; delete it.street; } else { it.place = null; delete it.lat; delete it.lng; }
+  if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; it.prec = 'town'; delete it.street; it.how = 'handmatig (plaats)'; } else { it.place = null; delete it.lat; delete it.lng; }
   it.manual = true; save(); $('sheet').classList.remove('on'); render(); };
 
 // ---------- fetching ----------
@@ -255,17 +257,41 @@ let lastGeo = 0;
 async function geocode(q, near){
   const wait = 1100 - (Date.now() - lastGeo); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastGeo = Date.now();
   const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=nl,be&accept-language=nl&q=' + encodeURIComponent(q) + (near ? '' : '&viewbox=3.3,52.15,4.95,51.2&bounded=1');
-  let txt;
-  if (HTTPN){ const r = await HTTPN.request({url, method:'GET', responseType:'text', headers:{'User-Agent':'EvidesNieuws/1.0 (personal news map; github.com/zonnestralen/trailmap)'}}); if (r.status >= 400) throw new Error('HTTP ' + r.status); txt = typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }
-  else txt = await (await fetch(url)).text();
-  const hit = JSON.parse(txt).map(h => ({lat:+h.lat, lng:+h.lon, name:h.name || h.display_name})).find(h => !near || km(near, [h.lat, h.lng]) < 12);
+  let data;
+  try { const r = await fetch(url, {headers:{'Accept':'application/json'}}); if (!r.ok) throw new Error('HTTP ' + r.status); data = await r.json(); }   // Nominatim allows CORS
+  catch(e){ if (!HTTPN) throw e;
+    const r = await HTTPN.request({url, method:'GET', responseType:'text', headers:{'User-Agent':'EvidesNieuws/1.0 (personal news map; github.com/zonnestralen/trailmap)'}});
+    if (r.status >= 400) throw new Error('HTTP ' + r.status); data = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
+  if (!Array.isArray(data)) throw new Error('onverwacht antwoord');
+  const hit = data.map(h => ({lat:+h.lat, lng:+h.lon, name:h.name || h.display_name})).find(h => !near || km(near, [h.lat, h.lng]) < 12);
   return hit || null;
 }
+// result: 'none' (no street in text), 'hit', 'miss' (OSM has no match nearby) or an error message (retried next time)
 async function locateStreet(it, street){
-  if (!street) return false;
-  try { const h = await geocode(it.place && PL[it.place] ? `${street}, ${it.place}` : street, it.place && PL[it.place]);
-    if (h){ it.lat = h.lat; it.lng = h.lng; it.street = street; it.prec = 'street'; return true; } } catch(e){}
-  return false;
+  if (!street) return 'none';
+  try { const near = it.place && PL[it.place];
+    const h = await geocode(near ? `${street}, ${it.place}` : street, near);
+    if (h){ it.lat = h.lat; it.lng = h.lng; it.street = street; it.prec = 'street'; it.how = 'straat via OpenStreetMap'; return 'hit'; }
+    return 'miss';
+  } catch(e){ return 'fout: ' + (e?.message || e); }
+}
+let streetBusy = false;
+async function streetPass(){
+  if (streetBusy) return ''; streetBusy = true;
+  const todo = Object.values(items).filter(i => !i.manual && !i.geoTried).slice(0, 25);
+  const n = {hit:0, miss:0, err:0}; let lastErr = '';
+  for (const it of todo){
+    const street = findStreet(it.title + '. ' + (it.summary || ''), false) || it.artStreet;
+    if (street) $('upd').textContent = `Straat opzoeken: ${street}…`;
+    const r = await locateStreet(it, street);
+    if (r === 'hit'){ n.hit++; it.geoTried = true; render(); }
+    else if (r === 'miss'){ n.miss++; it.geoTried = true; it.geoMiss = street; }
+    else if (r === 'none') it.geoTried = true;
+    else { n.err++; lastErr = r; it.geoErr = r; if (n.err >= 3) break; }   // keep geoTried unset: retry next time
+  }
+  save(); streetBusy = false;
+  const parts = [n.hit && `${n.hit} straat gevonden`, n.miss && `${n.miss} straat niet gevonden`, n.err && `straat opzoeken mislukt (${lastErr})`].filter(Boolean);
+  return parts.length ? ' · ' + parts.join(', ') : '';
 }
 let busy = false;
 async function refresh(manual){
@@ -280,23 +306,22 @@ async function refresh(manual){
     const k = norm(g.title); if (!k || known.has(k)) continue; known.add(k);
     const id = hash(k), text = g.title + ' ' + g.desc, place = pickPlace(findPlaces(g.title)) || pickPlace(findPlaces(g.desc));
     const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now()};
-    if (place){ [it.lat, it.lng] = PL[place]; it.prec = 'town'; } else todo.push(it);
+    if (place){ [it.lat, it.lng] = PL[place]; it.prec = 'town'; it.how = 'plaats uit titel'; } else todo.push(it);
     items[id] = it; added++;
   }
   // look inside articles for a place, a few at a time
   const pending = [...todo, ...Object.values(items).filter(i => !i.place && !i.manual && !i.tried && !todo.includes(i))].slice(0, 12);
   for (let i = 0; i < pending.length; i += 4){
     await Promise.all(pending.slice(i, i + 4).map(async it => { const p = await articlePlace(it); it.tried = true;
-      if (p?.place){ it.place = p.place; [it.lat, it.lng] = PL[p.place]; it.prec = 'town'; } if (p?.street) it.artStreet = p.street; }));
+      if (p?.place){ it.place = p.place; [it.lat, it.lng] = PL[p.place]; it.prec = 'town'; it.how = 'plaats uit artikeltekst'; } if (p?.street) it.artStreet = p.street; }));
   }
   // street-level pass: street named in title/summary, else in the article
-  $('upd').textContent = 'Straten opzoeken…';
-  const streetTodo = Object.values(items).filter(i => !i.manual && !i.geoTried).slice(0, 20);
-  for (const it of streetTodo){ it.geoTried = true; await locateStreet(it, findStreet(it.title + '. ' + (it.summary || ''), false) || it.artStreet); }
+  const streetNote = await streetPass();
   save(); store.set('fetched', Date.now());
   busy = false; $('refresh').classList.remove('spin'); stamp();
   if (errs.length === feeds.length) $('upd').textContent = 'Ophalen mislukt (' + errs.join('; ') + ')';
   else if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
+  $('upd').textContent += streetNote;
   render();
 }
 function stamp(){ const t = store.get('fetched', 0); $('upd').textContent = t ? 'Bijgewerkt ' + new Date(t).toLocaleString('nl-NL', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : 'Nog niet bijgewerkt'; }
@@ -354,6 +379,7 @@ $('updCheck').onclick = () => { $('updRes').textContent = 'Controleren…'; chec
 chips(); render(); stamp(); loadFile();
 store.set('lastOpen', Date.now());
 if (Date.now() - store.get('fetched', 0) > 15 * 60e3) setTimeout(() => refresh(false), 600);
+else setTimeout(async () => { const n = await streetPass(); if (n){ stamp(); $('upd').textContent += n; render(); } }, 1500);
 setTimeout(() => checkUpdate(true), 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - store.get('fetched', 0) > 30 * 60e3) refresh(false); });
 }
