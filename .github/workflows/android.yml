@@ -8,6 +8,8 @@ on:
       - '.github/workflows/pulse.yml'
       - 'spits/**'
       - '.github/workflows/spits.yml'
+      - 'nieuws/**'
+      - '.github/workflows/nieuws.yml'
   workflow_dispatch:
 
 permissions:
