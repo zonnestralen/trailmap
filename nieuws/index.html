@@ -41,36 +41,47 @@ ol{list-style:none;margin:0;padding:0}
 footer{padding:14px 16px 24px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 footer button{position:relative;border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;font-size:14px}
 footer a{color:var(--acc)}
-#sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:2000}
-#sheet.on{display:flex}
-#sheet>div{background:var(--bg);width:100%;max-height:70vh;border-radius:14px 14px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:2000}
+.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;max-height:70vh;border-radius:14px 14px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 #sheet input{font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink)}
 #plist{overflow:auto;display:flex;flex-direction:column}
 #plist button{text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 4px}
+.filters{position:sticky;top:0;z-index:500;background:var(--bg);padding-bottom:2px;border-bottom:1px solid var(--line)}
+.set{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.set button.big{border:1px solid var(--line);background:transparent;border-radius:10px;padding:12px;text-align:left;font-size:16px;position:relative}
+.set .note{font-size:13px;color:var(--mute)}
+.pin{border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font:700 12px system-ui,sans-serif;box-shadow:0 1px 3px #0007;box-sizing:border-box}
+.pin.ap{opacity:.85}
+.pop ul{margin:4px 0 0;padding-left:16px}.pop li{margin:2px 0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header>
+  <button class="ib" id="gear" aria-label="Instellingen">⚙<span class="badge" id="updBadge"></span></button>
   <h1>Evides Nieuws<small id="upd">Nog niet bijgewerkt</small></h1>
   <button class="ib" id="refresh" aria-label="Nieuws ophalen">↻</button>
 </header>
 <div id="map"></div>
 <main>
-  <div class="chips" id="cats"></div>
-  <div class="chips" id="per"></div>
-  <div class="status" id="status"></div>
+  <div class="filters">
+    <div class="chips" id="cats"></div>
+    <div class="chips" id="per"></div>
+    <div class="status" id="status"></div>
+  </div>
   <ol id="list"></ol>
-  <footer>
-    <button id="export">Exporteer alles naar Excel</button><span id="expRes"></span>
-    <span style="flex-basis:100%;height:0"></span>
-    <span id="ver"></span>
-    <button id="updCheck">Controleer op updates<span class="badge" id="updBadge"></span></button>
-    <span id="updRes"></span>
-    <span style="flex-basis:100%">Bronnen: Google News en Bing News, zoekterm “Evides”. Plaats bepaald uit titel of artikeltekst; tik op “plaats” om te corrigeren. Kaart © OpenStreetMap-bijdragers.</span>
-  </footer>
 </main>
-<div id="sheet"><div>
+<div class="sheet" id="setSheet"><div class="set">
+  <strong>Instellingen</strong>
+  <button class="big" id="export">Exporteer alles naar Excel</button><span class="note" id="expRes"></span>
+  <button class="big" id="updCheck">Controleer op updates</button><span class="note" id="updRes"></span>
+  <button class="big" id="bfBtn">Archief opnieuw ophalen (12 maanden)</button><span class="note" id="bfRes"></span>
+  <span class="note" id="ver"></span>
+  <span class="note">Bronnen: Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). Kaart © OpenStreetMap-bijdragers.</span>
+  <button class="chip" id="setClose" style="align-self:flex-end">Sluiten</button>
+</div></div>
+<div class="sheet" id="sheet"><div>
   <strong id="sheetT">Plaats kiezen</strong>
   <input id="pq" placeholder="Plaats, of “straat, plaats”…" autocomplete="off">
   <div id="plist"></div>
@@ -152,7 +163,8 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 
 // ---------- list & filters ----------
 let cat = store.get('cat', 'all'), per = store.get('per', '90'), sel = null; const marks = {};
-const PERS = [['7','7 dagen'],['30','30 dagen'],['90','90 dagen'],['all','Alles']];
+const PERS = [['7','7d'],['30','30d'],['90','90d'],['365','1j']];
+if (!PERS.some(p => p[0] === per)) per = '365';
 const pd = s => { const [y,m,d] = String(s).split('-').map(Number); return new Date(y, (m||1)-1, d||1); };
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const fmt = s => pd(s).toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'});
@@ -163,23 +175,35 @@ function chips(){
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b){ cat = b.dataset.c; store.set('cat', cat); chips(); render(); } };
 $('per').onclick = e => { const b = e.target.closest('[data-p]'); if (b){ per = b.dataset.p; store.set('per', per); chips(); render(); } };
 const visible = () => { const now = new Date(); return Object.values(items).filter(i => (cat==='all' || i.cat===cat) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
-function pick(id, fly){
-  sel = id; document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', el.dataset.id === id));
+function pick(id, fly, ids){
+  sel = id; const on = new Set(ids || [id]); document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', on.has(el.dataset.id)));
   const m = marks[id]; if (m){ if (fly) map.flyTo(m.getLatLng(), items[id]?.prec === 'street' ? 16 : 12, {duration:.6}); m.openPopup(); }
   if (!fly){ const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`); el?.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 function render(){
   const v = visible(); layer.clearLayers(); for (const k in marks) delete marks[k];
-  // spread pins that share a spot
+  // one pin per event: same category, within 3 km and 3 days -> bigger pin
+  const groups = [];
+  v.forEach(i => { if (typeof i.lat !== 'number') return;
+    const g = groups.find(g => g.cat === i.cat && km([g.lat, g.lng], [i.lat, i.lng]) <= 3 && g.items.some(j => Math.abs(pd(j.date) - pd(i.date)) <= 3 * 864e5));
+    if (g){ g.items.push(i); if (i.prec === 'street' && g.prec !== 'street'){ g.lat = i.lat; g.lng = i.lng; g.prec = 'street'; g.lead = i; } }
+    else groups.push({cat:i.cat, lat:i.lat, lng:i.lng, prec:i.prec, lead:i, items:[i]}); });
   const spot = {};
-  v.forEach(i => { if (typeof i.lat !== 'number') return; const k = i.lat.toFixed(3)+','+i.lng.toFixed(3), n = spot[k] = (spot[k]||0) + 1;
-    const off = n > 1 ? [Math.cos(n*2.4)*.004*Math.sqrt(n), Math.sin(n*2.4)*.006*Math.sqrt(n)] : [0,0];
-    const col = css((CATS[i.cat]||CATS.organisatie)[1]), exact = i.prec === 'street';
-    if (!exact) L.circle([i.lat+off[0], i.lng+off[1]], {radius:1500, stroke:true, weight:1, dashArray:'4 4', color:col, fillColor:col, fillOpacity:.12, interactive:false}).addTo(layer);
-    const m = L.circleMarker([i.lat+off[0], i.lng+off[1]], {radius:exact ? 9 : 7, color:'#fff', weight:2, fillColor:col, fillOpacity:exact ? 1 : .75})
-      .bindPopup(`<b>${esc(i.title)}</b><br>${exact ? esc(i.street) + ', ' : ''}${esc(i.place || '')} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}`).on('click', () => pick(i.id, false));
-    m.addTo(layer); marks[i.id] = m; });
-  const tot = Object.keys(items).length; $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${Object.keys(marks).length} op de kaart` : 'Geen berichten voor dit filter.') + ` · ${tot} opgeslagen`;
+  groups.forEach(g => {
+    const k = g.lat.toFixed(3) + ',' + g.lng.toFixed(3), n0 = spot[k] = (spot[k] || 0) + 1;
+    const off = n0 > 1 ? [Math.cos(n0*2.4)*.004*Math.sqrt(n0), Math.sin(n0*2.4)*.006*Math.sqrt(n0)] : [0,0], ll = [g.lat + off[0], g.lng + off[1]];
+    const i = g.lead, n = g.items.length, col = css((CATS[g.cat]||CATS.organisatie)[1]), exact = g.prec === 'street', sz = Math.round((exact ? 18 : 15) + 9 * Math.log2(n));
+    if (!exact) L.circle(ll, {radius:1500, stroke:true, weight:1, dashArray:'4 4', color:col, fillColor:col, fillOpacity:.12, interactive:false}).addTo(layer);
+    const icon = L.divIcon({className:'', iconSize:[sz, sz], html:`<div class="pin${exact ? '' : ' ap'}" style="width:${sz}px;height:${sz}px;background:${col}">${n > 1 ? n : ''}</div>`});
+    const where = `${exact && i.street ? esc(i.street) + ', ' : ''}${esc(i.place || '')}`;
+    const pop = n > 1
+      ? `<div class="pop"><b>${n} berichten over dit voorval</b><br>${where}<ul>${g.items.slice(0, 10).map(j => `<li>${esc(fmt(j.date))} · ${esc(j.source || '')}: ${esc(j.title)}</li>`).join('')}</ul>${n > 10 ? '…' : ''}</div>`
+      : `<b>${esc(i.title)}</b><br>${where} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}`;
+    const m = L.marker(ll, {icon, zIndexOffset:n * 10}).bindPopup(pop, {maxWidth:280}).on('click', () => pick(i.id, false, g.items.map(j => j.id)));
+    m.addTo(layer); g.items.forEach(j => marks[j.id] = m);
+  });
+  const tot = Object.keys(items).length, onMap = v.filter(i => marks[i.id]).length;
+  $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${onMap} op de kaart (${groups.length} pins)` : 'Geen berichten voor dit filter.') + ` · ${tot} opgeslagen`;
   $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
     return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}"><span class="dot" style="background:var(${c[1]})"></span><div>
       <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}</h2>
@@ -199,6 +223,9 @@ let sheetId = null;
 function openSheet(id){ sheetId = id; $('pq').value = ''; fillPl(''); $('sheet').classList.add('on'); }
 function fillPl(q){ const ql = q.toLowerCase(); $('plist').innerHTML = (q.trim().length >= 3 ? `<button data-q="${esc(q.trim())}"><b>Zoek adres: ${esc(q.trim())}</b></button>` : '') + ['— geen plaats (regiobreed)', ...Object.keys(PL).sort()].filter(n => n.toLowerCase().includes(ql)).slice(0, 60).map(n => `<button data-n="${esc(n)}">${esc(n)}</button>`).join(''); }
 $('pq').oninput = e => fillPl(e.target.value);
+$('gear').onclick = () => $('setSheet').classList.add('on');
+$('setClose').onclick = () => $('setSheet').classList.remove('on');
+$('setSheet').onclick = e => { if (e.target.id === 'setSheet') $('setSheet').classList.remove('on'); };
 $('pclose').onclick = () => $('sheet').classList.remove('on');
 $('plist').onclick = async e => {
   const qb = e.target.closest('[data-q]');
@@ -293,37 +320,95 @@ async function streetPass(){
   const parts = [n.hit && `${n.hit} straat gevonden`, n.miss && `${n.miss} straat niet gevonden`, n.err && `straat opzoeken mislukt (${lastErr})`].filter(Boolean);
   return parts.length ? ' · ' + parts.join(', ') : '';
 }
-let busy = false;
-async function refresh(manual){
-  if (busy) return; busy = true; $('refresh').classList.add('spin'); $('upd').textContent = 'Nieuws ophalen…';
-  const feeds = [['google','https://news.google.com/rss/search?q=Evides&hl=nl&gl=NL&ceid=NL:nl'], ['bing','https://www.bing.com/news/search?q=Evides&format=rss&setlang=nl&cc=nl']];
-  let got = [], errs = [];
-  await Promise.all(feeds.map(async ([s, u]) => { try { got.push(...parseRss(await getText(u), s)); } catch(e){ errs.push(s + ': ' + e.message); } }));
-  const known = new Set(Object.values(items).map(i => norm(i.title)));
-  let added = 0; const todo = [];
-  for (const g of got){
-    if (!g.trusted && !/evides/i.test(g.title + ' ' + g.desc + ' ' + g.url)) continue;
+// ---------- sources ----------
+const LEAKQ = '(waterleidingbreuk OR leidingbreuk OR "waterleiding gesprongen" OR "breuk in waterleiding" OR "lekkage waterleiding" OR kookadvies OR "zonder water" OR "zonder drinkwater" OR "lage waterdruk")';
+const AREA1 = '(Rotterdam OR Schiedam OR Vlaardingen OR Maassluis OR Spijkenisse OR Hellevoetsluis OR Brielle OR Barendrecht OR Dordrecht OR Rozenburg OR Hoogvliet OR "Hoeksche Waard" OR "Goeree-Overflakkee" OR Voorne)';
+const AREA2 = '(Zeeland OR Middelburg OR Vlissingen OR Goes OR Terneuzen OR Zierikzee OR Hulst OR Sluis OR Tholen OR Kapelle OR Veere OR Borsele OR Reimerswaal OR "Bergen op Zoom" OR Woensdrecht OR Steenbergen OR Schouwen)';
+const QUERIES = [
+  {q:'Evides', bing:true},
+  {q:'Evides (leidingbreuk OR lekkage OR storing OR kookadvies OR "zonder water" OR waterleiding)', bing:true},
+  {q:LEAKQ + ' ' + AREA1, gen:true},
+  {q:LEAKQ + ' ' + AREA2, gen:true}
+];
+// towns in the list that another water company supplies (or where that's unclear): a leak there only counts if Evides is named
+const NONCORE = new Set(['Den Haag','Rijswijk','Delft','Den Hoorn','Pijnacker','Nootdorp','Naaldwijk','Wateringen','Ridderkerk','Alblasserdam','Papendrecht','Sliedrecht','Hardinxveld-Giessendam','Gorinchem','Werkendam','Krimpen aan den IJssel','Capelle aan den IJssel','Hendrik-Ido-Ambacht','Zwijndrecht','Roosendaal','Dinteloord','Lansingerland','Bergschenhoek','Berkel en Rodenrijs','Bleiswijk','Wouwse Plantage','Harnaschpolder']);
+const LEAKRX = /leiding|kookadvies|zonder (drink)?water|waterlek|lekkage|drinkwater|waterdruk|kraanwater|hoofdkraan/i;
+const gUrl = q => 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=nl&gl=NL&ceid=NL:nl';
+const bUrl = q => 'https://www.bing.com/news/search?q=' + encodeURIComponent(q) + '&format=rss&setlang=nl&cc=nl&count=100';
+function accept(g, gen){
+  const text = g.title + ' ' + g.desc;
+  if (/evides/i.test(text + ' ' + g.url)) return true;
+  if (!gen) return !!g.trusted;
+  return LEAKRX.test(g.title) && findPlaces(g.title).some(n => !NONCORE.has(n));
+}
+function ingest(list, known, todo){
+  let added = 0;
+  for (const [g, gen] of list){
+    if (!accept(g, gen)) continue;
     const k = norm(g.title); if (!k || known.has(k)) continue; known.add(k);
     const id = hash(k), text = g.title + ' ' + g.desc, place = pickPlace(findPlaces(g.title)) || pickPlace(findPlaces(g.desc));
-    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now()};
+    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now(), evides:/evides/i.test(text)};
     if (place){ [it.lat, it.lng] = PL[place]; it.prec = 'town'; it.how = 'plaats uit titel'; } else todo.push(it);
     items[id] = it; added++;
   }
-  // look inside articles for a place, a few at a time
-  const pending = [...todo, ...Object.values(items).filter(i => !i.place && !i.manual && !i.tried && !todo.includes(i))].slice(0, 12);
+  return added;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function fetchAll(suffix, withBing, note){
+  const got = [], errs = []; let n = 0;
+  for (const Q of QUERIES){
+    const jobs = [['google', gUrl(Q.q + suffix)]]; if (withBing && Q.bing) jobs.push(['bing', bUrl(Q.q)]);
+    for (const [src, url] of jobs){
+      try { parseRss(await getText(url), src).forEach(g => got.push([g, !!Q.gen])); } catch(e){ errs.push(src + ': ' + e.message); }
+      if (note) note(++n); await sleep(400);
+    }
+  }
+  return {got, errs};
+}
+async function placeAndStreets(todo){
+  const pending = [...todo, ...Object.values(items).filter(i => !i.place && !i.manual && !i.tried && !todo.includes(i))].slice(0, 20);
   for (let i = 0; i < pending.length; i += 4){
     await Promise.all(pending.slice(i, i + 4).map(async it => { const p = await articlePlace(it); it.tried = true;
       if (p?.place){ it.place = p.place; [it.lat, it.lng] = PL[p.place]; it.prec = 'town'; it.how = 'plaats uit artikeltekst'; } if (p?.street) it.artStreet = p.street; }));
   }
-  // street-level pass: street named in title/summary, else in the article
-  const streetNote = await streetPass();
+  return streetPass();
+}
+let busy = false;
+async function refresh(manual){
+  if (busy) return; busy = true; $('refresh').classList.add('spin'); $('upd').textContent = 'Nieuws ophalen…';
+  const days = Math.min(120, Math.max(7, Math.ceil((Date.now() - store.get('fetched', 0)) / 864e5) + 2));
+  const {got, errs} = await fetchAll(` when:${days}d`, true, n => $('upd').textContent = `Nieuws ophalen… ${n}`);
+  const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [];
+  const added = ingest(got, known, todo); render();
+  const streetNote = await placeAndStreets(todo);
   save(); store.set('fetched', Date.now());
   busy = false; $('refresh').classList.remove('spin'); stamp();
-  if (errs.length === feeds.length) $('upd').textContent = 'Ophalen mislukt (' + errs.join('; ') + ')';
+  if (!got.length && errs.length) $('upd').textContent = 'Ophalen mislukt (' + errs.slice(0, 2).join('; ') + ')';
   else if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
   $('upd').textContent += streetNote;
   render();
+  if (!store.get('bfDone', false)) backfill();
 }
+// one-time archive: the past 12 months, one month at a time (Google returns at most ~100 per search)
+async function backfill(force){
+  if (busy) return; busy = true; $('refresh').classList.add('spin');
+  const done = force ? [] : store.get('bfMonths', []), now = new Date(); let total = 0, failed = 0;
+  for (let m = 0; m < 12; m++){
+    const a = new Date(now.getFullYear(), now.getMonth() - m - 1, now.getDate()), b = new Date(now.getFullYear(), now.getMonth() - m, now.getDate() + 1), key = ymd(a);
+    if (done.includes(key)) continue;
+    $('upd').textContent = `Archief ophalen: ${a.toLocaleDateString('nl-NL', {month:'long', year:'numeric'})} (${m + 1}/12)…`; $('bfRes').textContent = $('upd').textContent;
+    const {got, errs} = await fetchAll(` after:${ymd(a)} before:${ymd(b)}`, false);
+    if (!got.length && errs.length){ failed++; continue; }
+    const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [];
+    total += ingest(got, known, todo); done.push(key); store.set('bfMonths', done); save(); render();
+  }
+  if (!failed) store.set('bfDone', true);
+  busy = false; $('refresh').classList.remove('spin');
+  const note = await placeAndStreets([]); save(); stamp();
+  $('upd').textContent += ` · archief: ${total} berichten toegevoegd${failed ? `, ${failed} maanden mislukt` : ''}${note}`; $('bfRes').textContent = $('upd').textContent;
+  render();
+}
+$('bfBtn').onclick = () => { $('setSheet').classList.remove('on'); store.set('bfDone', false); backfill(true); };
 function stamp(){ const t = store.get('fetched', 0); $('upd').textContent = t ? 'Bijgewerkt ' + new Date(t).toLocaleString('nl-NL', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : 'Nog niet bijgewerkt'; }
 $('refresh').onclick = () => refresh(true);
 
@@ -369,7 +454,7 @@ async function checkUpdate(quiet){
     if (rel && rel.n > BUILD){
       const url = `https://github.com/zonnestralen/trailmap/releases/download/nieuws-${rel.n}/EvidesNieuws.apk`;
       $('updRes').innerHTML = `Build ${rel.n} is beschikbaar. <a href="${url}" target="_blank" rel="noopener">Downloaden</a>`;
-      $('updBadge').classList.add('on');
+      $('updBadge').classList.add('on'); $('updCheck').textContent = `Update beschikbaar: build ${rel.n}`;
     } else if (!quiet) $('updRes').textContent = 'Je hebt de nieuwste versie.';
   } catch(e){ if (!quiet) $('updRes').textContent = 'Controle mislukt: ' + e.message; }
 }
