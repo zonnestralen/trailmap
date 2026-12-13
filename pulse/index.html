@@ -50,8 +50,8 @@ button.icon svg{width:26px;height:26px}
 .upd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}
 .upd a{color:#fff;background:var(--red);border-radius:12px;padding:12px 16px;font-weight:600;text-decoration:none}
 #zone{font-size:min(4.5vw,3.2vh);font-weight:700;padding:4px 12px;border-radius:999px;background:#6b6b73;margin-left:6px}
-#tabs{display:flex;gap:6px;margin-bottom:6px}
-.tab{min-height:32px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.08);font-size:13px}
+#tabs{display:flex;gap:4px;margin-bottom:6px}
+.tab{min-height:32px;padding:0 9px;flex:none;border-radius:999px;background:rgba(255,255,255,.08);font-size:13px}
 .tab.sel{background:var(--red)}
 #zTimes b{font-size:16px}
 #zBar{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px}
@@ -176,7 +176,7 @@ async function connect(d){
   if (!HR) return;
   try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); showErr(e.message || String(e)); return; }
   $('toast').style.display = 'none';
-  saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; zt = [0,0,0,0,0,0]; lastT = 0; laps = [{t0: since, sum: 0, n: 0, max: 0}]; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
+  saved = d; store.set('dev', d); on = true; since = Date.now(); zt = [0,0,0,0,0,0]; laps = [{t0: since, sum: 0, n: 0, max: 0}]; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
 async function scan(all){
@@ -189,14 +189,33 @@ async function scan(all){
 // one place that takes a sample (live event or from the native buffer after being in the background)
 let lastT = 0;
 function addSample(t, bpm, contact){
-  if (t <= lastT || t < since) return false;      // already have it / from before this session
+  if (t <= lastT) return false;                    // already have it
   lastT = t; last = Math.max(last, t);
   if (!contact || !(bpm > 0)) return true;
   const prev = hist[hist.length - 1];
-  if (prev && t - prev[0] < 5000) zt[zoneOf(prev[1])] += t - prev[0];
-  hist.push([t, bpm]); lapAdd(t, bpm); sum += bpm; n++; mn = Math.min(mn, bpm); mx = Math.max(mx, bpm);
+  hist.push([t, bpm]);                             // graph: last 2 h, across reconnects
+  if (since && t >= since){                        // session stats: this connection only
+    if (prev && prev[0] >= since && t - prev[0] < 5000) zt[zoneOf(prev[1])] += t - prev[0];
+    lapAdd(t, bpm); sum += bpm; n++; mn = Math.min(mn, bpm); mx = Math.max(mx, bpm);
+  }
   return true;
 }
+// keep the last 2 h on the phone, so it survives closing the app
+const KEEP = 7200000;
+function saveHist(){
+  const now = Date.now(), h = hist.filter(p => now - p[0] <= KEEP);
+  if (!h.length) return;
+  const t0 = h[0][0]; // compact: start time + [seconds offset, bpm] pairs
+  store.set('hist', {t0, d: h.map(p => [Math.round((p[0] - t0) / 100) / 10, p[1]])});
+}
+(function loadHist(){
+  const s = store.get('hist', null); if (!s?.d) return;
+  const now = Date.now();
+  hist = s.d.map(([o, b]) => [s.t0 + o * 1000, b]).filter(p => now - p[0] <= KEEP && p[0] <= now);
+  if (hist.length) lastT = hist[hist.length - 1][0];
+})();
+setInterval(saveHist, 30000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveHist(); });
 async function catchUp(){
   if (!HR || !on || typeof HR.history !== 'function') return;
   try{
@@ -266,9 +285,10 @@ function zoneBar(){
 }
 
 // ---------- graph ----------
-const WINS = [60000, 120000, 300000, 600000, 1800000];
+const WINS = [60000, 120000, 300000, 600000, 1800000, 3600000, 7200000];
+const wLabel = w => w >= 3600000 ? w / 3600000 + 'h' : w / 60000 + 'm';
 let win = store.get('win', 60000); if (!WINS.includes(win)) win = 60000;
-function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" style="${$('zone').style.cssText}">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}">${w/60000}m</button>`).join('') + `<button class="tab gx" id="gLap">Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win/60000) + ' min'; }
+function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" style="${$('zone').style.cssText}">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}">${wLabel(w)}</button>`).join('') + `<button class="tab gx" id="gLap">Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win >= 3600000 ? win / 3600000 + ' h' : win / 60000 + ' min'); }
 let gmode = false;
 function setG(v){ gmode = v; HR?.orient?.({landscape: v, portrait: !v})?.catch?.(() => {}); if (!HR) { document.body.classList.toggle('gfull', v); tabs(); draw(); } }
 const landMQ = matchMedia('(orientation: landscape)');
@@ -280,7 +300,7 @@ function draw(){
   const dpr = devicePixelRatio || 1, r = cv.getBoundingClientRect();
   if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   const W = cv.width, H = cv.height, now = Date.now();
-  hist = hist.filter(p => now - p[0] <= 1800000);          // keep 30 min
+  hist = hist.filter(p => now - p[0] <= KEEP);              // keep 2 h
   const pts = hist.filter(p => now - p[0] <= win);
   cx.clearRect(0, 0, W, H);
   let lo, hi;
@@ -305,7 +325,7 @@ function draw(){
     cx.fillStyle = 'rgba(255,255,255,.6)'; cx.fillText(b, L - 5 * dpr, y(b));
   }
   // time grid
-  const step = win <= 60000 ? 10000 : win <= 120000 ? 30000 : win <= 300000 ? 60000 : win <= 600000 ? 120000 : 300000;
+  const step = win <= 60000 ? 10000 : win <= 120000 ? 30000 : win <= 300000 ? 60000 : win <= 600000 ? 120000 : win <= 1800000 ? 300000 : win <= 3600000 ? 600000 : 900000;
   cx.strokeStyle = 'rgba(255,255,255,.07)';
   for (let t = step; t < win; t += step){ cx.beginPath(); cx.moveTo(x(now - t), 0); cx.lineTo(x(now - t), H); cx.stroke(); }
   // lap marks
@@ -314,12 +334,21 @@ function draw(){
   cx.setLineDash([]);
   if (!pts.length){ $('rng').textContent = ''; return; }
   // fill + line, coloured per zone
-  cx.lineWidth = (win > 300000 ? 2.5 : 4) * dpr; cx.lineJoin = cx.lineCap = 'round';
+  cx.lineWidth = (win > 600000 ? 2.5 : win > 300000 ? 3 : 4) * dpr; cx.lineJoin = cx.lineCap = 'round';
   // one path per run of the same zone, so joins stay smooth; a gap > 10 s breaks the line
+  // long windows: average into ~1 point per screen pixel so the line stays clean and fast
+  const cssW = PW / dpr, bw = win / cssW;
+  let lp2 = pts;
+  if (pts.length > cssW * 1.5){
+    lp2 = []; let k0 = null, sb = 0, st2 = 0, c = 0;
+    for (const p of pts){ const k = Math.floor((now - p[0]) / bw); if (k !== k0 && c){ lp2.push([st2 / c, Math.round(sb / c)]); sb = st2 = c = 0; } k0 = k; sb += p[1]; st2 += p[0]; c++; }
+    if (c) lp2.push([st2 / c, Math.round(sb / c)]);
+  }
+  const gapMs = Math.max(10000, bw * 3);
   let runZ = -1, open = false;
-  for (let i = 1; i < pts.length; i++){
-    const [t0, b0] = pts[i-1], [t1, b1] = pts[i], z = zoneOf(b1);
-    if (t1 - t0 > 10000){ if (open) cx.stroke(); open = false; runZ = -1; continue; }
+  for (let i = 1; i < lp2.length; i++){
+    const [t0, b0] = lp2[i-1], [t1, b1] = lp2[i], z = zoneOf(b1);
+    if (t1 - t0 > gapMs){ if (open) cx.stroke(); open = false; runZ = -1; continue; }
     if (z !== runZ || !open){ if (open) cx.stroke(); cx.strokeStyle = zColor(z); cx.beginPath(); cx.moveTo(x(t0), y(b0)); runZ = z; open = true; }
     cx.lineTo(x(t1), y(b1));
   }

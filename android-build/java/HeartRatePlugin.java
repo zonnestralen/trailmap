@@ -63,7 +63,7 @@ public class HeartRatePlugin extends Plugin {
     private String wantedName = "";
     private boolean userStopped = true;
     private int retry = 0;
-    /** Last 30 min of samples {t, bpm, contact}, so the screen can catch up after being in the background. */
+    /** Last 2 h of samples {t, bpm, contact}, so the screen can catch up after being in the background. */
     private static final ArrayDeque<long[]> buf = new ArrayDeque<>();
     private long lastNote = 0;
     // zone alarm (evaluated here so it also works with the screen off)
@@ -369,7 +369,7 @@ public class HeartRatePlugin extends Plugin {
         long now = System.currentTimeMillis();
         synchronized (buf) {
             buf.addLast(new long[] { now, bpm, contact ? 1 : 0 });
-            while (!buf.isEmpty() && now - buf.peekFirst()[0] > 1800000) buf.removeFirst();
+            while (!buf.isEmpty() && now - buf.peekFirst()[0] > 7200000) buf.removeFirst();
         }
         if (contact) checkAlarm(bpm, now);
         if (now - lastNote > 2000) {
