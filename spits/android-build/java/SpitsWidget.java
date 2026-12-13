@@ -98,27 +98,52 @@ public class SpitsWidget extends AppWidgetProvider {
                 boolean toWork = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 12;
                 JSONObject a = cfg.getJSONObject(toWork ? "home" : "work");
                 JSONObject b = cfg.getJSONObject(toWork ? "work" : "home");
-                String url = "https://api.tomtom.com/routing/1/calculateRoute/"
-                        + a.getDouble("lat") + "," + a.getDouble("lon") + ":"
-                        + b.getDouble("lat") + "," + b.getDouble("lon")
-                        + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&instructionsType=coded&key="
-                        + URLEncoder.encode(cfg.getString("key"), "UTF-8");
-                HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-                h.setConnectTimeout(15000);
-                h.setReadTimeout(20000);
-                int code = h.getResponseCode();
-                if (code != 200) {
+                JSONArray defs = cfg.optJSONArray("routes");
+                JSONObject route = null;
+                String via = "";
+                int lastCode = 0;
+                int n = defs == null ? 0 : defs.length();
+                for (int k = 0; k < Math.max(1, n); k++) {
+                    StringBuilder locs = new StringBuilder();
+                    locs.append(a.getDouble("lat")).append(",").append(a.getDouble("lon"));
+                    String name = "";
+                    if (n > 0) {
+                        JSONObject def = defs.getJSONObject(k);
+                        name = def.optString("name", "");
+                        JSONArray pts = def.optJSONArray("via");
+                        int m = pts == null ? 0 : pts.length();
+                        for (int i = 0; i < m; i++) {
+                            JSONObject pt = pts.getJSONObject(toWork ? m - 1 - i : i);
+                            locs.append(":circle(").append(pt.getDouble("lat")).append(",").append(pt.getDouble("lon"))
+                                .append(",").append(pt.optInt("r", 400)).append(")");
+                        }
+                    }
+                    locs.append(":").append(b.getDouble("lat")).append(",").append(b.getDouble("lon"));
+                    String url = "https://api.tomtom.com/routing/1/calculateRoute/" + locs
+                            + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&instructionsType=coded&key="
+                            + URLEncoder.encode(cfg.getString("key"), "UTF-8");
+                    HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+                    h.setConnectTimeout(15000);
+                    h.setReadTimeout(20000);
+                    int code = h.getResponseCode();
+                    if (code != 200) { h.disconnect(); lastCode = code; if (code == 401 || code == 403 || code == 429) break; continue; }
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
                     h.disconnect();
-                    p.edit().putString("err", code == 403 || code == 401 ? "key" : code == 429 ? "limit" : "http " + code).apply();
+                    JSONObject cand = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
+                    if (route == null || cand.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
+                            < route.getJSONObject("summary").optInt("travelTimeInSeconds", 0)) {
+                        route = cand;
+                        via = name.isEmpty() || "TomTom".equals(name) ? mainRoads(cand) : name;
+                    }
+                }
+                if (route == null) {
+                    p.edit().putString("err", lastCode == 403 || lastCode == 401 ? "key" : lastCode == 429 ? "limit" : "http " + lastCode).apply();
                     return;
                 }
-                StringBuilder sb = new StringBuilder();
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) {
-                    String line;
-                    while ((line = r.readLine()) != null) sb.append(line);
-                }
-                h.disconnect();
-                JSONObject route = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
                 JSONObject s = route.getJSONObject("summary");
                 long now = System.currentTimeMillis();
                 p.edit()
@@ -128,7 +153,7 @@ public class SpitsWidget extends AppWidgetProvider {
                         .putLong("at", now)
                         .putBoolean("toWork", toWork)
                         .putString("toName", cfg.optString("workName", "work"))
-                        .putString("via", mainRoads(route))
+                        .putString("via", via)
                         .remove("err")
                         .apply();
             } catch (Exception e) {

@@ -97,7 +97,7 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 .rr .tt small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-top:4px}
 .chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}
 #via{color:var(--ink)}
-.col .g{font-size:10px;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:-4px}
+.col .g{font-size:10px;line-height:1.15;text-align:center;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:-3px;overflow:hidden;max-width:100%}
 #laterBox{padding:16px 12px 12px}
 .cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:5px;align-items:end}
 .col{display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -124,6 +124,7 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 dialog{border:1px solid var(--hair);border-radius:24px;background:var(--bg);color:var(--ink);padding:22px 18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
 dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
 label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:14px}
+label textarea{display:block;width:100%;margin-top:6px;font:14px/1.5 ui-monospace,Menlo,monospace;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
 label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink)}
 .hint{font-size:12px;color:var(--mute);margin-top:6px}
 .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
@@ -142,6 +143,9 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
     <div class="pair"><label>Route 1<input id="sN1" required maxlength="14"></label><label>Address<input id="sWork" required></label></div>
     <div class="pair"><label>Route 2<input id="sN2" required maxlength="14"></label><label>Address<input id="sWork2" required></label></div>
     <div class="hint">Street + town is enough. Checked against TomTom when you save.</div>
+    <label><span id="lR1">Ways home from route 1</span><textarea id="sR1" rows="4" spellcheck="false"></textarea></label>
+    <label><span id="lR2">Ways home from route 2</span><textarea id="sR2" rows="3" spellcheck="false"></textarea></label>
+    <div class="hint">One route per line, written from work to home: <b>name = via / via</b>. A via is a place name (passes within 2.5 km) or lat,lon[,metres]. <b>name = auto</b> adds TomTom's own fastest. Leave empty for TomTom's alternatives.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
@@ -158,7 +162,9 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
 const $=id=>document.getElementById(id);
 const KEY='spits.v1';
 const store={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}},set(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}};
-let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
+const DEF1='A20-A13 = Rotterdam The Hague Airport\nN210-A12 = Krimpen aan den IJssel / Gouda / Zoetermeer\nN210-N11 = Krimpen aan den IJssel / Gouda / Hazerswoude-Rijndijk\nA20-A12 = Moordrecht / Zoetermeer';
+const DEF2='Hubertustunnel = 52.1078,4.3247,400\nTomTom = auto';
+let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
 const W=()=>S.route===2?{pos:S.work2Pos,name:S.n2}:{pos:S.workPos,name:S.n1};
 const API='https://api.tomtom.com';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -198,7 +204,8 @@ async function getJSON(url){
 }
 function toWidget(refresh){
   if(!NATIVE||!S.key||!S.homePos||!W().pos)return;
-  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name};
+  const res=(S.resolved||{})[S.route]||[];
+  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name,routes:res.map(f=>({name:f.name,via:f.pts}))};
   try{NATIVE.save({config:JSON.stringify(cfg),refresh:!!refresh}).catch(()=>{})}catch(e){}
 }
 async function geocode(q){
@@ -223,12 +230,28 @@ function nameRoutes(routes){
   const names=ks.map((m,i)=>{const t=top(m,common);return(t.length?t:top(m,[])).join(' · ')||'Route '+'ABC'[i]});
   return names.map((n,i)=>names.indexOf(n)!==i?n+' ('+'ABC'[i]+')':n);
 }
-let R=[],sel=0;
+let R=[],sel=0,slotCache=null;
+function parseRoutes(t){return String(t||'').split('\n').map(l=>l.trim()).filter(l=>l&&l.includes('=')).map(l=>{const i=l.indexOf('='),name=l.slice(0,i).trim(),v=l.slice(i+1).trim();
+  return{name:name||'Route',auto:/^auto$/i.test(v),via:/^auto$/i.test(v)?[]:v.split('/').map(x=>x.trim()).filter(Boolean)}}).slice(0,5)}
+async function resolveVia(x){
+  const m=/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:\s*,\s*(\d+))?$/.exec(x);
+  if(m)return{lat:+m[1],lon:+m[2],r:+(m[3]||400)};
+  if(!S.geo[x]){const g=await geocode(x);S.geo[x]=g.pos;store.set(S)}
+  return{lat:S.geo[x].lat,lon:S.geo[x].lon,r:2500};
+}
+async function resolveRoutes(t){const list=parseRoutes(t);for(const r of list)r.pts=await Promise.all(r.via.map(resolveVia));return list}
+function routeUrlVia(a,b,pts,extra){
+  const locs=[`${a.lat},${a.lon}`,...pts.map(p=>`circle(${p.lat},${p.lon},${p.r})`),`${b.lat},${b.lon}`].join(':');
+  return `${API}/routing/1/calculateRoute/${locs}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all${extra}`}
+function roadsInOrder(r){const ins=(r.guidance&&r.guidance.instructions)||[],km=new Map();
+  for(let i=0;i<ins.length-1;i++){const rn=(ins[i].roadNumbers||[]).find(x=>/^[AN]\d+$/.test(x));if(rn)km.set(rn,(km.get(rn)||0)+((ins[i+1].routeOffsetInMeters||0)-(ins[i].routeOffsetInMeters||0)))}
+  return[...km].filter(e=>e[1]>=1500).map(e=>e[0]).join(' → ')}
+const tagHtml=n=>{const t=n.length>9&&!n.includes('-')?n.slice(0,6)+'…':n;return esc(t).replace(/-/g,'<br>')};
 function paintRoutes(){
   if(!R.length){$('routes').innerHTML='';return}
   const fast=Math.min(...R.map(r=>r.s.travelTimeInSeconds));
   $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(s.trafficDelayInSeconds||0),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
-    return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n">${esc(r.name)}${s.travelTimeInSeconds===fast&&R.length>1?'<span class="chip">Fastest</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min delay`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
+    return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n">${esc(r.name)}${s.travelTimeInSeconds===fast&&R.length>1?'<span class="chip">Fastest</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
   for(const b of $('routes').querySelectorAll('.rr'))b.addEventListener('click',()=>{sel=+b.dataset.i;showSel()});
 }
 async function showSel(){
@@ -246,21 +269,49 @@ async function load(){
   if(busy)return;busy=true;$('refresh').disabled=true;$('verdict').textContent=last?$('verdict').textContent:'Loading…';
   const d=dir(),wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
   try{
-    const now=new Date();
-    const mainUrl=routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=2');
-    const main=getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
+    const now=new Date(),key=S.route+'|'+d;
     const slots=[],q=new Date(now);q.setSeconds(0,0);q.setMinutes(Math.floor(q.getMinutes()/15)*15+15);
     for(let t=q.getTime();t<=now.getTime()+120*60000;t+=15*60000)slots.push(new Date(t));
-    const laterP=slots.map(t=>getJSON(routeUrl(a,b,'&maxAlternatives=2&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))).then(j=>({t,rs:j.routes.map(x=>x.summary)})).catch(()=>({t,rs:null})));
-    const j=await main;
-    const names=nameRoutes(j.routes);
-    R=j.routes.map((r,i)=>({r,s:r.summary,name:names[i]})).sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
-    sel=0;const r=R[0].r,s=R[0].s;
-    await showSel();
-    const tag=sm=>{const m=R.find(x=>Math.abs(x.s.lengthInMeters-sm.lengthInMeters)<=Math.max(400,.02*sm.lengthInMeters));return m?m.name.split(' · ')[0]:''};
-    const later=(await Promise.all(laterP)).map(x=>{if(!x.rs||!x.rs.length)return{t:x.t,s:null};const b=x.rs.reduce((p,c)=>c.travelTimeInSeconds<p.travelTimeInSeconds?c:p);return{t:x.t,s:b,tag:tag(b)}});
-    paintLater([{t:null,s,tag:R.length>1?R[0].name.split(' · ')[0]:''},...later]);
-    last=Date.now();msg('');
+    let defs=[];
+    try{defs=await resolveRoutes(S.route===2?S.routes2:S.routes1)}catch(e){msg('Via point: '+e.message+' Using TomTom alternatives.');defs=[]}
+    S.resolved=S.resolved||{};S.resolved[S.route]=defs.map(f=>({name:f.name,pts:f.pts}));
+    let later;
+    if(defs.length){
+      const order=f=>d==='work'?[...f.pts].reverse():f.pts;
+      const res=await Promise.all(defs.map(f=>getJSON(routeUrlVia(a,b,order(f),'&departAt=now&sectionType=traffic&instructionsType=coded')).then(j=>({f,r:j.routes[0]})).catch(e=>({f,e}))));
+      const ok=res.filter(x=>x.r);if(!ok.length)throw res[0].e;
+      R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto}));
+      R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
+      R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
+      const bad=res.filter(x=>x.e).map(x=>x.f.name);
+      sel=0;await showSel();
+      if(bad.length)msg('No route found for: '+bad.join(', ')+'. Check its via points in Settings.');
+      if(slotCache&&slotCache.key===key&&Date.now()-slotCache.at<14*60000&&slotCache.list.length)later=slotCache.list;
+      else{
+        later=await Promise.all(slots.map(async t=>{
+          const rs=(await Promise.all(defs.map(f=>getJSON(routeUrlVia(a,b,order(f),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))).then(j=>({name:f.name,s:j.routes[0].summary})).catch(()=>null)))).filter(Boolean);
+          if(!rs.length)return{t,s:null};const best=rs.reduce((p,c)=>c.s.travelTimeInSeconds<p.s.travelTimeInSeconds?c:p);return{t,s:best.s,tag:best.name}}));
+        if(later.some(x=>x.s))slotCache={key,at:Date.now(),list:later};
+      }
+      later=later.filter(x=>x.t>now);
+      paintLater([{t:null,s:R[0].s,tag:R.length>1?R[0].name:''},...later]);
+      if(!bad.length)msg('');
+    }else{
+      const mainUrl=routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=2');
+      const main=getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
+      const laterP=slots.map(t=>getJSON(routeUrl(a,b,'&maxAlternatives=2&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))).then(j=>({t,rs:j.routes.map(x=>x.summary)})).catch(()=>({t,rs:null})));
+      const j=await main;
+      const names=nameRoutes(j.routes);
+      R=j.routes.map((r,i)=>({r,s:r.summary,name:names[i],roads:roadsInOrder(r)})).sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
+      sel=0;await showSel();
+      const tag=sm=>{const m=R.find(x=>Math.abs(x.s.lengthInMeters-sm.lengthInMeters)<=Math.max(400,.02*sm.lengthInMeters));return m?m.name.split(' · ')[0]:''};
+      later=(await Promise.all(laterP)).map(x=>{if(!x.rs||!x.rs.length)return{t:x.t,s:null};const b=x.rs.reduce((p,c)=>c.travelTimeInSeconds<p.travelTimeInSeconds?c:p);return{t:x.t,s:b,tag:tag(b)}});
+      paintLater([{t:null,s:R[0].s,tag:R.length>1?R[0].name.split(' · ')[0]:''},...later]);
+      msg('');
+    }
+    const s=R[0].s;
+    toWidget(false);
+    last=Date.now();
     S.cache={d,r:S.route,s,at:last};store.set(S);
   }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
   finally{busy=false;$('refresh').disabled=false;stamp()}
@@ -297,14 +348,14 @@ function paintLater(list){
     const t=x.t?hhmm(x.t):'Now';
     if(!x.s)return `<div class="col${x.t?'':' now'}"><span class="v">–</span><span class="bar"></span><span class="t">${t}</span></div>`;
     const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+300?'hi':'';
-    return `<div class="col${x.t?'':' now'}"><span class="v">${mins(v)}</span><span class="bar"><i class="${c}" style="height:${h}%"></i></span><span class="t">${t}</span>${x.tag?`<span class="g">${esc(x.tag)}</span>`:''}</div>`}).join('');
+    return `<div class="col${x.t?'':' now'}"><span class="v">${mins(v)}</span><span class="bar"><i class="${c}" style="height:${h}%"></i></span><span class="t">${t}</span>${x.tag?`<span class="g">${tagHtml(x.tag)}</span>`:''}</div>`}).join('');
   const nowV=tt(list[0]||{s:{travelTimeInSeconds:min}});
   $('laterNote').textContent=max-min<120?'Minutes of driving per departure time, fastest route per slot. No real difference in the next two hours.':
     `Minutes of driving per departure time, fastest route per slot. Quickest: leave ${best.t?'at '+hhmm(best.t):'now'}${best.tag?' via '+best.tag:''} (${mins(min)} min${best.t&&list[0].s?`, ${mins(nowV-min)} min less than now`:''}).`;
 }
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('updResult').textContent='';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -314,7 +365,7 @@ $('frm').addEventListener('submit',async e=>{
     if(home!==old.home||!S.homePos||key!==old.key){const g=await geocode(home);S.homePos=g.pos;S.homeName=g.name}
     if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
     if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
-    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;store.set(S);toWidget(true);paintDir();
+    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();slotCache=null;store.set(S);toWidget(true);paintDir();
     $('setMsg').textContent=`Home: ${S.homeName} · ${n1}: ${S.workName} · ${n2}: ${S.work2Name}`;
     setTimeout(()=>{$('dlg').close();timer();load()},1500);
   }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
