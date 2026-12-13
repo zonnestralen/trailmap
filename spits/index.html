@@ -25,15 +25,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 <style>
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:6px solid var(--line);padding-top:12px}
 header h1{font-size:32px}
-#dir{display:flex;margin:16px 0 0;border:2px solid var(--line)}
-#dir button{flex:1;border:0}
-#dir button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+.seg{display:flex;margin:16px 0 0;border:2px solid var(--line)}
+.seg button{flex:1;border:0}
+.seg button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+#dir{margin-top:8px}
 </style>
 <header>
   <h1>Spits</h1>
-  <button id="gear" aria-label="Settings">Settings</button>
+  <button id="gear" aria-label="Settings" style="width:44px;padding:0;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </header>
-<div id="dir" role="group" aria-label="Direction">
+<div class="seg" id="rt" role="group" aria-label="Route">
+  <button id="r1" aria-pressed="true">Evides</button>
+  <button id="r2" aria-pressed="false">ISH</button>
+</div>
+<div class="seg" id="dir" role="group" aria-label="Direction">
   <button id="toWork" aria-pressed="true">To work</button>
   <button id="toHome" aria-pressed="false">To home</button>
 </div>
@@ -63,6 +68,7 @@ header h1{font-size:32px}
 </div>
 <div id="stamp"><span id="when">Not updated yet</span><button id="refresh">Refresh</button></div>
 <div id="msg" role="alert"></div>
+<div id="updBanner"></div>
 
 <style>
 h2{font-size:20px;margin:24px 0 8px;font-stretch:112%;font-weight:800}
@@ -82,7 +88,7 @@ h2{font-size:20px;margin:24px 0 8px;font-stretch:112%;font-weight:800}
 <div id="alt"></div>
 <h2>Leave later?</h2>
 <div id="later"><div class="row"><span class="t">–</span></div></div>
-<p style="color:var(--mute);font-size:13px;margin-top:28px">Traffic data: TomTom · Spits build __BUILD__ · Long-press your home screen to add the Spits widget.</p>
+<p style="color:var(--mute);font-size:13px;margin-top:28px">Traffic data: TomTom · Long-press your home screen to add the Spits widget.</p>
 
 <style>
 dialog{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
@@ -93,17 +99,25 @@ label input{display:block;width:100%;margin-top:4px;min-height:44px;font-size:16
 .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
 .acts .pri{background:var(--line);color:var(--bg)}
 #setMsg{font-size:14px;margin-top:10px;min-height:1.5em}
+.pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,5fr);gap:10px}
+.upd{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:2px solid var(--line);margin-top:18px;padding-top:14px;font-weight:600}
+#updResult a{color:var(--red);font-weight:600}
+#updBanner{display:none;margin-top:16px;padding:12px;border:2px solid var(--red);font-weight:600}
+#updBanner a{color:var(--red)}
 </style>
 <dialog id="dlg">
   <h1 style="font-size:28px">Settings</h1>
   <form id="frm">
-    <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
-    <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
     <label>Home<input id="sHome" required></label>
-    <label>Work<input id="sWork" required></label>
+    <div class="pair"><label>Route 1<input id="sN1" required maxlength="14"></label><label>Address<input id="sWork" required></label></div>
+    <div class="pair"><label>Route 2<input id="sN2" required maxlength="14"></label><label>Address<input id="sWork2" required></label></div>
     <div class="hint">Street + town is enough. Checked against TomTom when you save.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
+    <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
+    <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
     <div id="setMsg"></div>
+    <div class="upd"><span id="ver">Spits build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
+    <div id="updResult" class="hint"></div>
     <div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div>
   </form>
 </dialog>
@@ -114,7 +128,8 @@ label input{display:block;width:100%;margin-top:4px;min-height:44px;font-size:16
 const $=id=>document.getElementById(id);
 const KEY='spits.v1';
 const store={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}},set(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}};
-let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',every:5,homePos:null,workPos:null,homeName:'',workName:'',dir:null},store.get());
+let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
+const W=()=>S.route===2?{pos:S.work2Pos,name:S.n2}:{pos:S.workPos,name:S.n1};
 const API='https://api.tomtom.com';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mins=s=>Math.round(s/60);
@@ -127,8 +142,11 @@ const short=n=>String(n||'').split(',')[0];
 
 function dir(){return S.dir||(new Date().getHours()<12?'work':'home')}
 function setDir(d){S.dir=d;store.set(S);paintDir();load()}
-function paintDir(){const d=dir();$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
-  const from=d==='work'?short(S.homeName||S.home):short(S.workName||S.work),to=d==='work'?'work':'home';$('routeLab').textContent=`${from} → ${to}`}
+function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);last=0;paintDir();load().then(()=>toWidget(true))}
+function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
+  $('r1').textContent=S.n1;$('r2').textContent=S.n2;$('r1').setAttribute('aria-pressed',S.route!==2);$('r2').setAttribute('aria-pressed',S.route===2);
+  $('toWork').textContent='To '+w;
+  $('routeLab').textContent=d==='work'?`${short(S.homeName||S.home)} → ${w}`:`${w} → home`}
 
 function msg(t){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none'}
 
@@ -149,8 +167,8 @@ async function getJSON(url){
   return r.json();
 }
 function toWidget(refresh){
-  if(!NATIVE||!S.key||!S.homePos||!S.workPos)return;
-  const cfg={key:S.key,home:S.homePos,work:S.workPos,homeName:short(S.homeName||S.home),workName:short(S.workName||S.work)};
+  if(!NATIVE||!S.key||!S.homePos||!W().pos)return;
+  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name};
   try{NATIVE.save({config:JSON.stringify(cfg),refresh:!!refresh}).catch(()=>{})}catch(e){}
 }
 async function geocode(q){
@@ -170,9 +188,10 @@ const CAUSE={JAM:'Jam',ROAD_WORK:'Roadworks',ROAD_CLOSURE:'Road closed',OTHER:'S
 let busy=false,last=0;
 async function load(){
   paintDir();
-  if(!S.key||!S.homePos||!S.workPos){msg('');$('delay').textContent='–';$('verdict').textContent='Add your TomTom key and addresses in Settings.';openSettings();return}
+  if(S.key&&S.route===2&&!S.work2Pos){try{const g=await geocode(S.work2);S.work2Pos=g.pos;S.work2Name=g.name;store.set(S)}catch(e){msg(e.message);return}}
+  if(!S.key||!S.homePos||!W().pos){msg('');$('delay').textContent='–';$('verdict').textContent='Add your TomTom key and addresses in Settings.';openSettings();return}
   if(busy)return;busy=true;$('refresh').disabled=true;$('verdict').textContent=last?$('verdict').textContent:'Loading…';
-  const d=dir(),a=d==='work'?S.homePos:S.workPos,b=d==='work'?S.workPos:S.homePos;
+  const d=dir(),wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
   try{
     const now=new Date();
     const main=getJSON(routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=1'));
@@ -187,7 +206,7 @@ async function load(){
     const later=await Promise.all(laterP);
     paintLater([{o:0,s},...later]);
     last=Date.now();msg('');
-    S.cache={d,s,at:last};store.set(S);
+    S.cache={d,r:S.route,s,at:last};store.set(S);
   }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
   finally{busy=false;$('refresh').disabled=false;stamp()}
 }
@@ -226,18 +245,19 @@ function paintLater(list){
 }
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('updResult').textContent='';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
-  const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),every=Math.min(60,Math.max(2,+$('sEvery').value||5));
+  const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
   const old={...S};S.key=key;S.every=every;
   try{
     $('setMsg').textContent='Checking addresses…';
     if(home!==old.home||!S.homePos||key!==old.key){const g=await geocode(home);S.homePos=g.pos;S.homeName=g.name}
     if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
-    S.home=home;S.work=work;store.set(S);toWidget(true);
-    $('setMsg').textContent=`Home: ${S.homeName} · Work: ${S.workName}`;
-    setTimeout(()=>{$('dlg').close();timer();load()},900);
+    if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
+    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;store.set(S);toWidget(true);paintDir();
+    $('setMsg').textContent=`Home: ${S.homeName} · ${n1}: ${S.workName} · ${n2}: ${S.work2Name}`;
+    setTimeout(()=>{$('dlg').close();timer();load()},1500);
   }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
 });
 $('cancel').addEventListener('click',()=>$('dlg').close());
@@ -245,6 +265,30 @@ $('gear').addEventListener('click',openSettings);
 $('refresh').addEventListener('click',load);
 $('toWork').addEventListener('click',()=>setDir('work'));
 $('toHome').addEventListener('click',()=>setDir('home'));
+$('r1').addEventListener('click',()=>setRoute(1));
+$('r2').addEventListener('click',()=>setRoute(2));
+
+const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build
+async function ghJSON(url){
+  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.json()}
+  catch(e){if(!HTTPN)throw e;const n=await HTTPN.request({url,method:'GET',responseType:'json'});if(n.status>=400)throw new Error(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}
+}
+async function checkUpdate(manual){
+  const out=$('updResult');
+  if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
+  if(manual)out.textContent='Checking…';
+  try{
+    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=30');
+    const n=Math.max(0,...j.map(r=>/^spits-(\d+)$/.exec(r.tag_name||'')).filter(Boolean).map(m=>+m[1]));
+    try{localStorage.setItem('spits.updChecked',String(Date.now()))}catch(e){}
+    if(n>BUILD){
+      const html=`Build ${n} is available (you have ${BUILD}). <a href="https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk" target="_blank" rel="noopener">Download Spits.apk</a>`;
+      out.innerHTML=html;$('updBanner').innerHTML=html;$('updBanner').style.display='block';
+    }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
+  }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
+}
+$('updCheck').addEventListener('click',()=>checkUpdate(true));
+{let t=0;try{t=+localStorage.getItem('spits.updChecked')||0}catch(e){}if(BUILD&&Date.now()-t>12*3600e3)setTimeout(()=>checkUpdate(false),4000)}
 
 let tick=null;
 function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilityState==='visible')load()},S.every*60000)}
@@ -252,7 +296,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setInterval(stamp,30000);
 
 S.dir=null;toWidget(false);
-if(S.cache&&S.cache.s&&S.cache.d===dir()){paintMain(S.cache.s,new Date(S.cache.at));last=S.cache.at;stamp()}
+if(S.cache&&S.cache.s&&S.cache.d===dir()&&(S.cache.r||1)===S.route){paintMain(S.cache.s,new Date(S.cache.at));last=S.cache.at;stamp()}
 timer();load();
 }
 </script>

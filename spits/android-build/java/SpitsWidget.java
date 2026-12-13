@@ -121,7 +121,7 @@ public class SpitsWidget extends AppWidgetProvider {
                         .putInt("usual", s.optInt("historicTrafficTravelTimeInSeconds", 0))
                         .putLong("at", now)
                         .putBoolean("toWork", toWork)
-                        .putString("to", toWork ? "work" : "home")
+                        .putString("toName", cfg.optString("workName", "work"))
                         .remove("err")
                         .apply();
             } catch (Exception e) {
@@ -156,7 +156,8 @@ public class SpitsWidget extends AppWidgetProvider {
             int dm = Math.round(p.getInt("delay", 0) / 60f);
             int tm = Math.round(p.getInt("travel", 0) / 60f);
             boolean toWork = p.getBoolean("toWork", true);
-            v.setTextViewText(R.id.w_label, toWork ? "To work" : "To home");
+            String name = p.getString("toName", "work");
+            v.setTextViewText(R.id.w_label, toWork ? "To " + name : name + " → home");
             v.setTextViewText(R.id.w_delay, "+" + dm + " min");
             v.setTextColor(R.id.w_delay, dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
             long arrive = System.currentTimeMillis() + p.getInt("travel", 0) * 1000L;
