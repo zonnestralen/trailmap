@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Evides Nieuws</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{color-scheme:light dark;--sea:#bfe3ee;--bg:#fbfbf2;--ink:#13242e;--mute:#4f6470;--line:#d9dccf;--hi:#eef3ea;--acc:#0b6fb8;--st:#d6127e;--pr:#0b6fb8;--or:#a8551b;--kw:#0d8a8a}
+@media(prefers-color-scheme:dark){:root{--sea:#0d1c24;--bg:#0f1a21;--ink:#e7eef1;--mute:#9fb3bd;--line:#2a3d48;--hi:#17262f;--acc:#5fb0ea}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:22px;font-weight:800;flex:1;line-height:1.1}
+header small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+.ib{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:transparent;font-size:20px;position:relative}
+.ib.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.badge{position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:5px;background:var(--st);display:none}.badge.on{display:block}
+#map{height:46vh;min-height:240px;background:var(--sea);flex:none}
+.leaflet-container{background:var(--sea)}
+@media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.7) invert(1) contrast(.9) hue-rotate(190deg) saturate(.5)}}
+main{flex:1;overflow:auto}
+.chips{display:flex;gap:8px;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;min-height:38px;padding:4px 12px;border-radius:19px;border:1px solid var(--line);background:transparent;display:inline-flex;align-items:center;gap:6px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:11px;height:11px;border-radius:50%;flex:none;border:2px solid #fff}
+.status{padding:8px 16px 4px;font-size:13px;color:var(--mute)}
+ol{list-style:none;margin:0;padding:0}
+.item{padding:12px 16px;border-top:1px solid var(--line);display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px}
+.item.on{background:var(--hi)}
+.item .dot{margin-top:6px}
+.item h2{margin:0;font-size:16px;font-weight:600;line-height:1.3}
+.meta{font-size:13px;color:var(--mute);margin-top:3px}
+.sum{font-size:15px;margin:6px 0 0}
+.item a{font-size:14px;color:var(--acc);font-weight:600;text-decoration:none;display:inline-block;padding:4px 0}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:4px;background:var(--line);margin-left:4px}
+.tag.new{background:var(--st);color:#fff}
+.place{border:0;background:none;color:var(--acc);font-size:13px;padding:4px 0;margin-left:10px}
+footer{padding:14px 16px 24px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+footer button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;font-size:14px}
+footer a{color:var(--acc)}
+#sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:2000}
+#sheet.on{display:flex}
+#sheet>div{background:var(--bg);width:100%;max-height:70vh;border-radius:14px 14px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+#sheet input{font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink)}
+#plist{overflow:auto;display:flex;flex-direction:column}
+#plist button{text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 4px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Evides Nieuws<small id="upd">Nog niet bijgewerkt</small></h1>
+  <button class="ib" id="refresh" aria-label="Nieuws ophalen">↻</button>
+</header>
+<div id="map"></div>
+<main>
+  <div class="chips" id="cats"></div>
+  <div class="chips" id="per"></div>
+  <div class="status" id="status"></div>
+  <ol id="list"></ol>
+  <footer>
+    <span id="ver"></span>
+    <button id="updCheck">Controleer op updates<span class="badge" id="updBadge"></span></button>
+    <span id="updRes"></span>
+    <span style="flex-basis:100%">Bronnen: Google News en Bing News, zoekterm “Evides”. Plaats bepaald uit titel of artikeltekst; tik op “plaats” om te corrigeren. Kaart © OpenStreetMap-bijdragers.</span>
+  </footer>
+</main>
+<div id="sheet"><div>
+  <strong id="sheetT">Plaats kiezen</strong>
+  <input id="pq" placeholder="Zoek plaats…" autocomplete="off">
+  <div id="plist"></div>
+  <button class="chip" id="pclose" style="align-self:flex-end">Sluiten</button>
+</div></div>
+<script src="leaflet.js"></script>
+<script>
+{
+const BUILD = parseInt('__BUILD__', 10) || 0;
+const $ = id => document.getElementById(id);
+const Cap = window.Capacitor;
+const plugin = n => { try { return Cap?.isNativePlatform?.() ? (Cap.registerPlugin ? Cap.registerPlugin(n) : Cap.Plugins?.[n]) : null } catch(e){ return null } };
+const HTTPN = plugin('CapacitorHttp');
+const store = { get:(k,d)=>{ try{ const v=localStorage.getItem('en_'+k); return v==null?d:JSON.parse(v) }catch(e){ return d } }, set:(k,v)=>{ try{ localStorage.setItem('en_'+k, JSON.stringify(v)) }catch(e){} } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- places in and around the Evides area (approximate centres) ----------
+const PL = {"Rotterdam":[51.922,4.479],"Kralingen":[51.925,4.51],"Schiedam":[51.917,4.399],"Vlaardingen":[51.912,4.341],"Maassluis":[51.923,4.25],"Hoek van Holland":[51.977,4.133],"Rozenburg":[51.905,4.25],"Maasvlakte":[51.955,4.03],"Europoort":[51.94,4.15],"Botlek":[51.88,4.30],"Pernis":[51.886,4.385],"Hoogvliet":[51.862,4.358],"Spijkenisse":[51.845,4.33],"Hellevoetsluis":[51.833,4.133],"Brielle":[51.902,4.162],"Oostvoorne":[51.913,4.10],"Rockanje":[51.872,4.07],"Zuidland":[51.82,4.26],"Geervliet":[51.862,4.262],"Heenvliet":[51.861,4.243],"Zwartewaal":[51.875,4.22],"Voorne aan Zee":[51.88,4.15],"Nissewaard":[51.845,4.33],"Barendrecht":[51.856,4.534],"Ridderkerk":[51.872,4.603],"Rhoon":[51.857,4.42],"Poortugaal":[51.86,4.39],"Albrandswaard":[51.86,4.41],"Capelle aan den IJssel":[51.929,4.578],"Krimpen aan den IJssel":[51.917,4.60],"Bergschenhoek":[51.99,4.50],"Berkel en Rodenrijs":[51.993,4.476],"Bleiswijk":[52.01,4.53],"Lansingerland":[51.99,4.49],"Delft":[52.012,4.357],"Den Hoorn":[52.0,4.33],"Harnaschpolder":[52.012,4.317],"Pijnacker":[52.019,4.43],"Nootdorp":[52.045,4.395],"Rijswijk":[52.036,4.326],"Den Haag":[52.07,4.30],"Naaldwijk":[51.994,4.208],"Wateringen":[52.025,4.27],"Maasland":[51.933,4.27],"Schipluiden":[51.976,4.315],"Dordrecht":[51.813,4.69],"Zwijndrecht":[51.815,4.64],"Papendrecht":[51.832,4.69],"Sliedrecht":[51.82,4.77],"Hendrik-Ido-Ambacht":[51.845,4.64],"Alblasserdam":[51.865,4.66],"Hardinxveld-Giessendam":[51.83,4.84],"Gorinchem":[51.83,4.97],"Biesbosch":[51.74,4.80],"Werkendam":[51.81,4.89],"Baanhoek":[51.818,4.75],"Oud-Beijerland":[51.824,4.41],"Puttershoek":[51.80,4.55],"Numansdorp":[51.733,4.437],"'s-Gravendeel":[51.78,4.615],"Strijen":[51.745,4.55],"Klaaswaal":[51.77,4.45],"Maasdam":[51.79,4.55],"Mijnsheerenland":[51.80,4.49],"Heinenoord":[51.825,4.49],"Hoeksche Waard":[51.78,4.48],"Middelharnis":[51.756,4.17],"Sommelsdijk":[51.76,4.15],"Dirksland":[51.75,4.10],"Ouddorp":[51.81,3.935],"Goedereede":[51.817,3.98],"Stellendam":[51.807,4.04],"Oude-Tonge":[51.69,4.21],"Ooltgensplaat":[51.683,4.34],"Herkingen":[51.71,4.09],"Goeree-Overflakkee":[51.75,4.15],"Middelburg":[51.499,3.61],"Vlissingen-Oost":[51.45,3.68],"Sloegebied":[51.45,3.69],"Vlissingen":[51.442,3.573],"Domburg":[51.564,3.497],"Westkapelle":[51.53,3.44],"Veere":[51.548,3.665],"Serooskerke":[51.55,3.60],"Arnemuiden":[51.50,3.675],"Koudekerke":[51.48,3.55],"Oost-Souburg":[51.465,3.60],"Walcheren":[51.52,3.57],"Goes":[51.504,3.889],"Kapelle":[51.486,3.958],"Kruiningen":[51.448,4.03],"Yerseke":[51.49,4.05],"Krabbendijke":[51.43,4.11],"Rilland":[51.42,4.18],"Reimerswaal":[51.45,4.08],"Heinkenszand":[51.475,3.81],"'s-Heerenhoek":[51.465,3.77],"Borssele":[51.43,3.735],"Nieuwdorp":[51.465,3.74],"Ellewoutsdijk":[51.39,3.81],"Kloetinge":[51.49,3.92],"Wemeldinge":[51.52,4.00],"Wolphaartsdijk":[51.545,3.81],"Zuid-Beveland":[51.48,3.90],"Zierikzee":[51.65,3.917],"Burgh-Haamstede":[51.70,3.74],"Renesse":[51.73,3.775],"Brouwershaven":[51.727,3.912],"Bruinisse":[51.66,4.09],"Schouwen-Duiveland":[51.68,3.90],"Tholen":[51.53,4.22],"Sint-Maartensdijk":[51.55,4.075],"Sint-Annaland":[51.60,4.11],"Stavenisse":[51.59,4.01],"Oud-Vossemeer":[51.57,4.20],"Poortvliet":[51.545,4.14],"Terneuzen":[51.335,3.83],"Sas van Gent":[51.227,3.80],"Axel":[51.27,3.91],"Hulst":[51.28,4.05],"Sint Jansteen":[51.26,4.05],"Clinge":[51.27,4.09],"Koewacht":[51.23,3.98],"Zaamslag":[51.31,3.91],"Philippine":[51.28,3.75],"Biervliet":[51.33,3.69],"IJzendijke":[51.32,3.61],"Breskens":[51.398,3.553],"Groede":[51.38,3.51],"Oostburg":[51.326,3.49],"Sluis":[51.31,3.385],"Aardenburg":[51.273,3.447],"Cadzand":[51.368,3.41],"Retranchement":[51.36,3.38],"Zuidzande":[51.354,3.462],"Schoondijke":[51.35,3.555],"Waterlandkerkje":[51.30,3.54],"Sluiskil":[51.28,3.84],"Westdorpe":[51.23,3.83],"Kloosterzande":[51.37,4.01],"Zeeuws-Vlaanderen":[51.31,3.75],"Kapelle-Biezelinge":[51.48,3.97],"Bergen op Zoom":[51.495,4.29],"Roosendaal":[51.53,4.465],"Woensdrecht":[51.43,4.30],"Ossendrecht":[51.39,4.32],"Huijbergen":[51.43,4.36],"Hoogerheide":[51.425,4.325],"Wouwse Plantage":[51.497,4.45],"Halsteren":[51.53,4.27],"Steenbergen":[51.585,4.32],"Dinteloord":[51.635,4.37],"Brabantse Wal":[51.45,4.33]};
+const PNAMES = Object.keys(PL).sort((a, b) => b.length - a.length);
+const PRX = PNAMES.map(n => [n, new RegExp('(^|[^\\p{L}-])' + n.replace(/[.*+?^${}()|[\]\\']/g, m => m === "'" ? "['’]" : '\\' + m) + '(?![\\p{L}])', 'u')]);
+function findPlaces(text){
+  const hits = []; let t = ' ' + text + ' ';
+  for (const [n, rx] of PRX){ const m = t.match(rx); if (m){ hits.push([n, m.index]); t = t.replace(new RegExp(rx.source, 'gu'), '$1' + '·'.repeat(n.length)); } }
+  return hits.sort((a, b) => a[1] - b[1]).map(h => h[0]);
+}
+function countPlaces(text){
+  const c = {}; let t = ' ' + text + ' ';
+  for (const [n, rx] of PRX){ const g = new RegExp(rx.source, 'gu'); const k = (t.match(g) || []).length; if (k){ c[n] = k; t = t.replace(g, '$1' + '·'.repeat(n.length)); } }
+  return c;
+}
+const BROAD = new Set(['Rotterdam','Zeeuws-Vlaanderen','Walcheren','Zuid-Beveland','Schouwen-Duiveland','Hoeksche Waard','Goeree-Overflakkee','Brabantse Wal','Reimerswaal','Lansingerland','Albrandswaard','Nissewaard','Voorne aan Zee','Biesbosch']);
+const pickPlace = list => list.find(n => !BROAD.has(n)) || list[0] || null;
+
+// ---------- categories ----------
+const CATS = {storing:['Storing','--st'], project:['Project','--pr'], organisatie:['Organisatie','--or'], kwaliteit:['Waterkwaliteit','--kw']};
+const catOf = t => /breuk|lekka|lek\b|storing|kookadvies|zonder (drink)?water|wateroverlast|drukval|lage druk|calamiteit|onder water|spuit/i.test(t) ? 'storing'
+  : /pfas|kwaliteit|vervuil|lozing|chemours|genx|droogte|bron(nen)?\b|maas\b|rijn\b|zout/i.test(t) ? 'kwaliteit'
+  : /aanleg|bouw|zuivering|leiding|vervang|werkzaamheden|pompstation|boring|investe|ontharding|project/i.test(t) ? 'project' : 'organisatie';
+
+// ---------- stored news ----------
+const SEED = [
+ {id:"s1",title:"Leidingbreuk zet Groene Kruisstraat onder water",date:"2026-12-06",place:"Spijkenisse",lat:51.851,lng:4.322,cat:"storing",summary:"Water kwam onder de stoep vandaan; een Evides-monteur sloot de leiding af, omwonenden zaten tijdelijk zonder water.",source:"Nieuws op Beeld",url:"https://nieuwsopbeeld.nl/2026/12/06/waterleidingbreuk-zorgt-voor-wateroverlast-groene-kruisstraat-spijkenisse/"},
+ {id:"s2",title:"Scheur van 10 meter bij Zuidzande, kookadvies Cadzand en Retranchement",date:"2026-12-05",place:"Zuidzande",lat:51.354,lng:3.462,cat:"storing",summary:"Drukval in grote delen van gemeente Sluis. Preventief kookadvies voor 4506 en 4525, verlengd tot 8 december.",source:"Omroep Zeeland",url:"https://www.omroepzeeland.nl/nieuws/19010082/scheur-van-10-meter-in-waterleiding-zuidzande-evides-verwacht-herstel-rond-1800-uur"},
+ {id:"s3",title:"Evides en Oasen bouwen samen een zuivering in Dordrecht",date:"2026-12-01",place:"Dordrecht",lat:51.80,lng:4.67,cat:"project",summary:"Eerste keer dat twee drinkwaterbedrijven samen een zuivering bouwen en exploiteren; bouwstart rond 2030.",source:"Het Kompas",url:"https://www.hetkompashardinxveld-giessendam.nl/lokaal/natuur-en-milieu/1332968/unieke-samenwerking-evides-en-oasen-bouw-gezamenlijke-zuivering"},
+ {id:"s4",title:"Drinkwatertarieven 2027 gewijzigd",date:"2026-11-30",place:null,cat:"organisatie",summary:"Evides publiceert de tarieven voor 2027.",source:"Evides",url:"https://www.evides.nl/over-evides/nieuws-en-media/nieuws/2026/de-drinkwatertarieven-voor-2027-wijzigen"},
+ {id:"s5",title:"Startsein programma Drinkwater voor Midden-Zeeland",date:"2026-11-19",place:"Kapelle",lat:51.486,lng:3.958,cat:"project",summary:"Eerste boring; nieuwe zuivering in Kapelle en circa 67 km leidingen.",source:"Waterforum",url:"https://www.waterforum.net/evides-kondigt-nieuwe-drinkwaterzuivering-in-midden-zeeland-aan/"},
+ {id:"s6",title:"Paul Segaar nieuwe directeur Infra",date:"2026-09-11",place:"Rotterdam",lat:51.911,lng:4.535,cat:"organisatie",summary:"Benoeming van een nieuwe directeur Infrastructuur bij Evides.",source:"Evides",url:"https://www.evides.nl/over-evides/nieuws-en-media/nieuws/2026"},
+ {id:"s7",title:"Delfland zegt contract met Delfluent eerder op",date:"2026-09-07",place:"Harnaschpolder",lat:52.012,lng:4.317,cat:"organisatie",summary:"Vervroegde beëindiging van het contract voor afvalwaterzuivering Harnaschpolder.",source:"Evides",url:"https://www.evides.nl/over-evides/nieuws-en-media/nieuws/2026"},
+ {id:"s8",title:"RIWA-Maas: Maas beter beschermen",date:"2026-08-14",place:"Biesbosch",lat:51.74,lng:4.80,cat:"kwaliteit",summary:"Oproep tot betere bescherming van de Maas als drinkwaterbron.",source:"Evides",url:"https://www.evides.nl/over-evides/nieuws-en-media/nieuws/2026"}
+];
+let items = store.get('items', null);
+if (!items){ items = {}; SEED.forEach(s => items[s.id] = {...s, seen:Date.now()}); }
+const save = () => store.set('items', items);
+const lastOpen = store.get('lastOpen', 0);
+
+// ---------- map ----------
+const map = L.map('map', {zoomSnap:.25, attributionControl:false}).setView([51.62, 4.15], 8.5);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// ---------- list & filters ----------
+let cat = store.get('cat', 'all'), per = store.get('per', '90'), sel = null; const marks = {};
+const PERS = [['7','7 dagen'],['30','30 dagen'],['90','90 dagen'],['all','Alles']];
+const pd = s => { const [y,m,d] = String(s).split('-').map(Number); return new Date(y, (m||1)-1, d||1); };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmt = s => pd(s).toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'});
+function chips(){
+  $('cats').innerHTML = [['all','Alles',''], ...Object.entries(CATS).map(([k,[l,v]]) => [k,l,v])].map(([k,l,v]) => `<button class="chip" data-c="${k}" aria-pressed="${cat===k}">${v?`<span class="dot" style="background:var(${v})"></span>`:''}${l}</button>`).join('');
+  $('per').innerHTML = PERS.map(([k,l]) => `<button class="chip" data-p="${k}" aria-pressed="${per===k}">${l}</button>`).join('');
+}
+$('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b){ cat = b.dataset.c; store.set('cat', cat); chips(); render(); } };
+$('per').onclick = e => { const b = e.target.closest('[data-p]'); if (b){ per = b.dataset.p; store.set('per', per); chips(); render(); } };
+const visible = () => { const now = new Date(); return Object.values(items).filter(i => (cat==='all' || i.cat===cat) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
+function pick(id, fly){
+  sel = id; document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', el.dataset.id === id));
+  const m = marks[id]; if (m){ if (fly) map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 11), {duration:.6}); m.openPopup(); }
+  if (!fly){ const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`); el?.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+}
+function render(){
+  const v = visible(); layer.clearLayers(); for (const k in marks) delete marks[k];
+  // spread pins that share a spot
+  const spot = {};
+  v.forEach(i => { if (typeof i.lat !== 'number') return; const k = i.lat.toFixed(3)+','+i.lng.toFixed(3), n = spot[k] = (spot[k]||0) + 1;
+    const off = n > 1 ? [Math.cos(n*2.4)*.004*Math.sqrt(n), Math.sin(n*2.4)*.006*Math.sqrt(n)] : [0,0];
+    const m = L.circleMarker([i.lat+off[0], i.lng+off[1]], {radius:9, color:'#fff', weight:2, fillColor:css((CATS[i.cat]||CATS.organisatie)[1]), fillOpacity:1})
+      .bindPopup(`<b>${esc(i.title)}</b><br>${esc(i.place)} · ${esc(fmt(i.date))}`).on('click', () => pick(i.id, false));
+    m.addTo(layer); marks[i.id] = m; });
+  $('status').textContent = v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${Object.keys(marks).length} op de kaart` : 'Geen berichten voor dit filter.';
+  $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
+    return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}"><span class="dot" style="background:var(${c[1]})"></span><div>
+      <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}</h2>
+      <div class="meta">${esc(fmt(i.date))} · ${i.place?esc(i.place):'<span class="tag">geen plaats</span>'} · ${esc(c[0])}${i.source?' · '+esc(i.source):''}</div>
+      ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:''}
+      ${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Lees artikel ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats</button>
+    </div></li>`; }).join('');
+}
+$('list').onclick = e => {
+  if (e.target.closest('a')) return;
+  const pb = e.target.closest('[data-place]'); if (pb){ openSheet(pb.dataset.place); return; }
+  const li = e.target.closest('.item'); if (li) pick(li.dataset.id, true);
+};
+
+// ---------- manual place correction ----------
+let sheetId = null;
+function openSheet(id){ sheetId = id; $('pq').value = ''; fillPl(''); $('sheet').classList.add('on'); }
+function fillPl(q){ const ql = q.toLowerCase(); $('plist').innerHTML = ['— geen plaats (regiobreed)', ...Object.keys(PL).sort()].filter(n => n.toLowerCase().includes(ql)).slice(0, 60).map(n => `<button data-n="${esc(n)}">${esc(n)}</button>`).join(''); }
+$('pq').oninput = e => fillPl(e.target.value);
+$('pclose').onclick = () => $('sheet').classList.remove('on');
+$('plist').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; const it = items[sheetId], n = b.dataset.n;
+  if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; } else { it.place = null; delete it.lat; delete it.lng; }
+  it.manual = true; save(); $('sheet').classList.remove('on'); render(); };
+
+// ---------- fetching ----------
+async function getText(url){
+  if (HTTPN){ const r = await Promise.race([HTTPN.request({url, method:'GET', responseType:'text', headers:{'Accept-Language':'nl-NL,nl'}}), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 15000))]);
+    if (r.status >= 400) throw new Error('HTTP ' + r.status); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }
+  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text();
+}
+const strip = h => (new DOMParser().parseFromString('<!DOCTYPE html><html><body>' + String(h||'') + '</body></html>', 'text/html').body?.textContent || '').replace(/\s+/g, ' ').trim();
+const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const hash = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return 'n' + h.toString(36); };
+function parseRss(xml, src){
+  const d = new DOMParser().parseFromString(xml, 'text/xml');
+  return [...d.querySelectorAll('item')].map(it => {
+    const g = s => it.querySelector(s)?.textContent || '';
+    let title = g('title'), link = g('link'), source = g('source') || '';
+    if (!source){ const m = title.match(/ - ([^-]+)$/); if (m) source = m[1].trim(); }
+    if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));
+    if (src === 'bing'){ try { const u = new URL(link).searchParams.get('url'); if (u) link = u; } catch(e){} source = source || it.getElementsByTagName('News:Source')[0]?.textContent || ''; }
+    const desc = strip(g('description')); const dt = new Date(g('pubDate'));
+    return {trusted: src === 'google', title: title.trim(), url: link.trim(), source, desc: src === 'google' ? '' : desc, date: isNaN(dt) ? ymd(new Date()) : ymd(dt)};
+  });
+}
+async function articlePlace(it){
+  if (!/^https:\/\//.test(it.url) || /news\.google\.com/.test(it.url)) return null;
+  try { const html = await getText(it.url); const txt = strip(html.replace(/<(script|style|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 20000);
+    if (!/evides/i.test(txt)) return null;
+    const c = countPlaces(txt); const best = Object.entries(c).sort((a, b) => (BROAD.has(a[0]) - BROAD.has(b[0])) || b[1] - a[1])[0];
+    return best ? best[0] : null; } catch(e){ return null; }
+}
+let busy = false;
+async function refresh(manual){
+  if (busy) return; busy = true; $('refresh').classList.add('spin'); $('upd').textContent = 'Nieuws ophalen…';
+  const feeds = [['google','https://news.google.com/rss/search?q=Evides&hl=nl&gl=NL&ceid=NL:nl'], ['bing','https://www.bing.com/news/search?q=Evides&format=rss&setlang=nl&cc=nl']];
+  let got = [], errs = [];
+  await Promise.all(feeds.map(async ([s, u]) => { try { got.push(...parseRss(await getText(u), s)); } catch(e){ errs.push(s + ': ' + e.message); } }));
+  const known = new Set(Object.values(items).map(i => norm(i.title)));
+  let added = 0; const todo = [];
+  for (const g of got){
+    if (!g.trusted && !/evides/i.test(g.title + ' ' + g.desc + ' ' + g.url)) continue;
+    const k = norm(g.title); if (!k || known.has(k)) continue; known.add(k);
+    const id = hash(k), text = g.title + ' ' + g.desc, place = pickPlace(findPlaces(g.title)) || pickPlace(findPlaces(g.desc));
+    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now()};
+    if (place) [it.lat, it.lng] = PL[place]; else todo.push(it);
+    items[id] = it; added++;
+  }
+  // look inside articles for a place, a few at a time
+  const pending = [...todo, ...Object.values(items).filter(i => !i.place && !i.manual && !i.tried && !todo.includes(i))].slice(0, 12);
+  for (let i = 0; i < pending.length; i += 4){
+    await Promise.all(pending.slice(i, i + 4).map(async it => { const p = await articlePlace(it); it.tried = true; if (p){ it.place = p; [it.lat, it.lng] = PL[p]; } }));
+  }
+  // keep a year, max 400 items
+  const cut = Date.now() - 365 * 864e5;
+  Object.values(items).sort((a, b) => pd(b.date) - pd(a.date)).forEach((i, n) => { if (n >= 400 || pd(i.date) < cut) delete items[i.id]; });
+  save(); store.set('fetched', Date.now());
+  busy = false; $('refresh').classList.remove('spin'); stamp();
+  if (errs.length === feeds.length) $('upd').textContent = 'Ophalen mislukt (' + errs.join('; ') + ')';
+  else if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
+  render();
+}
+function stamp(){ const t = store.get('fetched', 0); $('upd').textContent = t ? 'Bijgewerkt ' + new Date(t).toLocaleString('nl-NL', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : 'Nog niet bijgewerkt'; }
+$('refresh').onclick = () => refresh(true);
+
+// ---------- app updates (releases tagged nieuws-N in the TrailMap repo) ----------
+$('ver').textContent = BUILD ? 'Evides Nieuws build ' + BUILD : 'Evides Nieuws (dev)';
+async function checkUpdate(quiet){
+  try {
+    const rel = JSON.parse(await getText('https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=50'))
+      .map(x => ({n: parseInt((String(x.tag_name).match(/^nieuws-(\d+)$/) || [])[1], 10)})).filter(o => o.n).sort((a, b) => b.n - a.n)[0];
+    if (rel && rel.n > BUILD){
+      const url = `https://github.com/zonnestralen/trailmap/releases/download/nieuws-${rel.n}/EvidesNieuws.apk`;
+      $('updRes').innerHTML = `Build ${rel.n} is beschikbaar. <a href="${url}" target="_blank" rel="noopener">Downloaden</a>`;
+      $('updBadge').classList.add('on');
+    } else if (!quiet) $('updRes').textContent = 'Je hebt de nieuwste versie.';
+  } catch(e){ if (!quiet) $('updRes').textContent = 'Controle mislukt: ' + e.message; }
+}
+$('updCheck').onclick = () => { $('updRes').textContent = 'Controleren…'; checkUpdate(false); };
+
+// ---------- start ----------
+chips(); render(); stamp();
+store.set('lastOpen', Date.now());
+if (Date.now() - store.get('fetched', 0) > 15 * 60e3) setTimeout(() => refresh(false), 600);
+setTimeout(() => checkUpdate(true), 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - store.get('fetched', 0) > 30 * 60e3) refresh(false); });
+}
+</script>
+</body>
+</html>
