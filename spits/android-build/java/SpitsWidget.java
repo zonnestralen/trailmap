@@ -19,6 +19,11 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -96,7 +101,7 @@ public class SpitsWidget extends AppWidgetProvider {
                 String url = "https://api.tomtom.com/routing/1/calculateRoute/"
                         + a.getDouble("lat") + "," + a.getDouble("lon") + ":"
                         + b.getDouble("lat") + "," + b.getDouble("lon")
-                        + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&key="
+                        + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&instructionsType=coded&key="
                         + URLEncoder.encode(cfg.getString("key"), "UTF-8");
                 HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
                 h.setConnectTimeout(15000);
@@ -113,7 +118,8 @@ public class SpitsWidget extends AppWidgetProvider {
                     while ((line = r.readLine()) != null) sb.append(line);
                 }
                 h.disconnect();
-                JSONObject s = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0).getJSONObject("summary");
+                JSONObject route = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
+                JSONObject s = route.getJSONObject("summary");
                 long now = System.currentTimeMillis();
                 p.edit()
                         .putInt("delay", s.optInt("trafficDelayInSeconds", 0))
@@ -122,6 +128,7 @@ public class SpitsWidget extends AppWidgetProvider {
                         .putLong("at", now)
                         .putBoolean("toWork", toWork)
                         .putString("toName", cfg.optString("workName", "work"))
+                        .putString("via", mainRoads(route))
                         .remove("err")
                         .apply();
             } catch (Exception e) {
@@ -157,7 +164,8 @@ public class SpitsWidget extends AppWidgetProvider {
             int tm = Math.round(p.getInt("travel", 0) / 60f);
             boolean toWork = p.getBoolean("toWork", true);
             String name = p.getString("toName", "work");
-            v.setTextViewText(R.id.w_label, toWork ? "To " + name : name + " → home");
+            String via = p.getString("via", "");
+            v.setTextViewText(R.id.w_label, (toWork ? "To " + name : "Home") + (via.isEmpty() ? "" : " via " + via));
             v.setTextViewText(R.id.w_delay, "+" + dm + " min");
             v.setTextColor(R.id.w_delay, dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
             long arrive = System.currentTimeMillis() + p.getInt("travel", 0) * 1000L;
@@ -171,6 +179,42 @@ public class SpitsWidget extends AppWidgetProvider {
                 PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         v.setOnClickPendingIntent(R.id.w_time, refreshIntent(c));
         AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, SpitsWidget.class), v);
+    }
+
+    /** The two A/N roads the route spends most kilometres on, e.g. "A4 · A44". */
+    static String mainRoads(JSONObject route) {
+        try {
+            JSONObject g = route.optJSONObject("guidance");
+            if (g == null) return "";
+            JSONArray ins = g.optJSONArray("instructions");
+            if (ins == null) return "";
+            Map<String, Integer> km = new HashMap<>();
+            for (int i = 0; i + 1 < ins.length(); i++) {
+                JSONObject a = ins.getJSONObject(i);
+                JSONArray rn = a.optJSONArray("roadNumbers");
+                if (rn == null) continue;
+                String road = null;
+                for (int k = 0; k < rn.length(); k++) {
+                    String x = rn.optString(k, "");
+                    if (x.matches("^[AN]\\d+$")) { road = x; break; }
+                }
+                if (road == null) continue;
+                int d = ins.getJSONObject(i + 1).optInt("routeOffsetInMeters", 0) - a.optInt("routeOffsetInMeters", 0);
+                Integer prev = km.get(road);
+                km.put(road, (prev == null ? 0 : prev) + d);
+            }
+            List<Map.Entry<String, Integer>> list = new ArrayList<>(km.entrySet());
+            list.sort((x, y) -> y.getValue() - x.getValue());
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < list.size() && i < 2; i++) {
+                if (list.get(i).getValue() < 1500) break;
+                if (out.length() > 0) out.append(" · ");
+                out.append(list.get(i).getKey());
+            }
+            return out.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     static String message(String err) {
