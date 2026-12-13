@@ -151,6 +151,8 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
     <label><span id="lR1">Ways home from route 1</span><textarea id="sR1" rows="4" spellcheck="false"></textarea></label>
     <label><span id="lR2">Ways home from route 2</span><textarea id="sR2" rows="3" spellcheck="false"></textarea></label>
     <div class="hint">One route per line, written from work to home: <b>name = via / via</b>. A via is a place name (passes within 2.5 km; add @1500 for a tighter circle in metres) or lat,lon[,metres]. <b>name = auto</b> adds TomTom's own fastest. The first line is your regular route: the big delay number follows it. Leave empty for TomTom's alternatives.</div>
+    <label>Leave out of descriptions<input id="sIgn" placeholder="N446" spellcheck="false"></label>
+    <div class="hint">Roads to skip in route descriptions, e.g. access roads. Separate with commas.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
@@ -172,7 +174,7 @@ const DEF1='A20-A13 = Rotterdam The Hague Airport\nN219-A12 = Capelle aan den IJ
 const OLD_DEF1=['A20-A13 = Rotterdam The Hague Airport\nN210-A12 = Krimpen aan den IJssel / Gouda / Zoetermeer\nN210-N11 = Krimpen aan den IJssel / Gouda / Hazerswoude-Rijndijk\nA20-A12 = Moordrecht / Zoetermeer'];
 const DEF2='N211-A4 = Wippolderlaan, Wateringen @700\nHubertustunnel = 52.1078,4.3247,400\nTomTom = auto';
 const OLD_DEF2=['Hubertustunnel = 52.1078,4.3247,400\nTomTom = auto'];
-let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
+let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},ignore:'N446',roadCache:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
 if(OLD_DEF1.includes(S.routes1))S.routes1=DEF1;
 if(OLD_DEF2.includes(S.routes2))S.routes2=DEF2;
 const W=()=>S.route===2?{pos:S.work2Pos,name:S.n2}:{pos:S.workPos,name:S.n1};
@@ -232,7 +234,7 @@ async function where(p){
 }
 
 function roadsOf(r){const ins=(r.guidance&&r.guidance.instructions)||[],km={};
-  for(let i=0;i<ins.length-1;i++){const rn=(ins[i].roadNumbers||[]).find(x=>/^[AN]\d+$/.test(x));if(rn)km[rn]=(km[rn]||0)+((ins[i+1].routeOffsetInMeters||0)-(ins[i].routeOffsetInMeters||0))}
+  for(let i=0;i<ins.length-1;i++){const rn=(ins[i].roadNumbers||[]).find(x=>/^[AN]\d+$/.test(x));if(rn&&!IGN().includes(rn))km[rn]=(km[rn]||0)+((ins[i+1].routeOffsetInMeters||0)-(ins[i].routeOffsetInMeters||0))}
   return km}
 function nameRoutes(routes){
   const ks=routes.map(roadsOf),top=(m,ex)=>Object.entries(m).filter(([k,v])=>v>1500&&!ex.includes(k)).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]);
@@ -265,9 +267,10 @@ async function resolveRoutes(t){const list=parseRoutes(t);if(list[0])list[0].isR
 function routeUrlVia(a,b,pts,extra){
   const locs=[`${a.lat},${a.lon}`,...pts.map(p=>`circle(${p.lat},${p.lon},${p.r})`),`${b.lat},${b.lon}`].join(':');
   return `${API}/routing/1/calculateRoute/${locs}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all${extra}`}
+const IGN=()=>String(S.ignore||'').toUpperCase().split(/[\s,;]+/).filter(Boolean);
 function roadsInOrder(r){const ins=(r.guidance&&r.guidance.instructions)||[],km=new Map();
   for(let i=0;i<ins.length-1;i++){const rn=(ins[i].roadNumbers||[]).find(x=>/^[AN]\d+$/.test(x));if(rn)km.set(rn,(km.get(rn)||0)+((ins[i+1].routeOffsetInMeters||0)-(ins[i].routeOffsetInMeters||0)))}
-  return[...km].filter(e=>e[1]>=1500).map(e=>e[0]).join(' → ')}
+  return[...km].filter(e=>e[1]>=1500&&!IGN().includes(e[0])).map(e=>e[0]).join(' → ')}
 const tagHtml=n=>{const t=n.length>9&&!n.includes('-')?n.slice(0,6)+'…':n;return esc(t).replace(/-/g,'<br>')};
 function paintRoutes(){
   if(!R.length){$('routes').innerHTML='';return}
@@ -275,6 +278,44 @@ function paintRoutes(){
   $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(s.trafficDelayInSeconds||0),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
     return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n"><span class="rk">${i+1}</span>${esc(r.name)}${i===0&&R.length>1?'<span class="chip">Fastest</span>':''}${r.regular?'<span class="chip reg">Regular</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
   for(const b of $('routes').querySelectorAll('.rr'))b.addEventListener('click',()=>{sel=+b.dataset.i;showSel()});
+}
+// Road list by sampling the route line every 3 km and asking TomTom which numbered road each point is on.
+async function sampleRoads(r){
+  const pts=(r.legs||[]).flatMap(l=>l.points||[]);if(pts.length<2)return null;
+  const len=r.summary.lengthInMeters,mid=pts[pts.length>>1];
+  const key=`${Math.round(len/300)}|${mid.latitude.toFixed(3)},${mid.longitude.toFixed(3)}`;
+  S.roadCache=S.roadCache||{};if(S.roadCache[key])return S.roadCache[key];
+  const samples=[];let acc=0,next=1500;
+  for(let i=1;i<pts.length;i++){acc+=dist(pts[i-1],pts[i]);if(acc>=next&&acc<=len-1500){samples.push(pts[i]);next+=3000}}
+  const seq=[];
+  for(const p of samples){
+    let rn='';
+    try{const j=await getJSON(`${API}/search/2/reverseGeocode/${p.latitude},${p.longitude}.json?key=${encodeURIComponent(S.key)}&returnRoadUse=true&roadUse=${encodeURIComponent('["LimitedAccess","Arterial"]')}`);
+      rn=(((j.addresses||[])[0]||{}).address||{}).routeNumbers?.find(x=>/^[AN]\d+$/.test(x))||''}catch(e){if(/key|limit/i.test(e.message))return null}
+    if(rn&&seq[seq.length-1]!==rn)seq.push(rn);
+  }
+  // drop one-sample blips between the same road (e.g. A20, N209, A20 -> A20)
+  const clean=seq.filter((x,i)=>!(i>0&&i<seq.length-1&&seq[i-1]===seq[i+1]));
+  const out=clean.filter((x,i)=>i===0||clean[i-1]!==x);
+  const keys=Object.keys(S.roadCache);if(keys.length>40)delete S.roadCache[keys[0]];
+  S.roadCache[key]=out;store.set(S);return out;
+}
+async function enrichRoads(list,rename){
+  const seqs=await Promise.all(list.map(x=>sampleRoads(x.r)));
+  if(list!==R)return;
+  list.forEach((x,i)=>{if(seqs[i])x.seq=seqs[i].filter(n=>!IGN().includes(n))});
+  list.forEach(x=>{if(x.seq&&x.seq.length)x.roads=x.seq.join(' → ')});
+  if(rename&&list.every(x=>x.seq)){
+    const before=list.map(x=>x.name);
+    list.forEach((x,i)=>{
+      const others=list.filter(y=>y!==x),uniq=x.seq.filter(n=>!others.some(o=>o.seq.includes(n))),notAll=x.seq.filter(n=>!others.every(o=>o.seq.includes(n)));
+      const pick=(uniq.length>=2?uniq:[...new Set([...uniq,...notAll])]).slice(0,2);
+      const ordered=x.seq.filter(n=>pick.includes(n));
+      x.name=(ordered.length?ordered:x.seq.slice(0,2)).join(' · ')||x.name;
+    });
+    if(new Set(list.map(x=>x.name)).size<list.length)list.forEach((x,i)=>x.name=before[i]);
+  }
+  paintRoutes();const r=R[sel];if(r){$('via').textContent=' · via '+r.name;$('jamsH').textContent=R.length>1?'On '+r.name:'On the route'}
 }
 async function showSel(){
   const r=R[sel];if(!r)return;
@@ -316,7 +357,7 @@ async function load(){
       R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
       R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
       const bad=[...res.filter(x=>x.e).map(x=>x.f.name),...diag.filter(d=>!/: ok/.test(d)&&!res.some(x=>d.startsWith(x.f.name+':'))).map(d=>d.split(':')[0])];
-      sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();
+      sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();enrichRoads(R,false);
       if(bad.length)msg('No route found for: '+bad.join(', ')+'. Check its via points in Settings.');
       if(slotCache&&slotCache.key===key&&Date.now()-slotCache.at<14*60000&&slotCache.list.length)later=slotCache.list;
       else{
@@ -337,7 +378,7 @@ async function load(){
       const j=await main;
       const names=nameRoutes(j.routes);
       R=j.routes.map((r,i)=>({r,s:r.summary,name:names[i],roads:roadsInOrder(r)})).sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
-      sel=0;await showSel();
+      sel=0;await showSel();enrichRoads(R,true);
       const tag=sm=>{const m=R.find(x=>Math.abs(x.s.lengthInMeters-sm.lengthInMeters)<=Math.max(400,.02*sm.lengthInMeters));return m?m.name.split(' · ')[0]:''};
       later=(await Promise.all(laterP)).map(x=>{if(!x.rs||!x.rs.length)return{t:x.t,s:null};const b=x.rs.reduce((p,c)=>c.travelTimeInSeconds<p.travelTimeInSeconds?c:p);return{t:x.t,s:b,tag:tag(b)}});
       paintLater([{t:null,s:R[0].s,tag:R.length>1?R[0].name.split(' · ')[0]:''},...later]);
@@ -390,7 +431,7 @@ function paintLater(list){
 }
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -400,7 +441,7 @@ $('frm').addEventListener('submit',async e=>{
     if(home!==old.home||!S.homePos||key!==old.key){const g=await geocode(home);S.homePos=g.pos;S.homeName=g.name}
     if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
     if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
-    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();slotCache=null;store.set(S);toWidget(true);paintDir();
+    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();S.ignore=$('sIgn').value.trim().toUpperCase();slotCache=null;store.set(S);toWidget(true);paintDir();
     $('setMsg').textContent=`Home: ${S.homeName} · ${n1}: ${S.workName} · ${n2}: ${S.work2Name}`;
     setTimeout(()=>{$('dlg').close();timer();load()},1500);
   }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
