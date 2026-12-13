@@ -299,6 +299,18 @@ public class HeartRatePlugin extends Plugin {
         }
     }
 
+    @Override
+    public void load() {
+        // "Stop" in the notification: disconnect and tell the screen
+        HrService.onStop = () -> main.post(() -> {
+            userStopped = true;
+            main.removeCallbacksAndMessages(null);
+            stopScanInternal();
+            closeGatt();
+            state("off");
+        });
+    }
+
     @PluginMethod
     public void disconnect(PluginCall call) {
         userStopped = true;

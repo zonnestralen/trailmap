@@ -17,6 +17,9 @@ public class HrService extends Service {
     private static final int ID = 4242;
     private static HrService inst;
     private static String text = "Connecting to watch…";
+    static final String ACTION_STOP = "stop_hr";
+    /** Set by the plugin: what to do when the user taps Stop in the notification. */
+    static Runnable onStop;
 
     static void start(Context c) {
         Intent i = new Intent(c, HrService.class);
@@ -54,10 +57,20 @@ public class HrService extends Service {
          .setOngoing(true)
          .setOnlyAlertOnce(true)
          .setContentIntent(pi);
+        Intent stop = new Intent(this, HrService.class).setAction(ACTION_STOP);
+        PendingIntent sp = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        b.addAction(new Notification.Action.Builder(null, "Stop", sp).build());
         return b.build();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            Runnable r = onStop;
+            if (r != null) r.run();
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         Notification n = build();
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);

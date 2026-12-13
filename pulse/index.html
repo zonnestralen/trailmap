@@ -30,9 +30,17 @@ button.ghost{background:rgba(255,255,255,.1)}
 .rng{display:flex;justify-content:space-between;font-size:13px;opacity:.7;margin-top:4px}
 .stats{display:flex;justify-content:space-around;text-align:center;font-size:13px;opacity:.85}
 .stats b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
-#sheet{position:fixed;inset:auto 0 0 0;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .2s;z-index:10;max-height:80vh;overflow:auto}
-#sheet.open{transform:none}
-#sheet h2{margin:0 0 8px;font-size:19px}
+.sheet{position:fixed;inset:auto 0 0 0;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .2s;z-index:10;max-height:85vh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.4)}
+.sheet.open{transform:none}
+.sheet h2{margin:0 0 8px;font-size:19px}
+button.icon{width:48px;height:48px;min-height:48px;padding:0;display:inline-flex;align-items:center;justify-content:center;position:relative;flex:none}
+button.icon svg{width:26px;height:26px}
+#btnDev.ok{background:rgba(60,207,110,.18);color:#3ccf6e}
+#btnDev.wait{background:rgba(245,165,36,.18);color:#f5a524}
+.badge{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--red);display:none}
+.badge.on{display:block}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));background:#2c2428;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;z-index:20;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#toast b{font-variant-numeric:tabular-nums}
 .note{font-size:14px;opacity:.8;line-height:1.45}
 .opt{display:block;width:100%;text-align:left;margin:8px 0;background:rgba(255,255,255,.07);border:2px solid transparent;padding:10px 14px;min-height:54px}
 .opt.sel{border-color:var(--red)}
@@ -61,9 +69,6 @@ input[type=number]{width:80px;min-height:40px;margin-left:6px;border-radius:10px
 select{min-height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#2c2428;color:#fff;font:15px system-ui;padding:0 8px;margin-left:6px}
 .log{font-size:14px;font-variant-numeric:tabular-nums}
 .log div{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid rgba(255,255,255,.07)}
-#sheet2{position:fixed;inset:auto 0 0 0;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .2s;z-index:10;max-height:80vh;overflow:auto}
-#sheet2.open{transform:none}
-#sheet2 h2{margin:0 0 8px;font-size:19px}
 #tabs{align-items:center}
 #btnTurn{white-space:nowrap;margin-left:auto;min-height:32px;padding:0 12px;border-radius:999px;font-size:13px;background:rgba(255,255,255,.08)}
 body.gfull header,body.gfull #big,body.gfull #sub,body.gfull #acts,body.gfull #lapInfo,body.gfull #recInfo,body.gfull #zBar,body.gfull #zTimes,body.gfull .stats{display:none !important}
@@ -83,10 +88,10 @@ body.gfull.stale #gBig{opacity:.06}
 </head>
 <body>
 <main>
-  <header><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span><button class="ghost" id="btnDev">Watch</button></header>
+  <header><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span><button class="icon ghost" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><i class="badge" id="updBadge"></i></button><button class="icon" id="btnDev" aria-label="Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l1 3.5H8z"/><path d="M8 18l1 3.5h6l1-3.5"/><rect x="5.5" y="6" width="13" height="12" rx="3.5"/><path d="M12 9v3l2 1.5"/></svg></button></header>
   <div id="big"><span id="bpm">--</span><div id="lab"><span id="heart">♥</span><span id="unit">bpm</span><span id="zone">--</span></div></div>
   <div id="right">
-    <div id="sub">Tap Watch to connect</div>
+    <div id="sub">Tap ⌚ to connect your watch</div>
     <div id="graphBox"><div id="gBig" aria-hidden="true">--</div><div id="tabs"></div><canvas id="graph"></canvas><div class="rng"><span id="rngL">−1 min</span><span id="rng"></span><span>now</span></div></div>
     <div id="acts"><button class="ghost" id="btnLap">Lap</button><button class="ghost" id="btnRec">Recovery</button><button class="ghost" id="btnLog">Log</button></div>
     <div id="lapInfo"></div><div id="recInfo"></div>
@@ -95,13 +100,15 @@ body.gfull.stale #gBig{opacity:.06}
   </div>
 </main>
 <div id="scrim"></div>
-<div id="sheet">
+<div class="sheet" id="sheet">
   <h2>Watch</h2>
   <p class="note" id="note">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
   <div id="list"></div>
-  <div class="row"><button id="scan">Search</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="close">Close</button></div>
-  <p class="note" style="margin-top:14px">min / avg / max are for this session. The screen stays on while Pulse is open. In the background Pulse keeps receiving (see the notification) and fills in the graph when you come back.</p>
-  <h2 style="margin-top:16px">Zone alarm</h2>
+  <div class="row"><button id="scan">Search</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" data-close>Close</button></div>
+  <p class="note" style="margin-top:14px">Pulse keeps receiving in the background (see the notification; tap <b>Stop</b> there to end). The screen stays on while Pulse is open.</p>
+</div>
+<div class="sheet" id="sheetSet">
+  <h2>Zone alarm</h2>
   <div class="row" style="align-items:center"><label class="note">Too high: <select id="alHi"><option value="0">off</option><option value="2">above Z2</option><option value="3">above Z3</option><option value="4">above Z4</option></select></label>
   <label class="note">Too low: <select id="alLo"><option value="0">off</option><option value="1">below Z1</option><option value="2">below Z2</option><option value="3">below Z3</option></select></label>
   <label class="note"><input type="checkbox" id="alSnd" style="width:20px;height:20px;vertical-align:-4px"> sound</label></div>
@@ -111,15 +118,17 @@ body.gfull.stale #gBig{opacity:.06}
   <div id="zTable"></div>
   <p class="note">Zones use heart-rate reserve (Karvonen), like Garmin's %HRR: Z1 50–60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100 % of (max − resting) above resting.</p>
   <div class="upd"><span class="note" id="ver"></span><button class="ghost" id="updCheck">Check for updates</button><span class="note" id="updRes"></span></div>
+  <div class="row"><button class="ghost" data-close>Close</button></div>
 </div>
 <div id="err"></div>
 <div id="alarmFlash"></div>
-<div id="sheet2">
+<div id="toast"></div>
+<div class="sheet" id="sheet2">
   <h2>Laps</h2><div class="log" id="lapLog"></div>
   <h2 style="margin-top:16px">Recovery tests</h2>
   <p class="note">Tap <b>Recovery</b> right when you stop a hard effort. Pulse measures how many beats your heart rate drops in 60 seconds. A bigger drop means faster recovery; compare it with your own earlier tests.</p>
   <div class="log" id="recLog"></div>
-  <div class="row"><button class="ghost" id="close2">Close</button></div>
+  <div class="row"><button class="ghost" data-close>Close</button></div>
 </div>
 <script>
 {
@@ -138,10 +147,24 @@ try { HR = Cap?.isNativePlatform?.() ? (Cap.Plugins?.HeartRate || (typeof Cap.re
 let saved = store.get('dev', null), found = [], on = false, last = 0, hist = [], since = 0, sum = 0, n = 0, mn = Infinity, mx = -Infinity;
 
 const sheet = $('sheet'), scrim = $('scrim');
-const openSheet = () => { sheet.classList.add('open'); scrim.classList.add('open'); render(); };
-const closeSheet = () => { sheet.classList.remove('open'); scrim.classList.remove('open'); };
+// sheets: one open at a time; Android's back button closes it (via history) instead of leaving the app
+let openS = null;
+function showS(el){
+  if (openS && openS !== el) openS.classList.remove('open');
+  if (!openS) history.pushState({sheet: 1}, '');
+  openS = el; el.classList.add('open'); scrim.classList.add('open');
+}
+function hideS(fromBack){
+  if (!openS) return;
+  openS.classList.remove('open'); scrim.classList.remove('open'); openS = null;
+  if (!fromBack && history.state?.sheet) history.back();
+}
+addEventListener('popstate', () => hideS(true));
+document.addEventListener('click', e => { if (e.target.closest('[data-close]')) hideS(); });
+const openSheet = () => { showS(sheet); if (on && saved) $('note').textContent = `Connected to ${saved.name}. Tap another device to switch, or Disconnect.`; else $('note').innerHTML = 'On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.'; render(); };
+const closeSheet = () => hideS();
 const esc = t => String(t).replace(/[<&]/g, '');
-const sub = (t, cls) => { $('sub').textContent = t; if (cls !== undefined) $('dot').className = 'dot ' + cls; };
+const sub = (t, cls) => { $('sub').textContent = t; if (cls !== undefined){ $('dot').className = 'dot ' + cls; $('btnDev').className = 'icon ' + (cls || (on ? 'ghost' : '')); } };
 
 function render(){
   $('stop').style.display = on ? '' : 'none';
@@ -152,6 +175,7 @@ function render(){
 async function connect(d){
   if (!HR) return;
   try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); showErr(e.message || String(e)); return; }
+  $('toast').style.display = 'none';
   saved = d; store.set('dev', d); on = true; since = Date.now(); hist = []; zt = [0,0,0,0,0,0]; lastT = 0; laps = [{t0: since, sum: 0, n: 0, max: 0}]; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
@@ -204,6 +228,7 @@ if (HR){
       return;
     }
     if (!on) return;
+    if (d.state === 'off') { endSession(); return; }
     const m = {connecting:['Connecting…','wait'], connected:['Waiting for heart rate…','wait'], lost:['Connection lost, reconnecting…','wait'],
       btoff:['Bluetooth is off','' ], noservice:['This device sends no heart rate','']};
     if (m[d.state]) sub(...m[d.state]);
@@ -290,16 +315,24 @@ function draw(){
   if (!pts.length){ $('rng').textContent = ''; return; }
   // fill + line, coloured per zone
   cx.lineWidth = (win > 300000 ? 2.5 : 4) * dpr; cx.lineJoin = cx.lineCap = 'round';
+  // one path per run of the same zone, so joins stay smooth; a gap > 10 s breaks the line
+  let runZ = -1, open = false;
   for (let i = 1; i < pts.length; i++){
-    const [t0, b0] = pts[i-1], [t1, b1] = pts[i];
-    if (t1 - t0 > 10000) continue;
-    cx.strokeStyle = zColor(zoneOf(b1)); cx.beginPath(); cx.moveTo(x(t0), y(b0)); cx.lineTo(x(t1), y(b1)); cx.stroke();
+    const [t0, b0] = pts[i-1], [t1, b1] = pts[i], z = zoneOf(b1);
+    if (t1 - t0 > 10000){ if (open) cx.stroke(); open = false; runZ = -1; continue; }
+    if (z !== runZ || !open){ if (open) cx.stroke(); cx.strokeStyle = zColor(z); cx.beginPath(); cx.moveTo(x(t0), y(b0)); runZ = z; open = true; }
+    cx.lineTo(x(t1), y(b1));
   }
+  if (open) cx.stroke();
+  // live dot at the newest point
+  const lp = pts[pts.length - 1];
+  if (now - lp[0] < 5000){ cx.fillStyle = zColor(zoneOf(lp[1])); cx.beginPath(); cx.arc(x(lp[0]), y(lp[1]), 4.5 * dpr, 0, 7); cx.fill(); }
   const v = pts.map(p => p[1]);
   $('rng').textContent = `${Math.min(...v)}–${Math.max(...v)} bpm · avg ${Math.round(v.reduce((a, b) => a + b, 0) / v.length)}`;
 }
 setInterval(() => {
   const st = on && last && Date.now() - last > 5000; if (st) $('big').classList.add('stale'); document.body.classList.toggle('stale', !!st);
+  if (st && /^(Live|No data)/.test($('sub').textContent)) sub(`No data for ${Math.round((Date.now() - last) / 1000)} s – is Broadcast Heart Rate still on?`, 'wait');
   if (on){ const s = Math.floor((Date.now() - since) / 1000); $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   zoneBar(); lapInfo(); recTick();
   $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
@@ -310,8 +343,23 @@ addEventListener('resize', draw);
 $('btnDev').onclick = () => { openSheet(); if (!on) scan(); };
 $('scan').onclick = () => scan(false);
 $('scanAll').onclick = () => scan(true);
-$('close').onclick = closeSheet; scrim.onclick = closeSheet;
-$('stop').onclick = async () => { await HR?.disconnect(); on = false; $('dev').textContent = 'No watch connected'; $('bpm').textContent = '--'; sub('Disconnected', ''); closeSheet(); };
+scrim.onclick = () => hideS();
+function endSession(){
+  if (!on) return;
+  on = false; rec = null; $('btnRec').textContent = 'Recovery'; $('recInfo').textContent = ''; $('lapInfo').textContent = '';
+  $('dev').textContent = saved ? saved.name + ' (disconnected)' : 'No watch connected'; $('bpm').textContent = '--';
+  document.body.classList.remove('stale'); $('big').classList.remove('stale');
+  const zp = $('zone'); zp.textContent = '--'; zp.style.cssText = ''; $('heart').style.color = ''; $('gBig').textContent = '';
+  sub('Disconnected. Tap ⌚ to reconnect', '');
+  const dur = Date.now() - since;
+  if (n && dur > 60000){
+    const zs = [1,2,3,4,5].filter(z => zt[z] > 0).map(z => `<span style="color:${zColor(z)}">${ZONES[z-1].n} ${fmtD(zt[z])}</span>`).join(' · ');
+    toast(`Session <b>${fmtD(dur)}</b> · avg <b>${Math.round(sum / n)}</b> · max <b>${mx}</b> · min <b>${mn}</b>` + (laps.length > 1 ? ` · ${laps.length} laps` : '') + (zs ? '<br>' + zs : ''), 15000);
+  }
+}
+function toast(html, ms){ const t = $('toast'); t.innerHTML = html; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', ms || 5000); }
+$('toast').onclick = () => $('toast').style.display = 'none';
+$('stop').onclick = async () => { try { await HR?.disconnect(); } catch (e) {} endSession(); closeSheet(); };
 $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan(); connect(d); };
 
 // ---------- laps ----------
@@ -360,10 +408,8 @@ function renderLog(){
   $('lapLog').innerHTML = list.length ? '<div style="opacity:.6"><span>#</span><span>time</span><span>avg</span><span>max</span></div>' + list.reverse().map(l => `<div><span>${l.i}</span><span>${fmtD(l.t1 - l.t0)}</span><span>${l.n ? Math.round(l.sum / l.n) : '--'}</span><span>${l.n ? l.max : '--'}</span></div>`).join('') : '<p class="note">No laps yet. Tap Lap to start a new one.</p>';
   $('recLog').innerHTML = recLog.length ? recLog.map(r => `<div><span>${new Date(r.t).toLocaleString([], {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}</span><span>${r.b0} → ${r.b1}</span><b>−${r.drop}</b></div>`).join('') : '<p class="note">No tests yet.</p>';
 }
-const sheet2 = $('sheet2');
-$('btnLog').onclick = () => { renderLog(); sheet2.classList.add('open'); scrim.classList.add('open'); };
-$('close2').onclick = () => { sheet2.classList.remove('open'); scrim.classList.remove('open'); };
-scrim.addEventListener('click', () => sheet2.classList.remove('open'));
+$('btnLog').onclick = () => { renderLog(); showS($('sheet2')); };
+$('btnSet').onclick = () => showS($('sheetSet'));
 
 // ---------- zone alarm (runs natively, so it also works with the screen off) ----------
 let alHi = store.get('alHi', 0), alLo = store.get('alLo', 0), alSnd = store.get('alSnd', true);
@@ -392,7 +438,7 @@ async function checkUpdate(quiet){
     if (rel && rel.n > BUILD){
       const url = `https://github.com/zonnestralen/trailmap/releases/download/pulse-${rel.n}/Pulse.apk`;
       $('updRes').innerHTML = `Build ${rel.n} is available. <a href="${url}" target="_blank" rel="noopener">Download</a>`;
-      if (quiet) $('btnDev').textContent = 'Watch •';
+      $('updBadge').classList.add('on');
     } else if (!quiet) $('updRes').textContent = 'You have the newest version.';
   }catch(e){ if (!quiet) $('updRes').textContent = 'Could not check: ' + e.message; }
 }

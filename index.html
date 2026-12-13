@@ -1452,6 +1452,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   HR.addListener('state', d => {
     const m = {scanning:'Searching…', scanstop: found.length ? 'Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?',
       connecting:'connecting…', connected:'bpm', lost:'reconnecting…', btoff:'Bluetooth off', noservice:'no heart rate on this device'};
+    if (d.state === 'off' && on) { on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; return; } // Stop in the notification
     if (d.state.startsWith('scan')) { $('hrNote').textContent = m[d.state] || ('Search failed (' + d.state + ')'); }
     else if (m[d.state] && on) sub(m[d.state]);
   });
