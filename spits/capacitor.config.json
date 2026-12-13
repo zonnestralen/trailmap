@@ -1,6 +1,6 @@
 {
   "appId": "io.github.zonnestralen.spits",
-  "appName": "Spits",
+  "appName": "SpitsTracker",
   "webDir": "www",
   "backgroundColor": "#0b0b0c",
   "android": { "allowMixedContent": false }

@@ -173,13 +173,13 @@ public class SpitsWidget extends AppWidgetProvider {
         long at = p.getLong("at", 0);
 
         if (p.getString("config", null) == null) {
-            v.setTextViewText(R.id.w_label, "Spits");
+            v.setTextViewText(R.id.w_label, "SpitsTracker");
             v.setTextViewText(R.id.w_delay, "–");
             v.setTextColor(R.id.w_delay, GREY);
-            v.setTextViewText(R.id.w_detail, "Open Spits to set up");
+            v.setTextViewText(R.id.w_detail, "Open SpitsTracker to set up");
             v.setTextViewText(R.id.w_time, "");
         } else if (at == 0) {
-            v.setTextViewText(R.id.w_label, "Spits");
+            v.setTextViewText(R.id.w_label, "SpitsTracker");
             v.setTextViewText(R.id.w_delay, "–");
             v.setTextColor(R.id.w_delay, GREY);
             v.setTextViewText(R.id.w_detail, busy ? "Loading…" : message(err));
@@ -245,7 +245,7 @@ public class SpitsWidget extends AppWidgetProvider {
     static String message(String err) {
         if (err == null) return "";
         switch (err) {
-            case "setup": return "Open Spits to set up";
+            case "setup": return "Open SpitsTracker to set up";
             case "key": return "API key refused";
             case "limit": return "Daily limit hit";
             case "offline": return "No connection";

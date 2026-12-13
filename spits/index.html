@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0c">
-<title>Spits</title>
+<title>SpitsTracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -35,7 +35,7 @@ header h1{font-size:28px;letter-spacing:-.01em}
 #dir{margin-top:8px}
 </style>
 <header>
-  <h1>Spits</h1>
+  <h1>SpitsTracker</h1>
   <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </header>
 <div class="seg" id="rt" role="group" aria-label="Route">
@@ -118,7 +118,7 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 <h2>Leave later?</h2>
 <div id="laterBox" class="card"><div id="later" class="cols"></div></div>
 <div id="laterNote"></div>
-<footer>Traffic data: TomTom · Long-press your home screen to add the Spits widget</footer>
+<footer>Traffic data: TomTom · Long-press your home screen to add the SpitsTracker widget</footer>
 
 <style>
 dialog{border:1px solid var(--hair);border-radius:24px;background:var(--bg);color:var(--ink);padding:22px 18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
@@ -150,7 +150,7 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
     <div id="setMsg"></div>
-    <div class="upd"><span id="ver">Spits build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
+    <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
     <div id="updResult" class="hint"></div>
     <div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div>
   </form>

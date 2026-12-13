@@ -2,7 +2,7 @@
 import sys
 p = sys.argv[1]
 m = open(p).read()
-receiver = '''        <receiver android:name=".SpitsWidget" android:exported="false" android:label="Spits">
+receiver = '''        <receiver android:name=".SpitsWidget" android:exported="false" android:label="SpitsTracker">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

@@ -84,7 +84,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: spits-${{ github.run_number }}
-          name: Spits build ${{ github.run_number }}
-          body: "Install Spits.apk on your Android phone. Live heart rate from your watch."
+          name: SpitsTracker build ${{ github.run_number }}
+          body: "Install Spits.apk on your Android phone (SpitsTracker): live traffic delay and route comparison for your commute, with a home-screen widget."
           files: spits/Spits.apk
           make_latest: false

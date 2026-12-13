@@ -12,7 +12,7 @@
         android:id="@+id/w_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Spits"
+        android:text="SpitsTracker"
         android:textColor="#9A9A9A"
         android:textSize="13sp"
         android:textStyle="bold" />
@@ -32,7 +32,7 @@
         android:id="@+id/w_detail"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Open Spits to set up"
+        android:text="Open SpitsTracker to set up"
         android:textColor="#F2F2F2"
         android:textSize="14sp"
         android:maxLines="1" />
