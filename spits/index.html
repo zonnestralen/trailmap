@@ -76,18 +76,23 @@ h2{font-size:20px;margin:24px 0 8px;font-stretch:112%;font-weight:800}
 .jam .d{font-size:22px;font-weight:800;font-stretch:112%}
 .jam .w{font-size:14px;color:var(--mute)}
 #jams .none{color:var(--mute)}
-.row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;align-items:center;padding:6px 0}
-.row .bar{height:22px;background:var(--soft);position:relative}
-.row .bar i{position:absolute;inset:0 auto 0 0;background:var(--line)}
-.row .bar i.hi{background:var(--red)}
-.row .t{font-weight:600}.row .v{text-align:right;font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:4px;align-items:end;padding-top:8px}
+.col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.col .v{font-weight:700;font-size:14px;font-stretch:112%}
+.col .bar{width:100%;height:150px;display:flex;align-items:flex-end;background:var(--soft)}
+.col .bar i{display:block;width:100%;background:var(--line)}
+.col .bar i.hi{background:var(--red)}.col .bar i.best{background:var(--ok)}
+.col .t{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
+.col.now .t{color:var(--ink)}
+#laterNote{font-size:13px;color:var(--mute);margin-top:8px}
 #alt{color:var(--mute);font-size:15px;margin-top:8px}
 </style>
 <h2>On the route</h2>
 <div id="jams"><div class="none">–</div></div>
 <div id="alt"></div>
 <h2>Leave later?</h2>
-<div id="later"><div class="row"><span class="t">–</span></div></div>
+<div id="later" class="cols"></div>
+<div id="laterNote"></div>
 <p style="color:var(--mute);font-size:13px;margin-top:28px">Traffic data: TomTom · Long-press your home screen to add the Spits widget.</p>
 
 <style>
@@ -195,8 +200,9 @@ async function load(){
   try{
     const now=new Date();
     const main=getJSON(routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=1'));
-    const offs=[15,30,45,60];
-    const laterP=offs.map(o=>getJSON(routeUrl(a,b,'&departAt='+encodeURIComponent(isoLocal(new Date(now.getTime()+o*60000))))).then(j=>({o,s:j.routes[0].summary})).catch(()=>({o,s:null})));
+    const slots=[],q=new Date(now);q.setSeconds(0,0);q.setMinutes(Math.floor(q.getMinutes()/15)*15+15);
+    for(let t=q.getTime();t<=now.getTime()+120*60000;t+=15*60000)slots.push(new Date(t));
+    const laterP=slots.map(t=>getJSON(routeUrl(a,b,'&departAt='+encodeURIComponent(isoLocal(t)))).then(j=>({t,s:j.routes[0].summary})).catch(()=>({t,s:null})));
     const j=await main;
     const r=j.routes[0],s=r.summary;
     paintMain(s,now);
@@ -204,7 +210,7 @@ async function load(){
     $('alt').textContent=alt?`Alternative route: ${fmtDur(alt.summary.travelTimeInSeconds)} (${(alt.summary.lengthInMeters/1000).toFixed(0)} km, ${alt.summary.travelTimeInSeconds<s.travelTimeInSeconds?'faster':(alt.summary.travelTimeInSeconds-s.travelTimeInSeconds)<120?'about the same':'slower'})`:'';
     await paintJams(r);
     const later=await Promise.all(laterP);
-    paintLater([{o:0,s},...later]);
+    paintLater([{t:null,s},...later]);
     last=Date.now();msg('');
     S.cache={d,r:S.route,s,at:last};store.set(S);
   }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
@@ -234,14 +240,18 @@ async function paintJams(r){
   $('jams').innerHTML=rows.join('');
 }
 function paintLater(list){
-  const ok=list.filter(x=>x.s);if(!ok.length){$('later').innerHTML='';return}
-  const max=Math.max(...ok.map(x=>x.s.travelTimeInSeconds)),min=Math.min(...ok.map(x=>x.s.travelTimeInSeconds));
-  const now=Date.now();
+  const ok=list.filter(x=>x.s);if(!ok.length){$('later').innerHTML='';$('laterNote').textContent='';return}
+  const tt=x=>x.s.travelTimeInSeconds,max=Math.max(...ok.map(tt)),min=Math.min(...ok.map(tt));
+  const best=ok.find(x=>tt(x)===min);
+  $('later').style.setProperty('--n',list.length);
   $('later').innerHTML=list.map(x=>{
-    const t=x.o?hhmm(new Date(now+x.o*60000)):'Now';
-    if(!x.s)return `<div class="row"><span class="t">${t}</span><span class="bar"></span><span class="v">–</span></div>`;
-    const v=x.s.travelTimeInSeconds,w=Math.max(8,v/max*100);
-    return `<div class="row"><span class="t">${t}</span><span class="bar"><i class="${v>min+300?'hi':''}" style="width:${w}%"></i></span><span class="v">${mins(v)} min</span></div>`}).join('');
+    const t=x.t?hhmm(x.t):'Now';
+    if(!x.s)return `<div class="col${x.t?'':' now'}"><span class="v">–</span><span class="bar"></span><span class="t">${t}</span></div>`;
+    const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+300?'hi':'';
+    return `<div class="col${x.t?'':' now'}"><span class="v">${mins(v)}</span><span class="bar"><i class="${c}" style="height:${h}%"></i></span><span class="t">${t}</span></div>`}).join('');
+  const nowV=tt(list[0]||{s:{travelTimeInSeconds:min}});
+  $('laterNote').textContent=max-min<120?'Minutes of driving per departure time. No real difference in the next two hours.':
+    `Minutes of driving per departure time. Quickest: leave ${best.t?'at '+hhmm(best.t):'now'} (${mins(min)} min${best.t&&list[0].s?`, ${mins(nowV-min)} min less than now`:''}).`;
 }
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
