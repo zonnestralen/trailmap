@@ -62,6 +62,8 @@ footer a{color:var(--acc)}
   <div class="status" id="status"></div>
   <ol id="list"></ol>
   <footer>
+    <button id="export">Exporteer alles naar Excel</button><span id="expRes"></span>
+    <span style="flex-basis:100%;height:0"></span>
     <span id="ver"></span>
     <button id="updCheck">Controleer op updates<span class="badge" id="updBadge"></span></button>
     <span id="updRes"></span>
@@ -75,13 +77,14 @@ footer a{color:var(--acc)}
   <button class="chip" id="pclose" style="align-self:flex-end">Sluiten</button>
 </div></div>
 <script src="leaflet.js"></script>
+<script src="xlsx.mini.min.js"></script>
 <script>
 {
 const BUILD = parseInt('__BUILD__', 10) || 0;
 const $ = id => document.getElementById(id);
 const Cap = window.Capacitor;
 const plugin = n => { try { return Cap?.isNativePlatform?.() ? (Cap.registerPlugin ? Cap.registerPlugin(n) : Cap.Plugins?.[n]) : null } catch(e){ return null } };
-const HTTPN = plugin('CapacitorHttp');
+const HTTPN = plugin('CapacitorHttp'), FS = plugin('Filesystem'), SHARE = plugin('Share');
 const store = { get:(k,d)=>{ try{ const v=localStorage.getItem('en_'+k); return v==null?d:JSON.parse(v) }catch(e){ return d } }, set:(k,v)=>{ try{ localStorage.setItem('en_'+k, JSON.stringify(v)) }catch(e){} } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -122,7 +125,21 @@ const SEED = [
 let items = store.get('items', null);
 if (!items){ items = {}; SEED.forEach(s => items[s.id] = {...s, seen:Date.now()}); }
 Object.values(items).forEach(i => { if (!i.prec && typeof i.lat === 'number' && !i.manual) i.prec = 'town'; });
-const save = () => store.set('items', items);
+// all items are kept: in a file in the app's own storage (no size limit) and, as a fallback, in localStorage
+const FILE = 'nieuws-items.json';
+let writing = Promise.resolve(); let fileLoaded = false;
+const save = () => {
+  store.set('items', items);
+  if (FS && fileLoaded) writing = writing.then(() => FS.writeFile({path:FILE, directory:'DATA', encoding:'utf8', data:JSON.stringify(items)})).catch(e => { $('status').textContent = 'Opslaan mislukt: ' + (e?.message || e); });
+};
+async function loadFile(){
+  if (!FS) return;
+  try { const r = await FS.readFile({path:FILE, directory:'DATA', encoding:'utf8'}); const o = JSON.parse(r.data);
+    let n = 0; for (const k in o) if (!items[k]){ items[k] = o[k]; n++; }
+    if (n) render();
+  } catch(e){ /* first run: no file yet */ }
+  fileLoaded = true; save();
+}
 const lastOpen = store.get('lastOpen', 0);
 
 // ---------- map ----------
@@ -160,7 +177,7 @@ function render(){
     const m = L.circleMarker([i.lat+off[0], i.lng+off[1]], {radius:exact ? 9 : 7, color:'#fff', weight:2, fillColor:col, fillOpacity:exact ? 1 : .75})
       .bindPopup(`<b>${esc(i.title)}</b><br>${exact ? esc(i.street) + ', ' : ''}${esc(i.place || '')} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}`).on('click', () => pick(i.id, false));
     m.addTo(layer); marks[i.id] = m; });
-  $('status').textContent = v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${Object.keys(marks).length} op de kaart` : 'Geen berichten voor dit filter.';
+  const tot = Object.keys(items).length; $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${Object.keys(marks).length} op de kaart` : 'Geen berichten voor dit filter.') + ` · ${tot} opgeslagen`;
   $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
     return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}"><span class="dot" style="background:var(${c[1]})"></span><div>
       <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}</h2>
@@ -276,9 +293,6 @@ async function refresh(manual){
   $('upd').textContent = 'Straten opzoeken…';
   const streetTodo = Object.values(items).filter(i => !i.manual && !i.geoTried).slice(0, 20);
   for (const it of streetTodo){ it.geoTried = true; await locateStreet(it, findStreet(it.title + '. ' + (it.summary || ''), false) || it.artStreet); }
-  // keep a year, max 400 items
-  const cut = Date.now() - 365 * 864e5;
-  Object.values(items).sort((a, b) => pd(b.date) - pd(a.date)).forEach((i, n) => { if (n >= 400 || pd(i.date) < cut) delete items[i.id]; });
   save(); store.set('fetched', Date.now());
   busy = false; $('refresh').classList.remove('spin'); stamp();
   if (errs.length === feeds.length) $('upd').textContent = 'Ophalen mislukt (' + errs.join('; ') + ')';
@@ -287,6 +301,39 @@ async function refresh(manual){
 }
 function stamp(){ const t = store.get('fetched', 0); $('upd').textContent = t ? 'Bijgewerkt ' + new Date(t).toLocaleString('nl-NL', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : 'Nog niet bijgewerkt'; }
 $('refresh').onclick = () => refresh(true);
+
+// ---------- export to Excel (all stored items, regardless of filter) ----------
+async function exportXlsx(){
+  const all = Object.values(items).sort((a, b) => pd(b.date) - pd(a.date));
+  if (!all.length){ $('expRes').textContent = 'Nog geen berichten.'; return; }
+  $('expRes').textContent = 'Bestand maken…';
+  try {
+    const rows = all.map(i => ({
+      'Datum': pd(i.date), 'Titel': i.title || '', 'Samenvatting': i.summary || '', 'Categorie': (CATS[i.cat] || CATS.organisatie)[0],
+      'Plaats': i.place || '', 'Straat': i.prec === 'street' ? (i.street || '') : '', 'Nauwkeurigheid': i.prec === 'street' ? 'straat' : i.place ? 'plaats' : 'regiobreed',
+      'Breedtegraad': typeof i.lat === 'number' ? +i.lat.toFixed(5) : '', 'Lengtegraad': typeof i.lng === 'number' ? +i.lng.toFixed(5) : '',
+      'Bron': i.source || '', 'Link': i.url || '', 'Opgehaald op': i.seen ? new Date(i.seen) : '', 'Handmatig aangepast': i.manual ? 'ja' : ''
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows, {cellDates:true, dateNF:'yyyy-mm-dd'});
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    for (let r = 1; r <= range.e.r; r++){
+      const d = ws[XLSX.utils.encode_cell({r, c:0})]; if (d) d.z = 'yyyy-mm-dd';
+      const f = ws[XLSX.utils.encode_cell({r, c:11})]; if (f && f.t === 'd') f.z = 'yyyy-mm-dd hh:mm';
+      const l = ws[XLSX.utils.encode_cell({r, c:10})]; if (l && /^https?:\/\//.test(l.v)) l.l = {Target:l.v};
+    }
+    ws['!cols'] = [12, 60, 70, 14, 18, 24, 14, 12, 12, 20, 50, 17, 10].map(w => ({wch:w}));
+    ws['!autofilter'] = {ref: ws['!ref']};
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Nieuws');
+    const name = `Evides nieuws ${ymd(new Date())}.xlsx`;
+    if (FS && SHARE){
+      const b64 = XLSX.write(wb, {type:'base64', bookType:'xlsx'});
+      const r = await FS.writeFile({path:name, data:b64, directory:'CACHE'});
+      $('expRes').textContent = `${all.length} berichten geëxporteerd.`;
+      await SHARE.share({title:name, url:r.uri, dialogTitle:'Excel-bestand delen of opslaan'});
+    } else { XLSX.writeFile(wb, name); $('expRes').textContent = `${all.length} berichten geëxporteerd.`; }
+  } catch(e){ if (!/cancel/i.test(e?.message || '')) $('expRes').textContent = 'Export mislukt: ' + (e?.message || e); }
+}
+$('export').onclick = exportXlsx;
 
 // ---------- app updates (releases tagged nieuws-N in the TrailMap repo) ----------
 $('ver').textContent = BUILD ? 'Evides Nieuws build ' + BUILD : 'Evides Nieuws (dev)';
@@ -304,7 +351,7 @@ async function checkUpdate(quiet){
 $('updCheck').onclick = () => { $('updRes').textContent = 'Controleren…'; checkUpdate(false); };
 
 // ---------- start ----------
-chips(); render(); stamp();
+chips(); render(); stamp(); loadFile();
 store.set('lastOpen', Date.now());
 if (Date.now() - store.get('fetched', 0) > 15 * 60e3) setTimeout(() => refresh(false), 600);
 setTimeout(() => checkUpdate(true), 3000);

@@ -32,13 +32,13 @@ jobs:
       - name: Collect web files
         run: |
           mkdir -p www
-          cp index.html icon-192.png ../leaflet.js ../leaflet.css www/
+          cp index.html icon-192.png xlsx.mini.min.js ../leaflet.js ../leaflet.css www/
           sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
 
       - name: Install Capacitor
         run: |
           npm init -y >/dev/null
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
 
       - name: Create Android project
         run: |
