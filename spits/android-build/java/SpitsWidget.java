@@ -1,0 +1,185 @@
+package io.github.zonnestralen.spits;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import android.widget.RemoteViews;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+import org.json.JSONObject;
+
+/**
+ * Home-screen widget: live traffic delay on the commute, straight from TomTom.
+ * Refreshes about every 15 minutes while the phone is awake (inexact, non-waking alarm),
+ * when tapped on the refresh time, and whenever the app saves new settings.
+ * Direction follows the clock: before noon home → work, after noon work → home.
+ */
+public class SpitsWidget extends AppWidgetProvider {
+    static final String PREFS = "spits";
+    static final String ACTION_REFRESH = "io.github.zonnestralen.spits.REFRESH";
+
+    static final int GREEN = 0xFF4CD07D, AMBER = 0xFFFFB020, RED = 0xFFE4002B, GREY = 0xFF9A9A9A;
+
+    static void requestRefresh(Context c) {
+        c.sendBroadcast(new Intent(c, SpitsWidget.class).setAction(ACTION_REFRESH));
+    }
+
+    static PendingIntent refreshIntent(Context c) {
+        Intent i = new Intent(c, SpitsWidget.class).setAction(ACTION_REFRESH);
+        return PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void schedule(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
+                AlarmManager.INTERVAL_FIFTEEN_MINUTES, refreshIntent(c));
+    }
+
+    static boolean hasWidgets(Context c) {
+        int[] ids = AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, SpitsWidget.class));
+        return ids != null && ids.length > 0;
+    }
+
+    @Override
+    public void onEnabled(Context c) { schedule(c); }
+
+    @Override
+    public void onDisabled(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(refreshIntent(c));
+    }
+
+    @Override
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        schedule(c);
+        render(c, true);
+        fetch(c, goAsync());
+    }
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        super.onReceive(c, i);
+        if (ACTION_REFRESH.equals(i.getAction())) {
+            if (!hasWidgets(c)) return;
+            render(c, true);
+            fetch(c, goAsync());
+        }
+    }
+
+    /** Runs the TomTom call off the main thread, stores the result, redraws. */
+    static void fetch(final Context c, final PendingResult pr) {
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            try {
+                String raw = p.getString("config", null);
+                if (raw == null) { p.edit().putString("err", "setup").apply(); return; }
+                JSONObject cfg = new JSONObject(raw);
+                boolean toWork = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 12;
+                JSONObject a = cfg.getJSONObject(toWork ? "home" : "work");
+                JSONObject b = cfg.getJSONObject(toWork ? "work" : "home");
+                String url = "https://api.tomtom.com/routing/1/calculateRoute/"
+                        + a.getDouble("lat") + "," + a.getDouble("lon") + ":"
+                        + b.getDouble("lat") + "," + b.getDouble("lon")
+                        + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&key="
+                        + URLEncoder.encode(cfg.getString("key"), "UTF-8");
+                HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+                h.setConnectTimeout(15000);
+                h.setReadTimeout(20000);
+                int code = h.getResponseCode();
+                if (code != 200) {
+                    h.disconnect();
+                    p.edit().putString("err", code == 403 || code == 401 ? "key" : code == 429 ? "limit" : "http " + code).apply();
+                    return;
+                }
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                h.disconnect();
+                JSONObject s = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0).getJSONObject("summary");
+                long now = System.currentTimeMillis();
+                p.edit()
+                        .putInt("delay", s.optInt("trafficDelayInSeconds", 0))
+                        .putInt("travel", s.optInt("travelTimeInSeconds", 0))
+                        .putInt("usual", s.optInt("historicTrafficTravelTimeInSeconds", 0))
+                        .putLong("at", now)
+                        .putBoolean("toWork", toWork)
+                        .putString("to", toWork ? "work" : "home")
+                        .remove("err")
+                        .apply();
+            } catch (Exception e) {
+                p.edit().putString("err", "offline").apply();
+            } finally {
+                render(app, false);
+                if (pr != null) pr.finish();
+            }
+        }).start();
+    }
+
+    static void render(Context c, boolean busy) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.spits_widget);
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.getDefault());
+        String err = p.getString("err", null);
+        long at = p.getLong("at", 0);
+
+        if (p.getString("config", null) == null) {
+            v.setTextViewText(R.id.w_label, "Spits");
+            v.setTextViewText(R.id.w_delay, "–");
+            v.setTextColor(R.id.w_delay, GREY);
+            v.setTextViewText(R.id.w_detail, "Open Spits to set up");
+            v.setTextViewText(R.id.w_time, "");
+        } else if (at == 0) {
+            v.setTextViewText(R.id.w_label, "Spits");
+            v.setTextViewText(R.id.w_delay, "–");
+            v.setTextColor(R.id.w_delay, GREY);
+            v.setTextViewText(R.id.w_detail, busy ? "Loading…" : message(err));
+            v.setTextViewText(R.id.w_time, "↻");
+        } else {
+            int dm = Math.round(p.getInt("delay", 0) / 60f);
+            int tm = Math.round(p.getInt("travel", 0) / 60f);
+            boolean toWork = p.getBoolean("toWork", true);
+            v.setTextViewText(R.id.w_label, toWork ? "To work" : "To home");
+            v.setTextViewText(R.id.w_delay, "+" + dm + " min");
+            v.setTextColor(R.id.w_delay, dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
+            long arrive = System.currentTimeMillis() + p.getInt("travel", 0) * 1000L;
+            v.setTextViewText(R.id.w_detail, tm + " min · arrive " + hm.format(new Date(arrive)));
+            String t = busy ? "updating…" : (err != null ? message(err) + " · " : "") + hm.format(new Date(at)) + "  ↻";
+            v.setTextViewText(R.id.w_time, t);
+        }
+
+        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        v.setOnClickPendingIntent(R.id.w_root,
+                PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        v.setOnClickPendingIntent(R.id.w_time, refreshIntent(c));
+        AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, SpitsWidget.class), v);
+    }
+
+    static String message(String err) {
+        if (err == null) return "";
+        switch (err) {
+            case "setup": return "Open Spits to set up";
+            case "key": return "API key refused";
+            case "limit": return "Daily limit hit";
+            case "offline": return "No connection";
+            default: return err;
+        }
+    }
+}

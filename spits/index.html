@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e0e0e">
+<title>Spits</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#111,#f2f2f2);--soft:light-dark(#efefef,#1c1c1c);--red:#e4002b;--amber:light-dark(#b36b00,#ffb020);--ok:light-dark(#1f7a3a,#4cd07d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+h1,.big{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:2px solid var(--line);background:none;padding:0 14px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:6px solid var(--line);padding-top:12px}
+header h1{font-size:32px}
+#dir{display:flex;margin:16px 0 0;border:2px solid var(--line)}
+#dir button{flex:1;border:0}
+#dir button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+</style>
+<header>
+  <h1>Spits</h1>
+  <button id="gear" aria-label="Settings">Settings</button>
+</header>
+<div id="dir" role="group" aria-label="Direction">
+  <button id="toWork" aria-pressed="true">To work</button>
+  <button id="toHome" aria-pressed="false">To home</button>
+</div>
+
+<style>
+#hero{padding:28px 0 20px;border-bottom:2px solid var(--line)}
+#hero .lab{color:var(--mute);font-weight:600}
+#delay{font-size:clamp(88px,30vw,168px);letter-spacing:-.02em}
+#delay small{font-size:.32em;font-weight:800;margin-left:.15em}
+#verdict{font-size:22px;font-weight:600;margin-top:6px}
+.ok{color:var(--ok)}.warn{color:var(--amber)}.bad{color:var(--red)}
+#facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:2px solid var(--line)}
+#facts div{font-size:13px;color:var(--mute)}
+#facts b{display:block;font-size:24px;color:var(--ink);font-stretch:112%;font-weight:800}
+#stamp{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;color:var(--mute);font-size:14px}
+#msg{padding:12px;background:var(--soft);border-left:6px solid var(--red);margin-top:16px;display:none}
+</style>
+<section id="hero" aria-live="polite">
+  <div class="lab" id="routeLab">Leiderdorp → work</div>
+  <div class="big" id="delay">–</div>
+  <div id="verdict">Loading…</div>
+</section>
+<div id="facts">
+  <div>Travel time<b id="fTime">–</b></div>
+  <div>Arrive at<b id="fArr">–</b></div>
+  <div>Usual / empty<b id="fUsual">–</b></div>
+</div>
+<div id="stamp"><span id="when">Not updated yet</span><button id="refresh">Refresh</button></div>
+<div id="msg" role="alert"></div>
+
+<style>
+h2{font-size:20px;margin:24px 0 8px;font-stretch:112%;font-weight:800}
+.jam{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--soft)}
+.jam .d{font-size:22px;font-weight:800;font-stretch:112%}
+.jam .w{font-size:14px;color:var(--mute)}
+#jams .none{color:var(--mute)}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;align-items:center;padding:6px 0}
+.row .bar{height:22px;background:var(--soft);position:relative}
+.row .bar i{position:absolute;inset:0 auto 0 0;background:var(--line)}
+.row .bar i.hi{background:var(--red)}
+.row .t{font-weight:600}.row .v{text-align:right;font-weight:600}
+#alt{color:var(--mute);font-size:15px;margin-top:8px}
+</style>
+<h2>On the route</h2>
+<div id="jams"><div class="none">–</div></div>
+<div id="alt"></div>
+<h2>Leave later?</h2>
+<div id="later"><div class="row"><span class="t">–</span></div></div>
+<p style="color:var(--mute);font-size:13px;margin-top:28px">Traffic data: TomTom · Spits build __BUILD__ · Long-press your home screen to add the Spits widget.</p>
+
+<style>
+dialog{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:#0008}
+label{display:block;font-weight:600;margin-top:14px}
+label input{display:block;width:100%;margin-top:4px;min-height:44px;font-size:16px;padding:8px;border:2px solid var(--line);background:var(--bg)}
+.hint{font-size:13px;color:var(--mute);margin-top:4px}
+.acts{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+.acts .pri{background:var(--line);color:var(--bg)}
+#setMsg{font-size:14px;margin-top:10px;min-height:1.5em}
+</style>
+<dialog id="dlg">
+  <h1 style="font-size:28px">Settings</h1>
+  <form id="frm">
+    <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
+    <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
+    <label>Home<input id="sHome" required></label>
+    <label>Work<input id="sWork" required></label>
+    <div class="hint">Street + town is enough. Checked against TomTom when you save.</div>
+    <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
+    <div id="setMsg"></div>
+    <div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div>
+  </form>
+</dialog>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='spits.v1';
+const store={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}},set(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}};
+let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',every:5,homePos:null,workPos:null,homeName:'',workName:'',dir:null},store.get());
+const API='https://api.tomtom.com';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mins=s=>Math.round(s/60);
+const fmtDur=s=>{const m=mins(s);return m<60?m+' min':Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')};
+const hhmm=d=>d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+const pad=n=>String(n).padStart(2,'0');
+const isoLocal=d=>{const o=-d.getTimezoneOffset(),s=o>=0?'+':'-',a=Math.abs(o);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00${s}${pad(a/60|0)}:${pad(a%60)}`};
+const dist=(a,b)=>{const R=6371e3,r=Math.PI/180,dl=(b.latitude-a.latitude)*r,dn=(b.longitude-a.longitude)*r;const h=Math.sin(dl/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const short=n=>String(n||'').split(',')[0];
+
+function dir(){return S.dir||(new Date().getHours()<12?'work':'home')}
+function setDir(d){S.dir=d;store.set(S);paintDir();load()}
+function paintDir(){const d=dir();$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
+  const from=d==='work'?short(S.homeName||S.home):short(S.workName||S.work),to=d==='work'?'work':'home';$('routeLab').textContent=`${from} → ${to}`}
+
+function msg(t){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none'}
+
+const Cap=window.Capacitor;
+const plugin=n=>{try{return Cap?.isNativePlatform?.()?(Cap.registerPlugin?Cap.registerPlugin(n):Cap.Plugins?.[n]):null}catch(e){return null}};
+const HTTPN=plugin('CapacitorHttp'),NATIVE=plugin('Spits');
+function check(status){
+  if(status===403||status===401)throw new Error('TomTom refused the API key. Check it in Settings.');
+  if(status===429)throw new Error('Daily TomTom limit reached. It resets tomorrow.');
+  if(status>=400)throw new Error('TomTom answered '+status+'.');
+}
+async function getJSON(url){
+  let r;
+  try{r=await fetch(url)}catch(e){
+    if(HTTPN){try{const n=await HTTPN.request({url,method:'GET',responseType:'json'});check(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}catch(e2){if(/TomTom/.test(e2.message))throw e2}}
+    throw new Error('No connection to TomTom. Check your signal'+(NATIVE?'.':', or open this page over https if your browser blocks local files.'))}
+  check(r.status);
+  return r.json();
+}
+function toWidget(refresh){
+  if(!NATIVE||!S.key||!S.homePos||!S.workPos)return;
+  const cfg={key:S.key,home:S.homePos,work:S.workPos,homeName:short(S.homeName||S.home),workName:short(S.workName||S.work)};
+  try{NATIVE.save({config:JSON.stringify(cfg),refresh:!!refresh}).catch(()=>{})}catch(e){}
+}
+async function geocode(q){
+  const j=await getJSON(`${API}/search/2/geocode/${encodeURIComponent(q)}.json?key=${encodeURIComponent(S.key)}&countrySet=NL,BE&limit=1&language=nl-NL`);
+  const x=j.results&&j.results[0];if(!x)throw new Error(`Could not find “${q}”.`);
+  return{pos:{lat:x.position.lat,lon:x.position.lon},name:x.address.freeformAddress};
+}
+function routeUrl(a,b,extra){return `${API}/routing/1/calculateRoute/${a.lat},${a.lon}:${b.lat},${b.lon}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all${extra}`}
+
+async function where(p){
+  try{const j=await getJSON(`${API}/search/2/reverseGeocode/${p.latitude},${p.longitude}.json?key=${encodeURIComponent(S.key)}&language=nl-NL&returnRoadUse=true`);
+    const a=(j.addresses[0]||{}).address||{};const road=(a.routeNumbers||[]).join('/')||a.street||a.streetName||'';const town=a.municipalitySubdivision||a.municipality||'';
+    return[road,town].filter(Boolean).join(', ')||'Unknown spot'}catch(e){return'Location unavailable'}
+}
+
+const CAUSE={JAM:'Jam',ROAD_WORK:'Roadworks',ROAD_CLOSURE:'Road closed',OTHER:'Slow traffic'};
+let busy=false,last=0;
+async function load(){
+  paintDir();
+  if(!S.key||!S.homePos||!S.workPos){msg('');$('delay').textContent='–';$('verdict').textContent='Add your TomTom key and addresses in Settings.';openSettings();return}
+  if(busy)return;busy=true;$('refresh').disabled=true;$('verdict').textContent=last?$('verdict').textContent:'Loading…';
+  const d=dir(),a=d==='work'?S.homePos:S.workPos,b=d==='work'?S.workPos:S.homePos;
+  try{
+    const now=new Date();
+    const main=getJSON(routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=1'));
+    const offs=[15,30,45,60];
+    const laterP=offs.map(o=>getJSON(routeUrl(a,b,'&departAt='+encodeURIComponent(isoLocal(new Date(now.getTime()+o*60000))))).then(j=>({o,s:j.routes[0].summary})).catch(()=>({o,s:null})));
+    const j=await main;
+    const r=j.routes[0],s=r.summary;
+    paintMain(s,now);
+    const alt=j.routes[1];
+    $('alt').textContent=alt?`Alternative route: ${fmtDur(alt.summary.travelTimeInSeconds)} (${(alt.summary.lengthInMeters/1000).toFixed(0)} km, ${alt.summary.travelTimeInSeconds<s.travelTimeInSeconds?'faster':(alt.summary.travelTimeInSeconds-s.travelTimeInSeconds)<120?'about the same':'slower'})`:'';
+    await paintJams(r);
+    const later=await Promise.all(laterP);
+    paintLater([{o:0,s},...later]);
+    last=Date.now();msg('');
+    S.cache={d,s,at:last};store.set(S);
+  }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
+  finally{busy=false;$('refresh').disabled=false;stamp()}
+}
+function paintMain(s,now){
+  const dm=mins(s.trafficDelayInSeconds||0);
+  $('delay').innerHTML=`+${dm}<small>min</small>`;
+  const cls=dm<5?'ok':dm<15?'warn':'bad';
+  $('delay').className='big '+cls;
+  $('verdict').className=cls;
+  $('verdict').textContent=dm<1?'Clear road':dm<5?'Minor delay':dm<15?'Busy':dm<30?'Heavy traffic':'Gridlock';
+  $('fTime').textContent=fmtDur(s.travelTimeInSeconds);
+  $('fArr').textContent=hhmm(new Date(now.getTime()+s.travelTimeInSeconds*1000));
+  const u=s.historicTrafficTravelTimeInSeconds,f=s.noTrafficTravelTimeInSeconds;
+  $('fUsual').textContent=(u?mins(u):'–')+' / '+(f?mins(f):'–');
+}
+async function paintJams(r){
+  const pts=(r.legs||[]).flatMap(l=>l.points||[]);
+  const secs=(r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=30).sort((x,y)=>y.delayInSeconds-x.delayInSeconds).slice(0,5);
+  if(!secs.length){$('jams').innerHTML='<div class="none">No jams or incidents on your route.</div>';return}
+  const rows=await Promise.all(secs.map(async x=>{
+    let len=0;for(let i=x.startPointIndex;i<x.endPointIndex&&i+1<pts.length;i++)len+=dist(pts[i],pts[i+1]);
+    const at=pts[x.startPointIndex]?await where(pts[x.startPointIndex]):'';
+    const sp=x.effectiveSpeedInKmh?`, ${x.effectiveSpeedInKmh} km/h`:'';
+    return `<div class="jam"><div class="d">+${mins(x.delayInSeconds)}′</div><div><b>${esc(CAUSE[x.simpleCategory]||'Slow traffic')}</b> · ${esc(at)}<div class="w">${(len/1000).toFixed(1)} km${esc(sp)}</div></div></div>`}));
+  $('jams').innerHTML=rows.join('');
+}
+function paintLater(list){
+  const ok=list.filter(x=>x.s);if(!ok.length){$('later').innerHTML='';return}
+  const max=Math.max(...ok.map(x=>x.s.travelTimeInSeconds)),min=Math.min(...ok.map(x=>x.s.travelTimeInSeconds));
+  const now=Date.now();
+  $('later').innerHTML=list.map(x=>{
+    const t=x.o?hhmm(new Date(now+x.o*60000)):'Now';
+    if(!x.s)return `<div class="row"><span class="t">${t}</span><span class="bar"></span><span class="v">–</span></div>`;
+    const v=x.s.travelTimeInSeconds,w=Math.max(8,v/max*100);
+    return `<div class="row"><span class="t">${t}</span><span class="bar"><i class="${v>min+300?'hi':''}" style="width:${w}%"></i></span><span class="v">${mins(v)} min</span></div>`}).join('');
+}
+function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
+
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
+$('frm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),every=Math.min(60,Math.max(2,+$('sEvery').value||5));
+  const old={...S};S.key=key;S.every=every;
+  try{
+    $('setMsg').textContent='Checking addresses…';
+    if(home!==old.home||!S.homePos||key!==old.key){const g=await geocode(home);S.homePos=g.pos;S.homeName=g.name}
+    if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
+    S.home=home;S.work=work;store.set(S);toWidget(true);
+    $('setMsg').textContent=`Home: ${S.homeName} · Work: ${S.workName}`;
+    setTimeout(()=>{$('dlg').close();timer();load()},900);
+  }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
+});
+$('cancel').addEventListener('click',()=>$('dlg').close());
+$('gear').addEventListener('click',openSettings);
+$('refresh').addEventListener('click',load);
+$('toWork').addEventListener('click',()=>setDir('work'));
+$('toHome').addEventListener('click',()=>setDir('home'));
+
+let tick=null;
+function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilityState==='visible')load()},S.every*60000)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>60000)load()});
+setInterval(stamp,30000);
+
+S.dir=null;toWidget(false);
+if(S.cache&&S.cache.s&&S.cache.d===dir()){paintMain(S.cache.s,new Date(S.cache.at));last=S.cache.at;stamp()}
+timer();load();
+}
+</script>
+</body>
+</html>

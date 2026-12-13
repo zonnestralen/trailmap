@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.zonnestralen.spits",
+  "appName": "Spits",
+  "webDir": "www",
+  "backgroundColor": "#0e0e0e",
+  "android": { "allowMixedContent": false }
+}

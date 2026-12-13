@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - 'pulse/**'
       - '.github/workflows/pulse.yml'
+      - 'spits/**'
+      - '.github/workflows/spits.yml'
   workflow_dispatch:
 
 permissions:
