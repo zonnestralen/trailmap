@@ -3,19 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0e0e0e">
+<meta name="theme-color" content="#0b0b0c">
 <title>Spits</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#111,#f2f2f2);--soft:light-dark(#efefef,#1c1c1c);--red:#e4002b;--amber:light-dark(#b36b00,#ffb020);--ok:light-dark(#1f7a3a,#4cd07d)}
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f1,#0b0b0c);--card:light-dark(#fff,#161618);--ink:light-dark(#141414,#f3f3f1);--mute:light-dark(#76766f,#8e8e93);--hair:light-dark(#e6e6e1,#262629);--track:light-dark(#efefeb,#1f1f22);--barn:light-dark(#d6d6cf,#3a3a3f);--red:light-dark(#d7002a,#ff3b5c);--amber:light-dark(#b86e00,#ffb340);--ok:light-dark(#1d8a45,#3ddc84)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
-main{max-width:560px;margin:0 auto}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+main{max-width:540px;margin:0 auto}
 h1,.big{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
 button,input{font:inherit;color:inherit}
-button{min-height:44px;border:2px solid var(--line);background:none;padding:0 14px;cursor:pointer;font-weight:600}
-button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button{min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:0 16px;cursor:pointer;font-weight:600}
+button:active{transform:scale(.98)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -23,16 +26,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 <main>
 
 <style>
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:6px solid var(--line);padding-top:12px}
-header h1{font-size:32px}
-.seg{display:flex;margin:16px 0 0;border:2px solid var(--line)}
-.seg button{flex:1;border:0}
-.seg button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 2px}
+header h1{font-size:28px;letter-spacing:-.01em}
+#gear{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
+.seg{display:flex;gap:4px;margin:12px 0 0;padding:4px;background:var(--track);border-radius:14px}
+.seg button{flex:1;border:0;background:none;border-radius:10px;color:var(--mute);min-height:40px;transition:background .15s,color .15s}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 #dir{margin-top:8px}
 </style>
 <header>
   <h1>Spits</h1>
-  <button id="gear" aria-label="Settings" style="width:44px;padding:0;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </header>
 <div class="seg" id="rt" role="group" aria-label="Route">
   <button id="r1" aria-pressed="true">Evides</button>
@@ -44,74 +48,84 @@ header h1{font-size:32px}
 </div>
 
 <style>
-#hero{padding:28px 0 20px;border-bottom:2px solid var(--line)}
-#hero .lab{color:var(--mute);font-weight:600}
-#delay{font-size:clamp(88px,30vw,168px);letter-spacing:-.02em}
-#delay small{font-size:.32em;font-weight:800;margin-left:.15em}
-#verdict{font-size:22px;font-weight:600;margin-top:6px}
+#hero{margin-top:16px;padding:20px 20px 4px}
+#hero .lab{color:var(--mute);font-size:14px;font-weight:600}
+#delay{font-size:clamp(80px,26vw,140px);letter-spacing:-.03em;margin-top:2px}
+#delay small{font-size:.28em;font-weight:700;margin-left:.12em;letter-spacing:0;color:var(--mute)}
+#verdict{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;margin-top:4px}
+#verdict::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
 .ok{color:var(--ok)}.warn{color:var(--amber)}.bad{color:var(--red)}
-#facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:2px solid var(--line)}
-#facts div{font-size:13px;color:var(--mute)}
-#facts b{display:block;font-size:24px;color:var(--ink);font-stretch:112%;font-weight:800}
-#stamp{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;color:var(--mute);font-size:14px}
-#msg{padding:12px;background:var(--soft);border-left:6px solid var(--red);margin-top:16px;display:none}
+#facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;padding:14px 0 16px;border-top:1px solid var(--hair)}
+#facts div{font-size:12px;color:var(--mute);font-weight:600}
+#facts b{display:block;font-size:22px;color:var(--ink);font-stretch:112%;font-weight:800;margin-top:2px}
+#stamp{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px 0;color:var(--mute);font-size:13px}
+#refresh{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
+#refresh:disabled svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#msg{padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--red);border-radius:12px;margin-top:12px;display:none;font-size:15px}
 </style>
-<section id="hero" aria-live="polite">
+<section id="hero" class="card" aria-live="polite">
   <div class="lab" id="routeLab">Leiderdorp → work</div>
   <div class="big" id="delay">–</div>
   <div id="verdict">Loading…</div>
+  <div id="facts">
+    <div>Travel time<b id="fTime">–</b></div>
+    <div>Arrive at<b id="fArr">–</b></div>
+    <div>Usual / empty<b id="fUsual">–</b></div>
+  </div>
 </section>
-<div id="facts">
-  <div>Travel time<b id="fTime">–</b></div>
-  <div>Arrive at<b id="fArr">–</b></div>
-  <div>Usual / empty<b id="fUsual">–</b></div>
-</div>
-<div id="stamp"><span id="when">Not updated yet</span><button id="refresh">Refresh</button></div>
+<div id="stamp"><span id="when">Not updated yet</span><button id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
 <div id="msg" role="alert"></div>
 <div id="updBanner"></div>
 
 <style>
-h2{font-size:20px;margin:24px 0 8px;font-stretch:112%;font-weight:800}
-.jam{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--soft)}
-.jam .d{font-size:22px;font-weight:800;font-stretch:112%}
-.jam .w{font-size:14px;color:var(--mute)}
-#jams .none{color:var(--mute)}
-.cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:4px;align-items:end;padding-top:8px}
-.col{display:flex;flex-direction:column;align-items:center;gap:4px}
-.col .v{font-weight:700;font-size:14px;font-stretch:112%}
-.col .bar{width:100%;height:150px;display:flex;align-items:flex-end;background:var(--soft)}
-.col .bar i{display:block;width:100%;background:var(--line)}
-.col .bar i.hi{background:var(--red)}.col .bar i.best{background:var(--ok)}
-.col .t{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
-.col.now .t{color:var(--ink)}
-#laterNote{font-size:13px;color:var(--mute);margin-top:8px}
-#alt{color:var(--mute);font-size:15px;margin-top:8px}
+h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
+#jams{padding:4px 16px}
+.jam{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
+.jam:first-child{border-top:0}
+.jam .d{min-width:56px;text-align:center;font-size:16px;font-weight:800;font-stretch:112%;padding:6px 8px;border-radius:10px;color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
+.jam .d.r{color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}
+.jam .w{font-size:13px;color:var(--mute)}
+#jams .none{color:var(--mute);padding:10px 0}
+#alt{color:var(--mute);font-size:14px;margin:8px 4px 0}
+#laterBox{padding:16px 12px 12px}
+.cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:5px;align-items:end}
+.col{display:flex;flex-direction:column;align-items:center;gap:6px}
+.col .v{font-weight:700;font-size:13px;font-stretch:112%}
+.col .bar{width:100%;height:140px;display:flex;align-items:flex-end}
+.col .bar i{display:block;width:100%;border-radius:7px;background:var(--barn)}
+.col .bar i.hi{background:color-mix(in srgb,var(--red) 80%,transparent)}
+.col .bar i.best{background:var(--ok)}
+.col .t{font-size:11px;color:var(--mute);font-weight:600;white-space:nowrap}
+.col.now .t,.col.now .v{color:var(--ink)}.col.now .t{font-weight:800}
+#laterNote{font-size:13px;color:var(--mute);margin:12px 4px 0}
+footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 </style>
 <h2>On the route</h2>
-<div id="jams"><div class="none">–</div></div>
+<div id="jams" class="card"><div class="none">–</div></div>
 <div id="alt"></div>
 <h2>Leave later?</h2>
-<div id="later" class="cols"></div>
+<div id="laterBox" class="card"><div id="later" class="cols"></div></div>
 <div id="laterNote"></div>
-<p style="color:var(--mute);font-size:13px;margin-top:28px">Traffic data: TomTom · Long-press your home screen to add the Spits widget.</p>
+<footer>Traffic data: TomTom · Long-press your home screen to add the Spits widget</footer>
 
 <style>
-dialog{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
-dialog::backdrop{background:#0008}
-label{display:block;font-weight:600;margin-top:14px}
-label input{display:block;width:100%;margin-top:4px;min-height:44px;font-size:16px;padding:8px;border:2px solid var(--line);background:var(--bg)}
-.hint{font-size:13px;color:var(--mute);margin-top:4px}
-.acts{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
-.acts .pri{background:var(--line);color:var(--bg)}
-#setMsg{font-size:14px;margin-top:10px;min-height:1.5em}
+dialog{border:1px solid var(--hair);border-radius:24px;background:var(--bg);color:var(--ink);padding:22px 18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:14px}
+label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink)}
+.hint{font-size:12px;color:var(--mute);margin-top:6px}
+.acts{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.acts button{flex:1}
+.acts .pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#setMsg{font-size:13px;margin-top:10px;min-height:1.4em}
 .pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,5fr);gap:10px}
-.upd{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:2px solid var(--line);margin-top:18px;padding-top:14px;font-weight:600}
-#updResult a{color:var(--red);font-weight:600}
-#updBanner{display:none;margin-top:16px;padding:12px;border:2px solid var(--red);font-weight:600}
-#updBanner a{color:var(--red)}
+.upd{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--hair);margin-top:16px;padding-top:14px;font-size:14px;font-weight:600;color:var(--mute)}
+#updResult a,#updBanner a{color:var(--red);font-weight:700}
+#updBanner{display:none;margin-top:12px;padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--ok);border-radius:12px;font-size:15px}
 </style>
 <dialog id="dlg">
-  <h1 style="font-size:28px">Settings</h1>
+  <h1 style="font-size:24px">Settings</h1>
   <form id="frm">
     <label>Home<input id="sHome" required></label>
     <div class="pair"><label>Route 1<input id="sN1" required maxlength="14"></label><label>Address<input id="sWork" required></label></div>
@@ -236,7 +250,7 @@ async function paintJams(r){
     let len=0;for(let i=x.startPointIndex;i<x.endPointIndex&&i+1<pts.length;i++)len+=dist(pts[i],pts[i+1]);
     const at=pts[x.startPointIndex]?await where(pts[x.startPointIndex]):'';
     const sp=x.effectiveSpeedInKmh?`, ${x.effectiveSpeedInKmh} km/h`:'';
-    return `<div class="jam"><div class="d">+${mins(x.delayInSeconds)}′</div><div><b>${esc(CAUSE[x.simpleCategory]||'Slow traffic')}</b> · ${esc(at)}<div class="w">${(len/1000).toFixed(1)} km${esc(sp)}</div></div></div>`}));
+    return `<div class="jam"><div class="d${x.delayInSeconds>=600?' r':''}">+${mins(x.delayInSeconds)}′</div><div><b>${esc(CAUSE[x.simpleCategory]||'Slow traffic')}</b> · ${esc(at)}<div class="w">${(len/1000).toFixed(1)} km${esc(sp)}</div></div></div>`}));
   $('jams').innerHTML=rows.join('');
 }
 function paintLater(list){
