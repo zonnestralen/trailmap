@@ -99,8 +99,8 @@ public class SpitsWidget extends AppWidgetProvider {
                 JSONObject a = cfg.getJSONObject(toWork ? "home" : "work");
                 JSONObject b = cfg.getJSONObject(toWork ? "work" : "home");
                 JSONArray defs = cfg.optJSONArray("routes");
-                JSONObject route = null;
-                String via = "";
+                JSONObject route = null, best = null;
+                String via = "", bestName = "";
                 int lastCode = 0;
                 int n = defs == null ? 0 : defs.length();
                 for (int k = 0; k < Math.max(1, n); k++) {
@@ -134,11 +134,19 @@ public class SpitsWidget extends AppWidgetProvider {
                     }
                     h.disconnect();
                     JSONObject cand = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
-                    if (route == null || cand.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
-                            < route.getJSONObject("summary").optInt("travelTimeInSeconds", 0)) {
-                        route = cand;
-                        via = name.isEmpty() || "TomTom".equals(name) ? mainRoads(cand) : name;
+                    String label = name.isEmpty() || "TomTom".equals(name) ? mainRoads(cand) : name;
+                    if (k == 0) { route = cand; via = label; }
+                    if (best == null || cand.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
+                            < best.getJSONObject("summary").optInt("travelTimeInSeconds", 0)) {
+                        best = cand;
+                        bestName = label;
                     }
+                }
+                if (route == null) { route = best; via = bestName; }
+                int gain = 0;
+                if (route != null && best != null && best != route) {
+                    gain = route.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
+                            - best.getJSONObject("summary").optInt("travelTimeInSeconds", 0);
                 }
                 if (route == null) {
                     p.edit().putString("err", lastCode == 403 || lastCode == 401 ? "key" : lastCode == 429 ? "limit" : "http " + lastCode).apply();
@@ -154,6 +162,8 @@ public class SpitsWidget extends AppWidgetProvider {
                         .putBoolean("toWork", toWork)
                         .putString("toName", cfg.optString("workName", "work"))
                         .putString("via", via)
+                        .putString("alt", gain >= 180 ? bestName : "")
+                        .putInt("altGain", gain)
                         .remove("err")
                         .apply();
             } catch (Exception e) {
@@ -195,7 +205,10 @@ public class SpitsWidget extends AppWidgetProvider {
             v.setTextColor(R.id.w_delay, dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
             long arrive = System.currentTimeMillis() + p.getInt("travel", 0) * 1000L;
             v.setTextViewText(R.id.w_detail, tm + " min · arrive " + hm.format(new Date(arrive)));
-            String t = busy ? "updating…" : (err != null ? message(err) + " · " : "") + hm.format(new Date(at)) + "  ↻";
+            String alt = p.getString("alt", "");
+            String t = busy ? "updating…" : (err != null ? message(err) + " · " : "")
+                    + (alt.isEmpty() ? "" : alt + " −" + Math.round(p.getInt("altGain", 0) / 60f) + " min · ")
+                    + hm.format(new Date(at)) + "  ↻";
             v.setTextViewText(R.id.w_time, t);
         }
 

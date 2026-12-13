@@ -53,6 +53,7 @@ header h1{font-size:28px;letter-spacing:-.01em}
 #delay{font-size:clamp(80px,26vw,140px);letter-spacing:-.03em;margin-top:2px}
 #delay small{font-size:.28em;font-weight:700;margin-left:.12em;letter-spacing:0;color:var(--mute)}
 #verdict{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;margin-top:4px}
+#tip{font-size:14px;font-weight:600;color:var(--ok);margin-top:6px}#tip:empty{display:none}
 #verdict::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
 .ok{color:var(--ok)}.warn{color:var(--amber)}.bad{color:var(--red)}
 #facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;padding:14px 0 16px;border-top:1px solid var(--hair)}
@@ -68,6 +69,7 @@ header h1{font-size:28px;letter-spacing:-.01em}
   <div class="lab"><span id="routeLab">Leiderdorp → work</span><span id="via"></span></div>
   <div class="big" id="delay">–</div>
   <div id="verdict">Loading…</div>
+  <div id="tip"></div>
   <div id="facts">
     <div>Travel time<b id="fTime">–</b></div>
     <div>Arrive at<b id="fArr">–</b></div>
@@ -95,6 +97,9 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 .rr .m{grid-column:1;font-size:13px;color:var(--mute);font-weight:500}
 .rr .tt{grid-row:1/3;grid-column:2;font-size:24px;font-weight:800;font-stretch:112%;text-align:right;line-height:1}
 .rr .tt small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-top:4px}
+.rk{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;background:var(--track);color:var(--mute)}
+.rr[aria-pressed=true] .rk{background:var(--ink);color:var(--bg)}
+.chip.reg{color:var(--mute);background:var(--track)}
 .chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}
 #via{color:var(--ink)}
 .col .g{font-size:10px;line-height:1.15;text-align:center;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:-3px;overflow:hidden;max-width:100%}
@@ -145,7 +150,7 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
     <div class="hint">Street + town is enough. Checked against TomTom when you save.</div>
     <label><span id="lR1">Ways home from route 1</span><textarea id="sR1" rows="4" spellcheck="false"></textarea></label>
     <label><span id="lR2">Ways home from route 2</span><textarea id="sR2" rows="3" spellcheck="false"></textarea></label>
-    <div class="hint">One route per line, written from work to home: <b>name = via / via</b>. A via is a place name (passes within 2.5 km) or lat,lon[,metres]. <b>name = auto</b> adds TomTom's own fastest. Leave empty for TomTom's alternatives.</div>
+    <div class="hint">One route per line, written from work to home: <b>name = via / via</b>. A via is a place name (passes within 2.5 km; add @1500 for a tighter circle in metres) or lat,lon[,metres]. <b>name = auto</b> adds TomTom's own fastest. The first line is your regular route: the big delay number follows it. Leave empty for TomTom's alternatives.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
@@ -162,9 +167,13 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
 const $=id=>document.getElementById(id);
 const KEY='spits.v1';
 const store={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}},set(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}};
-const DEF1='A20-A13 = Rotterdam The Hague Airport\nN210-A12 = Krimpen aan den IJssel / Gouda / Zoetermeer\nN210-N11 = Krimpen aan den IJssel / Gouda / Hazerswoude-Rijndijk\nA20-A12 = Moordrecht / Zoetermeer';
-const DEF2='Hubertustunnel = 52.1078,4.3247,400\nTomTom = auto';
+const DEF1='A20-A13 = Rotterdam The Hague Airport\nN219-A12 = Capelle aan den IJssel @1500 / Zevenhuizen @1500 / Zoetermeer\nN219-N11 = Capelle aan den IJssel @1500 / Zevenhuizen @1500 / Zwammerdam @1500\nA20-A12 = Moordrecht / Zoetermeer';
+const OLD_DEF1=['A20-A13 = Rotterdam The Hague Airport\nN210-A12 = Krimpen aan den IJssel / Gouda / Zoetermeer\nN210-N11 = Krimpen aan den IJssel / Gouda / Hazerswoude-Rijndijk\nA20-A12 = Moordrecht / Zoetermeer'];
+const DEF2='N211-A4 = Wippolderlaan, Wateringen @700\nHubertustunnel = 52.1078,4.3247,400\nTomTom = auto';
+const OLD_DEF2=['Hubertustunnel = 52.1078,4.3247,400\nTomTom = auto'];
 let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
+if(OLD_DEF1.includes(S.routes1))S.routes1=DEF1;
+if(OLD_DEF2.includes(S.routes2))S.routes2=DEF2;
 const W=()=>S.route===2?{pos:S.work2Pos,name:S.n2}:{pos:S.workPos,name:S.n1};
 const API='https://api.tomtom.com';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -236,8 +245,9 @@ function parseRoutes(t){return String(t||'').split('\n').map(l=>l.trim()).filter
 async function resolveVia(x){
   const m=/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:\s*,\s*(\d+))?$/.exec(x);
   if(m)return{lat:+m[1],lon:+m[2],r:+(m[3]||400)};
-  if(!S.geo[x]){const g=await geocode(x);S.geo[x]=g.pos;store.set(S)}
-  return{lat:S.geo[x].lat,lon:S.geo[x].lon,r:2500};
+  const at=/^(.*?)\s*@\s*(\d+)$/.exec(x),place=at?at[1]:x,r=at?+at[2]:2500;
+  if(!S.geo[place]){const g=await geocode(place);S.geo[place]=g.pos;store.set(S)}
+  return{lat:S.geo[place].lat,lon:S.geo[place].lon,r};
 }
 async function resolveRoutes(t){const list=parseRoutes(t);for(const r of list)r.pts=await Promise.all(r.via.map(resolveVia));return list}
 function routeUrlVia(a,b,pts,extra){
@@ -251,12 +261,14 @@ function paintRoutes(){
   if(!R.length){$('routes').innerHTML='';return}
   const fast=Math.min(...R.map(r=>r.s.travelTimeInSeconds));
   $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(s.trafficDelayInSeconds||0),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
-    return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n">${esc(r.name)}${s.travelTimeInSeconds===fast&&R.length>1?'<span class="chip">Fastest</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
+    return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n"><span class="rk">${i+1}</span>${esc(r.name)}${i===0&&R.length>1?'<span class="chip">Fastest</span>':''}${r.regular?'<span class="chip reg">Regular</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
   for(const b of $('routes').querySelectorAll('.rr'))b.addEventListener('click',()=>{sel=+b.dataset.i;showSel()});
 }
 async function showSel(){
   const r=R[sel];if(!r)return;
   paintMain(r.s,new Date());$('via').textContent=' · via '+r.name;paintRoutes();
+  const gain=R.length>1?r.s.travelTimeInSeconds-R[0].s.travelTimeInSeconds:0;
+  $('tip').textContent=R[0]!==r&&gain>=180?`${R[0].name} is ${mins(gain)} min faster now`:'';
   $('jamsH').textContent=R.length>1?'On '+r.name:'On the route';
   await paintJams(r.r);
 }
@@ -280,11 +292,11 @@ async function load(){
       const order=f=>d==='work'?[...f.pts].reverse():f.pts;
       const res=await Promise.all(defs.map(f=>getJSON(routeUrlVia(a,b,order(f),'&departAt=now&sectionType=traffic&instructionsType=coded')).then(j=>({f,r:j.routes[0]})).catch(e=>({f,e}))));
       const ok=res.filter(x=>x.r);if(!ok.length)throw res[0].e;
-      R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto}));
+      R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto,regular:x.f===defs[0]}));
       R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
       R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
       const bad=res.filter(x=>x.e).map(x=>x.f.name);
-      sel=0;await showSel();
+      sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();
       if(bad.length)msg('No route found for: '+bad.join(', ')+'. Check its via points in Settings.');
       if(slotCache&&slotCache.key===key&&Date.now()-slotCache.at<14*60000&&slotCache.list.length)later=slotCache.list;
       else{
@@ -309,7 +321,7 @@ async function load(){
       paintLater([{t:null,s:R[0].s,tag:R.length>1?R[0].name.split(' · ')[0]:''},...later]);
       msg('');
     }
-    const s=R[0].s;
+    const s=R[sel].s;
     toWidget(false);
     last=Date.now();
     S.cache={d,r:S.route,s,at:last};store.set(S);
