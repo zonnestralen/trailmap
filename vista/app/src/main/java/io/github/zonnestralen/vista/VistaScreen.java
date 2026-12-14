@@ -44,7 +44,7 @@ public class VistaScreen extends Screen implements SurfaceCallback, Vista.Listen
     @NonNull @Override
     public Template onGetTemplate() {
         Action next = new Action.Builder()
-                .setTitle("Next")
+                .setTitle("Zoom")
                 .setOnClickListener(vista::next)
                 .build();
         return new NavigationTemplate.Builder()

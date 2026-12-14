@@ -9,12 +9,13 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
-/** Draws the photo edge to edge (cropped to fill) with a small caption, on the car screen and the phone. */
+/** Draws the aerial photo edge to edge (cropped to fill) with a location dot and a small caption, on the car screen and the phone. */
 final class Painter {
     private final Paint img = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final Paint title = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shade = new Paint();
+    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * @param area  part of the canvas that is not covered by the car's own buttons (may be null)
@@ -31,6 +32,15 @@ final class Painter {
             float dw = b.getWidth() * scale, dh = b.getHeight() * scale;
             RectF dst = new RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f);
             c.drawBitmap(b, null, dst, img);
+
+            // You are here: the photo is centred on your location.
+            dot.setStyle(Paint.Style.FILL);
+            dot.setColor(Color.argb(90, 30, 136, 229));
+            c.drawCircle(w / 2f, h / 2f, unit * 1.6f, dot);
+            dot.setColor(Color.WHITE);
+            c.drawCircle(w / 2f, h / 2f, unit * 0.62f, dot);
+            dot.setColor(Color.rgb(30, 136, 229));
+            c.drawCircle(w / 2f, h / 2f, unit * 0.45f, dot);
 
             float boxH = unit * 4.2f;
             shade.setShader(new LinearGradient(0, h - boxH * 1.6f, 0, h, Color.TRANSPARENT,

@@ -58,7 +58,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.START);
         locBtn = button("Allow location", v -> askLocation());
-        Button next = button("Next photo", v -> vista.next());
+        Button next = button("Zoom", v -> vista.next());
         updBtn = button("Check for updates", v -> onUpdateButton());
         row.addView(locBtn);
         row.addView(next);
@@ -105,7 +105,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     }
 
     private void refreshInfo() {
-        String s = "Vista build " + BuildConfig.BUILD_NUMBER + " · a new landscape photo from near you every minute.\n";
+        String s = "Vista build " + BuildConfig.BUILD_NUMBER + " · an aerial photo of where you are, updated every minute.\n";
         if (!vista.hasLocationPermission()) {
             s += "Allow location so Vista knows where you are.";
             locBtn.setText("Allow location");
