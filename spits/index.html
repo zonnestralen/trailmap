@@ -28,6 +28,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-of
 <style>
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 2px}
 header h1{font-size:28px;letter-spacing:-.01em}
+header .hbtn{display:flex;gap:8px}
 #gear{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 .seg{display:flex;gap:4px;margin:12px 0 0;padding:4px;background:var(--track);border-radius:14px}
 .seg button{flex:1;border:0;background:none;border-radius:10px;color:var(--mute);min-height:40px;transition:background .15s,color .15s}
@@ -36,7 +37,8 @@ header h1{font-size:28px;letter-spacing:-.01em}
 </style>
 <header>
   <h1>SpitsTracker</h1>
-  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <span class="hbtn"><button id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></span>
 </header>
 <div class="seg" id="rt" role="group" aria-label="Route">
   <button id="r1" aria-pressed="true">Evides</button>
@@ -61,6 +63,7 @@ header h1{font-size:28px;letter-spacing:-.01em}
 #facts b{display:block;font-size:22px;color:var(--ink);font-stretch:112%;font-weight:800;margin-top:2px}
 #stamp{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px 0;color:var(--mute);font-size:13px}
 #refresh{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
+#refreshOld{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 #refresh:disabled svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #msg{padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--red);border-radius:12px;margin-top:12px;display:none;font-size:15px}
@@ -76,7 +79,7 @@ header h1{font-size:28px;letter-spacing:-.01em}
     <div>Usual / empty<b id="fUsual">–</b></div>
   </div>
 </section>
-<div id="stamp"><span id="when">Not updated yet</span><button id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
+<div id="stamp"><span id="when">Not updated yet</span></div>
 <div id="msg" role="alert"></div>
 <div id="updBanner"></div>
 
@@ -104,14 +107,19 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 #via{color:var(--ink)}
 .col .g{font-size:10px;line-height:1.15;text-align:center;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:-3px;overflow:hidden;max-width:100%}
 #laterBox{padding:16px 12px 12px}
-.cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:5px;align-items:end}
-.col{display:flex;flex-direction:column;align-items:center;gap:6px}
-.col .v{font-weight:700;font-size:13px;font-stretch:112%}
+.cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:2px;align-items:end}
+.col{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-width:0}
+.col .bar{position:relative}
+.col .bar i.wait{background:var(--track);animation:pulse 1.2s ease-in-out infinite}.col .bar i.gone{background:transparent;border:1px dashed var(--hair)}
+@keyframes pulse{50%{opacity:.4}}
+.dot{position:absolute;top:-2px;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ok)}
+.col.pk .bar i{outline:2px solid var(--ink);outline-offset:1px}
+.col .v{font-weight:700;font-size:12px;font-stretch:112%;height:16px;white-space:nowrap;overflow:visible}
 .col .bar{width:100%;height:140px;display:flex;align-items:flex-end}
-.col .bar i{display:block;width:100%;border-radius:7px;background:var(--barn)}
+.col .bar i{display:block;width:100%;border-radius:3px;background:var(--barn)}
 .col .bar i.hi{background:color-mix(in srgb,var(--red) 80%,transparent)}
 .col .bar i.best{background:var(--ok)}
-.col .t{font-size:11px;color:var(--mute);font-weight:600;white-space:nowrap}
+.col .t{height:14px;overflow:visible;font-size:11px;color:var(--mute);font-weight:600;white-space:nowrap}
 .col.now .t,.col.now .v{color:var(--ink)}.col.now .t{font-weight:800}
 #laterNote{font-size:13px;color:var(--mute);margin:12px 4px 0}
 footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
@@ -203,14 +211,33 @@ const plugin=n=>{try{return Cap?.isNativePlatform?.()?(Cap.registerPlugin?Cap.re
 const HTTPN=plugin('CapacitorHttp'),NATIVE=plugin('Spits');
 function check(status){
   if(status===403||status===401)throw new Error('TomTom refused the API key. Check it in Settings.');
-  if(status===429)throw new Error('Daily TomTom limit reached. It resets tomorrow.');
+  if(status===429)throw new Error('TomTom is busy or your daily limit is reached (429).');
   if(status>=400)throw new Error('TomTom answered '+status+'.');
 }
-async function getJSON(url){
+// All TomTom calls go through one queue: max 3 at a time, ~4 per second, priority for the main screen.
+const Q={hi:[],lo:[],active:0,next:0};
+function getJSON(url,prio){return new Promise((res,rej)=>{(prio==='lo'?Q.lo:Q.hi).push({url,res,rej});pump()})}
+function dropLow(){const l=Q.lo.splice(0);for(const j of l)j.rej(new Error('cancelled'))}
+function pump(){
+  while(Q.active<3&&(Q.hi.length||Q.lo.length)){
+    const job=Q.hi.shift()||Q.lo.shift(),wait=Math.max(0,Q.next-Date.now());
+    Q.active++;Q.next=Math.max(Date.now(),Q.next)+240;
+    setTimeout(async()=>{try{job.res(await rawJSON(job.url))}catch(e){job.rej(e)}finally{Q.active--;pump()}},wait);
+  }
+}
+async function rawJSON(url,retry=1){
+  try{return await rawJSON1(url)}
+  catch(e){if(retry&&/busy|timed out/.test(e.message)){await new Promise(r=>setTimeout(r,1500));return rawJSON(url,retry-1)}throw e}
+}
+async function rawJSON1(url){
   let r;
-  try{r=await fetch(url)}catch(e){
-    if(HTTPN){try{const n=await HTTPN.request({url,method:'GET',responseType:'json'});check(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}catch(e2){if(/TomTom/.test(e2.message))throw e2}}
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),15000);
+  try{r=await fetch(url,{signal:ac.signal})}catch(e){
+    clearTimeout(tm);
+    if(e.name==='AbortError')throw new Error('TomTom timed out.');
+    if(HTTPN){try{const n=await HTTPN.request({url,method:'GET',responseType:'json',connectTimeout:10000,readTimeout:15000});check(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}catch(e2){if(/TomTom/.test(e2.message))throw e2}}
     throw new Error('No connection to TomTom. Check your signal'+(NATIVE?'.':', or open this page over https if your browser blocks local files.'))}
+  clearTimeout(tm);
   check(r.status);
   return r.json();
 }
@@ -290,8 +317,8 @@ async function sampleRoads(r){
   const seq=[];
   for(const p of samples){
     let rn='';
-    try{const j=await getJSON(`${API}/search/2/reverseGeocode/${p.latitude},${p.longitude}.json?key=${encodeURIComponent(S.key)}&returnRoadUse=true&roadUse=${encodeURIComponent('["LimitedAccess","Arterial"]')}`);
-      rn=(((j.addresses||[])[0]||{}).address||{}).routeNumbers?.find(x=>/^[AN]\d+$/.test(x))||''}catch(e){if(/key|limit/i.test(e.message))return null}
+    try{const j=await getJSON(`${API}/search/2/reverseGeocode/${p.latitude},${p.longitude}.json?key=${encodeURIComponent(S.key)}&returnRoadUse=true&roadUse=${encodeURIComponent('["LimitedAccess","Arterial"]')}`,'lo');
+      rn=(((j.addresses||[])[0]||{}).address||{}).routeNumbers?.find(x=>/^[AN]\d+$/.test(x))||''}catch(e){if(/key|limit|cancelled/i.test(e.message))return null}
     if(rn&&seq[seq.length-1]!==rn)seq.push(rn);
   }
   // drop one-sample blips between the same road (e.g. A20, N209, A20 -> A20)
@@ -335,17 +362,16 @@ async function load(){
   const d=dir(),wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
   try{
     const now=new Date(),key=S.route+'|'+d;
-    const slots=[],q=new Date(now);q.setSeconds(0,0);q.setMinutes(Math.floor(q.getMinutes()/15)*15+15);
-    for(let t=q.getTime();t<=now.getTime()+120*60000;t+=15*60000)slots.push(new Date(t));
+    dropLow();
     let defs=[];
     let warn='',diag=[];
     try{defs=await resolveRoutes(S.route===2?S.routes2:S.routes1)}catch(e){warn='Via points: '+e.message+' Showing TomTom alternatives.';defs=[]}
     for(const f of defs.filter(f=>f.err))diag.push(`${f.name}: ${f.err}`);
     defs=defs.filter(f=>!f.err);
     S.resolved=S.resolved||{};S.resolved[S.route]=defs.map(f=>({name:f.name,pts:f.pts}));
-    let later,fixedDone=false;
+    const order=f=>d==='work'?[...f.pts].reverse():f.pts;
+    let fixedDone=false;
     if(defs.length){
-      const order=f=>d==='work'?[...f.pts].reverse():f.pts;
       const one=f=>{const u=routeUrlVia(a,b,order(f),'&departAt=now&sectionType=traffic');
         return getJSON(u+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(u)).then(j=>({f,r:j.routes[0]})).catch(e=>({f,e}))};
       const res=await Promise.all(defs.map(one));
@@ -353,36 +379,28 @@ async function load(){
       const ok=res.filter(x=>x.r);
       if(!ok.length){warn='None of your routes worked ('+res[0].e.message+'). Showing TomTom alternatives.';}
       else{fixedDone=true;
-      R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto,regular:!!x.f.isReg}));
-      R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
-      R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
-      const bad=[...res.filter(x=>x.e).map(x=>x.f.name),...diag.filter(d=>!/: ok/.test(d)&&!res.some(x=>d.startsWith(x.f.name+':'))).map(d=>d.split(':')[0])];
-      sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();enrichRoads(R,false);
-      if(bad.length)msg('No route found for: '+bad.join(', ')+'. Check its via points in Settings.');
-      if(slotCache&&slotCache.key===key&&Date.now()-slotCache.at<14*60000&&slotCache.list.length)later=slotCache.list;
-      else{
-        later=await Promise.all(slots.map(async t=>{
-          const rs=(await Promise.all(defs.map(f=>getJSON(routeUrlVia(a,b,order(f),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))).then(j=>({name:f.name,s:j.routes[0].summary})).catch(()=>null)))).filter(Boolean);
-          if(!rs.length)return{t,s:null};const best=rs.reduce((p,c)=>c.s.travelTimeInSeconds<p.s.travelTimeInSeconds?c:p);return{t,s:best.s,tag:best.name}}));
-        if(later.some(x=>x.s))slotCache={key,at:Date.now(),list:later};
-      }
-      later=later.filter(x=>x.t>now);
-      paintLater([{t:null,s:R[0].s,tag:R.length>1?R[0].name:''},...later]);
-      if(!bad.length)msg('');
+        R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto,regular:!!x.f.isReg}));
+        R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
+        R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
+        const bad=[...res.filter(x=>x.e).map(x=>x.f.name),...diag.filter(d=>!/: ok/.test(d)&&!res.some(x=>d.startsWith(x.f.name+':'))).map(d=>d.split(':')[0])];
+        sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();
+        msg(bad.length?'No route found for: '+bad.join(', ')+'. Check its via points in Settings.':'');
+        const regDef=defs.find(f=>f.isReg)||defs[0];
+        forecast({key,now,regName:regDef.name,
+          reg:t=>routeUrlVia(a,b,order(regDef),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),
+          alts:defs.filter(f=>f!==regDef).map(f=>({name:f.name,url:t=>routeUrlVia(a,b,order(f),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))}))});
+        enrichRoads(R,false);
       }
     }
     if(!fixedDone){
       const mainUrl=routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=2');
-      const main=getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
-      const laterP=slots.map(t=>getJSON(routeUrl(a,b,'&maxAlternatives=2&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))).then(j=>({t,rs:j.routes.map(x=>x.summary)})).catch(()=>({t,rs:null})));
-      const j=await main;
+      const j=await getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
       const names=nameRoutes(j.routes);
       R=j.routes.map((r,i)=>({r,s:r.summary,name:names[i],roads:roadsInOrder(r)})).sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
-      sel=0;await showSel();enrichRoads(R,true);
-      const tag=sm=>{const m=R.find(x=>Math.abs(x.s.lengthInMeters-sm.lengthInMeters)<=Math.max(400,.02*sm.lengthInMeters));return m?m.name.split(' · ')[0]:''};
-      later=(await Promise.all(laterP)).map(x=>{if(!x.rs||!x.rs.length)return{t:x.t,s:null};const b=x.rs.reduce((p,c)=>c.travelTimeInSeconds<p.travelTimeInSeconds?c:p);return{t:x.t,s:b,tag:tag(b)}});
-      paintLater([{t:null,s:R[0].s,tag:R.length>1?R[0].name.split(' · ')[0]:''},...later]);
+      sel=0;await showSel();
       msg(warn);
+      forecast({key:key+'|auto',now,regName:'',reg:t=>routeUrl(a,b,'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),alts:[]});
+      enrichRoads(R,true);
     }
     const s=R[sel].s;
     S.diag=(diag.length?diag.join('\n'):'TomTom alternatives (no fixed routes)')+'\n'+new Date().toLocaleString('nl-NL');store.set(S);
@@ -415,20 +433,54 @@ async function paintJams(r){
     return `<div class="jam"><div class="d${x.delayInSeconds>=600?' r':''}">+${mins(x.delayInSeconds)}′</div><div><b>${esc(CAUSE[x.simpleCategory]||'Slow traffic')}</b> · ${esc(at)}<div class="w">${(len/1000).toFixed(1)} km${esc(sp)}</div></div></div>`}));
   $('jams').innerHTML=rows.join('');
 }
-function paintLater(list){
-  const ok=list.filter(x=>x.s);if(!ok.length){$('later').innerHTML='';$('laterNote').textContent='';return}
-  const tt=x=>x.s.travelTimeInSeconds,max=Math.max(...ok.map(tt)),min=Math.min(...ok.map(tt));
-  const best=ok.find(x=>tt(x)===min);
-  $('later').style.setProperty('--n',list.length);
-  $('later').innerHTML=list.map(x=>{
-    const t=x.t?hhmm(x.t):'Now';
-    if(!x.s)return `<div class="col${x.t?'':' now'}"><span class="v">–</span><span class="bar"></span><span class="t">${t}</span></div>`;
-    const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+300?'hi':'';
-    return `<div class="col${x.t?'':' now'}"><span class="v">${mins(v)}</span><span class="bar"><i class="${c}" style="height:${h}%"></i></span><span class="t">${t}</span>${x.tag?`<span class="g">${tagHtml(x.tag)}</span>`:''}</div>`}).join('');
-  const nowV=tt(list[0]||{s:{travelTimeInSeconds:min}});
-  $('laterNote').textContent=max-min<120?'Minutes of driving per departure time, fastest route per slot. No real difference in the next two hours.':
-    `Minutes of driving per departure time, fastest route per slot. Quickest: leave ${best.t?'at '+hhmm(best.t):'now'}${best.tag?' via '+best.tag:''} (${mins(min)} min${best.t&&list[0].s?`, ${mins(nowV-min)} min less than now`:''}).`;
+// "Leave later": regular route every 5 min, alternatives every 15 min, filled in as answers arrive.
+let FC=null,fcTok=0,picked=-1;
+function forecast(o){
+  const tok=++fcTok,slots=[],q=new Date(o.now);q.setSeconds(0,0);q.setMinutes(Math.floor(q.getMinutes()/5)*5+5);
+  for(let t=q.getTime();t<=o.now.getTime()+120*60000;t+=5*60000)slots.push(t);
+  const fresh=slotCache&&slotCache.key===o.key&&Date.now()-slotCache.at<14*60000;
+  if(!fresh)slotCache={key:o.key,at:Date.now(),reg:{},alt:{}};
+  FC={slots,regName:o.regName,reg:slotCache.reg,alt:slotCache.alt,altSlots:slots.filter(t=>new Date(t).getMinutes()%15===0),hasAlts:o.alts.length>0};
+  picked=-1;paintLater();
+  let pend=0,raf=0;const repaint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(tok===fcTok)paintLater()})};
+  for(const t of slots)if(!(t in FC.reg)){pend++;getJSON(o.reg(new Date(t)),'lo').then(j=>{FC.reg[t]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.reg[t]=null}).finally(()=>{pend--;repaint()})}
+  for(const t of FC.altSlots)for(const a of o.alts){const k=t+'|'+a.name;if(k in FC.alt)continue;pend++;
+    getJSON(a.url(new Date(t)),'lo').then(j=>{FC.alt[k]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.alt[k]=null}).finally(()=>{pend--;repaint()})}
+  if(!pend)paintLater();
 }
+function bestAlt(t){
+  if(!FC||!FC.hasAlts)return null;let b=null;
+  for(const k in FC.alt){const [ts,name]=k.split('|');if(+ts===t&&FC.alt[k]&&(!b||FC.alt[k].travelTimeInSeconds<b.s.travelTimeInSeconds))b={name,s:FC.alt[k]}}
+  return b;
+}
+function paintLater(){
+  if(!FC||!R.length){$('later').innerHTML='';$('laterNote').textContent='';return}
+  const reg=R.find(x=>x.regular)||R[sel]||R[0];
+  const list=[{t:null,s:reg.s,alt:R.find(x=>x!==reg&&x.s.travelTimeInSeconds<=reg.s.travelTimeInSeconds-180)},
+    ...FC.slots.filter(t=>t>Date.now()).map(t=>({t,s:FC.reg[t],wait:!(t in FC.reg),alt:bestAlt(t)}))];
+  const ok=list.filter(x=>x.s),tt=x=>x.s.travelTimeInSeconds;
+  const max=ok.length?Math.max(...ok.map(tt)):1,min=ok.length?Math.min(...ok.map(tt)):0,best=ok.find(x=>tt(x)===min);
+  $('later').style.setProperty('--n',list.length);
+  $('later').innerHTML=list.map((x,i)=>{
+    const d=x.t?new Date(x.t):null,lbl=!d||(d.getMinutes()%15===0&&x.t-Date.now()>=10*60000),t=d?hhmm(d):'Now';
+    const altFaster=x.alt&&x.s&&tt(x.alt)<=tt(x)-180;
+    if(!x.s)return `<div class="col${x.t?'':' now'}${i===picked?' pk':''}" data-i="${i}"><span class="v">${lbl?'–':''}</span><span class="bar"><i class="${x.wait?'wait':'gone'}" style="height:30%"></i></span><span class="t">${lbl?t:''}</span></div>`;
+    const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+300?'hi':'';
+    return `<div class="col${x.t?'':' now'}${i===picked?' pk':''}" data-i="${i}"><span class="v">${lbl?mins(v):''}</span><span class="bar">${altFaster?'<b class="dot"></b>':''}<i class="${c}" style="height:${h}%"></i></span><span class="t">${lbl?t:''}</span></div>`}).join('');
+  const waiting=list.some(x=>x.wait),name=FC.regName||reg.name;
+  let note;
+  if(picked>=0&&list[picked]){
+    const x=list[picked],when=x.t?'Leave '+hhmm(new Date(x.t)):'Leave now';
+    note=x.s?`${when}: ${name} ${mins(tt(x))} min`+(x.alt?`; ${x.alt.name} ${mins(tt(x.alt))} min${tt(x.alt)<tt(x)?` (−${mins(tt(x)-tt(x.alt))})`:''}`:'')+'.':`${when}: no data.`;
+  }else if(!ok.length)note=waiting?'Calculating…':'No forecast available.';
+  else{
+    const nowV=list[0].s?tt(list[0]):min;
+    note=`${name?name+': ':''}${max-min<120?'no real difference in the next two hours':`quickest if you leave ${best.t?'at '+hhmm(new Date(best.t)):'now'} (${mins(min)} min${best.t?`, ${mins(nowV-min)} less than now`:''})`}.`
+      +(FC.hasAlts?' Green dot: an alternative is at least 3 min faster. Tap a column for details.':' Tap a column for details.')+(waiting?' Still filling in…':'');
+  }
+  $('laterNote').textContent=note;
+}
+$('later').addEventListener('click',e=>{const c=e.target.closest('.col');if(!c)return;const i=+c.dataset.i;picked=picked===i?-1:i;paintLater()});
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
 function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
