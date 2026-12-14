@@ -155,7 +155,7 @@ public class SpitsWidget extends AppWidgetProvider {
                 JSONObject s = route.getJSONObject("summary");
                 long now = System.currentTimeMillis();
                 p.edit()
-                        .putInt("delay", s.optInt("trafficDelayInSeconds", 0))
+                        .putInt("delay", Math.max(0, s.optInt("travelTimeInSeconds", 0) - s.optInt("noTrafficTravelTimeInSeconds", s.optInt("travelTimeInSeconds", 0))))
                         .putInt("travel", s.optInt("travelTimeInSeconds", 0))
                         .putInt("usual", s.optInt("historicTrafficTravelTimeInSeconds", 0))
                         .putLong("at", now)

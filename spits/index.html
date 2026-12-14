@@ -55,6 +55,7 @@ header .hbtn{display:flex;gap:8px}
 #delay{font-size:clamp(80px,26vw,140px);letter-spacing:-.03em;margin-top:2px}
 #delay small{font-size:.28em;font-weight:700;margin-left:.12em;letter-spacing:0;color:var(--mute)}
 #verdict{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;margin-top:4px}
+#extra{font-size:14px;color:var(--mute);margin-top:4px}#extra:empty{display:none}
 #tip{font-size:14px;font-weight:600;color:var(--ok);margin-top:6px}#tip:empty{display:none}
 #verdict::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
 .ok{color:var(--ok)}.warn{color:var(--amber)}.bad{color:var(--red)}
@@ -72,6 +73,7 @@ header .hbtn{display:flex;gap:8px}
   <div class="lab"><span id="routeLab">Leiderdorp → work</span><span id="via"></span></div>
   <div class="big" id="delay">–</div>
   <div id="verdict">Loading…</div>
+  <div id="extra"></div>
   <div id="tip"></div>
   <div id="facts">
     <div>Travel time<b id="fTime">–</b></div>
@@ -302,7 +304,7 @@ const tagHtml=n=>{const t=n.length>9&&!n.includes('-')?n.slice(0,6)+'…':n;retu
 function paintRoutes(){
   if(!R.length){$('routes').innerHTML='';return}
   const fast=Math.min(...R.map(r=>r.s.travelTimeInSeconds));
-  $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(s.trafficDelayInSeconds||0),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
+  $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(delayOf(s)),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
     return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n"><span class="rk">${i+1}</span>${esc(r.name)}${i===0&&R.length>1?'<span class="chip">Fastest</span>':''}${r.regular?'<span class="chip reg">Regular</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
   for(const b of $('routes').querySelectorAll('.rr'))b.addEventListener('click',()=>{sel=+b.dataset.i;showSel()});
 }
@@ -410,8 +412,12 @@ async function load(){
   }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
   finally{busy=false;$('refresh').disabled=false;stamp()}
 }
+// Delay = travel time now minus travel time on an empty road (free flow)
+const delayOf=s=>Math.max(0,(s.travelTimeInSeconds||0)-(s.noTrafficTravelTimeInSeconds||s.travelTimeInSeconds||0));
 function paintMain(s,now){
-  const dm=mins(s.trafficDelayInSeconds||0);
+  const dm=mins(delayOf(s));
+  const u=s.historicTrafficTravelTimeInSeconds,vu=u?mins(s.travelTimeInSeconds-u):null,jm=mins(s.trafficDelayInSeconds||0);
+  $('extra').textContent=[vu===null?'':vu>0?`+${vu} vs usual`:vu<0?`${vu} vs usual`.replace('-','−'):'same as usual',jm?`${jm} min in jams`:'no jams'].filter(Boolean).join(' · ');
   $('delay').innerHTML=`+${dm}<small>min</small>`;
   const cls=dm<5?'ok':dm<15?'warn':'bad';
   $('delay').className='big '+cls;
@@ -419,7 +425,7 @@ function paintMain(s,now){
   $('verdict').textContent=dm<1?'Clear road':dm<5?'Minor delay':dm<15?'Busy':dm<30?'Heavy traffic':'Gridlock';
   $('fTime').textContent=fmtDur(s.travelTimeInSeconds);
   $('fArr').textContent=hhmm(new Date(now.getTime()+s.travelTimeInSeconds*1000));
-  const u=s.historicTrafficTravelTimeInSeconds,f=s.noTrafficTravelTimeInSeconds;
+  const f=s.noTrafficTravelTimeInSeconds;
   $('fUsual').textContent=(u?mins(u):'–')+' / '+(f?mins(f):'–');
 }
 async function paintJams(r){
