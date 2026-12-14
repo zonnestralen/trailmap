@@ -436,6 +436,7 @@ $('tfSave').onclick = () => {
   $('keyRow').style.display = 'none';
   if (tfKey && pendingKeyLayer){ baseId = pendingKeyLayer; applyLayers(); openSheet(null); } else renderOpts();
 };
+map.on('zoomend', () => { if (lastPos) updateGpsBox(); });
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); updateEstimate(); });
 
 // ---------- area download ----------
@@ -1163,7 +1164,7 @@ function onPos(lat, lng, accuracy, altitude, time){
 function updateGpsBox(){
   if (!lastPos && !followPts){ gpsBox.style.display = 'none'; return; }
   let h = '';
-  if (lastPos) h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '');
+  if (lastPos) h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '') + `  z=${+map.getZoom().toFixed(1)}`;
   if (followPts){
     h += `<div class="fl">${esc(followPts.name)}: ` + (progress
       ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > (alarm || 40) ? ` · <b>${km(progress.off)} off course</b>` : ''}`
