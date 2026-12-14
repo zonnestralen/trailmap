@@ -378,7 +378,21 @@ function navPoints(r,via){
   if(via&&via.length){for(const v of via){const c={latitude:v.lat,longitude:v.lon};let b=-1,bd=Infinity;
       for(let i=0;i<P.length;i++){if(!inside(i))continue;const d=dist(P[i],c);if(d<bd){bd=d;b=i}}if(b>=0)idx.push(b)}}
   else for(const f of[1/3,2/3]){const i=cum.findIndex(x=>x>=L*f);if(i>=0)idx.push(i)}
+  idx=idx.map(i=>onStretch(r,P,cum,i));
   return[...new Set(idx)].sort((a,b)=>a-b).slice(0,3).map(i=>P[i]);
+}
+// Google snaps a stop to the nearest road, so a stop near an exit or beside a parallel road ends up on the wrong one.
+// Move each stop to the middle of a long stretch of A/N road between two manoeuvres (within 6 km), far from any junction.
+function onStretch(r,P,cum,i){
+  const ins=(r.guidance&&r.guidance.instructions)||[],L=cum[cum.length-1],segs=[];
+  for(let k=0;k+1<ins.length;k++){const a=ins[k].pointIndex,b=ins[k+1].pointIndex;if(a==null||b==null||b<=a)continue;
+    const road=(ins[k].roadNumbers||[]).some(x=>/^[AN]\d+$/.test(x));segs.push({a,b,len:cum[b]-cum[a],road})}
+  const mid=g=>{const m=(cum[g.a]+cum[g.b])/2;let j=g.a;while(j<g.b&&cum[j]<m)j++;return j};
+  const ok=g=>{const j=mid(g);return cum[j]>=2000&&cum[j]<=L-2000};
+  const own=segs.find(g=>g.a<=i&&i<=g.b);
+  if(own&&own.road&&own.len>=3000&&ok(own))return mid(own);
+  const near=segs.filter(g=>g.road&&g.len>=1500&&ok(g)&&cum[g.b]>=cum[i]-6000&&cum[g.a]<=cum[i]+6000).sort((x,y)=>y.len-x.len)[0];
+  return near?mid(near):own&&own.len>=1500&&ok(own)?mid(own):i;
 }
 function mapsUrl(x){
   const dest=dir()==='work'?(S.route===2?S.work2:S.work):S.home;

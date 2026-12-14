@@ -85,9 +85,54 @@ public class SpitsNav {
                 for (int i = 0; i < P.size(); i++) if (cum[i] >= L * f) { if (!idx.contains(i)) idx.add(i); break; }
             }
         }
-        Collections.sort(idx);
-        for (int i = 0; i < idx.size() && i < 3; i++) out.add(P.get(idx.get(i)));
+        List<Integer> moved = new ArrayList<>();
+        for (int i : idx) { int j = onStretch(route, cum, i); if (!moved.contains(j)) moved.add(j); }
+        Collections.sort(moved);
+        for (int i = 0; i < moved.size() && i < 3; i++) out.add(P.get(moved.get(i)));
         return out;
+    }
+
+    /**
+     * Google snaps a stop to the nearest road, so a stop near an exit or beside a parallel road lands on the wrong one.
+     * Moves the stop to the middle of a long A/N-road stretch between two manoeuvres (within 6 km), away from junctions.
+     */
+    static int onStretch(JSONObject route, double[] cum, int i) {
+        try {
+            JSONObject g = route.optJSONObject("guidance");
+            JSONArray ins = g == null ? null : g.optJSONArray("instructions");
+            if (ins == null) return i;
+            double L = cum[cum.length - 1];
+            int[] own = null, near = null;
+            double nearLen = 0;
+            for (int k = 0; k + 1 < ins.length(); k++) {
+                JSONObject x = ins.getJSONObject(k);
+                if (!x.has("pointIndex") || !ins.getJSONObject(k + 1).has("pointIndex")) continue;
+                int a = x.getInt("pointIndex"), b = ins.getJSONObject(k + 1).getInt("pointIndex");
+                if (b <= a || b >= cum.length) continue;
+                boolean road = false;
+                JSONArray rn = x.optJSONArray("roadNumbers");
+                for (int q = 0; rn != null && q < rn.length(); q++) if (rn.optString(q, "").matches("^[AN]\\d+$")) road = true;
+                double len = cum[b] - cum[a];
+                int m = mid(cum, a, b);
+                boolean ok = cum[m] >= 2000 && cum[m] <= L - 2000;
+                if (a <= i && i <= b && own == null) own = new int[]{a, b, road ? 1 : 0, ok ? 1 : 0};
+                if (road && ok && len >= 1500 && cum[b] >= cum[i] - 6000 && cum[a] <= cum[i] + 6000 && len > nearLen) {
+                    near = new int[]{a, b};
+                    nearLen = len;
+                }
+            }
+            if (own != null && own[2] == 1 && own[3] == 1 && cum[own[1]] - cum[own[0]] >= 3000) return mid(cum, own[0], own[1]);
+            if (near != null) return mid(cum, near[0], near[1]);
+            if (own != null && own[3] == 1 && cum[own[1]] - cum[own[0]] >= 1500) return mid(cum, own[0], own[1]);
+        } catch (Exception ignored) { }
+        return i;
+    }
+
+    static int mid(double[] cum, int a, int b) {
+        double m = (cum[a] + cum[b]) / 2;
+        int j = a;
+        while (j < b && cum[j] < m) j++;
+        return j;
     }
 
     /** Intent that opens the link in Google Maps, or in whatever handles it when Maps isn't installed. */
