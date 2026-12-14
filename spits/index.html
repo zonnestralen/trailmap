@@ -462,9 +462,9 @@ function forecast(o){
   FC={slots,regName:o.regName,reg:slotCache.reg,alt:slotCache.alt,altSlots:slots.filter(t=>new Date(t).getMinutes()%15===0),hasAlts:o.alts.length>0};
   picked=-1;paintLater();
   let pend=0,raf=0;const repaint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(tok===fcTok)paintLater()})};
-  for(const t of slots)if(!(t in FC.reg)){pend++;getJSON(o.reg(new Date(t)),'lo').then(j=>{FC.reg[t]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.reg[t]=null}).finally(()=>{pend--;repaint()})}
+  for(const t of slots)if(!(t in FC.reg)){pend++;getJSON(o.reg(new Date(t)),'lo').then(j=>{FC.reg[t]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.reg[t]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
   for(const t of FC.altSlots)for(const a of o.alts){const k=t+'|'+a.name;if(k in FC.alt)continue;pend++;
-    getJSON(a.url(new Date(t)),'lo').then(j=>{FC.alt[k]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.alt[k]=null}).finally(()=>{pend--;repaint()})}
+    getJSON(a.url(new Date(t)),'lo').then(j=>{FC.alt[k]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.alt[k]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
   if(!pend)paintLater();
 }
 function bestAlt(t){
