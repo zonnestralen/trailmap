@@ -87,7 +87,9 @@ public class SpitsWidget extends AppWidgetProvider {
     }
 
     /** Runs the TomTom call off the main thread, stores the result, redraws. */
-    static void fetch(final Context c, final PendingResult pr) {
+    static void fetch(final Context c, final PendingResult pr) { fetch(c, pr, null); }
+
+    static void fetch(final Context c, final PendingResult pr, final Runnable done) {
         final Context app = c.getApplicationContext();
         new Thread(() -> {
             SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -101,16 +103,19 @@ public class SpitsWidget extends AppWidgetProvider {
                 JSONArray defs = cfg.optJSONArray("routes");
                 JSONObject route = null, best = null;
                 String via = "", bestName = "";
+                JSONArray routePts = null, bestPts = null;
                 int lastCode = 0;
                 int n = defs == null ? 0 : defs.length();
                 for (int k = 0; k < Math.max(1, n); k++) {
                     StringBuilder locs = new StringBuilder();
                     locs.append(a.getDouble("lat")).append(",").append(a.getDouble("lon"));
                     String name = "";
+                    JSONArray ptsUsed = null;
                     if (n > 0) {
                         JSONObject def = defs.getJSONObject(k);
                         name = def.optString("name", "");
                         JSONArray pts = def.optJSONArray("via");
+                        ptsUsed = pts;
                         int m = pts == null ? 0 : pts.length();
                         for (int i = 0; i < m; i++) {
                             JSONObject pt = pts.getJSONObject(toWork ? m - 1 - i : i);
@@ -136,14 +141,15 @@ public class SpitsWidget extends AppWidgetProvider {
                     h.disconnect();
                     JSONObject cand = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
                     String label = name.isEmpty() || "TomTom".equals(name) ? mainRoads(cand) : name;
-                    if (k == 0) { route = cand; via = label; }
+                    if (k == 0) { route = cand; via = label; routePts = ptsUsed; }
                     if (best == null || cand.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
                             < best.getJSONObject("summary").optInt("travelTimeInSeconds", 0)) {
                         best = cand;
                         bestName = label;
+                        bestPts = ptsUsed;
                     }
                 }
-                if (route == null) { route = best; via = bestName; }
+                if (route == null) { route = best; via = bestName; routePts = bestPts; }
                 int gain = 0;
                 if (route != null && best != null && best != route) {
                     gain = route.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
@@ -165,12 +171,17 @@ public class SpitsWidget extends AppWidgetProvider {
                         .putString("via", via)
                         .putString("alt", gain >= 180 ? bestName : "")
                         .putInt("altGain", gain)
+                        .putString("bestName", bestName)
+                        .putInt("bestTravel", best.getJSONObject("summary").optInt("travelTimeInSeconds", 0))
+                        .putString("regNav", SpitsNav.mapsUrl(cfg, toWork, route, routePts))
+                        .putString("bestNav", SpitsNav.mapsUrl(cfg, toWork, best, bestPts))
                         .remove("err")
                         .apply();
             } catch (Exception e) {
                 p.edit().putString("err", "offline").apply();
             } finally {
                 render(app, false);
+                if (done != null) { try { done.run(); } catch (Exception ignored) { } }
                 if (pr != null) pr.finish();
             }
         }).start();

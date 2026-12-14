@@ -57,6 +57,8 @@ header .hbtn{display:flex;gap:8px}
 #verdict{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;margin-top:4px}
 #extra{font-size:14px;color:var(--mute);margin-top:4px}#extra:empty{display:none}
 #tip{font-size:14px;font-weight:600;color:var(--ok);margin-top:6px}#tip:empty{display:none}
+#nav{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:14px;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#nav[hidden]{display:none}
 #verdict::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
 .ok{color:var(--ok)}.warn{color:var(--amber)}.bad{color:var(--red)}
 #facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;padding:14px 0 16px;border-top:1px solid var(--hair)}
@@ -76,6 +78,7 @@ header .hbtn{display:flex;gap:8px}
   <div id="verdict">Loading…</div>
   <div id="extra"></div>
   <div id="tip"></div>
+  <button id="nav" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z"/></svg><span id="navTxt">Navigate</span></button>
   <div id="facts">
     <div>Travel time<b id="fTime">–</b></div>
     <div>Arrive at<b id="fArr">–</b></div>
@@ -147,6 +150,9 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
 .acts button{flex:1}
 .acts .pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #setMsg{font-size:13px;margin-top:10px;min-height:1.4em}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin-top:20px;border-top:1px solid var(--hair);padding-top:16px}
+.chk input{width:22px;height:22px;accent-color:var(--red)}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,5fr);gap:10px}
 .upd{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--hair);margin-top:16px;padding-top:14px;font-size:14px;font-weight:600;color:var(--mute)}
 #updResult a,#updBanner a{color:var(--red);font-weight:700}
@@ -165,6 +171,10 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
     <label>Leave out of descriptions<input id="sIgn" placeholder="N446" spellcheck="false"></label>
     <div class="hint">Roads to skip in route descriptions, e.g. access roads. Separate with commas.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
+    <label class="chk"><input type="checkbox" id="aOn"> Commute alert</label>
+    <div class="trio"><label>From<input id="aFrom" type="time"></label><label>Until<input id="aTo" type="time"></label><label>Faster by<input id="aGain" type="number" min="2" max="30" inputmode="numeric"></label></div>
+    <div class="hint">Weekdays. Checks every 10 minutes in the background and only notifies when something changes: an alternative is this many minutes faster, your regular route is 10+ min slower than usual, or it's back to normal. The notification has a Navigate button. About 4 TomTom calls per check.</div>
+    <div class="hint"><button type="button" id="aTest" style="min-height:36px">Check now</button> <span id="aMsg"></span></div>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
     <div class="hint" id="useSet"></div>
@@ -186,7 +196,7 @@ const DEF1='A20-A13 = Rotterdam The Hague Airport\nN219-A12 = Capelle aan den IJ
 const OLD_DEF1=['A20-A13 = Rotterdam The Hague Airport\nN210-A12 = Krimpen aan den IJssel / Gouda / Zoetermeer\nN210-N11 = Krimpen aan den IJssel / Gouda / Hazerswoude-Rijndijk\nA20-A12 = Moordrecht / Zoetermeer'];
 const DEF2='N211-A4 = Wippolderlaan, Wateringen @700\nHubertustunnel = 52.1078,4.3247,400\nTomTom = auto';
 const OLD_DEF2=['Hubertustunnel = 52.1078,4.3247,400\nTomTom = auto'];
-let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},ignore:'N446',roadCache:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null},store.get());
+let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},ignore:'N446',roadCache:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null,alert:{on:false,from:'15:30',to:'18:30',gain:5}},store.get());
 if(OLD_DEF1.includes(S.routes1))S.routes1=DEF1;
 if(OLD_DEF2.includes(S.routes2))S.routes2=DEF2;
 const W=()=>S.route===2?{pos:S.work2Pos,name:S.n2}:{pos:S.workPos,name:S.n1};
@@ -259,7 +269,7 @@ async function rawJSON1(url){
 function toWidget(refresh){
   if(!NATIVE||!S.key||!S.homePos||!W().pos)return;
   const res=(S.resolved||{})[S.route]||[];
-  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name,routes:res.map(f=>({name:f.name,via:f.pts}))};
+  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name,homeAddr:S.home,workAddr:S.route===2?S.work2:S.work,routes:res.map(f=>({name:f.name,via:f.pts}))};
   try{NATIVE.save({config:JSON.stringify(cfg),refresh:!!refresh}).catch(()=>{})}catch(e){}
 }
 async function geocode(q){
@@ -357,14 +367,49 @@ async function enrichRoads(list,rename){
     });
     if(new Set(list.map(x=>x.name)).size<list.length)list.forEach((x,i)=>x.name=before[i]);
   }
-  paintRoutes();const r=R[sel];if(r){$('via').textContent=' · via '+r.name;$('jamsH').textContent=R.length>1?'On '+r.name:'On the route'}
+  paintRoutes();const r=R[sel];if(r){$('via').textContent=' · via '+r.name;$('navTxt').textContent='Navigate via '+r.name;$('jamsH').textContent=R.length>1?'On '+r.name:'On the route'}
 }
+// Google Maps can't take TomTom's via circles, so the stops are points on the TomTom route line:
+// the spot closest to each via point, or a third and two thirds along when there are none. Same logic in SpitsNav.java.
+function navPoints(r,via){
+  const P=(r.legs||[]).flatMap(l=>l.points||[]);if(P.length<2)return[];
+  const cum=[0];for(let i=1;i<P.length;i++)cum.push(cum[i-1]+dist(P[i-1],P[i]));
+  const L=cum[cum.length-1],inside=i=>cum[i]>=2000&&cum[i]<=L-2000;let idx=[];
+  if(via&&via.length){for(const v of via){const c={latitude:v.lat,longitude:v.lon};let b=-1,bd=Infinity;
+      for(let i=0;i<P.length;i++){if(!inside(i))continue;const d=dist(P[i],c);if(d<bd){bd=d;b=i}}if(b>=0)idx.push(b)}}
+  else for(const f of[1/3,2/3]){const i=cum.findIndex(x=>x>=L*f);if(i>=0)idx.push(i)}
+  return[...new Set(idx)].sort((a,b)=>a-b).slice(0,3).map(i=>P[i]);
+}
+function mapsUrl(x){
+  const dest=dir()==='work'?(S.route===2?S.work2:S.work):S.home;
+  const wp=navPoints(x.r,x.pts).map(p=>p.latitude.toFixed(5)+','+p.longitude.toFixed(5)).join('|');
+  return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination='+encodeURIComponent(dest)+(wp?'&waypoints='+encodeURIComponent(wp):'');
+}
+function openUrl(u){if(NATIVE&&NATIVE.open)NATIVE.open({url:u}).catch(()=>{location.href=u});else window.open(u,'_blank','noopener')}
+$('nav').addEventListener('click',()=>{const x=R[sel];if(x)openUrl(mapsUrl(x))});
+function alertCfg(){const a=S.alert||{};return{on:!!a.on,from:a.from||'15:30',to:a.to||'18:30',gain:+a.gain||5,weekdays:true}}
+async function toAlert(){
+  if(!NATIVE||!NATIVE.alert)return null;
+  try{return await NATIVE.alert({config:JSON.stringify(alertCfg())})}catch(e){return null}
+}
+function alertNote(r){
+  const a=alertCfg();if(!a.on){$('aMsg').textContent='';return}
+  if(!NATIVE){$('aMsg').textContent='Alerts work in the Android app.';return}
+  if(r&&r.notifications===false){$('aMsg').textContent='Notifications are off for SpitsTracker. Allow them in Android settings.';return}
+  if(r&&r.next){const n=new Date(r.next);$('aMsg').textContent='Next check: '+n.toLocaleString('nl-NL',{weekday:'short',hour:'2-digit',minute:'2-digit'})}
+}
+$('aTest').addEventListener('click',async()=>{
+  if(!NATIVE||!NATIVE.alertTest){$('aMsg').textContent='Alerts work in the Android app.';return}
+  toWidget(false);$('aMsg').textContent='Checking… the notification follows in a few seconds.';
+  try{await NATIVE.alertTest();setTimeout(paintUse,8000)}catch(e){$('aMsg').textContent='Check failed.'}
+});
 async function showSel(){
   const r=R[sel];if(!r)return;
   paintMain(r.s,new Date());$('via').textContent=' · via '+r.name;paintRoutes();
   const gain=R.length>1?r.s.travelTimeInSeconds-R[0].s.travelTimeInSeconds:0;
   $('tip').textContent=R[0]!==r&&gain>=180?`${R[0].name} is ${mins(gain)} min faster now`:'';
   $('jamsH').textContent=R.length>1?'On '+r.name:'On the route';
+  $('navTxt').textContent='Navigate via '+r.name;$('nav').hidden=false;
   await paintJams(r.r);
 }
 const CAUSE={JAM:'Jam',ROAD_WORK:'Roadworks',ROAD_CLOSURE:'Road closed',OTHER:'Slow traffic'};
@@ -394,7 +439,7 @@ async function load(){
       const ok=res.filter(x=>x.r);
       if(!ok.length){warn='None of your routes worked ('+res[0].e.message+'). Showing TomTom alternatives.';}
       else{fixedDone=true;
-        R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto,regular:!!x.f.isReg}));
+        R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto,regular:!!x.f.isReg,pts:x.f.pts}));
         R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
         R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
         const bad=[...res.filter(x=>x.e).map(x=>x.f.name),...diag.filter(d=>!/: ok/.test(d)&&!res.some(x=>d.startsWith(x.f.name+':'))).map(d=>d.split(':')[0])];
@@ -502,7 +547,7 @@ function paintLater(){
 $('later').addEventListener('click',e=>{const c=e.target.closest('.col');if(!c)return;const i=+c.dataset.i;picked=picked===i?-1:i;paintLater()});
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open)$('dlg').showModal()}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -512,7 +557,9 @@ $('frm').addEventListener('submit',async e=>{
     if(home!==old.home||!S.homePos||key!==old.key){const g=await geocode(home);S.homePos=g.pos;S.homeName=g.name}
     if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
     if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
-    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();S.ignore=$('sIgn').value.trim().toUpperCase();slotCache=null;store.set(S);toWidget(true);paintDir();
+    S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();S.ignore=$('sIgn').value.trim().toUpperCase();slotCache=null;
+    S.alert={on:$('aOn').checked,from:$('aFrom').value||'15:30',to:$('aTo').value||'18:30',gain:Math.min(30,Math.max(2,+$('aGain').value||5))};
+    store.set(S);toWidget(true);paintDir();alertNote(await toAlert());
     $('setMsg').textContent=`Home: ${S.homeName} · ${n1}: ${S.workName} · ${n2}: ${S.work2Name}`;
     setTimeout(()=>{$('dlg').close();timer();load()},1500);
   }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
@@ -552,7 +599,7 @@ function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilit
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>60000)load()});
 setInterval(()=>{stamp();paintUse()},30000);
 
-S.dir=null;toWidget(false);
+S.dir=null;toWidget(false);toAlert();
 if(S.cache&&S.cache.s&&S.cache.d===dir()&&(S.cache.r||1)===S.route){paintMain(S.cache.s,new Date(S.cache.at));last=S.cache.at;stamp()}
 timer();load();
 }
