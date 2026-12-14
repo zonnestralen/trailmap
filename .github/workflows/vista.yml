@@ -59,3 +59,14 @@ jobs:
           body: "Install Vista.apk on your Android phone: a landscape photo from near you on the Android Auto screen, refreshed every minute."
           files: vista/Vista.apk
           make_latest: false
+
+      - name: Also publish under a fixed link (releases/download/vista/Vista.apk)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vista
+          name: Vista (always the newest build)
+          body: "Fixed download link for the newest Vista build: https://github.com/zonnestralen/trailmap/releases/download/vista/Vista.apk"
+          files: vista/Vista.apk
+          overwrite_files: true
+          make_latest: false
