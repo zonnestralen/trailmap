@@ -450,8 +450,8 @@ public class HeartRatePlugin extends Plugin {
         }
         if (contact) {
             checkAlarm(bpm, now);
-            String v; synchronized (voice) { v = voice.sample(bpm, now); }
-            if (v != null) main.post(() -> say(v));
+            final String spoken; synchronized (voice) { spoken = voice.sample(bpm, now); }
+            if (spoken != null) main.post(() -> say(spoken));
         }
         if (now - lastNote > 2000) {
             lastNote = now;
