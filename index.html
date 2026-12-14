@@ -47,6 +47,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #status b{font-weight:600}
 #recPill{display:none;color:#ffb0b2;font-weight:600}
 #gps{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));z-index:1000;background:var(--panel);padding:8px 12px;border-radius:10px;font:13px/1.45 ui-monospace,Menlo,monospace;display:none;width:fit-content;max-width:calc(100% - 88px)}
+#gps .ctr{opacity:.75}
 #gps .fl{font-family:system-ui;color:#ffd2ad}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:82vh;overflow:auto}
@@ -436,7 +437,6 @@ $('tfSave').onclick = () => {
   $('keyRow').style.display = 'none';
   if (tfKey && pendingKeyLayer){ baseId = pendingKeyLayer; applyLayers(); openSheet(null); } else renderOpts();
 };
-map.on('zoomend', () => { if (lastPos) updateGpsBox(); });
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); updateEstimate(); });
 
 // ---------- area download ----------
@@ -1162,9 +1162,9 @@ function onPos(lat, lng, accuracy, altitude, time){
   updateGpsBox();
 }
 function updateGpsBox(){
-  if (!lastPos && !followPts){ gpsBox.style.display = 'none'; return; }
   let h = '';
-  if (lastPos) h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '') + `  z=${+map.getZoom().toFixed(1)}`;
+  if (!lastPos){ const c = map.getCenter(); h += `<span class="ctr" title="map centre (no GPS fix)">✛ ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</span>  z=${+map.getZoom().toFixed(1)}`; }
+  else h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '') + `  z=${+map.getZoom().toFixed(1)}`;
   if (followPts){
     h += `<div class="fl">${esc(followPts.name)}: ` + (progress
       ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > (alarm || 40) ? ` · <b>${km(progress.off)} off course</b>` : ''}`
@@ -1173,6 +1173,8 @@ function updateGpsBox(){
   gpsBox.innerHTML = h; gpsBox.style.display = 'block';
   if (sheets.tracks.classList.contains('open')) drawProfile();
 }
+// box at the bottom: GPS position, or the map centre when there is no fix, plus the zoom level
+map.on('zoomend moveend', updateGpsBox); updateGpsBox();
 // Off-course alarm: two fixes in a row beyond the limit (and beyond GPS accuracy) -> vibrate + notification
 let alarm = store.get('alarm', 50), offState = {off:false, n:0, last:0}, toastT;
 function toast(msg, ok){ const el = $('toast'); el.textContent = msg; el.className = ok ? 'ok' : ''; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', ok ? 4000 : 9000); }
