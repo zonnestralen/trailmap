@@ -32,6 +32,7 @@ android {
                 storePassword 'android'
                 keyAlias 'androiddebugkey'
                 keyPassword 'android'
+                enableV1Signing true // so the CI's keytool check can read the certificate
             }
         }
     }
