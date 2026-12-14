@@ -56,6 +56,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .opt{min-height:48px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;font:inherit;text-align:left;padding:10px 12px}
 .opt small{display:block;opacity:.65;font-size:12px}
+.dl{display:inline-block;margin-top:3px;font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px}
+.dl.yes{background:rgba(80,200,120,.22);color:#9ff0b8}
+.dl.no{background:rgba(255,255,255,.1);color:#cfd6d2}
 .opt.sel{border-color:var(--accent);background:rgba(255,122,26,.18)}
 .chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
 .chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:0;background:rgba(255,255,255,.08);color:#fff;font:500 15px system-ui}
@@ -164,6 +167,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <div class="sheet" id="layerSheet" role="dialog" aria-label="Choose map">
   <div class="chips" id="cats"></div>
   <div class="opts" id="baseOpts"></div>
+  <p class="note"><span class="dl yes">⬇ Download</span> = you can download an area of this map for offline use. Every map can still keep the tiles you look at (Offline → While browsing).</p>
   <div id="keyRow" style="display:none">
     <p class="note">Thunderforest maps need a free API key (Hobby plan, 150,000 tiles a month). Create an account at thunderforest.com and paste the key from your dashboard. One key works for all Thunderforest maps.</p>
     <div class="row"><input type="text" id="tfKey" placeholder="Thunderforest API key" autocomplete="off" spellcheck="false"><button class="btn" id="tfSave">Save</button></div>
@@ -188,6 +192,10 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <div class="row"><button class="btn" id="dlStart">Download</button><button class="btn ghost" id="dlCancel" style="display:none">Cancel</button></div>
   <div class="bar" id="dlBar" style="display:none"><i></i></div>
   <p class="note" id="dlProgress"></p>
+
+  <div id="tfBulkRow" style="display:none"><label class="switch"><input type="checkbox" id="tfBulk"> My Thunderforest plan includes bulk downloads (Small Business plan or higher)</label>
+  <p class="note">Thunderforest's free Hobby plan forbids downloading areas in advance. Only switch this on if your paid plan allows it.</p></div>
+  <div class="row" id="dlSwitchRow" style="display:none"></div>
 
   <h2>While browsing</h2>
   <label class="switch"><input type="checkbox" id="saveViewed"> Keep every map tile I look at, for offline use</label>
@@ -287,14 +295,15 @@ const BG = plugin('BackgroundGeolocation'), FS = plugin('Filesystem'), SHARE = p
 const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
 
 // ---------- map sources ----------
-// dl:true = area download allowed (OSM, openmaps.fr and Thunderforest's free plan forbid prefetching).
+// dl:true = area download allowed (OSM, openmaps.fr, Esri, CyclOSM and Thunderforest's free plan forbid prefetching).
+// Thunderforest (key:true) allows area downloads only on Small Business plans or higher: opt-in via tfBulk.
 const CATS = [{id:'hiking', name:'Hiking'}, {id:'biking', name:'Biking'}, {id:'city', name:'City'}, {id:'sat', name:'Satellite'}];
 const osmAttr = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const tfAttr = 'Maps © <a href="https://www.thunderforest.com">Thunderforest</a>, ' + osmAttr;
 const BASES = [
-  {id:'topo', cat:'hiking', name:'OpenTopoMap', note:'Contours · downloadable', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+  {id:'topo', cat:'hiking', name:'OpenTopoMap', note:'Contours', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
   {id:'hiking', cat:'hiking', name:'Outdoor', note:'OpenHikingMap', url:'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png', max:17, attr:'© <a href="https://github.com/sletuffe/OpenHikingMap">OpenHikingMap</a> <a href="https://openmaps.fr/donate">❤ Donation</a> '+osmAttr},
-  {id:'tfout', cat:'hiking', name:'Outdoors', note:'Thunderforest', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
+  {id:'tfout', cat:'hiking', name:'Outdoors', note:'Thunderforest · hiking version of OpenCycleMap', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
   {id:'esritopo', cat:'hiking', name:'Esri Topo', note:'Shaded relief', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri'},
   {id:'cyclosm', cat:'biking', name:'CyclOSM', note:'Paths & surfaces', url:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max:20, attr:osmAttr+' | <a href="https://www.cyclosm.org">CyclOSM</a>'},
   {id:'tfcycle', cat:'biking', name:'OpenCycleMap', note:'Thunderforest', url:'https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
@@ -383,6 +392,10 @@ let baseId = store.get('base', 'topo');
 if (!baseLayers[baseId] || (BASES.find(b => b.id === baseId).key && !tfKey)) baseId = 'topo';
 let overOn = new Set(store.get('over', []));
 const baseDef = () => BASES.find(b => b.id === baseId);
+let tfBulk = store.get('tfBulk', false);
+const canDl = d => !!(d.dl || (d.key && tfBulk));
+const dlBadge = d => canDl(d) ? '<span class="dl yes">⬇ Download</span>'
+  : `<span class="dl no">✕ No download${d.key ? ' on free plan' : ''}</span>`;
 let catSel = baseDef().cat, pendingKeyLayer = null;
 
 let fade = store.get('fade', 0);
@@ -398,9 +411,9 @@ function applyLayers(){
 function renderOpts(){
   $('cats').innerHTML = CATS.map(c => `<button class="chip ${c.id===catSel?'sel':''}" data-cat="${c.id}">${c.name}${c.id===baseDef().cat?'<i>●</i>':''}</button>`).join('');
   $('baseOpts').innerHTML = BASES.filter(b => b.cat === catSel).map(b =>
-    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? b.note + ' · tap to add key' : b.note}</small></button>`).join('');
+    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? b.note + ' · tap to add key' : b.note}</small>${dlBadge(b)}</button>`).join('');
   $('overOpts').innerHTML = OVERLAYS.map(o =>
-    `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small></button>`).join('');
+    `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small><span class="dl no">✕ Not in area downloads</span></button>`).join('');
 }
 
 // ---------- sheets ----------
@@ -456,8 +469,12 @@ let job = null;
 function updateEstimate(){
   if (job) return;
   const d = baseDef();
-  if (!d.dl){
-    $('dlLayerNote').innerHTML = `<span class="warn">${esc(d.name)} doesn't allow downloading areas in advance.</span> Switch to OpenTopoMap to download, or use "keep tiles I look at" below.`;
+  $('tfBulkRow').style.display = d.key ? '' : 'none'; $('tfBulk').checked = tfBulk;
+  const alts = BASES.filter(b => canDl(b) && b.id !== d.id && (!b.key || tfKey));
+  $('dlSwitchRow').style.display = canDl(d) ? 'none' : '';
+  $('dlSwitchRow').innerHTML = alts.map(b => `<button class="btn ghost sm" data-switch="${b.id}">Switch to ${esc(b.name)}</button>`).join('');
+  if (!canDl(d)){
+    $('dlLayerNote').innerHTML = `<span class="warn">${esc(d.name)} doesn't allow downloading areas in advance.</span> Switch to a map that does, or use "keep tiles I look at" below.`;
     $('dlEstimate').textContent = ''; $('dlStart').disabled = true; return;
   }
   const [zmin, zmax] = zRange(), n = tileList(curBounds(), zmin, zmax).length;
@@ -468,9 +485,11 @@ function updateEstimate(){
   $('dlStart').disabled = n > DL_CAP || n === 0;
 }
 $('dlMax').onchange = updateEstimate;
+$('tfBulk').onchange = e => { tfBulk = e.target.checked; store.set('tfBulk', tfBulk); renderOpts(); updateEstimate(); };
+$('dlSwitchRow').onclick = e => { const id = e.target.closest('button')?.dataset.switch; if (id){ baseId = id; catSel = baseDef().cat; applyLayers(); } };
 $('dlStart').onclick = async () => {
   const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds(), tiles = tileList(bounds, zmin, zmax);
-  if (!d.dl || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
+  if (!canDl(d) || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
   job = {cancel:false};
   $('dlStart').style.display = 'none'; $('dlCancel').style.display = ''; $('dlBar').style.display = '';
   let done = 0, failed = 0, bytes = 0, i = 0;
