@@ -89,6 +89,7 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 .stats b{display:block;font-size:17px}
 .stats small{opacity:.65;font-size:12px}
 #profile{width:100%;height:120px;display:block;margin:6px 0}
+#hrProfile{width:100%;height:110px;display:block;margin:2px 0 6px}
 #recBox{background:rgba(229,72,77,.12);border-radius:12px;padding:6px 4px;margin:0 0 6px}
 #safeBox{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:1001;background:#5a1d1f;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #logBox{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,monospace;background:#0f1713;border-radius:8px;padding:8px;max-height:220px;overflow:auto;margin:6px 4px}
@@ -150,6 +151,8 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <p class="note" id="hrNote">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
   <div id="hrList"></div>
   <div class="row"><button class="btn" id="hrScan">Search</button><button class="btn ghost" id="hrStop" style="display:none">Disconnect</button><button class="btn ghost sm" id="hrClose">Close</button></div>
+  <p class="note">While connected, tracks you record get your heart rate at every point, also with the screen off. The track then shows a heart-rate graph, training load and a zone-coloured route, and Share GPX includes it.</p>
+  <div class="row" style="align-items:center"><label class="note">Max <input type="number" id="hrMaxIn" inputmode="numeric" min="100" max="230" style="width:76px"></label><label class="note">Resting <input type="number" id="hrRestIn" inputmode="numeric" min="30" max="100" style="width:76px"></label><span class="note">for the zones (same as Pulse)</span></div>
 </div>
 <button class="fab" id="btnLocate" aria-label="Show my location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
@@ -211,6 +214,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <h2 id="selName"></h2>
     <div class="stats" id="selStats"></div>
     <canvas id="profile" aria-label="Elevation profile"></canvas>
+    <div id="hrBox" style="display:none"><div class="stats" id="hrStats"></div><canvas id="hrProfile" aria-label="Heart rate along the track"></canvas></div>
     <div class="row" id="selBtns"></div>
     <div class="row"><label>Off-course alarm</label></div>
     <div class="chips" id="alarmChips"></div>
@@ -556,17 +560,22 @@ function CORE(){
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
   const tag = (s, n) => { const m = new RegExp('<(?:\\w+:)?' + n + '\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?' + n + '>').exec(s); return m ? ent(m[1]) : ''; };
   const num = (s, re) => { const m = re.exec(s); return m ? parseFloat(m[1]) : NaN; };
-  const LAT = /\blat\s*=\s*["']([^"']+)/, LON = /\blon\s*=\s*["']([^"']+)/, ELE = /<(?:\w+:)?ele>\s*([^<]+)/, TIME = /<(?:\w+:)?time>\s*([^<]+)/;
-  function points(body, kind){ // -> {arr:number[], first time}
+  const LAT = /\blat\s*=\s*["']([^"']+)/, LON = /\blon\s*=\s*["']([^"']+)/, ELE = /<(?:\w+:)?ele>\s*([^<]+)/, TIME = /<(?:\w+:)?time>\s*([^<]+)/, HRX = /<(?:\w+:)?hr>\s*([^<]+)/;
+  function points(body, kind){ // -> {arr:number[] (lat, lon, ele), first time, x: [time, hr] per point when the track has heart rate}
     const re = new RegExp('<(?:\\w+:)?' + kind + '\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?' + kind + '>)', 'g');
-    const arr = []; let m, t0 = null;
+    const arr = [], x = []; let m, t0 = null, anyHr = false; const hasHr = /<(?:\w+:)?hr>/.test(body);
     while ((m = re.exec(body))){
       const lat = num(m[1], LAT), lon = num(m[1], LON); if (!isFinite(lat) || !isFinite(lon)) continue;
       const inner = m[2] || '', e = num(inner, ELE);
-      if (t0 == null){ const tm = TIME.exec(inner); if (tm){ const v = Date.parse(tm[1].trim()); if (isFinite(v)) t0 = v; } }
+      if (t0 == null || hasHr){ const tm = TIME.exec(inner); const v = tm ? Date.parse(tm[1].trim()) : NaN; if (t0 == null && isFinite(v)) t0 = v; if (hasHr){ const h = num(inner, HRX); if (h > 0) anyHr = true; x.push(isFinite(v) ? v : 0, h > 0 ? h : NaN); } }
       arr.push(lat, lon, isFinite(e) ? e : NaN);
     }
-    return {arr, t0};
+    return {arr, t0, x:anyHr ? x : null};
+  }
+  function widen(r){ // (lat, lon, ele) + (time, hr) -> stride 5
+    const n = r.arr.length / 3, a = new Float64Array(n * 5);
+    for (let i = 0; i < n; i++){ a[i*5] = r.arr[i*3]; a[i*5+1] = r.arr[i*3+1]; a[i*5+2] = r.arr[i*3+2]; a[i*5+3] = r.x ? r.x[i*2] : 0; a[i*5+4] = r.x ? r.x[i*2+1] : NaN; }
+    return a;
   }
   function header(text){
     const md = /<(?:\w+:)?metadata\b[\s\S]*?<\/(?:\w+:)?metadata>/.exec(text);
@@ -582,13 +591,14 @@ function CORE(){
     while ((m = block.exec(text))){
       const body = m[2], isTrk = m[1] === 'trk';
       const cut = body.search(isTrk ? /<(?:\w+:)?trkseg\b/ : /<(?:\w+:)?rtept\b/), head = cut >= 0 ? body.slice(0, cut) : body;
-      const segs = []; let when = null;
+      const raw = []; let when = null;
       if (isTrk){
         const sre = /<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>/g; let s;
-        while ((s = sre.exec(body))){ const r = points(s[1], 'trkpt'); if (when == null) when = r.t0; if (r.arr.length >= 6) segs.push(Float64Array.from(r.arr)); }
-      } else { const r = points(body, 'rtept'); when = r.t0; if (r.arr.length >= 6) segs.push(Float64Array.from(r.arr)); }
+        while ((s = sre.exec(body))){ const r = points(s[1], 'trkpt'); if (when == null) when = r.t0; if (r.arr.length >= 6) raw.push(r); }
+      } else { const r = points(body, 'rtept'); when = r.t0; if (r.arr.length >= 6) raw.push(r); }
+      const withHr = raw.some(r => r.x), segs = raw.map(r => withHr ? widen(r) : Float64Array.from(r.arr));
       const ty = tag(head, 'type');
-      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:3, kind:/course|route|plan/i.test(ty) ? 'course' : /track|activity|hike|recorded/i.test(ty) ? 'track' : null});
+      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:withHr ? 5 : 3, kind:/course|route|plan/i.test(ty) ? 'course' : /track|activity|hike|recorded/i.test(ty) ? 'track' : null});
     }
     return out;
   }
@@ -686,8 +696,9 @@ function parseStream(name, src, onPart, onProgress){
   });
 }
 // Unpack stored geometry to [[lat, lon, ele|null, time?], ...] per segment
-const unpack = (segs, st) => segs.map(s => { const o = []; for (let i = 0; i < s.length; i += st){ const p = [s[i], s[i+1], s[i+2] === s[i+2] ? s[i+2] : null]; if (st > 3) p.push(s[i+3]); o.push(p); } return o; });
-const pack = segs => { const st = segs.some(s => s.some(p => p[3])) ? 4 : 3; return {stride:st, segs:segs.map(s => { const a = new Float64Array(s.length * st); s.forEach((p, i) => { a[i*st] = p[0]; a[i*st+1] = p[1]; a[i*st+2] = p[2] ?? NaN; if (st > 3) a[i*st+3] = p[3] || 0; }); return a; })}; };
+// Point: [lat, lon, ele|null, time?, hr?]. Stride 5 adds heart rate (NaN = none) after the time.
+const unpack = (segs, st) => segs.map(s => { const o = []; for (let i = 0; i < s.length; i += st){ const p = [s[i], s[i+1], s[i+2] === s[i+2] ? s[i+2] : null]; if (st > 3) p.push(s[i+3]); if (st > 4) p.push(s[i+4] === s[i+4] ? s[i+4] : null); o.push(p); } return o; });
+const pack = segs => { const st = segs.some(s => s.some(p => p[4] != null)) ? 5 : segs.some(s => s.some(p => p[3])) ? 4 : 3; return {stride:st, segs:segs.map(s => { const a = new Float64Array(s.length * st); s.forEach((p, i) => { a[i*st] = p[0]; a[i*st+1] = p[1]; a[i*st+2] = p[2] ?? NaN; if (st > 3) a[i*st+3] = p[3] || 0; if (st > 4) a[i*st+4] = p[4] ?? NaN; }); return a; })}; };
 const geomCache = new Map();
 async function getSegs(t){
   if (geomCache.has(t.id)) return geomCache.get(t.id);
@@ -699,10 +710,12 @@ async function getSegs(t){
 
 function trkXML(t, segs){
   const first = t.when || (t.src === 'rec' ? t.date : null);
-  const pts = s => s.map((p, i) => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${Math.round(p[2] * 10) / 10}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : (i === 0 && s === segs[0] && first ? `<time>${new Date(first).toISOString()}</time>` : '')}</trkpt>`).join('');
+  const pts = s => s.map((p, i) => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${Math.round(p[2] * 10) / 10}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : (i === 0 && s === segs[0] && first ? `<time>${new Date(first).toISOString()}</time>` : '')}${hrExt(p)}</trkpt>`).join('');
   return `<trk><name>${esc(t.name)}</name>${t.desc ? `<desc>${esc(t.desc)}</desc>` : ''}<type>${isCourse(t) ? 'course' : 'track'}</type>${segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk>\n`;
 }
-const GPX_HEAD = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1">\n`, GPX_TAIL = '</gpx>\n';
+const GPX_NS = `xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"`;
+const hrExt = p => p[4] > 0 ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${Math.round(p[4])}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : '';
+const GPX_HEAD = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" ${GPX_NS}>\n`, GPX_TAIL = '</gpx>\n';
 async function backupAll(){
   const list = tracks.slice().sort((a, b) => tWhen(a) - tWhen(b));
   if (!list.length){ $('backupNote').textContent = 'Nothing to back up yet.'; return; }
@@ -730,8 +743,8 @@ async function backupAll(){
 }
 function renderBackup(){ const l = store.get('lastBackup', 0); $('backupLast').textContent = l ? 'Last backup: ' + new Date(l).toLocaleDateString() : 'No backup made yet.'; }
 function toGPX(t, segs){
-  const pts = s => s.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : ''}</trkpt>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(t.name)}</name>${segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk></gpx>`;
+  const pts = s => s.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ''}${p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : ''}${hrExt(p)}</trkpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TrailMap" ${GPX_NS}><trk><name>${esc(t.name)}</name>${segs.map(s => `<trkseg>${pts(s)}</trkseg>`).join('')}</trk></gpx>`;
 }
 const fileName = n => (n.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'track').slice(0, 60) + '.gpx';
 async function exportTrack(t){
@@ -759,12 +772,13 @@ const estTime = t => (t.dist / 4500 + (t.up || 0) / 600 + (t.down || 0) / 1200) 
 const bboxLL = b => [[b[0], b[1]], [b[2], b[3]]];
 function drawTrack(t){
   lines.get(t.id)?.remove(); lines.delete(t.id);
-  if (!t.visible && t.id !== selId && t.id !== followId) return;
+  if (!t.visible && t.id !== selId && t.id !== followId){ hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); return; }
   const sel = t.id === selId || t.id === followId;
   const l = L.polyline(t.disp, {renderer:trackRenderer, color:sel ? COL.sel : isCourse(t) ? COL.course : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85, dashArray:isCourse(t) && !sel ? '10 7' : null});
   l.on('click', () => { if (plan) return; selectTrack(t.id); openSheet('tracks'); });
   l.addTo(map); lines.set(t.id, l);
   if (sel) l.bringToFront();
+  if (t.id === selId || hrLayers.has(t.id)) drawHrLine(t);
 }
 const redrawAll = () => tracks.forEach(drawTrack);
 async function loadTracks(){
@@ -977,8 +991,8 @@ async function loadProfile(t){
   segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2]]); }));
   // keep at most ~1500 points for drawing
   const step = Math.max(1, Math.floor(pts.length / 1500));
-  selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d};
-  drawProfile();
+  selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d, hr:hrProfileOf(segs)};
+  if (selProfile.hr && selId === t.id) renderSelected(); else drawProfile();
 }
 function renderSelected(){
   const t = tracks.find(x => x.id === selId);
@@ -989,7 +1003,7 @@ function renderSelected(){
   renderAlarm();
   const following = followId === t.id;
   $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
-    <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>
+    <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>${selProfile?.id === t.id && selProfile.hr ? `<button class="btn ${hrColor ? '' : 'ghost '}sm" data-a="hrmap">♥ ${hrColor ? 'Zone colours on' : 'Colour by zone'}</button>` : ''}
     <button class="btn ghost sm" data-a="ele">${t.eleSrc === 'terrain' ? 'Elevation: terrain data ✓' : 'Correct elevation'}</button>
     <button class="btn ghost sm" data-a="kind">${isCourse(t) ? 'Move to tracks' : 'Make it a course'}</button>
     <button class="btn ghost sm" data-a="close">Close</button><button class="btn ghost sm" data-a="del">Delete</button>`;
@@ -1001,6 +1015,7 @@ $('selBtns').onclick = async e => {
   const a = b.dataset.a;
   if (a === 'zoom'){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
   if (a === 'export') exportTrack(t);
+  if (a === 'hrmap'){ hrColor = !hrColor; store.set('hrColor', hrColor); drawTrack(t); renderSelected(); }
   if (a === 'close'){ selId = null; store.del('selTrack'); drawTrack(t); renderSelected(); renderTrackList(); }
   if (a === 'follow'){
     const prev = followId; followId = followId === t.id ? null : t.id; store.set('followTrack', followId);
@@ -1020,7 +1035,7 @@ $('selBtns').onclick = async e => {
   }
   if (a === 'del'){
     if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm delete'; b.className = 'btn red sm'; return; }
-    await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); geomCache.delete(t.id);
+    await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); geomCache.delete(t.id);
     tracks = tracks.filter(x => x.id !== t.id); hidden.delete(t.id); saveHidden();
     if (followId === t.id){ followId = null; store.del('followTrack'); await prepFollow(); }
     selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
@@ -1046,6 +1061,59 @@ function drawProfile(){
   g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '11px system-ui';
   g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.fillText(km(d), W - 50, H - 3);
   if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke(); }
+  drawHrProfile();
+}
+
+// ---------- heart rate along a track ----------
+// Zones as in Pulse: heart-rate reserve (Karvonen), Z1 50-60 % … Z5 90-100 % of (max - resting) above resting
+let hrColor = store.get('hrColor', true);
+const HRZ = ['#d4dbe5', '#3b82f6', '#22c55e', '#f59e0b', '#ef4444'], HRZN = ['Warm-up', 'Easy', 'Aerobic', 'Threshold', 'Maximum'];
+const hrLim = () => ({max:store.get('hrMax', 180), rest:store.get('hrRest', 45)});
+const hrBound = k => { const l = hrLim(); return Math.round(l.rest + (.5 + k * .1) * (l.max - l.rest)); };
+const hrZone = b => { for (let k = 4; k >= 0; k--) if (b >= hrBound(k)) return k + 1; return 0; };
+const hrCol = z => z ? HRZ[z - 1] : '#8a8a94';
+function hrProfileOf(segs){
+  const pts = []; let d = 0, sum = 0, n = 0, max = 0, load = 0; const zt = [0, 0, 0, 0, 0, 0];
+  segs.forEach(s => s.forEach((p, i) => {
+    if (i) d += hav(s[i-1], p);
+    if (!(p[4] > 0)) return;
+    pts.push([d, p[4]]); sum += p[4]; n++; if (p[4] > max) max = p[4];
+    const q = s[i-1]; if (q && q[4] > 0 && p[3] && q[3] && p[3] - q[3] < 60000){ const z = hrZone(q[4]); zt[z] += p[3] - q[3]; load += (p[3] - q[3]) / 60000 * z; }
+  }));
+  if (n < 2) return null;
+  const step = Math.max(1, Math.floor(pts.length / 1500));
+  return {pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), avg:Math.round(sum / n), max, load:Math.round(load), zt};
+}
+function drawHrProfile(){
+  const h = selProfile?.hr, box = $('hrBox'), t = tracks.find(x => x.id === selId);
+  box.style.display = h && t && selProfile.id === t.id ? '' : 'none'; if (box.style.display) return;
+  const top = h.zt.map((v, z) => [v, z]).filter(a => a[1]).sort((a, b) => b[0] - a[0])[0];
+  $('hrStats').innerHTML = [[h.avg, '♥ avg bpm'], [h.max, '♥ max bpm'], [h.load, 'training load'], [top && top[0] ? `<span style="color:${hrCol(top[1])}">Z${top[1]}</span> ${hm(top[0])}` : '–', 'most time in']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  const cv = $('hrProfile'); if (!cv.clientWidth) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const d = selProfile.total, L0 = 38, B = 4;
+  let lo = Infinity, hi = -Infinity; for (const p of h.pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  if (hi - lo < 30){ const m = (hi + lo) / 2; lo = m - 15; hi = m + 15; } lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10;
+  const X = v => L0 + v / d * (W - L0 - 4), Y = v => 4 + (1 - (v - lo) / (hi - lo)) * (H - B - 8);
+  for (let z = 1; z <= 5; z++){ const a = Math.max(hrBound(z - 1), lo), b = Math.min(z < 5 ? hrBound(z) : hi, hi); if (b > a){ g.fillStyle = HRZ[z - 1] + '22'; g.fillRect(L0, Y(b), W - L0 - 4, Y(a) - Y(b)); } }
+  g.lineWidth = 2; g.lineJoin = g.lineCap = 'round';
+  for (let i = 1; i < h.pts.length; i++){ const [d0, b0] = h.pts[i-1], [d1, b1] = h.pts[i]; g.strokeStyle = hrCol(hrZone(b1)); g.beginPath(); g.moveTo(X(d0), Y(b0)); g.lineTo(X(d1), Y(b1)); g.stroke(); }
+  g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '11px system-ui'; g.fillText(hi, 2, Y(hi) + 8); g.fillText(lo, 2, Y(lo)); g.fillText('♥', 2, H / 2 + 4);
+  if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 2); g.lineTo(x, H - B); g.stroke(); }
+}
+// zone-coloured line on the map for the selected track
+const hrLayers = new Map();
+async function drawHrLine(t){
+  hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id);
+  if (!hrColor || t.id !== selId) return;
+  const segs = await getSegs(t); if (!segs.some(s => s.some(p => p[4] > 0)) || t.id !== selId) return;
+  const grp = L.layerGroup();
+  segs.forEach(s => { let run = null, z = -1;
+    const flush = () => { if (run && run.length > 1) L.polyline(run, {renderer:trackRenderer, color:hrCol(z), weight:6, opacity:.95, interactive:false}).addTo(grp); };
+    s.forEach((p, i) => { if (i % 2 && i !== s.length - 1) return; const pz = p[4] > 0 ? hrZone(p[4]) : z; if (pz !== z){ if (run) run.push([p[0], p[1]]); flush(); run = []; z = pz; } run.push([p[0], p[1]]); });
+    flush(); });
+  grp.addTo(map); hrLayers.set(t.id, grp);
 }
 addEventListener('resize', () => requestAnimationFrame(drawProfile));
 
@@ -1171,6 +1239,7 @@ function addRecPoint(lat, lng, accuracy, altitude, time){
   if (accuracy > 30) return;
   const seg = rec.segs[rec.segs.length - 1], last = seg[seg.length - 1];
   const p = [+lat.toFixed(6), +lng.toFixed(6), altitude != null ? Math.round(altitude * 10) / 10 : null, time || Date.now()];
+  const hr = window.hrAt?.(p[3]); if (hr) p[4] = hr;
   if (last && hav(last, p) < Math.max(5, accuracy / 2)) return;
   seg.push(p);
   if (seg.length % 5 === 0) store.set('rec', rec);
@@ -1207,7 +1276,11 @@ async function recStart(){
 }
 function recPause(){ rec.state = 'paused'; rec.pauseAt = Date.now(); rec.segs.push([]); store.set('rec', rec); syncBG(); renderRec(); }
 async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state = 'on'; store.set('rec', rec); await syncBG(); baroStart(); renderRec(); }
+// fill in heart rate for points recorded while the screen was off (the watch link keeps the last 2 h)
+async function recFillHr(){ if (!rec || !window.hrCatchUp) return; await window.hrCatchUp(); rec.segs.forEach(s => s.forEach(p => { if (p[4] == null && p[3]){ const h = window.hrAt(p[3]); if (h) p[4] = h; } })); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && rec) recFillHr().catch(() => {}); });
 async function recStop(save){
+  if (save) await recFillHr().catch(() => {});
   const segs = rec.segs.filter(s => s.length > 1);
   if (save && segs.length){
     const d = new Date(rec.start);
@@ -1468,7 +1541,25 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   $('hrStop').onclick = async () => { await HR.disconnect(); on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
   $('hrList').onclick = e => { const b = e.target.closest('[data-hr]'); if (!b) return;
     const d = found.find(x => x.id === b.dataset.hr) || saved; HR.stopScan(); connect(d); };
-  window.hrNow = () => (on && Date.now() - last < 5000) ? +$('hrBpm').textContent || null : null; // for later: HR in recorded tracks
+  // heart rate for recorded tracks: the reading nearest to a point's time (within 5 s)
+  const buf = []; // [t, bpm], last 2 h
+  const keep = (t, b) => { if (!(b > 0)) return; if (buf.length && t <= buf[buf.length - 1][0]) return; buf.push([t, b]); while (buf.length && t - buf[0][0] > 7200000) buf.shift(); };
+  HR.addListener('hr', d => { if (d.contact !== false) keep(d.t || Date.now(), d.bpm); });
+  window.hrAt = t => {
+    if (!buf.length || t < buf[0][0] - 5000 || t > buf[buf.length - 1][0] + 5000) return null;
+    let a = 0, b = buf.length - 1; while (b - a > 1){ const m = (a + b) >> 1; if (buf[m][0] <= t) a = m; else b = m; }
+    const p = Math.abs(buf[a][0] - t) <= Math.abs(buf[b][0] - t) ? buf[a] : buf[b];
+    return Math.abs(p[0] - t) <= 5000 ? p[1] : null;
+  };
+  window.hrCatchUp = async () => {
+    if (typeof HR.history !== 'function') return;
+    try { const r = await HR.history({since: 0}); const s = (r?.samples || []).filter(x => x[2] !== false);
+      if (!s.length) return; const merged = new Map(buf.map(p => [p[0], p[1]])); s.forEach(x => merged.set(x[0], x[1]));
+      const all = [...merged].sort((a, b) => a[0] - b[0]); buf.length = 0; all.forEach(p => keep(p[0], p[1]));
+    } catch(e){}
+  };
+  $('hrMaxIn').value = store.get('hrMax', 180); $('hrRestIn').value = store.get('hrRest', 45);
+  $('hrMaxIn').onchange = $('hrRestIn').onchange = () => { const a = +$('hrMaxIn').value, b = +$('hrRestIn').value; if (a > b + 30 && a <= 240 && b >= 25){ store.set('hrMax', a); store.set('hrRest', b); const t = tracks.find(x => x.id === selId); if (t){ selProfile = null; renderSelected(); drawTrack(t); } } };
 })();
 
 }

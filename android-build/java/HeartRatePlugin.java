@@ -70,6 +70,11 @@ public class HeartRatePlugin extends Plugin {
     private final AlarmLogic alarm = new AlarmLogic();
     private String hiText = "", loText = "";
     private boolean alarmSound = true;
+    // voice prompts (spoken from here, so they also work with the screen off)
+    private final VoiceLogic voice = new VoiceLogic();
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady = false;
+    private String ttsPending = null;
 
     private String alias() { return Build.VERSION.SDK_INT >= 31 ? "ble" : "bleOld"; }
 
@@ -184,6 +189,77 @@ public class HeartRatePlugin extends Plugin {
         call.resolve();
     }
 
+    /** setVoice({every (minutes, 0 = off), zone (bool), bounds [Z1..Z5 lower bpm]}) */
+    @PluginMethod
+    public void setVoice(PluginCall call) {
+        int every = call.getInt("every", 0);
+        boolean zone = Boolean.TRUE.equals(call.getBoolean("zone", false));
+        int[] b = new int[0];
+        try {
+            com.getcapacitor.JSArray a = call.getArray("bounds");
+            if (a != null) { b = new int[a.length()]; for (int i = 0; i < b.length; i++) b[i] = a.getInt(i); }
+        } catch (Exception ignored) {}
+        synchronized (voice) { voice.set(every * 60000L, zone, b); }
+        if (voice.enabled()) ttsInit();
+        call.resolve();
+    }
+
+    /** speak({text}) – e.g. the "Test" button. */
+    @PluginMethod
+    public void speak(PluginCall call) {
+        say(call.getString("text", ""));
+        call.resolve();
+    }
+
+    private void ttsInit() {
+        if (tts != null) return;
+        tts = new android.speech.tts.TextToSpeech(getContext().getApplicationContext(), st -> {
+            if (st != android.speech.tts.TextToSpeech.SUCCESS) { tts = null; return; }
+            int r = tts.setLanguage(java.util.Locale.UK);
+            if (r < 0) tts.setLanguage(java.util.Locale.ENGLISH);
+            tts.setSpeechRate(1.05f);
+            if (Build.VERSION.SDK_INT >= 21) tts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) { focus(false); }
+                @Override @SuppressWarnings("deprecation") public void onError(String id) { focus(false); }
+            });
+            ttsReady = true;
+            if (ttsPending != null) { String p = ttsPending; ttsPending = null; say(p); }
+        });
+    }
+
+    private Object focusReq;
+    /** Ducks music/podcasts while speaking, then gives the audio back. */
+    @SuppressWarnings("deprecation")
+    private void focus(boolean take) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (focusReq == null) focusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
+                if (take) am.requestAudioFocus((android.media.AudioFocusRequest) focusReq);
+                else am.abandonAudioFocusRequest((android.media.AudioFocusRequest) focusReq);
+            } else {
+                if (take) am.requestAudioFocus(null, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                else am.abandonAudioFocus(null);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void say(String text) {
+        if (text == null || text.isEmpty()) return;
+        if (tts == null) { ttsPending = text; ttsInit(); return; }
+        if (!ttsReady) { ttsPending = text; return; }
+        focus(true);
+        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "pulse" + System.currentTimeMillis());
+    }
+
     /** orient({landscape}) – lock to landscape (either way round) or back to normal. */
     @PluginMethod
     public void orient(PluginCall call) {
@@ -209,7 +285,8 @@ public class HeartRatePlugin extends Plugin {
         lastNote = now; // keep the alarm text in the notification for a moment
         String msg = (c > 0 ? "▲ " + bpm + " bpm – " + hiText : "▼ " + bpm + " bpm – " + loText);
         vibrate(c > 0 ? new long[] { 0, 500, 200, 500 } : new long[] { 0, 150, 120, 150, 120, 150 });
-        if (alarmSound) beep(c > 0);
+        if (voice.enabled()) { final String w = c > 0 ? "Too high, " + bpm + ". Ease off." : "Too low, " + bpm + ". Pick it up."; main.post(() -> say(w)); }
+        else if (alarmSound) beep(c > 0);
         try { HrService.update(msg); } catch (Exception ignored) {}
         JSObject o = new JSObject();
         o.put("dir", c); o.put("bpm", bpm); o.put("text", msg); o.put("t", now);
@@ -371,7 +448,11 @@ public class HeartRatePlugin extends Plugin {
             buf.addLast(new long[] { now, bpm, contact ? 1 : 0 });
             while (!buf.isEmpty() && now - buf.peekFirst()[0] > 7200000) buf.removeFirst();
         }
-        if (contact) checkAlarm(bpm, now);
+        if (contact) {
+            checkAlarm(bpm, now);
+            String v; synchronized (voice) { v = voice.sample(bpm, now); }
+            if (v != null) main.post(() -> say(v));
+        }
         if (now - lastNote > 2000) {
             lastNote = now;
             int h = alarm.holding(now);
@@ -387,6 +468,8 @@ public class HeartRatePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Exception ignored) {}
+        tts = null; ttsReady = false;
         userStopped = true;
         main.removeCallbacksAndMessages(null);
         stopScanInternal();
