@@ -2,3 +2,7 @@ node_modules/
 www/
 android/
 assets/
+vista/.gradle/
+vista/build/
+vista/app/build/
+vista/Vista.apk
