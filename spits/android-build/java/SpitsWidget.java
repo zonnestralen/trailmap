@@ -122,6 +122,7 @@ public class SpitsWidget extends AppWidgetProvider {
                     String url = "https://api.tomtom.com/routing/1/calculateRoute/" + locs
                             + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&instructionsType=coded&key="
                             + URLEncoder.encode(cfg.getString("key"), "UTF-8");
+                    countCall(p);
                     HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
                     h.setConnectTimeout(15000);
                     h.setReadTimeout(20000);
@@ -253,6 +254,15 @@ public class SpitsWidget extends AppWidgetProvider {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    /** Counts TomTom calls per UTC day (TomTom's daily quota), shown in the app. */
+    static void countCall(SharedPreferences p) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        String day = f.format(new Date());
+        int n = day.equals(p.getString("useDay", "")) ? p.getInt("useCount", 0) : 0;
+        p.edit().putString("useDay", day).putInt("useCount", n + 1).apply();
     }
 
     static String message(String err) {

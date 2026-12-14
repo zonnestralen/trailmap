@@ -1,6 +1,7 @@
 package io.github.zonnestralen.spits;
 
 import android.content.Context;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -19,5 +20,15 @@ public class SpitsPlugin extends Plugin {
         boolean refresh = Boolean.TRUE.equals(call.getBoolean("refresh", false)) || !cfg.equals(old);
         if (refresh) SpitsWidget.requestRefresh(c);
         call.resolve();
+    }
+
+    /** TomTom calls the widget made today (UTC day), so the app can show total usage. */
+    @PluginMethod
+    public void usage(PluginCall call) {
+        android.content.SharedPreferences p = getContext().getSharedPreferences(SpitsWidget.PREFS, Context.MODE_PRIVATE);
+        JSObject o = new JSObject();
+        o.put("day", p.getString("useDay", ""));
+        o.put("count", p.getInt("useCount", 0));
+        call.resolve(o);
     }
 }

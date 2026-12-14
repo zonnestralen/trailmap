@@ -62,7 +62,8 @@ header .hbtn{display:flex;gap:8px}
 #facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;padding:14px 0 16px;border-top:1px solid var(--hair)}
 #facts div{font-size:12px;color:var(--mute);font-weight:600}
 #facts b{display:block;font-size:22px;color:var(--ink);font-stretch:112%;font-weight:800;margin-top:2px}
-#stamp{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px 0;color:var(--mute);font-size:13px}
+#use.warn{color:var(--amber)}#use.bad{color:var(--red)}
+#stamp{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px 0;color:var(--mute);font-size:13px}
 #refresh{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 #refreshOld{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 #refresh:disabled svg{animation:spin 1s linear infinite}
@@ -81,7 +82,7 @@ header .hbtn{display:flex;gap:8px}
     <div>Usual / empty<b id="fUsual">–</b></div>
   </div>
 </section>
-<div id="stamp"><span id="when">Not updated yet</span></div>
+<div id="stamp"><span id="when">Not updated yet</span><span id="use"></span></div>
 <div id="msg" role="alert"></div>
 <div id="updBanner"></div>
 
@@ -166,6 +167,7 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
+    <div class="hint" id="useSet"></div>
     <div id="setMsg"></div>
     <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
     <div id="updResult" class="hint"></div>
@@ -231,7 +233,18 @@ async function rawJSON(url,retry=1){
   try{return await rawJSON1(url)}
   catch(e){if(retry&&/busy|timed out/.test(e.message)){await new Promise(r=>setTimeout(r,1500));return rawJSON(url,retry-1)}throw e}
 }
+const utcDay=()=>new Date().toISOString().slice(0,10);
+function countCall(){const d=utcDay();if(!S.use||S.use.day!==d)S.use={day:d,n:0};S.use.n++;if(S.use.n%5===0)store.set(S)}
+let widgetUse=0;
+async function paintUse(){
+  try{if(NATIVE&&NATIVE.usage){const u=await NATIVE.usage();widgetUse=u&&u.day===utcDay()?u.count||0:0}}catch(e){}
+  const app=S.use&&S.use.day===utcDay()?S.use.n:0,tot=app+widgetUse,pct=Math.round(tot/2500*100);
+  const t=`TomTom today: ${tot.toLocaleString('nl-NL')} of 2.500 (${pct}%)`;
+  $('use').textContent=t;$('use').className=pct>=80?'bad':pct>=50?'warn':'';
+  $('useSet').textContent=`${t} · app ${app}, widget ${widgetUse}. Counted on this phone, per UTC day.`;
+}
 async function rawJSON1(url){
+  countCall();
   let r;
   const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),15000);
   try{r=await fetch(url,{signal:ac.signal})}catch(e){
@@ -410,7 +423,7 @@ async function load(){
     last=Date.now();
     S.cache={d,r:S.route,s,at:last};store.set(S);
   }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
-  finally{busy=false;$('refresh').disabled=false;stamp()}
+  finally{busy=false;$('refresh').disabled=false;stamp();store.set(S);paintUse()}
 }
 // Delay = travel time now minus travel time on an empty road (free flow)
 const delayOf=s=>Math.max(0,(s.travelTimeInSeconds||0)-(s.noTrafficTravelTimeInSeconds||s.travelTimeInSeconds||0));
@@ -489,7 +502,7 @@ function paintLater(){
 $('later').addEventListener('click',e=>{const c=e.target.closest('.col');if(!c)return;const i=+c.dataset.i;picked=picked===i?-1:i;paintLater()});
 function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';if(!$('dlg').open)$('dlg').showModal()}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -537,7 +550,7 @@ $('updCheck').addEventListener('click',()=>checkUpdate(true));
 let tick=null;
 function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilityState==='visible')load()},S.every*60000)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>60000)load()});
-setInterval(stamp,30000);
+setInterval(()=>{stamp();paintUse()},30000);
 
 S.dir=null;toWidget(false);
 if(S.cache&&S.cache.s&&S.cache.d===dir()&&(S.cache.r||1)===S.route){paintMain(S.cache.s,new Date(S.cache.at));last=S.cache.at;stamp()}
