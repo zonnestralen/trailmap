@@ -54,6 +54,16 @@ footer a{color:var(--acc)}
 .pin{border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font:700 12px system-ui,sans-serif;box-shadow:0 1px 3px #0007;box-sizing:border-box}
 .pin.ap{opacity:.85}
 .pop ul{margin:4px 0 0;padding-left:16px}.pop li{margin:2px 0}
+.tag.rca{background:#f5b700;color:#000;font-weight:700}
+.tag.off{background:var(--acc);color:#fff}
+.pin.rca{outline:3px solid #f5b700;outline-offset:1px}
+.tbl{border-collapse:collapse;font-size:13px;width:100%}
+.tbl td,.tbl th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.tbl th{font-weight:600;color:var(--mute)}
+.bar{display:inline-block;height:8px;background:var(--acc);border-radius:2px;margin-right:4px;vertical-align:middle}
+.wchips{display:flex;flex-wrap:wrap;gap:6px}
+.set details{font-size:13px;color:var(--mute)}.set details li{margin:2px 0}
+.blk{display:flex;flex-wrap:wrap;gap:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -76,10 +86,33 @@ footer a{color:var(--acc)}
   <strong>Instellingen</strong>
   <button class="big" id="export">Exporteer alles naar Excel</button><span class="note" id="expRes"></span>
   <button class="big" id="updCheck">Controleer op updates</button><span class="note" id="updRes"></span>
+  <button class="big" id="diagBtn">Diagnose: wat leverde elke zoekopdracht op?</button>
+  <button class="big" id="cmpBtn">Vergelijk met Oasen, Dunea en Brabant Water</button>
   <button class="big" id="bfBtn">Archief opnieuw ophalen (12 maanden)</button><span class="note" id="bfRes"></span>
+  <div><strong style="font-size:15px">Niet relevant</strong><div class="note" id="blkNote"></div><div class="blk" id="blkList"></div></div>
   <span class="note" id="ver"></span>
-  <span class="note">Bronnen: Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). Kaart © OpenStreetMap-bijdragers.</span>
+  <span class="note">Bronnen: Waterstoring.nl (officiële meldingen van Evides), Omroep Zeeland en Rijnmond (RSS), Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel over water gaat en een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). <b>RCA</b>-kandidaat: een storing met kookadvies, 5 of meer berichten, of nieuws op 3 of meer verschillende dagen. Kaart © OpenStreetMap-bijdragers.</span>
   <button class="chip" id="setClose" style="align-self:flex-end">Sluiten</button>
+</div></div>
+<div class="sheet" id="diagSheet"><div class="set">
+  <strong>Diagnose</strong>
+  <div id="diagBody"></div>
+  <button class="chip" data-close="diagSheet" style="align-self:flex-end">Sluiten</button>
+</div></div>
+<div class="sheet" id="cmpSheet"><div class="set">
+  <strong>Vergelijking drinkwaterbedrijven</strong>
+  <div id="cmpBody"></div>
+  <button class="big" id="cmpFetch">Nieuws per bedrijf ophalen (12 maanden)</button><span class="note" id="cmpRes"></span>
+  <button class="chip" data-close="cmpSheet" style="align-self:flex-end">Sluiten</button>
+</div></div>
+<div class="sheet" id="nrSheet"><div class="set">
+  <strong>Niet relevant</strong>
+  <div class="note" id="nrTitle"></div>
+  <button class="big" id="nrOnly">Alleen dit bericht verbergen</button>
+  <button class="big" id="nrSrc"></button>
+  <div class="note">Of blokkeer een woord uit de titel (verbergt ook toekomstige berichten met dat woord):</div>
+  <div class="wchips" id="nrWords"></div>
+  <button class="chip" data-close="nrSheet" style="align-self:flex-end">Annuleren</button>
 </div></div>
 <div class="sheet" id="sheet"><div>
   <strong id="sheetT">Plaats kiezen</strong>
@@ -170,35 +203,62 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-$
 const fmt = s => pd(s).toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'});
 function chips(){
   $('cats').innerHTML = [['all','Alles',''], ...Object.entries(CATS).map(([k,[l,v]]) => [k,l,v])].map(([k,l,v]) => `<button class="chip" data-c="${k}" aria-pressed="${cat===k}">${v?`<span class="dot" style="background:var(${v})"></span>`:''}${l}</button>`).join('');
-  $('per').innerHTML = PERS.map(([k,l]) => `<button class="chip" data-p="${k}" aria-pressed="${per===k}">${l}</button>`).join('');
+  $('per').innerHTML = PERS.map(([k,l]) => `<button class="chip" data-p="${k}" aria-pressed="${per===k}">${l}</button>`).join('') + `<button class="chip" data-rca="1" aria-pressed="${rcaOnly}"><span class="tag rca" style="margin:0">RCA</span>alleen kandidaten</button>`;
 }
 $('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b){ cat = b.dataset.c; store.set('cat', cat); chips(); render(); } };
-$('per').onclick = e => { const b = e.target.closest('[data-p]'); if (b){ per = b.dataset.p; store.set('per', per); chips(); render(); } };
-const visible = () => { const now = new Date(); return Object.values(items).filter(i => (cat==='all' || i.cat===cat) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
+$('per').onclick = e => { if (e.target.closest('[data-rca]')){ rcaOnly = !rcaOnly; store.set('rcaOnly', rcaOnly); chips(); render(); return; }
+  const b = e.target.closest('[data-p]'); if (b){ per = b.dataset.p; store.set('per', per); chips(); render(); } };
+// ---------- "niet relevant": hidden items, blocked sources and words ----------
+let blockSrc = store.get('blockSrc', []), blockWords = store.get('blockWords', []);
+const wordRx = w => new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu');
+const blockedBy = (title, source) => { if (source && blockSrc.includes(source)) return 'bron ' + source; const w = blockWords.find(w => wordRx(w).test(title || '')); return w ? 'woord “' + w + '”' : ''; };
+const isHidden = i => !!i.hide || !!blockedBy(i.title, i.source);
+// ---------- incidents: group stories about the same event; flag RCA candidates ----------
+function makeGroups(list){
+  const groups = [];
+  list.forEach(i => { if (typeof i.lat !== 'number') return;
+    const g = groups.find(g => g.cat === i.cat && km([g.lat, g.lng], [i.lat, i.lng]) <= 3 && g.items.some(j => Math.abs(pd(j.date) - pd(i.date)) <= 3 * 864e5));
+    if (g){ g.items.push(i); if (i.prec === 'street' && g.prec !== 'street'){ g.lat = i.lat; g.lng = i.lng; g.prec = 'street'; g.lead = i; } }
+    else groups.push({cat:i.cat, lat:i.lat, lng:i.lng, prec:i.prec, lead:i, items:[i]}); });
+  return groups;
+}
+const BOILRX = /kookadvies|water (moet|eerst) (worden )?(ge)?kook/i;
+let rca = {};
+function computeRca(){
+  rca = {};
+  const st = Object.values(items).filter(i => i.cat === 'storing' && !isHidden(i)).sort((a, b) => pd(a.date) - pd(b.date));
+  const groups = makeGroups(st); st.filter(i => typeof i.lat !== 'number').forEach(i => groups.push({items:[i]}));
+  groups.forEach(g => {
+    const n = g.items.length, days = new Set(g.items.map(i => i.date)).size, boil = g.items.some(i => i.boil || BOILRX.test(i.title + ' ' + (i.summary || '')));
+    const why = [boil && 'kookadvies', n >= 5 && `${n} berichten`, days >= 3 && `${days} dagen in het nieuws`].filter(Boolean);
+    if (why.length) g.items.forEach(i => rca[i.id] = why.join(' · '));
+  });
+}
+let rcaOnly = store.get('rcaOnly', false);
+const visible = () => { const now = new Date(); return Object.values(items).filter(i => !isHidden(i) && (!rcaOnly || rca[i.id]) && (cat==='all' || i.cat===cat) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
 function pick(id, fly, ids){
   sel = id; const on = new Set(ids || [id]); document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', on.has(el.dataset.id)));
   const m = marks[id]; if (m){ if (fly) map.flyTo(m.getLatLng(), items[id]?.prec === 'street' ? 16 : 12, {duration:.6}); m.openPopup(); }
   if (!fly){ const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`); el?.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 function render(){
+  computeRca(); blkRender();
   const v = visible(); layer.clearLayers(); for (const k in marks) delete marks[k];
   // one pin per event: same category, within 3 km and 3 days -> bigger pin
-  const groups = [];
-  v.forEach(i => { if (typeof i.lat !== 'number') return;
-    const g = groups.find(g => g.cat === i.cat && km([g.lat, g.lng], [i.lat, i.lng]) <= 3 && g.items.some(j => Math.abs(pd(j.date) - pd(i.date)) <= 3 * 864e5));
-    if (g){ g.items.push(i); if (i.prec === 'street' && g.prec !== 'street'){ g.lat = i.lat; g.lng = i.lng; g.prec = 'street'; g.lead = i; } }
-    else groups.push({cat:i.cat, lat:i.lat, lng:i.lng, prec:i.prec, lead:i, items:[i]}); });
+  const groups = makeGroups(v);
   const spot = {};
   groups.forEach(g => {
     const k = g.lat.toFixed(3) + ',' + g.lng.toFixed(3), n0 = spot[k] = (spot[k] || 0) + 1;
     const off = n0 > 1 ? [Math.cos(n0*2.4)*.004*Math.sqrt(n0), Math.sin(n0*2.4)*.006*Math.sqrt(n0)] : [0,0], ll = [g.lat + off[0], g.lng + off[1]];
     const i = g.lead, n = g.items.length, col = css((CATS[g.cat]||CATS.organisatie)[1]), exact = g.prec === 'street', sz = Math.round((exact ? 18 : 15) + 9 * Math.log2(n));
     if (!exact) L.circle(ll, {radius:1500, stroke:true, weight:1, dashArray:'4 4', color:col, fillColor:col, fillOpacity:.12, interactive:false}).addTo(layer);
-    const icon = L.divIcon({className:'', iconSize:[sz, sz], html:`<div class="pin${exact ? '' : ' ap'}" style="width:${sz}px;height:${sz}px;background:${col}">${n > 1 ? n : ''}</div>`});
+    const gr = g.items.map(j => rca[j.id]).find(Boolean);
+    const icon = L.divIcon({className:'', iconSize:[sz, sz], html:`<div class="pin${exact ? '' : ' ap'}${gr ? ' rca' : ''}" style="width:${sz}px;height:${sz}px;background:${col}">${n > 1 ? n : ''}</div>`});
     const where = `${exact && i.street ? esc(i.street) + ', ' : ''}${esc(i.place || '')}`;
+    const rcaLine = gr ? `<br><span class="tag rca" style="margin:0">RCA-kandidaat</span> ${esc(gr)}` : '';
     const pop = n > 1
-      ? `<div class="pop"><b>${n} berichten over dit voorval</b><br>${where}<ul>${g.items.slice(0, 10).map(j => `<li>${esc(fmt(j.date))} · ${esc(j.source || '')}: ${esc(j.title)}</li>`).join('')}</ul>${n > 10 ? '…' : ''}</div>`
-      : `<b>${esc(i.title)}</b><br>${where} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}`;
+      ? `<div class="pop"><b>${n} berichten over dit voorval</b><br>${where}${rcaLine}<ul>${g.items.slice(0, 10).map(j => `<li>${esc(fmt(j.date))} · ${esc(j.source || '')}: ${esc(j.title)}</li>`).join('')}</ul>${n > 10 ? '…' : ''}</div>`
+      : `<b>${esc(i.title)}</b><br>${where} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}${rcaLine}`;
     const m = L.marker(ll, {icon, zIndexOffset:n * 10}).bindPopup(pop, {maxWidth:280}).on('click', () => pick(i.id, false, g.items.map(j => j.id)));
     m.addTo(layer); g.items.forEach(j => marks[j.id] = m);
   });
@@ -206,15 +266,16 @@ function render(){
   $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${onMap} op de kaart (${groups.length} pins)` : 'Geen berichten voor dit filter.') + ` · ${tot} opgeslagen`;
   $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
     return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}"><span class="dot" style="background:var(${c[1]})"></span><div>
-      <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}</h2>
+      <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}${i.official?'<span class="tag off">officieel</span>':''}${rca[i.id]?`<span class="tag rca" title="${esc(rca[i.id])}">RCA</span>`:''}</h2>
       <div class="meta">${esc(fmt(i.date))} · ${i.prec==='street'&&i.street?esc(i.street)+', ':''}${i.place?esc(i.place):'<span class="tag">geen plaats</span>'}${i.place&&i.prec!=='street'?'<span class="tag">± plaats</span>':''} · ${esc(c[0])}${i.source?' · '+esc(i.source):''}</div>
-      ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:''}
-      ${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Lees artikel ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats</button>
+      ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:''}${rca[i.id]?`<div class="meta">RCA-kandidaat: ${esc(rca[i.id])}</div>`:''}
+      ${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Lees artikel ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats</button><button class="place" data-nr="${esc(i.id)}">niet relevant</button>
     </div></li>`; }).join('');
 }
 $('list').onclick = e => {
   if (e.target.closest('a')) return;
   const pb = e.target.closest('[data-place]'); if (pb){ openSheet(pb.dataset.place); return; }
+  const nb = e.target.closest('[data-nr]'); if (nb){ openNr(nb.dataset.nr); return; }
   const li = e.target.closest('.item'); if (li) pick(li.dataset.id, true);
 };
 
@@ -238,6 +299,35 @@ $('plist').onclick = async e => {
   const b = e.target.closest('[data-n]'); if (!b) return; const it = items[sheetId], n = b.dataset.n;
   if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; it.prec = 'town'; delete it.street; it.how = 'handmatig (plaats)'; } else { it.place = null; delete it.lat; delete it.lng; }
   it.manual = true; save(); $('sheet').classList.remove('on'); render(); };
+
+// ---------- "niet relevant" sheet ----------
+document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) $(c.dataset.close).classList.remove('on');
+  if (e.target.classList?.contains('sheet') && e.target.id !== 'sheet') e.target.classList.remove('on'); });
+const STOP = new Set('de het een en van in op te met voor door bij aan uit naar over na om als is zijn wordt worden werd nog niet geen ook maar dan dat die dit deze er hij zij ze we wij je jij u was waren heeft hebben had al meer veel weer na tot toe onder boven tegen'.split(' '));
+let nrId = null;
+function openNr(id){
+  const it = items[id]; if (!it) return; nrId = id;
+  $('nrTitle').textContent = it.title;
+  $('nrSrc').style.display = it.source ? '' : 'none'; $('nrSrc').textContent = `Blokkeer bron: ${it.source || ''}`;
+  const words = [...new Set((it.title.match(/[\p{L}][\p{L}'’-]{3,}/gu) || []).filter(w => !STOP.has(w.toLowerCase())))];
+  $('nrWords').innerHTML = words.map(w => `<button class="chip" data-w="${esc(w.toLowerCase())}">${esc(w)}</button>`).join('');
+  $('nrSheet').classList.add('on');
+}
+const nrDone = () => { save(); $('nrSheet').classList.remove('on'); render(); };
+$('nrOnly').onclick = () => { items[nrId].hide = true; nrDone(); };
+$('nrSrc').onclick = () => { const s = items[nrId].source; if (s && !blockSrc.includes(s)){ blockSrc.push(s); store.set('blockSrc', blockSrc); } nrDone(); };
+$('nrWords').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; if (!blockWords.includes(b.dataset.w)){ blockWords.push(b.dataset.w); store.set('blockWords', blockWords); } nrDone(); };
+function blkRender(){
+  const single = Object.values(items).filter(i => i.hide).length, byRule = Object.values(items).filter(i => !i.hide && blockedBy(i.title, i.source)).length;
+  $('blkNote').textContent = single + byRule ? `${single + byRule} berichten verborgen. Tik ✕ om een blokkade op te heffen.` : 'Nog niets verborgen. Gebruik “niet relevant” onder een bericht.';
+  $('blkList').innerHTML = [...blockSrc.map(s => ['s', s, 'bron: ' + s]), ...blockWords.map(w => ['w', w, 'woord: ' + w]), ...(single ? [['h', '', `${single} losse berichten`]] : [])]
+    .map(([t, v, l]) => `<button class="chip" data-unb="${t}" data-v="${esc(v)}">${esc(l)} ✕</button>`).join('');
+}
+$('blkList').onclick = e => { const b = e.target.closest('[data-unb]'); if (!b) return; const t = b.dataset.unb, v = b.dataset.v;
+  if (t === 's'){ blockSrc = blockSrc.filter(x => x !== v); store.set('blockSrc', blockSrc); }
+  else if (t === 'w'){ blockWords = blockWords.filter(x => x !== v); store.set('blockWords', blockWords); }
+  else Object.values(items).forEach(i => delete i.hide);
+  save(); render(); };
 
 // ---------- fetching ----------
 async function getText(url){
@@ -325,45 +415,62 @@ const LEAKQ = '(waterleidingbreuk OR leidingbreuk OR "waterleiding gesprongen" O
 const AREA1 = '(Rotterdam OR Schiedam OR Vlaardingen OR Maassluis OR Spijkenisse OR Hellevoetsluis OR Brielle OR Barendrecht OR Dordrecht OR Rozenburg OR Hoogvliet OR "Hoeksche Waard" OR "Goeree-Overflakkee" OR Voorne)';
 const AREA2 = '(Zeeland OR Middelburg OR Vlissingen OR Goes OR Terneuzen OR Zierikzee OR Hulst OR Sluis OR Tholen OR Kapelle OR Veere OR Borsele OR Reimerswaal OR "Bergen op Zoom" OR Woensdrecht OR Steenbergen OR Schouwen)';
 const QUERIES = [
-  {q:'Evides', bing:true},
-  {q:'Evides (leidingbreuk OR lekkage OR storing OR kookadvies OR "zonder water" OR waterleiding)', bing:true},
-  {q:LEAKQ + ' ' + AREA1, gen:true},
-  {q:LEAKQ + ' ' + AREA2, gen:true}
+  {name:'Evides', q:'Evides', bing:true},
+  {name:'Evides + storingswoorden', q:'Evides (leidingbreuk OR lekkage OR storing OR kookadvies OR "zonder water" OR waterleiding)', bing:true},
+  {name:'lekwoorden Rijnmond, Voorne, Dordrecht', q:LEAKQ + ' ' + AREA1, gen:true},
+  {name:'lekwoorden Zeeland, Brabantse Wal', q:LEAKQ + ' ' + AREA2, gen:true}
 ];
 // towns in the list that another water company supplies (or where that's unclear): a leak there only counts if Evides is named
 const NONCORE = new Set(['Den Haag','Rijswijk','Delft','Den Hoorn','Pijnacker','Nootdorp','Naaldwijk','Wateringen','Ridderkerk','Alblasserdam','Papendrecht','Sliedrecht','Hardinxveld-Giessendam','Gorinchem','Werkendam','Krimpen aan den IJssel','Capelle aan den IJssel','Hendrik-Ido-Ambacht','Zwijndrecht','Roosendaal','Dinteloord','Lansingerland','Bergschenhoek','Berkel en Rodenrijs','Bleiswijk','Wouwse Plantage','Harnaschpolder']);
 const LEAKRX = /leiding|kookadvies|zonder (drink)?water|waterlek|lekkage|drinkwater|waterdruk|kraanwater|hoofdkraan/i;
 const gUrl = q => 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=nl&gl=NL&ceid=NL:nl';
 const bUrl = q => 'https://www.bing.com/news/search?q=' + encodeURIComponent(q) + '&format=rss&setlang=nl&cc=nl&count=100';
-function accept(g, gen){
+// returns '' when the story is kept, otherwise the reason it was rejected
+function reject(g, gen){
+  const b = blockedBy(g.title, g.source); if (b) return 'geblokkeerd (' + b + ')';
   const text = g.title + ' ' + g.desc;
-  if (/evides/i.test(text + ' ' + g.url)) return true;
-  if (!gen) return !!g.trusted;
-  return LEAKRX.test(g.title) && findPlaces(g.title).some(n => !NONCORE.has(n));
+  if (/evides/i.test(text + ' ' + g.url)) return '';
+  if (!gen) return g.trusted ? '' : 'noemt Evides niet';
+  if (!LEAKRX.test(g.title)) return 'titel gaat niet over een waterleiding';
+  const pl = findPlaces(g.title); if (!pl.length) return 'geen plaats uit het Evides-gebied in titel';
+  return pl.some(n => !NONCORE.has(n)) ? '' : 'plaats van ander waterbedrijf (' + pl[0] + ')';
 }
-function ingest(list, known, todo){
-  let added = 0;
+function ingest(list, known, todo, d){
+  let added = 0; d = d || {}; d.rej = d.rej || {}; d.ex = d.ex || {};
   for (const [g, gen] of list){
-    if (!accept(g, gen)) continue;
-    const k = norm(g.title); if (!k || known.has(k)) continue; known.add(k);
+    d.got = (d.got || 0) + 1;
+    const why = reject(g, gen);
+    if (why){ d.rej[why] = (d.rej[why] || 0) + 1; (d.ex[why] = d.ex[why] || []).length < 4 && d.ex[why].push(g.title); continue; }
+    const k = norm(g.title); if (!k || known.has(k)){ d.dup = (d.dup || 0) + 1; continue; } known.add(k);
     const id = hash(k), text = g.title + ' ' + g.desc, place = pickPlace(findPlaces(g.title)) || pickPlace(findPlaces(g.desc));
-    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now(), evides:/evides/i.test(text)};
+    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now(), evides:/evides/i.test(text), boil:BOILRX.test(text)};
     if (place){ [it.lat, it.lng] = PL[place]; it.prec = 'town'; it.how = 'plaats uit titel'; } else todo.push(it);
     items[id] = it; added++;
   }
+  d.added = (d.added || 0) + added;
   return added;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function fetchAll(suffix, withBing, note){
-  const got = [], errs = []; let n = 0;
-  for (const Q of QUERIES){
-    const jobs = [['google', gUrl(Q.q + suffix)]]; if (withBing && Q.bing) jobs.push(['bing', bUrl(Q.q)]);
-    for (const [src, url] of jobs){
-      try { parseRss(await getText(url), src).forEach(g => got.push([g, !!Q.gen])); } catch(e){ errs.push(src + ': ' + e.message); }
-      if (note) note(++n); await sleep(400);
-    }
+// regional broadcasters: their own RSS feeds (latest ~50 stories, no archive)
+const FEEDS = [
+  {name:'Omroep Zeeland', url:'https://www.omroepzeeland.nl/rss/index.xml'},
+  {name:'Rijnmond', url:'https://www.rijnmond.nl/rss/index.xml'}
+];
+// each job: {name, src, url, gen}; returns one result per job so diagnostics can show what each search did
+async function fetchJobs(suffix, withExtra, note, win){
+  const jobs = []; let n = 0;
+  QUERIES.forEach(Q => { jobs.push({name:'Google: ' + Q.name, src:'google', url:gUrl(Q.q + suffix), gen:!!Q.gen});
+    if (withExtra && Q.bing) jobs.push({name:'Bing: ' + Q.name, src:'bing', url:bUrl(Q.q), gen:!!Q.gen}); });
+  if (withExtra) FEEDS.forEach(F => jobs.push({name:F.name + ' (RSS)', src:'regio', feed:F.name, url:F.url, gen:true}));
+  const out = [];
+  for (const J of jobs){
+    const r = {name:J.name, list:[], err:''};
+    try { const l = parseRss(await getText(J.url), J.src);
+      l.forEach(g => { if (J.feed) g.source = g.source || J.feed; if (win && (g.date < win[0] || g.date > win[1])) r.out = (r.out || 0) + 1; r.list.push([g, J.gen]); }); }
+    catch(e){ r.err = e.message || String(e); }
+    out.push(r); if (note) note(++n, jobs.length); await sleep(400);
   }
-  return {got, errs};
+  return out;
 }
 async function placeAndStreets(todo){
   const pending = [...todo, ...Object.values(items).filter(i => !i.place && !i.manual && !i.tried && !todo.includes(i))].slice(0, 20);
@@ -377,13 +484,18 @@ let busy = false;
 async function refresh(manual){
   if (busy) return; busy = true; $('refresh').classList.add('spin'); $('upd').textContent = 'Nieuws ophalen…';
   const days = Math.min(120, Math.max(7, Math.ceil((Date.now() - store.get('fetched', 0)) / 864e5) + 2));
-  const {got, errs} = await fetchAll(` when:${days}d`, true, n => $('upd').textContent = `Nieuws ophalen… ${n}`);
-  const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [];
-  const added = ingest(got, known, todo); render();
+  const res = await fetchJobs(` when:${days}d`, true, (n, t) => $('upd').textContent = `Nieuws ophalen… ${n}/${t}`);
+  const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [], diag = [];
+  let added = 0; const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.name + ': ' + r.err);
+  res.forEach(r => { const d = {name:r.name, err:r.err, got:0}; added += ingest(r.list, known, todo, d); diag.push(d); });
+  $('upd').textContent = 'Waterstoring.nl ophalen…';
+  const ws = await fetchWaterstoring(); diag.unshift(ws.diag); added += ws.added;
+  store.set('diag', {t:Date.now(), days, rows:diag});
+  render();
   const streetNote = await placeAndStreets(todo);
   save(); store.set('fetched', Date.now());
   busy = false; $('refresh').classList.remove('spin'); stamp();
-  if (!got.length && errs.length) $('upd').textContent = 'Ophalen mislukt (' + errs.slice(0, 2).join('; ') + ')';
+  if (!got.length && errs.length && ws.diag.err) $('upd').textContent = 'Ophalen mislukt (' + errs.slice(0, 2).join('; ') + ')';
   else if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
   $('upd').textContent += streetNote;
   render();
@@ -392,15 +504,18 @@ async function refresh(manual){
 // one-time archive: the past 12 months, one month at a time (Google returns at most ~100 per search)
 async function backfill(force){
   if (busy) return; busy = true; $('refresh').classList.add('spin');
-  const done = force ? [] : store.get('bfMonths', []), now = new Date(); let total = 0, failed = 0;
+  const done = force ? [] : store.get('bfMonths', []), now = new Date(); let total = 0, failed = 0; const bfDiag = force ? {} : store.get('bfDiag', {});
   for (let m = 0; m < 12; m++){
     const a = new Date(now.getFullYear(), now.getMonth() - m - 1, now.getDate()), b = new Date(now.getFullYear(), now.getMonth() - m, now.getDate() + 1), key = ymd(a);
     if (done.includes(key)) continue;
     $('upd').textContent = `Archief ophalen: ${a.toLocaleDateString('nl-NL', {month:'long', year:'numeric'})} (${m + 1}/12)…`; $('bfRes').textContent = $('upd').textContent;
-    const {got, errs} = await fetchAll(` after:${ymd(a)} before:${ymd(b)}`, false);
+    const res = await fetchJobs(` after:${ymd(a)} before:${ymd(b)}`, false, null, [ymd(a), ymd(b)]);
+    const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.err);
+    const md = {month:key, label:a.toLocaleDateString('nl-NL', {month:'short', year:'numeric'}), got:0, out:res.reduce((s, r) => s + (r.out || 0), 0), err:errs[0] || ''};
+    bfDiag[key] = md; store.set('bfDiag', bfDiag);
     if (!got.length && errs.length){ failed++; continue; }
     const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [];
-    total += ingest(got, known, todo); done.push(key); store.set('bfMonths', done); save(); render();
+    total += ingest(got, known, todo, md); bfDiag[key] = md; store.set('bfDiag', bfDiag); done.push(key); store.set('bfMonths', done); save(); render();
   }
   if (!failed) store.set('bfDone', true);
   busy = false; $('refresh').classList.remove('spin');
@@ -412,9 +527,129 @@ $('bfBtn').onclick = () => { $('setSheet').classList.remove('on'); store.set('bf
 function stamp(){ const t = store.get('fetched', 0); $('upd').textContent = t ? 'Bijgewerkt ' + new Date(t).toLocaleString('nl-NL', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : 'Nog niet bijgewerkt'; }
 $('refresh').onclick = () => refresh(true);
 
+// ---------- Waterstoring.nl: the official outage list of Evides, Oasen, Brabant Water, Vitens and WML ----------
+// The site embeds all current incidents in its home page (Nuxt payload). It only lists what is open now,
+// so the app keeps every incident it has seen: that history grows from the first fetch onwards.
+const WS_URL = 'https://waterstoring.nl/';
+const WS_TYPE = {lekkage:'Lekkage', technische_storing:'Technische storing', water_incident:'Storing', schakeling_leidingnet:'Schakeling in het leidingnet', werkzaamheden:'Werkzaamheden', schoonspoelen_leidingen:'Schoonspoelen leidingen'};
+const WS_STORING = new Set(['lekkage', 'technische_storing', 'water_incident']);
+const WS_EFF = {water_incident_no_water:'geen water', water_incident_low_water_pressure:'lage druk', water_incident_brown_water:'bruin water', water_incident_traffic_disruption:'verkeershinder'};
+const WS_STATUS = {active:'actief', planned:'gepland', solved_cooking:'opgelost, kookadvies loopt nog'};
+const sec = t => { t = +t || 0; return t > 1e12 ? Math.round(t / 1000) : t; };
+function nuxtData(html){
+  const m = html.match(/<script[^>]*id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/); if (!m) throw new Error('geen gegevens in pagina');
+  const A = JSON.parse(m[1]), memo = new Map(), WRAP = new Set(['ShallowReactive', 'Reactive', 'Ref', 'ShallowRef', 'NuxtError', 'EmptyRef', 'EmptyShallowRef']);
+  const r = i => { if (typeof i !== 'number' || i < 0) return i < 0 ? undefined : i; if (memo.has(i)) return memo.get(i); const v = A[i]; let o;
+    if (Array.isArray(v)){ if (typeof v[0] === 'string' && WRAP.has(v[0])) o = r(v[1]); else if (v[0] === 'Date') o = v[1]; else { o = []; memo.set(i, o); v.forEach(x => o.push(r(x))); } }
+    else if (v && typeof v === 'object'){ o = {}; memo.set(i, o); for (const k in v) o[k] = r(v[k]); } else o = v;
+    memo.set(i, o); return o; };
+  const root = r(0); let inc = root?.data?.incidents;
+  if (!Array.isArray(inc)) inc = Object.values(root?.data || {}).find(x => Array.isArray(x) && x[0]?.incidentCompany);
+  if (!Array.isArray(inc)) throw new Error('lijst met meldingen niet gevonden');
+  return inc;
+}
+async function fetchWaterstoring(){
+  const diag = {name:'Waterstoring.nl (officiële meldingen)', got:0, added:0, rej:{}, ex:{}, err:''}; let added = 0;
+  try {
+    const inc = nuxtData(await getText(WS_URL)), ws = store.get('ws', {}), now = Date.now();
+    diag.got = inc.length; const per = {};
+    for (const x of inc){
+      const co = String(x.incidentCompany || '').replace(/^company_/, ''); per[co] = (per[co] || 0) + 1;
+      let lat, lng; try { const pg = JSON.parse(x.incidentPolygon || '{}'); lat = +pg.centerLat; lng = +pg.centerLng; } catch(e){}
+      const eff = (x.incidentEffects || []).filter(Boolean), boil = eff.some(e => /kookadvies/.test(e)) || x.incidentStatus === 'solved_cooking';
+      const key = String(x.nid), old = ws[key];
+      ws[key] = {nid:key, co, type:x.incidentType, status:x.incidentStatus, city:x.incidentCity || '', start:sec(x.incidentStartDate), end:sec(x.incidentEndDate), boil,
+        first:old?.first || now, last:now};
+      if (co !== 'evides') continue;
+      const id = 'w' + key, it = items[id], typ = WS_TYPE[x.incidentType] || x.title || 'Melding';
+      const addr = strip(x.incidentAddresses || '').replace(/\s+/g, ' ').replace(/Kookadvies:?\s*$/i, '').trim();
+      const fx = eff.map(e => WS_EFF[e] || (/kookadvies/.test(e) ? 'kookadvies' : '')).filter(Boolean);
+      const place = findPlaces(x.incidentCity || '')[0] || (x.incidentCity || null);
+      const base = {id, title:`${typ} in ${x.incidentCity || 'onbekende plaats'}${boil ? ' (kookadvies)' : ''}`, date:ymd(new Date(sec(x.incidentStartDate) * 1000 || now)),
+        source:'Waterstoring.nl', url:'https://waterstoring.nl/evides', official:true, boil,
+        summary:[addr && addr.slice(0, 160), fx.length && 'Gevolgen: ' + fx.join(', '), 'Status: ' + (WS_STATUS[x.incidentStatus] || x.incidentStatus)].filter(Boolean).join('. '),
+        cat:WS_STORING.has(x.incidentType) || boil ? 'storing' : 'project', place};
+      if (!it){ items[id] = {...base, seen:now}; added++; } else Object.assign(it, base);
+      const t = items[id];
+      if (!t.manual && isFinite(lat) && isFinite(lng) && lat){ t.lat = lat; t.lng = lng; t.prec = 'street'; t.street = addr.split(/[,;]/)[0].slice(0, 60); t.how = 'officiële locatie (Waterstoring.nl)'; t.geoTried = true; t.tried = true; }
+    }
+    // keep a year of history for the comparison
+    for (const k in ws) if (now - ws[k].last > 400 * 864e5) delete ws[k];
+    store.set('ws', ws); if (!store.get('wsSince', 0)) store.set('wsSince', now);
+    diag.added = added; diag.per = per;
+  } catch(e){ diag.err = e.message || String(e); }
+  return {diag, added};
+}
+
+// ---------- diagnostics ----------
+function diagRender(){
+  const d = store.get('diag', null), bf = store.get('bfDiag', {});
+  const rows = r => `<tr><td>${esc(r.name)}${r.per ? `<br><small>${Object.entries(r.per).map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</small>` : ''}</td><td>${r.err ? '—' : r.got || 0}</td><td>${r.added || 0}</td><td>${r.dup || 0}</td><td>${r.err ? `<b>fout: ${esc(r.err)}</b>` : Object.values(r.rej || {}).reduce((a, b) => a + b, 0)}</td></tr>`;
+  const reasons = list => { const all = {}, ex = {}; list.forEach(r => { for (const k in r.rej || {}){ all[k] = (all[k] || 0) + r.rej[k]; ex[k] = [...new Set((ex[k] || []).concat(r.ex?.[k] || []))]; } });
+    const e = Object.entries(all).sort((a, b) => b[1] - a[1]);
+    return e.length ? `<p class="note">Waarom afgewezen:</p>` + e.map(([k, n]) => `<details><summary>${n} × ${esc(k)}</summary><ul>${ex[k].slice(0, 6).map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>`).join('') : ''; };
+  let h = '';
+  if (d){
+    h += `<p class="note">Laatste keer ophalen: ${new Date(d.t).toLocaleString('nl-NL', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})} (zoekvenster ${d.days} dagen). <i>Binnen</i> = wat de bron gaf, <i>nieuw</i> = toegevoegd, <i>dubbel</i> = al bekend.</p>
+      <table class="tbl"><tr><th>Bron</th><th>Binnen</th><th>Nieuw</th><th>Dubbel</th><th>Afgewezen</th></tr>${d.rows.map(rows).join('')}</table>${reasons(d.rows)}`;
+  } else h += '<p class="note">Nog niet opgehaald sinds deze versie. Tik ↻.</p>';
+  const months = Object.values(bf).sort((a, b) => a.month < b.month ? 1 : -1);
+  if (months.length){
+    h += `<p class="note" style="margin-top:14px"><b>Archief (12 maanden).</b> <i>Buiten venster</i> = Google gaf berichten buiten de gevraagde maand; als dat bij elke maand hoog is, negeert Google de maandvensters.</p>
+      <table class="tbl"><tr><th>Maand</th><th>Binnen</th><th>Nieuw</th><th>Afgewezen</th><th>Buiten venster</th></tr>${months.map(m => `<tr><td>${esc(m.label)}</td><td>${m.got || 0}</td><td>${m.added || 0}</td><td>${Object.values(m.rej || {}).reduce((a, b) => a + b, 0)}</td><td>${m.out || 0}${m.err ? ` <b>fout: ${esc(m.err)}</b>` : ''}</td></tr>`).join('')}</table>${reasons(months)}`;
+  }
+  $('diagBody').innerHTML = h;
+}
+$('diagBtn').onclick = () => { diagRender(); $('setSheet').classList.remove('on'); $('diagSheet').classList.add('on'); };
+
+// ---------- comparison with other water companies ----------
+// 1) news about outages per company per month (same Google search for each company, counted by publication month)
+// 2) incidents on Waterstoring.nl per company per month (Dunea is not on Waterstoring.nl)
+const CMP = [['Evides', 'evides'], ['Oasen', 'oasen'], ['Dunea', null], ['Brabant Water', 'brabantwater']];
+const CMPQ = '(leidingbreuk OR waterleidingbreuk OR lekkage OR storing OR kookadvies OR "zonder water" OR "lage waterdruk" OR "bruin water")';
+const CMPRX = /leiding|lek|storing|kookadvies|zonder (drink)?water|waterdruk|bruin water|drukval/i;
+const mkey = d => d.slice(0, 7);
+const lastMonths = n => { const now = new Date(), out = []; for (let m = 0; m < n; m++){ const a = new Date(now.getFullYear(), now.getMonth() - m, 1); out.push(ymd(a).slice(0, 7)); } return out; };
+let cmpBusy = false;
+async function cmpFetch(all){
+  if (cmpBusy) return; cmpBusy = true;
+  const c = store.get('cmp', {data:{}, t:0}), months = lastMonths(all ? 12 : 2); let n = 0, errs = 0; const tot = CMP.length * months.length;
+  for (const [name] of CMP){
+    const per = c.data[name] = c.data[name] || {};
+    for (const mk of months){
+      const [y, m] = mk.split('-').map(Number), a = ymd(new Date(y, m - 1, 1)), b = ymd(new Date(y, m, 1));
+      $('cmpRes').textContent = `Ophalen ${name}, ${mk} (${++n}/${tot})…`;
+      try { parseRss(await getText(gUrl(`"${name}" ${CMPQ} after:${a} before:${b}`)), 'google').forEach(g => {
+          if (!CMPRX.test(g.title)) return; const k = mkey(g.date), h = hash(norm(g.title)); const l = per[k] = per[k] || []; if (!l.includes(h)) l.push(h); }); }
+      catch(e){ errs++; }
+      await sleep(400);
+    }
+  }
+  c.t = Date.now(); store.set('cmp', c); cmpBusy = false;
+  $('cmpRes').textContent = errs ? `${errs} zoekopdrachten mislukt.` : 'Bijgewerkt.'; cmpRender();
+}
+function cmpTable(title, cols, get, note){
+  const months = lastMonths(12), vals = months.map(mk => cols.map(c => get(c, mk))), max = Math.max(1, ...vals.flat().filter(v => v != null));
+  return `<p class="note" style="margin-top:12px"><b>${title}</b> ${note || ''}</p><table class="tbl"><tr><th>Maand</th>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr>` +
+    months.map((mk, r) => `<tr><td>${pd(mk + '-01').toLocaleDateString('nl-NL', {month:'short', year:'2-digit'})}</td>${vals[r].map(v => `<td>${v == null ? '–' : `<span class="bar" style="width:${Math.round(40 * v / max)}px"></span>${v}`}</td>`).join('')}</tr>`).join('') + '</table>';
+}
+function cmpRender(){
+  const c = store.get('cmp', {data:{}, t:0}), ws = Object.values(store.get('ws', {})), since = store.get('wsSince', 0);
+  let h = '<p class="note">Gebruik dit om te zien of een piek bij Evides alleen Evides is, of dat iedereen het druk had (vorst, hitte). Het zijn absolute aantallen: de bedrijven verschillen in grootte, en nieuws volgt drama en grote steden, niet de netwerkprestatie.</p>';
+  h += c.t ? cmpTable('Nieuws over storingen (Google News)', CMP, (col, mk) => (c.data[col[0]]?.[mk] || []).length, `Bijgewerkt ${new Date(c.t).toLocaleDateString('nl-NL', {day:'numeric', month:'short'})}.`)
+    : '<p class="note"><b>Nieuws over storingen:</b> nog niet opgehaald. Tik op de knop hieronder (duurt ongeveer een halve minuut).</p>';
+  const wcols = CMP.filter(x => x[1]);
+  const active = wcols.map(([n, k]) => `${esc(n)} ${ws.filter(x => x.co === k && WS_STORING.has(x.type) && Date.now() - x.last < 2 * 864e5).length}`).join(' · ');
+  h += cmpTable('Storingen op Waterstoring.nl (lekkage, technische storing)', wcols, (col, mk) => ws.filter(x => x.co === col[1] && WS_STORING.has(x.type) && ymd(new Date(x.start * 1000)).slice(0, 7) === mk).length,
+    `Nu open: ${active}. Waterstoring.nl toont alleen lopende meldingen, dus deze historie groeit vanaf ${since ? new Date(since).toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'}) : 'de eerste keer ophalen'}. Dunea staat niet op Waterstoring.nl.`);
+  $('cmpBody').innerHTML = h;
+}
+$('cmpBtn').onclick = () => { cmpRender(); $('setSheet').classList.remove('on'); $('cmpSheet').classList.add('on'); const c = store.get('cmp', {t:0}); if (c.t && Date.now() - c.t > 12 * 3600e3) cmpFetch(false); };
+$('cmpFetch').onclick = () => cmpFetch(true);
+
 // ---------- export to Excel (all stored items, regardless of filter) ----------
 async function exportXlsx(){
-  const all = Object.values(items).sort((a, b) => pd(b.date) - pd(a.date));
+  computeRca(); const all = Object.values(items).sort((a, b) => pd(b.date) - pd(a.date));
   if (!all.length){ $('expRes').textContent = 'Nog geen berichten.'; return; }
   $('expRes').textContent = 'Bestand maken…';
   try {
@@ -422,7 +657,8 @@ async function exportXlsx(){
       'Datum': pd(i.date), 'Titel': i.title || '', 'Samenvatting': i.summary || '', 'Categorie': (CATS[i.cat] || CATS.organisatie)[0],
       'Plaats': i.place || '', 'Straat': i.prec === 'street' ? (i.street || '') : '', 'Nauwkeurigheid': i.prec === 'street' ? 'straat' : i.place ? 'plaats' : 'regiobreed',
       'Breedtegraad': typeof i.lat === 'number' ? +i.lat.toFixed(5) : '', 'Lengtegraad': typeof i.lng === 'number' ? +i.lng.toFixed(5) : '',
-      'Bron': i.source || '', 'Link': i.url || '', 'Opgehaald op': i.seen ? new Date(i.seen) : '', 'Handmatig aangepast': i.manual ? 'ja' : ''
+      'Bron': i.source || '', 'Link': i.url || '', 'Opgehaald op': i.seen ? new Date(i.seen) : '', 'Handmatig aangepast': i.manual ? 'ja' : '',
+      'RCA-kandidaat': rca[i.id] || '', 'Kookadvies': i.boil || BOILRX.test(i.title + ' ' + (i.summary || '')) ? 'ja' : '', 'Officiële melding': i.official ? 'ja' : '', 'Verborgen': isHidden(i) ? 'ja' : ''
     }));
     const ws = XLSX.utils.json_to_sheet(rows, {cellDates:true, dateNF:'yyyy-mm-dd'});
     const range = XLSX.utils.decode_range(ws['!ref']);
@@ -431,7 +667,7 @@ async function exportXlsx(){
       const f = ws[XLSX.utils.encode_cell({r, c:11})]; if (f && f.t === 'd') f.z = 'yyyy-mm-dd hh:mm';
       const l = ws[XLSX.utils.encode_cell({r, c:10})]; if (l && /^https?:\/\//.test(l.v)) l.l = {Target:l.v};
     }
-    ws['!cols'] = [12, 60, 70, 14, 18, 24, 14, 12, 12, 20, 50, 17, 10].map(w => ({wch:w}));
+    ws['!cols'] = [12, 60, 70, 14, 18, 24, 14, 12, 12, 20, 50, 17, 10, 30, 10, 10, 10].map(w => ({wch:w}));
     ws['!autofilter'] = {ref: ws['!ref']};
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Nieuws');
     const name = `Evides nieuws ${ymd(new Date())}.xlsx`;
