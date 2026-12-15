@@ -157,10 +157,21 @@ public class MainActivity extends Activity implements Vista.Listener {
         nytBox.addView(text("Top 5 with audio (most read)", 17, Color.WHITE));
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.VERTICAL);
-        top.addView(text("Loading… (checks each article for audio, can take 30 s)", 13, Color.LTGRAY));
+        nytBox.addView(button("Search popular articles for audio now", v -> loadTop5(top, true)));
         nytBox.addView(top);
+        loadTop5(top, false);
+        nytBox.addView(text("What happened", 17, Color.WHITE));
+        nytLog = text(nyt.logText(), 12, Color.LTGRAY);
+        nytLog.setTextIsSelectable(true);
+        nytBox.addView(nytLog);
+    }
+
+    private void loadTop5(LinearLayout top, boolean force) {
+        Nyt nyt = Nyt.get(this);
+        top.removeAllViews();
+        top.addView(text("Searching… (checks articles one by one, can take a minute; see What happened)", 13, Color.LTGRAY));
         new Thread(() -> {
-            java.util.List<Nyt.Article> list = nyt.popularWithAudio();
+            java.util.List<Nyt.Article> list = nyt.popularWithAudio(force);
             runOnUiThread(() -> {
                 top.removeAllViews();
                 if (list.isEmpty()) top.addView(text("None found right now.", 13, Color.LTGRAY));
@@ -179,10 +190,6 @@ public class MainActivity extends Activity implements Vista.Listener {
                 }
             });
         }).start();
-        nytBox.addView(text("What happened", 17, Color.WHITE));
-        nytLog = text(nyt.logText(), 12, Color.LTGRAY);
-        nytLog.setTextIsSelectable(true);
-        nytBox.addView(nytLog);
     }
 
     @Override protected void onStop() {
