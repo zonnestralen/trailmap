@@ -179,6 +179,71 @@ public final class Nyt {
         try { progress().edit().putString("about" + k(url), new JSONObject().put("by", a[0]).put("s", a[1]).toString()).apply(); } catch (Exception ignored) {}
     }
 
+    private static String meta(String html, String key) {
+        Matcher m = Pattern.compile("<meta[^>]+(?:name|property)=\"" + Pattern.quote(key) + "\"[^>]*content=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE).matcher(html);
+        if (m.find()) return plain(m.group(1));
+        m = Pattern.compile("<meta[^>]+content=\"([^\"]*)\"[^>]*(?:name|property)=\"" + Pattern.quote(key) + "\"", Pattern.CASE_INSENSITIVE).matcher(html);
+        return m.find() ? plain(m.group(1)) : null;
+    }
+
+    /** Title, author and summary from the article page itself (its meta tags). */
+    private void readAbout(String url, String html) {
+        String title = meta(html, "og:title");
+        String desc = meta(html, "description");
+        if (desc == null || desc.isEmpty()) desc = meta(html, "og:description");
+        String by = meta(html, "byl");
+        if (by != null) by = by.replaceFirst("(?i)^by\\s+", "");
+        String[] old = about.get(url);
+        about.put(url, new String[]{by != null && !by.isEmpty() ? by : old != null ? old[0] : "",
+                desc != null && !desc.isEmpty() ? desc : old != null ? old[1] : ""});
+        if (title != null && !title.isEmpty()) titles.put(url, title);
+        keepAbout(url);
+    }
+
+    /** Titles read from article pages. */
+    private final java.util.Map<String, String> titles = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private volatile boolean refreshing;
+    public boolean isRefreshing() { return refreshing; }
+
+    /**
+     * Blocking. Reads each Listen later article page again (plainly, one every 4 s) for its
+     * title, author, summary and audio link, and updates the list.
+     */
+    public void refreshSaved() {
+        synchronized (searchLock) {
+            searching = true;
+            refreshing = true;
+            try {
+                List<Article> list = saved();
+                log("Refresh: Listen later, " + list.size() + " articles");
+                int ok = 0;
+                for (Article a : list) {
+                    audioCache.remove(a.url);
+                    about.remove(a.url);
+                    progress().edit().remove("about" + k(a.url)).apply();
+                    findAudio(a.url, false);
+                    if (lastCode == 200) ok++;
+                    String t = titles.get(a.url);
+                    if (t != null && !t.equals(a.title)) retitle(a.url, t);
+                    String[] ab = about(a.url);
+                    log("  " + (t != null ? t : a.title) + (ab != null && !ab[0].isEmpty() ? " · " + ab[0] : "") + "  (HTTP " + lastCode + ")");
+                    try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
+                }
+                log("Refresh: " + ok + " of " + list.size() + " pages read");
+                Offline.schedule(ctx);
+            } finally { searching = false; refreshing = false; }
+        }
+    }
+
+    private synchronized void retitle(String url, String title) {
+        JSONArray a = new JSONArray();
+        try {
+            for (Article x : saved()) a.put(new JSONObject().put("t", x.url.equals(url) ? title : x.title).put("u", x.url));
+        } catch (Exception ignored) {}
+        prefs.edit().putString("saved", a.toString()).apply();
+    }
+
     private static String plain(String html) {
         return html == null ? "" : android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
     }
@@ -844,7 +909,7 @@ public final class Nyt {
             List<String> links = audioLinks(html);
             lastCode = code;
             lastMentionsAudio = html.contains("\"audio") || html.contains("Listen to") || html.contains("listen to this article");
-            if (code == 200) audioCache.put(url, links.isEmpty() ? NONE : links.get(0));
+            if (code == 200) { audioCache.put(url, links.isEmpty() ? NONE : links.get(0)); readAbout(url, html); }
             if (!verbose) return links.isEmpty() ? null : links.get(0);
             log("  article page: HTTP " + code + ", " + (body.length / 1024) + " KB, "
                     + links.size() + " audio link" + (links.size() == 1 ? "" : "s")
