@@ -138,7 +138,7 @@ public final class Vista {
 
     private void startLocation() {
         if (!hasLocationPermission()) {
-            setStatus("Open Vista on your phone and allow location");
+            setStatus("Open NYT Player on your phone and allow location");
             return;
         }
         LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
@@ -151,7 +151,7 @@ public final class Vista {
                 lm.requestLocationUpdates(p, 20_000, 100, locListener, Looper.getMainLooper());
             }
         } catch (SecurityException e) {
-            setStatus("Open Vista on your phone and allow location");
+            setStatus("Open NYT Player on your phone and allow location");
         }
     }
 
@@ -166,7 +166,7 @@ public final class Vista {
     private void refreshNow() {
         if (busy) return;
         if (location == null) {
-            setStatus(hasLocationPermission() ? "Waiting for location…" : "Open Vista on your phone and allow location");
+            setStatus(hasLocationPermission() ? "Waiting for location…" : "Open NYT Player on your phone and allow location");
             return;
         }
         final Location here = new Location(location);

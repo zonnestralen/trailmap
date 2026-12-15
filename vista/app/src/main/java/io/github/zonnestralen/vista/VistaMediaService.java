@@ -1,450 +1,193 @@
 package io.github.zonnestralen.vista;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaDescription;
 import android.media.MediaMetadata;
+import android.media.MediaPlayer;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.media.MediaBrowserService;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Android Auto "media" source: the current aerial photo as artwork, plus lists of NYT articles
- * whose read-aloud audio Vista plays itself (or, without audio, opens in the NYT app).
+ * The player behind NYT Player, used by Android Auto and by the phone screen alike.
+ * Browsing: Listen later, Most read, the topic lists, Played this week, the front page, and the aerial photo.
+ * Playing: finds an article's read-aloud audio and plays it here; without audio it opens the NYT app.
  * Android Auto lets sideloaded media apps run when "Unknown sources" is on in its developer settings.
  */
 public class VistaMediaService extends MediaBrowserService implements Vista.Listener {
+    // Browse tree ids
     private static final String ROOT = "root";
-    private static final String ITEM = "here";
+    private static final String PHOTO = "here";
     private static final String SAVED = "nyt:saved";
     private static final String TOP = "nyt:top";
     private static final String HIST = "nyt:history";
     private static final String TOPIC = "nyt:topic:";
-    private static final String GEARHEAD = "com.google.android.projection.gearhead";
-    private long lastCarHello = 0;
-    private static final String REMOVE = "remove";
-    private String currentUrl;
     private static final String FEED = "feed:";
-    private static final String OPEN = "open:";
-    private final java.util.Map<String, String> titles = new java.util.concurrent.ConcurrentHashMap<>();
-    /** Which list an article was picked from (SAVED or TOP), for autoplay of the next one. */
-    private final java.util.Map<String, String> fromList = new java.util.concurrent.ConcurrentHashMap<>();
-    private final android.os.Handler ticker = new android.os.Handler(android.os.Looper.getMainLooper());
+    static final String OPEN = "open:";
+
+    // Lists as the phone names them in the "list" extra
+    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:";
+
+    private static final String REMOVE = "remove";
+    private static final String GEARHEAD = "com.google.android.projection.gearhead";
+    private static final String CHANNEL = "playback";
+    private static final String ACT_TOGGLE = "io.github.zonnestralen.vista.TOGGLE";
+    private static final String ACT_STOP = "io.github.zonnestralen.vista.STOP";
+    private static final int NOTE_ID = 7;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** Titles and list of each article shown in the car, by media id / url. */
+    private final Map<String, String> titles = new ConcurrentHashMap<>();
+    private final Map<String, String> listOf = new ConcurrentHashMap<>();
+
+    private MediaSession session;
+    private Vista vista;
+    private Nyt nyt;
+    private long lastCarHello = 0;
+    private boolean foreground = false;
+
+    // The article being played (all on the main thread)
+    private MediaPlayer player;
+    private boolean prepared;       // player may be started, paused and sought
+    private boolean wantPlay;       // start as soon as it is prepared
+    private boolean pausedByFocus;  // paused for a short interruption (e.g. a call); resume after it
+    private String currentId, currentUrl, currentTitle, currentList;
+    private String metaLine;
+    private long metaDur;
+    private String errorText;
+
     private final Runnable savePos = new Runnable() {
         @Override public void run() {
             savePosition();
-            ticker.postDelayed(this, 10_000);
+            main.postDelayed(this, 10_000);
         }
     };
-    private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private MediaSession session;
-    private Vista vista;
-    private boolean playing = false;
+
+    // ---------- Setup ----------
 
     @Override public void onCreate() {
         super.onCreate();
         vista = Vista.get(this);
+        nyt = Nyt.get(this);
         session = new MediaSession(this, "NYT Player");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() {
-                if (player != null) { if (focus()) { player.start(); state(PlaybackState.STATE_PLAYING); } }
-                else if (!resumeLast("Play")) setPlaying(true);
+                if (player != null) {
+                    if (prepared) resumePlayer(); else wantPlay = true;
+                } else if (!resumeLast("Play")) {
+                    showPhoto(true);
+                }
             }
             @Override public void onPlayFromMediaId(String id, Bundle extras) {
-                if (id != null && extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
-                if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("list") != null)
-                    fromList.put(id.substring(OPEN.length()), "top".equals(extras.getString("list")) ? TOP
-                            : extras.getString("list").startsWith("topic:") ? "nyt:" + extras.getString("list") : SAVED);
-                else if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("title") != null)
-                    fromList.remove(id.substring(OPEN.length())); // played from history: no autoplay after it
-                if (id != null && id.startsWith(OPEN)) openArticle(id);
-                else { stopAudio(); audioTitle = null; currentUrl = null; setPlaying(true); onVistaChanged(); }
+                if (id == null) return;
+                if (!id.startsWith(OPEN)) { stopArticle(); showPhoto(true); return; }
+                String url = id.substring(OPEN.length());
+                if (extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
+                String list = extras != null && extras.containsKey("list") ? extras.getString("list") : listOf.get(url);
+                openArticle(id, list);
             }
             @Override public void onPause() {
-                if (player != null) { player.pause(); savePosition(); state(PlaybackState.STATE_PAUSED); }
-                else setPlaying(false);
+                if (player == null) { showPhoto(false); return; }
+                wantPlay = false;
+                pausedByFocus = false;
+                if (prepared && player.isPlaying()) player.pause();
+                savePosition();
+                state(PlaybackState.STATE_PAUSED);
             }
             @Override public void onStop() {
-                boolean had = player != null;
-                savePosition();
-                stopAudio(); audioTitle = null; currentUrl = null; setPlaying(false); onVistaChanged();
-                if (had) updateForeground(PlaybackState.STATE_STOPPED);
+                stopArticle();
+                showPhoto(false);
             }
-            @Override public void onSeekTo(long pos) {
-                if (player != null) { player.seekTo((int) pos); state(player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED); }
-            }
-            @Override public void onRewind() { if (player != null) onSeekTo(Math.max(0, player.getCurrentPosition() - 15_000)); }
-            @Override public void onFastForward() { if (player != null) onSeekTo(player.getCurrentPosition() + 30_000); }
-            @Override public void onCustomAction(String action, Bundle extras) { if (REMOVE.equals(action)) removeCurrent(); }
+            @Override public void onSeekTo(long pos) { seek(pos); }
+            @Override public void onRewind() { if (prepared) seek(player.getCurrentPosition() - 15_000); }
+            @Override public void onFastForward() { if (prepared) seek(player.getCurrentPosition() + 30_000); }
             @Override public void onSkipToNext() { if (player == null) vista.next(); else onFastForward(); }
+            @Override public void onSkipToPrevious() { if (player != null) onRewind(); }
+            @Override public void onCustomAction(String action, Bundle extras) { if (REMOVE.equals(action)) removeCurrent(); }
         });
         setSessionToken(session.getSessionToken());
         session.setActive(true);
-        setPlaying(false);
+        showPhoto(false);
         vista.addListener(this);
         vista.start();
-        onVistaChanged();
-    }
-
-    // ---------- Keep playing with the screen off (phone use, outside Android Auto) ----------
-
-    private static final String CHANNEL = "playback";
-    private static final String ACT_TOGGLE = "io.github.zonnestralen.vista.TOGGLE";
-    private static final String ACT_STOP = "io.github.zonnestralen.vista.STOP";
-    private boolean foreground = false;
-
-    @Override public int onStartCommand(android.content.Intent intent, int flags, int startId) {
-        String a = intent == null ? null : intent.getAction();
-        if (ACT_TOGGLE.equals(a)) {
-            if (player != null && player.isPlaying()) session.getController().getTransportControls().pause();
-            else session.getController().getTransportControls().play();
-        } else if (ACT_STOP.equals(a)) {
-            session.getController().getTransportControls().stop();
-        }
-        return START_NOT_STICKY;
-    }
-
-    private android.app.Notification notification(boolean playing) {
-        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(new android.app.NotificationChannel(CHANNEL, "Playing articles",
-                    android.app.NotificationManager.IMPORTANCE_LOW));
-        }
-        int imm = android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT;
-        android.app.PendingIntent toggle = android.app.PendingIntent.getService(this, 1,
-                new android.content.Intent(this, VistaMediaService.class).setAction(ACT_TOGGLE), imm);
-        android.app.PendingIntent stop = android.app.PendingIntent.getService(this, 2,
-                new android.content.Intent(this, VistaMediaService.class).setAction(ACT_STOP), imm);
-        android.app.PendingIntent open = android.app.PendingIntent.getActivity(this, 3,
-                new android.content.Intent(this, MainActivity.class), imm);
-        return new android.app.Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(audioTitle == null ? "NYT Player" : audioTitle)
-                .setContentText("NYT · read aloud")
-                .setContentIntent(open)
-                .setOngoing(playing)
-                .addAction(new android.app.Notification.Action.Builder(null, playing ? "Pause" : "Play", toggle).build())
-                .addAction(new android.app.Notification.Action.Builder(null, "Stop", stop).build())
-                .setStyle(new android.app.Notification.MediaStyle().setMediaSession(session.getSessionToken())
-                        .setShowActionsInCompactView(0, 1))
-                .build();
-    }
-
-    /** Called on every player state change. */
-    private void updateForeground(int st) {
-        try {
-            if (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING) {
-                if (!foreground) {
-                    startForegroundService(new android.content.Intent(this, VistaMediaService.class));
-                    foreground = true;
-                }
-                if (Build.VERSION.SDK_INT >= 29) startForeground(7, notification(true), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-                else startForeground(7, notification(true));
-            } else if (st == PlaybackState.STATE_PAUSED && foreground) {
-                stopForeground(STOP_FOREGROUND_DETACH);
-                getSystemService(android.app.NotificationManager.class).notify(7, notification(false));
-                foreground = false;
-            } else if (st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_ERROR || st == PlaybackState.STATE_NONE) {
-                stopForeground(STOP_FOREGROUND_REMOVE);
-                getSystemService(android.app.NotificationManager.class).cancel(7);
-                foreground = false;
-                stopSelf();
-            }
-        } catch (Exception e) {
-            Nyt.get(this).log("  background playback: " + e.getClass().getSimpleName());
-        }
     }
 
     @Override public void onDestroy() {
-        try { getSystemService(android.app.NotificationManager.class).cancel(7); } catch (Exception ignored) {}
         savePosition();
-        ticker.removeCallbacks(savePos);
-        stopAudio();
+        releasePlayer();
+        try { getSystemService(NotificationManager.class).cancel(NOTE_ID); } catch (Exception ignored) {}
         vista.removeListener(this);
         vista.stop();
         session.setActive(false);
         session.release();
+        io.shutdownNow();
         super.onDestroy();
     }
 
-    private void setPlaying(boolean p) {
-        playing = p;
+    // ---------- The aerial photo (when no article is loaded) ----------
+
+    /** Shows the photo as "now playing" art. In Android Auto, "playing" keeps it on screen. */
+    private void showPhoto(boolean play) {
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
-                .setState(p ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        PlaybackState.PLAYBACK_POSITION_UNKNOWN, p ? 1f : 0f)
+                .setState(play ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        PlaybackState.PLAYBACK_POSITION_UNKNOWN, play ? 1f : 0f)
                 .build());
+        photoMeta();
     }
 
-    @Override public void onVistaChanged() {
-        if (player != null || audioTitle != null) { // keep the article on screen, with the new photo
-            if (metaId != null) articleMeta(metaId, metaTitle, metaLine, metaDur);
-            notifyChildrenChanged(ROOT);
-            return;
-        }
+    private void photoMeta() {
         Vista.Shown s = vista.shown();
-        MediaMetadata.Builder m = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, ITEM);
+        MediaMetadata.Builder m = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, PHOTO);
         if (s != null) {
-            String uri = ArtProvider.uri(s.version).toString();
             m.putString(MediaMetadata.METADATA_KEY_TITLE, s.photo.title)
              .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, s.photo.title)
              .putString(MediaMetadata.METADATA_KEY_ARTIST, s.photo.distance())
              .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, s.photo.distance())
-             .putString(MediaMetadata.METADATA_KEY_ALBUM, "Photo: " + s.photo.credit())
-             .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri)
-             .putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
-             .putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI, uri)
-             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, thumb(s.bitmap));
+             .putString(MediaMetadata.METADATA_KEY_ALBUM, "Photo: " + s.photo.credit());
+            art(m, s);
         } else {
-            m.putString(MediaMetadata.METADATA_KEY_TITLE, "Vista")
+            m.putString(MediaMetadata.METADATA_KEY_TITLE, "Where you are")
              .putString(MediaMetadata.METADATA_KEY_ARTIST, vista.status());
         }
         session.setMetadata(m.build());
-        notifyChildrenChanged(ROOT);
     }
 
-    // ---------- Playing an article's audio inside Vista ----------
-
-    private android.media.MediaPlayer player;
-    private android.media.AudioFocusRequest focusRequest;
-    private String audioTitle;
-
-    private boolean focus() {
-        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
-        if (focusRequest == null) {
-            focusRequest = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(speech())
-                    .setOnAudioFocusChangeListener(ch -> {
-                        if (player == null) return;
-                        if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS || ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                            if (player.isPlaying()) { player.pause(); state(PlaybackState.STATE_PAUSED); }
-                        }
-                    }).build();
-        }
-        return am.requestAudioFocus(focusRequest) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-    }
-
-    private static android.media.AudioAttributes speech() {
-        return new android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build();
-    }
-
-    /** Remembers where the current article is, so it resumes there next time. */
-    private void savePosition() {
-        try {
-            if (player != null && currentUrl != null && prepared) {
-                long p = player.getCurrentPosition();
-                if (p > 0) Nyt.get(this).setPosition(currentUrl, p);
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private boolean prepared = false;
-
-    private void stopAudio() {
-        prepared = false;
-        ticker.removeCallbacks(savePos);
-        if (player != null) {
-            try { player.release(); } catch (Exception ignored) {}
-            player = null;
-        }
-        if (focusRequest != null) {
-            ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).abandonAudioFocusRequest(focusRequest);
-        }
-    }
-
-    private void state(int st) {
-        long pos = PlaybackState.PLAYBACK_POSITION_UNKNOWN;
-        try { if (player != null) pos = player.getCurrentPosition(); } catch (Exception ignored) {}
-        PlaybackState.Builder b = new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP
-                        | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD
-                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
-                .setState(st, pos, st == PlaybackState.STATE_PLAYING ? 1f : 0f);
-        if (currentUrl != null && Nyt.get(this).isSaved(currentUrl)) {
-            b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from Listen later", R.drawable.ic_remove).build());
-        }
-        session.setPlaybackState(b.build());
-        if (player != null || st == PlaybackState.STATE_STOPPED) updateForeground(st);
-    }
-
-    private void removeCurrent() {
-        if (currentUrl == null) return;
-        Nyt nyt = Nyt.get(this);
-        nyt.remove(currentUrl);
-        nyt.log("Removed from Listen later: " + audioTitle);
-        notifyChildrenChanged(SAVED);
-        notifyChildrenChanged(ROOT);
-        state(player != null && player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
-    }
-
-    private String metaId, metaTitle, metaLine;
-    private long metaDur;
-
-    private void articleMeta(String id, String title, String line, long durationMs) {
-        metaId = id; metaTitle = title; metaLine = line; metaDur = durationMs;
-        MediaMetadata.Builder m = new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, id)
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, line)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, line);
-        if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-        Vista.Shown s = vista.shown(); // the aerial photo of where you are, as album art
-        if (s != null) {
-            String uri = ArtProvider.uri(s.version).toString();
-            m.putString(MediaMetadata.METADATA_KEY_ALBUM, s.photo.title)
-             .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri)
-             .putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
-             .putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI, uri)
-             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, thumb(s.bitmap));
-        }
-        session.setMetadata(m.build());
-    }
-
-    /** Finds the article's audio and plays it here; if there is none, opens the article in the NYT app. */
-    private void openArticle(String mediaId) {
-        final String url = mediaId.substring(OPEN.length());
-        final String title = titles.containsKey(mediaId) ? titles.get(mediaId) : Nyt.titleFromUrl(url);
-        final Nyt nyt = Nyt.get(this);
-        savePosition();
-        stopAudio();
-        audioTitle = title;
-        currentUrl = url;
-        articleMeta(mediaId, title, "Looking for the audio…", 0);
-        state(PlaybackState.STATE_CONNECTING);
-        nyt.log("Car: " + title);
-        nyt.setLast(url, title, fromList.get(url));
-        nyt.addHistory(url, title, false);
-        io.execute(() -> {
-            String audio = nyt.findAudio(url);
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (!title.equals(audioTitle)) return; // another article was picked meanwhile
-                if (audio == null) {
-                    nyt.log("  no audio file found: opening the NYT app instead");
-                    nyt.openInNytApp(url, title);
-                    articleMeta(mediaId, title, "Opened in the NYT app on your phone", 0);
-                    state(PlaybackState.STATE_PAUSED);
-                    return;
-                }
-                playAudio(mediaId, title, audio);
-            });
-        });
-    }
-
-    private void playAudio(String mediaId, String title, String audio) {
-        Nyt nyt = Nyt.get(this);
-        try {
-            android.media.MediaPlayer mp = new android.media.MediaPlayer();
-            player = mp;
-            mp.setAudioAttributes(speech());
-            mp.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
-            mp.setDataSource(audio);
-            mp.setOnPreparedListener(p -> {
-                if (player != p) return;
-                prepared = true;
-                String url = mediaId.substring(OPEN.length());
-                int dur = p.getDuration();
-                nyt.setDuration(url, dur);
-                long at = nyt.position(url);
-                if (at > 5000 && (dur <= 0 || at < dur - 15_000)) {
-                    p.seekTo((int) at);
-                    nyt.log("  resuming at " + (at / 60000) + ":" + String.format(java.util.Locale.US, "%02d", (at / 1000) % 60));
-                }
-                articleMeta(mediaId, title, "NYT · " + nyt.status(url), dur);
-                ticker.removeCallbacks(savePos);
-                ticker.postDelayed(savePos, 10_000);
-                if (focus()) { p.start(); state(PlaybackState.STATE_PLAYING); nyt.log("  playing"); }
-                else { state(PlaybackState.STATE_PAUSED); nyt.log("  audio ready, but another app holds the audio"); }
-            });
-            mp.setOnCompletionListener(p -> { if (player == p) finished(mediaId.substring(OPEN.length())); });
-            mp.setOnErrorListener((p, what, extra) -> {
-                nyt.log("  could not play the audio (" + what + "/" + extra + ")");
-                state(PlaybackState.STATE_ERROR);
-                return true;
-            });
-            mp.prepareAsync();
-            state(PlaybackState.STATE_BUFFERING);
-        } catch (Exception e) {
-            nyt.log("  could not play: " + e.getMessage());
-            state(PlaybackState.STATE_ERROR);
-        }
-    }
-
-    /** Starts the last unfinished article again (where it stopped). False if there is none. */
-    private boolean resumeLast(String why) {
-        Nyt nyt = Nyt.get(this);
-        String url = nyt.lastUrl();
-        if (url == null || nyt.heard(url)) return false;
-        String title = nyt.lastTitle() != null ? nyt.lastTitle() : Nyt.titleFromUrl(url);
-        String list = nyt.lastList();
-        if (!list.isEmpty()) fromList.put(url, list);
-        nyt.log(why + ": resuming " + title);
-        titles.put(OPEN + url, title);
-        openArticle(OPEN + url);
-        return true;
-    }
-
-    /** An article ended: mark it heard; from Listen later, drop it and start the next one in that list. */
-    private void finished(String url) {
-        Nyt nyt = Nyt.get(this);
-        nyt.log("  finished");
-        nyt.setHeard(url);
-        nyt.addHistory(url, audioTitle != null ? audioTitle : Nyt.titleFromUrl(url), true);
-        notifyChildrenChanged(HIST);
-        String list = fromList.get(url);
-        boolean wasSaved = nyt.isSaved(url);
-        if (wasSaved) { nyt.remove(url); nyt.log("  removed from Listen later"); }
-        Nyt.Article next = null;
-        if (SAVED.equals(list) || (list == null && wasSaved)) {
-            List<Nyt.Article> saved = nyt.saved();
-            if (!saved.isEmpty()) { next = saved.get(0); list = SAVED; }
-        } // Top 10 and topic lists: no autoplay, Chris picks each article himself.
-        if (list != null && list.startsWith(TOPIC)) notifyChildrenChanged(list);
-        notifyChildrenChanged(SAVED);
-        notifyChildrenChanged(TOP);
-        notifyChildrenChanged(ROOT);
-        if (next == null) {
-            nyt.log("  end of the list");
-            stopAudio();
-            state(PlaybackState.STATE_STOPPED);
-            return;
-        }
-        nyt.log("Next: " + next.title);
-        String id = OPEN + next.url;
-        titles.put(id, next.title);
-        fromList.put(next.url, list);
-        openArticle(id);
-    }
-
-    private MediaBrowser.MediaItem folder(String id, String title, String subtitle) {
-        Bundle ex = new Bundle();
-        ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // articles as a list
-        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title)
-                .setSubtitle(subtitle).setExtras(ex).build();
-        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
-    }
-
-    private List<MediaBrowser.MediaItem> articles(List<Nyt.Article> list, String from) {
-        List<MediaBrowser.MediaItem> items = new ArrayList<>();
-        Nyt nyt = Nyt.get(this);
-        for (Nyt.Article a : list) {
-            String id = OPEN + a.url;
-            titles.put(id, a.title);
-            if (from != null) fromList.put(a.url, from);
-            String st = nyt.status(a.url);
-            MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(a.title)
-                    .setSubtitle(st.isEmpty() ? "NYT" : st).build();
-            items.add(new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE));
-        }
-        return items;
+    private void art(MediaMetadata.Builder m, Vista.Shown s) {
+        String uri = ArtProvider.uri(s.version).toString();
+        m.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri)
+         .putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
+         .putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI, uri)
+         .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, thumb(s.bitmap));
     }
 
     /** Small copy only: metadata travels over Binder, which has a 1 MB limit. */
@@ -453,62 +196,483 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         return Bitmap.createScaledBitmap(b, w, h, true).copy(Bitmap.Config.RGB_565, false);
     }
 
+    @Override public void onVistaChanged() {
+        main.post(() -> {
+            if (currentId != null) articleMeta(metaLine, metaDur); // new photo as the article's art
+            else photoMeta();
+            notifyChildrenChanged(ROOT);
+        });
+    }
+
+    // ---------- Playing an article ----------
+
+    /** Finds the article's audio and plays it here; if it has none, opens the article in the NYT app. */
+    private void openArticle(String id, String list) {
+        final String url = id.substring(OPEN.length());
+        final String title = titles.containsKey(id) ? titles.get(id) : Nyt.titleFromUrl(url);
+        savePosition();
+        releasePlayer();
+        currentId = id;
+        currentUrl = url;
+        currentTitle = title;
+        currentList = list;
+        errorText = null;
+        wantPlay = true;
+        nyt.setLast(url, title, list);
+        nyt.addHistory(url, title, false);
+        notifyChildrenChanged(HIST);
+        articleMeta("Finding the audio…", 0);
+        state(PlaybackState.STATE_CONNECTING);
+        nyt.log("Play: " + title);
+        io.execute(() -> {
+            String audio = nyt.findAudio(url);
+            boolean none = audio == null && nyt.knownNoAudio(url);
+            main.post(() -> {
+                if (!id.equals(currentId)) return; // another article was picked meanwhile
+                if (audio != null) { startPlayer(audio); return; }
+                if (none) {
+                    nyt.log("  this article has no audio: opening it in the NYT app");
+                    nyt.openInNytApp(url, title);
+                    articleMeta("No audio, so it opened in the NYT app on your phone", 0);
+                    state(PlaybackState.STATE_PAUSED);
+                } else {
+                    fail("Couldn't reach nytimes.com. Tap play to try again.");
+                }
+            });
+        });
+    }
+
+    private void startPlayer(String audio) {
+        final String url = currentUrl;
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            player = mp;
+            prepared = false;
+            mp.setAudioAttributes(speech());
+            mp.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
+            mp.setDataSource(audio);
+            mp.setOnPreparedListener(p -> {
+                if (player != p) return;
+                prepared = true;
+                int dur = p.getDuration();
+                nyt.setDuration(url, dur);
+                long at = nyt.position(url);
+                if (at > 5000 && (dur <= 0 || at < dur - 15_000)) {
+                    p.seekTo((int) at);
+                    nyt.log("  resuming at " + clock(at));
+                }
+                articleMeta(nyt.status(url), dur);
+                main.removeCallbacks(savePos);
+                main.postDelayed(savePos, 10_000);
+                if (wantPlay) resumePlayer(); else state(PlaybackState.STATE_PAUSED);
+            });
+            mp.setOnCompletionListener(p -> { if (player == p) finished(); });
+            mp.setOnErrorListener((p, what, extra) -> {
+                if (player != p) return true;
+                nyt.log("  playback error (" + what + "/" + extra + ")");
+                fail("The audio stopped. Tap play to continue where it stopped.");
+                return true;
+            });
+            mp.prepareAsync();
+            state(PlaybackState.STATE_BUFFERING);
+        } catch (Exception e) {
+            nyt.log("  could not play: " + e.getMessage());
+            fail("This audio could not be played.");
+        }
+    }
+
+    private void resumePlayer() {
+        if (player == null || !prepared) return;
+        if (!focus()) {
+            nyt.log("  another app is using the audio; tap play again");
+            state(PlaybackState.STATE_PAUSED);
+            return;
+        }
+        player.setVolume(1f, 1f);
+        player.start();
+        wantPlay = true;
+        pausedByFocus = false;
+        state(PlaybackState.STATE_PLAYING);
+    }
+
+    private void seek(long pos) {
+        if (player == null || !prepared) return;
+        long dur = player.getDuration();
+        pos = Math.max(0, dur > 0 ? Math.min(pos, dur - 1000) : pos);
+        player.seekTo((int) pos);
+        state(player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
+        savePosition();
+    }
+
+    /** Stops with a message; the position is kept, so Play picks up where it stopped. */
+    private void fail(String message) {
+        savePosition();
+        releasePlayer();
+        errorText = message;
+        articleMeta(message, 0);
+        state(PlaybackState.STATE_ERROR);
+    }
+
+    /** The article ended: mark it heard. From Listen later, drop it and start the next one there. */
+    private void finished() {
+        String url = currentUrl;
+        nyt.log("  finished");
+        nyt.setHeard(url);
+        nyt.addHistory(url, currentTitle, true);
+        boolean fromSaved = LIST_SAVED.equals(currentList) || (currentList == null && nyt.isSaved(url));
+        if (nyt.isSaved(url)) { nyt.remove(url); nyt.log("  removed from Listen later"); }
+        refreshLists();
+        List<Nyt.Article> saved = nyt.saved();
+        if (fromSaved && !saved.isEmpty()) { // Listen later plays on; other lists stop after each article
+            Nyt.Article next = saved.get(0);
+            nyt.log("Next in Listen later: " + next.title);
+            titles.put(OPEN + next.url, next.title);
+            openArticle(OPEN + next.url, LIST_SAVED);
+            return;
+        }
+        stopArticle();
+        showPhoto(false);
+    }
+
+    /** Ends the article: keeps its position, releases the player, removes the notification. */
+    private void stopArticle() {
+        savePosition();
+        releasePlayer();
+        boolean had = currentId != null;
+        currentId = currentUrl = currentTitle = currentList = null;
+        errorText = null;
+        if (had) {
+            state(PlaybackState.STATE_STOPPED);
+            refreshLists();
+        }
+    }
+
+    /** Starts the last unfinished article again, where it stopped. False if there is none. */
+    private boolean resumeLast(String why) {
+        String url = nyt.lastUrl();
+        if (url == null || nyt.heard(url)) return false;
+        String title = nyt.lastTitle() != null ? nyt.lastTitle() : Nyt.titleFromUrl(url);
+        String list = nyt.lastList();
+        nyt.log(why + ": resuming " + title);
+        titles.put(OPEN + url, title);
+        openArticle(OPEN + url, list.isEmpty() ? null : list);
+        return true;
+    }
+
+    private void removeCurrent() {
+        if (currentUrl == null) return;
+        nyt.remove(currentUrl);
+        nyt.log("Removed from Listen later: " + currentTitle);
+        refreshLists();
+        state(player != null && prepared && player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
+    }
+
+    private void savePosition() {
+        try {
+            if (player != null && prepared && currentUrl != null) {
+                long p = player.getCurrentPosition();
+                if (p > 0) nyt.setPosition(currentUrl, p);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void releasePlayer() {
+        main.removeCallbacks(savePos);
+        if (player != null) {
+            try { player.release(); } catch (Exception ignored) {}
+            player = null;
+        }
+        prepared = false;
+        pausedByFocus = false;
+        abandonFocus();
+        setNoisyReceiver(false);
+    }
+
+    private void articleMeta(String line, long durationMs) {
+        metaLine = line;
+        metaDur = durationMs;
+        String sub = line == null || line.isEmpty() ? "New York Times" : line;
+        MediaMetadata.Builder m = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, currentId)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, currentTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, sub)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, sub);
+        if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+        Vista.Shown s = vista.shown(); // the aerial photo of where you are, as album art
+        if (s != null) { m.putString(MediaMetadata.METADATA_KEY_ALBUM, s.photo.title); art(m, s); }
+        session.setMetadata(m.build());
+    }
+
+    private void state(int st) {
+        long pos = PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        try { if (player != null && prepared) pos = player.getCurrentPosition(); } catch (Exception ignored) {}
+        PlaybackState.Builder b = new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+                        | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_REWIND
+                        | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_SKIP_TO_NEXT
+                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
+                .setState(st, pos, st == PlaybackState.STATE_PLAYING ? 1f : 0f);
+        if (st == PlaybackState.STATE_ERROR && errorText != null) b.setErrorMessage(errorText);
+        if (currentUrl != null && nyt.isSaved(currentUrl)) {
+            b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from Listen later", R.drawable.ic_remove).build());
+        }
+        session.setPlaybackState(b.build());
+        setNoisyReceiver(st == PlaybackState.STATE_PLAYING);
+        updateForeground(st);
+    }
+
+    private void refreshLists() {
+        notifyChildrenChanged(ROOT);
+        notifyChildrenChanged(SAVED);
+        notifyChildrenChanged(TOP);
+        notifyChildrenChanged(HIST);
+        for (String[] t : Nyt.TOPICS) notifyChildrenChanged(TOPIC + t[0]);
+    }
+
+    private static String clock(long ms) {
+        return (ms / 60000) + ":" + String.format(Locale.US, "%02d", (ms / 1000) % 60);
+    }
+
+    // ---------- Audio focus, and pausing when the car or headphones disconnect ----------
+
+    private AudioFocusRequest focusRequest;
+
+    private static AudioAttributes speech() {
+        return new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+    }
+
+    private boolean focus() {
+        if (focusRequest == null) {
+            focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(speech())
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(this::onFocusChange, main)
+                    .build();
+        }
+        return ((AudioManager) getSystemService(AUDIO_SERVICE)).requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    private void abandonFocus() {
+        if (focusRequest != null) ((AudioManager) getSystemService(AUDIO_SERVICE)).abandonAudioFocusRequest(focusRequest);
+    }
+
+    private void onFocusChange(int change) {
+        if (player == null || !prepared) return;
+        switch (change) {
+            case AudioManager.AUDIOFOCUS_LOSS: // another app started playing: stay paused
+                if (player.isPlaying()) { player.pause(); savePosition(); }
+                wantPlay = false;
+                pausedByFocus = false;
+                state(PlaybackState.STATE_PAUSED);
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT: // a call: pause, resume afterwards
+                if (player.isPlaying()) {
+                    player.pause();
+                    savePosition();
+                    pausedByFocus = true;
+                    state(PlaybackState.STATE_PAUSED);
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK: // a navigation prompt: talk softly
+                player.setVolume(0.25f, 0.25f);
+                break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                player.setVolume(1f, 1f);
+                if (pausedByFocus) resumePlayer();
+                break;
+        }
+    }
+
+    private boolean noisyRegistered = false;
+    private final BroadcastReceiver noisy = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (player != null && prepared && player.isPlaying()) {
+                nyt.log("  audio output disconnected: paused");
+                session.getController().getTransportControls().pause();
+            }
+        }
+    };
+
+    private void setNoisyReceiver(boolean on) {
+        try {
+            if (on && !noisyRegistered) {
+                IntentFilter f = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy, f, Context.RECEIVER_NOT_EXPORTED);
+                else registerReceiver(noisy, f);
+                noisyRegistered = true;
+            } else if (!on && noisyRegistered) {
+                unregisterReceiver(noisy);
+                noisyRegistered = false;
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // ---------- Keep playing with the screen off (notification with Play/Pause and Stop) ----------
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String a = intent == null ? null : intent.getAction();
+        if (ACT_TOGGLE.equals(a)) {
+            if (player != null && prepared && player.isPlaying()) session.getController().getTransportControls().pause();
+            else session.getController().getTransportControls().play();
+        } else if (ACT_STOP.equals(a)) {
+            session.getController().getTransportControls().stop();
+        }
+        return START_NOT_STICKY;
+    }
+
+    private Notification notification(boolean playing) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Playing articles", NotificationManager.IMPORTANCE_LOW));
+        }
+        int imm = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent toggle = PendingIntent.getService(this, 1, new Intent(this, VistaMediaService.class).setAction(ACT_TOGGLE), imm);
+        PendingIntent stop = PendingIntent.getService(this, 2, new Intent(this, VistaMediaService.class).setAction(ACT_STOP), imm);
+        PendingIntent open = PendingIntent.getActivity(this, 3, new Intent(this, MainActivity.class), imm);
+        return new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(currentTitle == null ? "NYT Player" : currentTitle)
+                .setContentText(currentUrl == null ? "" : nyt.status(currentUrl))
+                .setContentIntent(open)
+                .setOngoing(playing)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .addAction(new Notification.Action.Builder(null, playing ? "Pause" : "Play", toggle).build())
+                .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1))
+                .build();
+    }
+
+    private void updateForeground(int st) {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING || st == PlaybackState.STATE_CONNECTING) {
+                if (!foreground) {
+                    startForegroundService(new Intent(this, VistaMediaService.class));
+                    foreground = true;
+                }
+                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, notification(true), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                else startForeground(NOTE_ID, notification(true));
+            } else if (st == PlaybackState.STATE_PAUSED || st == PlaybackState.STATE_ERROR) {
+                if (foreground) { stopForeground(STOP_FOREGROUND_DETACH); foreground = false; }
+                if (currentId != null) nm.notify(NOTE_ID, notification(false));
+            } else { // stopped
+                if (foreground) { stopForeground(STOP_FOREGROUND_REMOVE); foreground = false; }
+                nm.cancel(NOTE_ID);
+                stopSelf();
+            }
+        } catch (Exception e) {
+            nyt.log("  background playback: " + e.getClass().getSimpleName());
+        }
+    }
+
+    // ---------- Browsing (Android Auto lists) ----------
+
     @Override public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
-        boolean newDrive = System.currentTimeMillis() - lastCarHello > 10 * 60_000L;
-        if (GEARHEAD.equals(clientPackageName)) lastCarHello = System.currentTimeMillis();
-        if (GEARHEAD.equals(clientPackageName) && newDrive) { // once per car connection
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
-                if (player != null || audioTitle != null) return;
-                if (am.isMusicActive()) { Nyt.get(this).log("Car connected: other audio is playing, not auto-starting"); return; }
-                resumeLast("Car connected");
-            }, 3000);
+        if (GEARHEAD.equals(clientPackageName)) {
+            boolean newDrive = System.currentTimeMillis() - lastCarHello > 10 * 60_000L;
+            lastCarHello = System.currentTimeMillis();
+            if (newDrive) main.postDelayed(this::autoStart, 3000); // once per drive
         }
         Bundle extras = new Bundle();
-        // Ask Android Auto for big grid tiles instead of a list.
-        extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);
-        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1);
+        extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);  // the photo as a big tile
+        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1); // lists as rows
         return new BrowserRoot(ROOT, extras);
     }
 
-    @Override public void onLoadChildren(String parentId, Result<List<MediaBrowser.MediaItem>> result) {
-        List<MediaBrowser.MediaItem> items = new ArrayList<>();
-        if (ROOT.equals(parentId)) {
-            Vista.Shown s = vista.shown();
-            MediaDescription.Builder d = new MediaDescription.Builder().setMediaId(ITEM);
-            if (s != null) {
-                d.setTitle(s.photo.title).setSubtitle(s.photo.distance()).setIconUri(ArtProvider.uri(s.version));
-            } else {
-                d.setTitle("Aerial photo").setSubtitle(vista.status());
-            }
-            items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
-            int n = Nyt.get(this).saved().size();
-            items.add(folder(SAVED, "NYT: Listen later", n + (n == 1 ? " article" : " articles")));
-            items.add(folder(TOP, "NYT: Top 10 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
-            int h = Nyt.get(this).history().size();
-            items.add(folder(HIST, "NYT: Played this week", h + (h == 1 ? " article" : " articles")));
-            for (String[] t : Nyt.TOPICS) {
-                int c = Nyt.get(this).topic(t[0]).size();
-                items.add(folder(TOPIC + t[0], t[1], c == 0 ? "Search on your phone first" : c + " with audio, newest"));
-            }
-            for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
-        } else if (SAVED.equals(parentId)) {
-            items.addAll(articles(Nyt.get(this).saved(), SAVED));
-        } else if (TOP.equals(parentId)) {
-            items.addAll(articles(Nyt.get(this).top5(), TOP)); // searched from the phone
-        } else if (parentId.startsWith(TOPIC)) {
-            String key = parentId.substring(TOPIC.length());
-            items.addAll(articles(Nyt.get(this).topic(key), parentId));
-        } else if (HIST.equals(parentId)) {
-            List<Nyt.Article> l = new ArrayList<>();
-            for (Nyt.Played p : Nyt.get(this).history()) l.add(new Nyt.Article(p.title, p.url, null));
-            items.addAll(articles(l, null));
-        } else if (parentId.startsWith(FEED)) {
-            result.detach();
-            final String key = parentId.substring(FEED.length());
-            io.execute(() -> result.sendResult(articles(Nyt.get(this).feed(key), null)));
+    /** Android Auto connected: carry on with the last unfinished article, unless something else plays. */
+    private void autoStart() {
+        if (currentId != null) return;
+        if (((AudioManager) getSystemService(AUDIO_SERVICE)).isMusicActive()) {
+            nyt.log("Car connected: other audio is playing, not starting");
             return;
         }
-        result.sendResult(items);
+        resumeLast("Car connected");
+    }
+
+    @Override public void onLoadChildren(String parentId, Result<List<MediaBrowser.MediaItem>> result) {
+        if (ROOT.equals(parentId)) { result.sendResult(root()); return; }
+        if (SAVED.equals(parentId)) { result.sendResult(articles(nyt.saved(), LIST_SAVED)); return; }
+        if (TOP.equals(parentId)) { result.sendResult(articles(nyt.top5(), LIST_TOP)); return; }
+        if (parentId.startsWith(TOPIC)) {
+            String key = parentId.substring(TOPIC.length());
+            result.sendResult(articles(nyt.topic(key), LIST_TOPIC + key));
+            return;
+        }
+        if (HIST.equals(parentId)) { result.sendResult(history()); return; }
+        if (parentId.startsWith(FEED)) {
+            result.detach();
+            final String key = parentId.substring(FEED.length());
+            io.execute(() -> result.sendResult(articles(nyt.feed(key), null)));
+            return;
+        }
+        result.sendResult(new ArrayList<>());
+    }
+
+    private List<MediaBrowser.MediaItem> root() {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        List<Nyt.Article> saved = nyt.saved();
+        items.add(folder(SAVED, "Listen later", saved.isEmpty() ? "Empty · share articles to NYT Player" : count(saved.size()) + minutes(saved)));
+        List<Nyt.Article> top = nyt.top5();
+        items.add(folder(TOP, "Most read", top.isEmpty() ? "Search on your phone first" : count(top.size()) + " with audio"));
+        for (String[] t : Nyt.TOPICS) {
+            int c = nyt.topic(t[0]).size();
+            items.add(folder(TOPIC + t[0], t[1], c == 0 ? "Search on your phone first" : count(c) + ", newest"));
+        }
+        int h = nyt.history().size();
+        items.add(folder(HIST, "Played this week", h == 0 ? "Nothing yet" : count(h)));
+        for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles, audio not checked"));
+        Vista.Shown s = vista.shown();
+        MediaDescription.Builder d = new MediaDescription.Builder().setMediaId(PHOTO);
+        if (s != null) d.setTitle(s.photo.title).setSubtitle("Aerial photo · " + s.photo.distance()).setIconUri(ArtProvider.uri(s.version));
+        else d.setTitle("Where you are").setSubtitle(vista.status());
+        items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+        return items;
+    }
+
+    private static String count(int n) { return n + (n == 1 ? " article" : " articles"); }
+
+    /** " · 45 min" left to hear in a list, when the lengths are known. */
+    private String minutes(List<Nyt.Article> list) {
+        long left = 0;
+        for (Nyt.Article a : list) left += Math.max(0, nyt.duration(a.url) - nyt.position(a.url));
+        return left < 60_000 ? "" : " · " + Math.round(left / 60000.0) + " min";
+    }
+
+    private MediaBrowser.MediaItem folder(String id, String title, String subtitle) {
+        Bundle ex = new Bundle();
+        ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // articles as rows
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).setExtras(ex).build();
+        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    private MediaBrowser.MediaItem article(Nyt.Article a, String list, String subtitle) {
+        String id = OPEN + a.url;
+        titles.put(id, a.title);
+        if (list != null) listOf.put(a.url, list); else listOf.remove(a.url);
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(a.title).setSubtitle(subtitle).build();
+        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE);
+    }
+
+    private List<MediaBrowser.MediaItem> articles(List<Nyt.Article> list, String from) {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        for (Nyt.Article a : list) {
+            String st = nyt.status(a.url);
+            items.add(article(a, from, st.isEmpty() ? "New York Times" : st));
+        }
+        return items;
+    }
+
+    private List<MediaBrowser.MediaItem> history() {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        SimpleDateFormat df = new SimpleDateFormat("EEE HH:mm", Locale.US);
+        for (Nyt.Played p : nyt.history()) {
+            String st = nyt.status(p.url);
+            items.add(article(new Nyt.Article(p.title, p.url, null), null,
+                    df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st)));
+        }
+        return items;
     }
 }
