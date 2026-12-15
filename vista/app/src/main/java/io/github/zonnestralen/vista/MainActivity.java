@@ -484,6 +484,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         box.addView(later);
 
 
+        addSearch(busy);
+
         // Topics, favourites first. Tap a topic to open it.
         LinearLayout tc = card("Topics", "Most read, plus the newest " + Nyt.PER_TOPIC + " with audio per topic",
                 small("Search all", false, busy ? null : v -> search(null, false)));
@@ -616,6 +618,49 @@ public class MainActivity extends Activity implements Vista.Listener {
         box.addView(ac);
     }
 
+    /** Search by keyword in the recent articles of all sections. */
+    private void addSearch(boolean busy) {
+        boolean running = nyt.isSearchingKeyword();
+        String q = nyt.searchQuery();
+        List<Nyt.Article> res = nyt.searchResults();
+        LinearLayout sc = card("Search", "Recent articles of all sections, with audio", null);
+        LinearLayout in = row();
+        in.setPadding(0, dp(6), 0, dp(4));
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setHint("e.g. AI, Netherlands, Krugman");
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(MUTED);
+        field.setSingleLine(true);
+        field.setTextSize(15);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        if (q != null) field.setText(q);
+        Runnable go = () -> {
+            String text = field.getText().toString().trim();
+            if (text.isEmpty() || nyt.isSearching()) return;
+            field.clearFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(), 0);
+            new Thread(() -> { nyt.searchKeyword(text, 8); main.post(this::refreshPanel); }).start();
+            main.postDelayed(new Runnable() { // show results as they come in
+                @Override public void run() {
+                    refreshPanel();
+                    if (nyt.isSearchingKeyword()) main.postDelayed(this, 3000);
+                }
+            }, 300);
+        };
+        field.setOnEditorActionListener((v, action, ev) -> { go.run(); return true; });
+        in.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
+        in.addView(small(running ? "Searching…" : "Search", true, busy ? null : v -> go.run()));
+        sc.addView(in);
+        if (running) sc.addView(note(res.size() + " with audio so far · checking the matches one by one"));
+        else if (q != null) sc.addView(note(res.isEmpty() ? "No recent article with audio found for \"" + q + "\". The search covers the last few days of each section."
+                : res.size() + " with audio, of " + nyt.searchMatches() + " recent articles that match"));
+        for (Nyt.Article a : res) {
+            sc.addView(articleRow(a.title, nyt.status(a.url) + (a.author != null && !a.author.isEmpty() ? (nyt.status(a.url).isEmpty() ? "" : " · ") + a.author : ""),
+                    nyt.heard(a.url), laterButton(a), playButton(a, null)));
+        }
+        box.addView(sc);
+    }
+
     private void searchAuthors() {
         if (nyt.isSearching()) return;
         new Thread(() -> { nyt.searchAuthors(); main.post(this::refreshPanel); }).start();
@@ -684,7 +729,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         d.addView(note("Most read, all topics and your authors are searched again, and Listen later audio is saved on the phone, so everything is ready for the morning drive."));
         box.addView(d);
 
-        LinearLayout sd = card("Sunday digest", "Sundays at 9:00", null);
+        LinearLayout sd = card("Sunday digest", "Sundays at 7:00", null);
         sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
         box.addView(sd);
 

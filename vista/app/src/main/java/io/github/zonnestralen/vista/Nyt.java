@@ -244,10 +244,7 @@ public final class Nyt {
             searchingAuthors = true;
             try {
                 log("Authors: reading the section feeds…");
-                java.util.LinkedHashSet<String> feeds = new java.util.LinkedHashSet<>();
-                for (String[] t : TOPICS) for (int f = 2; f < t.length; f++) feeds.add(RSS + t[f] + ".xml");
-                for (String[] f : FEEDS) feeds.add(f[2]);
-                for (String extra : new String[]{"US", "Politics", "Style", "Travel", "Movies", "Television", "Theater"}) feeds.add(RSS + extra + ".xml");
+                java.util.Set<String> feeds = allFeeds();
                 java.util.Map<String, List<Article>> by = new java.util.LinkedHashMap<>();
                 for (String n : follow) by.put(n, new ArrayList<>());
                 java.util.Set<String> seenUrls = new java.util.HashSet<>();
@@ -288,6 +285,99 @@ public final class Nyt {
                 if (refusedInARow >= 3) log("Authors: stopped, the NYT site refused 3 pages in a row");
                 prefs.edit().putLong("authorsTime", System.currentTimeMillis()).apply();
             } finally { searching = false; searchingAuthors = false; }
+        }
+    }
+
+    /** Every section feed the app knows (topics, front page and a few more), for authors and search. */
+    static java.util.Set<String> allFeeds() {
+        java.util.LinkedHashSet<String> feeds = new java.util.LinkedHashSet<>();
+        for (String[] t : TOPICS) for (int f = 2; f < t.length; f++) feeds.add(RSS + t[f] + ".xml");
+        for (String[] f : FEEDS) feeds.add(f[2]);
+        for (String extra : new String[]{"US", "Politics", "Style", "Travel", "Movies", "Television", "Theater", "Arts", "Books", "Climate", "Well"})
+            feeds.add(RSS + extra + ".xml");
+        return feeds;
+    }
+
+    // ---------- Search by keyword (in the recent articles of all section feeds) ----------
+
+    private volatile List<Article> feedItems;
+    private volatile long feedItemsTime;
+
+    /** Blocking. All recent articles from the section feeds, read at most every 15 minutes. */
+    private List<Article> recentArticles() {
+        if (feedItems != null && System.currentTimeMillis() - feedItemsTime < 15 * 60_000L) return feedItems;
+        List<Article> all = new ArrayList<>();
+        java.util.Set<String> urls = new java.util.HashSet<>();
+        for (String feed : allFeeds()) {
+            try {
+                List<Article> items = parseRss(Vista.download(feed, 3_000_000));
+                noteAuthors(items);
+                for (Article a : items) if (urls.add(a.url)) all.add(a);
+            } catch (Exception ignored) {}
+        }
+        if (!all.isEmpty()) { feedItems = all; feedItemsTime = System.currentTimeMillis(); }
+        return all;
+    }
+
+    private volatile String searchQuery;
+    private volatile List<Article> searchResults = new ArrayList<>();
+    private volatile int searchMatches;
+    public String searchQuery() { return searchQuery; }
+    public List<Article> searchResults() { return searchResults; }
+    public int searchMatches() { return searchMatches; }
+    private volatile boolean searchingKeyword;
+    public boolean isSearchingKeyword() { return searchingKeyword; }
+
+    /**
+     * Blocking. Recent articles whose title, summary or author contains every word of the query,
+     * newest feeds first, checked for audio (up to 8 results, at most 12 pages, one every 4 s).
+     */
+    public List<Article> searchKeyword(String query, int max) {
+        String q = query == null ? "" : query.trim();
+        if (q.isEmpty()) return new ArrayList<>();
+        synchronized (searchLock) {
+            searching = true;
+            searchingKeyword = true;
+            searchQuery = q;
+            searchResults = new ArrayList<>();
+            try {
+                log("Search: " + q);
+                List<Pattern> words = new ArrayList<>();
+                for (String w : q.split("\\s+")) {
+                    String wq = Pattern.quote(w);
+                    // short words like "AI" must match as a whole word; longer ones may match a part ("Dutch" in "Dutchman")
+                    words.add(Pattern.compile(w.length() <= 3 ? "(?<![\\w])" + wq + "(?![\\w])" : wq,
+                            w.length() <= 3 && w.equals(w.toUpperCase(Locale.US)) ? 0 : Pattern.CASE_INSENSITIVE));
+                }
+                List<Article> matches = new ArrayList<>();
+                for (Article a : recentArticles()) {
+                    String hay = a.title + " " + (a.summary == null ? "" : a.summary) + " " + (a.author == null ? "" : a.author);
+                    boolean all = true;
+                    for (Pattern w : words) if (!w.matcher(hay).find()) { all = false; break; }
+                    if (all) matches.add(a);
+                }
+                searchMatches = matches.size();
+                List<Article> out = new ArrayList<>();
+                int checked = 0, refusedInARow = 0;
+                for (Article a : matches) {
+                    if (out.size() >= max || checked >= 12 || refusedInARow >= 3) break;
+                    checked++;
+                    boolean cached = audioCache.containsKey(a.url);
+                    if (findAudio(a.url, false) != null) {
+                        out.add(new Article(a.title, a.url, "Search", a.author, a.summary));
+                        searchResults = new ArrayList<>(out); // show results as they come in
+                    }
+                    if (!cached) {
+                        if (lastCode != 200 && lastCode != 0) refusedInARow++; else refusedInARow = 0;
+                        try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
+                    }
+                }
+                log("Search \"" + q + "\": " + matches.size() + " recent articles match, " + out.size() + " with audio"
+                        + (refusedInARow >= 3 ? " (stopped: the NYT site refused 3 pages in a row)" : ""));
+                for (Article x : out) measure(x.url);
+                searchResults = out;
+                return out;
+            } finally { searching = false; searchingKeyword = false; }
         }
     }
 
@@ -481,7 +571,7 @@ public final class Nyt {
 
     public boolean isSearching() { return searching; }
     /** True while Most read (not a topic) is being searched. */
-    public boolean isSearchingTop() { return searching && searchingTopic == null && !searchingAuthors; }
+    public boolean isSearchingTop() { return searching && searchingTopic == null && !searchingAuthors && !searchingKeyword; }
 
     /** True if the article page was read and has no audio file (as opposed to: could not be reached). */
     public boolean knownNoAudio(String url) { return NONE.equals(audioCache.get(url)); }
