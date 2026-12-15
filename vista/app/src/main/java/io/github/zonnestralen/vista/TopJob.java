@@ -36,7 +36,7 @@ public class TopJob extends JobService {
         new Thread(() -> {
             Nyt nyt = Nyt.get(this);
             nyt.log("Daily refresh (5:00, wifi)");
-            try { nyt.searchPopular(); } catch (Exception e) { nyt.log("  daily refresh failed: " + e.getMessage()); }
+            try { nyt.searchPopular(); nyt.searchAllTopics(); } catch (Exception e) { nyt.log("  daily refresh failed: " + e.getMessage()); }
             schedule(this, true);
             jobFinished(p, false);
         }).start();

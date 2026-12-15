@@ -49,6 +49,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private LinearLayout nytBox;
     private TextView nytLog;
     private boolean histOpen = false;
+    private String openTopic = null;
     private boolean logOpen = false;
     private String panelMode = "nyt"; // "nyt" or "settings"
     private android.media.browse.MediaBrowser browser;
@@ -386,6 +387,34 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
         nytBox.addView(topCard);
 
+        LinearLayout tc = card("Topics", chip(nyt.isSearching() ? "Searching…" : "Search all", false, v -> searchTopics(null)));
+        tc.addView(note("Newest articles that can be read aloud, " + Nyt.PER_TOPIC + " per topic. Also refreshed daily at 5:00 on wifi. In the car each topic is its own list."));
+        SimpleDateFormat tf = new SimpleDateFormat("EEE HH:mm", Locale.US);
+        for (String[] tp : Nyt.TOPICS) {
+            List<Nyt.Article> list = nyt.topic(tp[0]);
+            long when = nyt.topicTime(tp[0]);
+            boolean busy = tp[0].equals(nyt.searchingTopic());
+            boolean open = tp[0].equals(openTopic);
+            String sub = busy ? "searching…" : when == 0 ? "not searched yet" : list.size() + " with audio · " + tf.format(new Date(when));
+            LinearLayout tr = articleRow(tp[1], sub,
+                    chip(open ? "Hide" : "Show", false, v -> { openTopic = tp[0].equals(openTopic) ? null : tp[0]; buildNyt(); }),
+                    chip("Search", true, v -> searchTopics(tp[0])));
+            tc.addView(tr);
+            if (open) {
+                if (list.isEmpty()) tc.addView(note("Nothing yet. Tap Search."));
+                for (Nyt.Article a : list) {
+                    boolean isSaved = nyt.isSaved(a.url), heard = nyt.heard(a.url);
+                    TextView add = chip(isSaved ? "Saved" : "+ Later", false, isSaved ? null : v -> { nyt.add(a.url, a.title); buildNyt(); });
+                    if (isSaved) add.setAlpha(0.5f);
+                    LinearLayout ar = articleRow("   " + a.title, nyt.status(a.url), add,
+                            chip(!heard && nyt.position(a.url) > 5000 ? "Resume" : "Play", true, v -> play(a, "topic:" + tp[0])));
+                    if (heard) ar.getChildAt(0).setAlpha(0.5f);
+                    tc.addView(ar);
+                }
+            }
+        }
+        nytBox.addView(tc);
+
         List<Nyt.Played> hist = nyt.history();
         LinearLayout hc = card("Played this week", chip(histOpen ? "Hide" : "Show " + hist.size(), false, v -> { histOpen = !histOpen; buildNyt(); }));
         if (histOpen) {
@@ -421,6 +450,18 @@ public class MainActivity extends Activity implements Vista.Listener {
             nytLog = null;
         }
         nytBox.addView(logCard);
+    }
+
+    /** Searches one topic, or all of them (key null), in the background. */
+    private void searchTopics(String key) {
+        Nyt nyt = Nyt.get(this);
+        if (nyt.isSearching()) return;
+        if (key != null) openTopic = key;
+        new Thread(() -> {
+            if (key == null) nyt.searchAllTopics(); else nyt.searchTopic(key);
+            main.post(this::refreshPanel);
+        }).start();
+        main.postDelayed(this::refreshPanel, 200);
     }
 
     /** Only the Search button starts a search; it runs in the background and the list updates when done. */

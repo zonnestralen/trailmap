@@ -47,9 +47,103 @@ public final class Nyt {
     private static final Pattern NYT_URL = Pattern.compile("https?://((www\\.|mobile\\.)?nytimes\\.com|nyti\\.ms)/[^\\s\"'<>]+");
 
     public static final String[][] FEEDS = {
-            {"opinion", "NYT Opinion", "https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml"},
             {"home", "NYT Front page", "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"},
     };
+
+    private static final String RSS = "https://rss.nytimes.com/services/xml/rss/nyt/";
+    /** Chris's topics (Dec 15), favourites first: key, name, section feeds. Newest articles with audio. */
+    public static final String[][] TOPICS = {
+            {"tech", "Technology & AI", "Technology", "PersonalTech"},
+            {"magazine", "The Magazine", "Magazine"},
+            {"world", "World & Europe", "Europe", "World"},
+            {"business", "Business & economy", "Business", "Economy"},
+            {"science", "Science & climate", "Science", "Climate"},
+            {"health", "Health", "Health", "Well"},
+            {"opinion", "Opinion", "Opinion"},
+            {"arts", "Arts & books", "Arts", "Books"},
+            {"upshot", "The Upshot", "Upshot"},
+    };
+    public static final int PER_TOPIC = 5;
+
+    public static String topicName(String key) {
+        for (String[] t : TOPICS) if (t[0].equals(key)) return t[1];
+        return key;
+    }
+
+    /** Last list found for a topic (kept across restarts). Never searches. */
+    public List<Article> topic(String key) {
+        List<Article> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("topic_" + key, "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                out.add(new Article(o.optString("t"), o.optString("u"), topicName(key)));
+                if (o.optString("a").length() > 0) audioCache.put(o.optString("u"), o.optString("a"));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public long topicTime(String key) { return prefs.getLong("topicTime_" + key, 0); }
+
+    private volatile String searchingTopic;
+    public String searchingTopic() { return searchingTopic; }
+
+    /**
+     * Blocking. Newest articles of one topic that have read-aloud audio (up to 5, checking at most 10 pages,
+     * one every 4 s). Returns false if the NYT site refused 3 pages in a row (then stop searching for now).
+     */
+    public boolean searchTopic(String key) {
+        String[] t = null;
+        for (String[] x : TOPICS) if (x[0].equals(key)) t = x;
+        if (t == null) return true;
+        synchronized (searchLock) {
+            searching = true;
+            searchingTopic = key;
+            try {
+                log(t[1] + ": searching…");
+                List<Article> out = new ArrayList<>();
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                int checked = 0, refusedInARow = 0;
+                for (int f = 2; f < t.length && out.size() < PER_TOPIC; f++) {
+                    List<Article> items;
+                    try { items = parseRss(Vista.download(RSS + t[f] + ".xml", 3_000_000)); }
+                    catch (Exception e) { log("  feed failed: " + t[f] + " " + e.getMessage()); continue; }
+                    for (Article a : items) {
+                        if (out.size() >= PER_TOPIC || checked >= 10 || refusedInARow >= 3) break;
+                        if (!seen.add(a.url)) continue;
+                        checked++;
+                        boolean cached = audioCache.containsKey(a.url);
+                        String audio = findAudio(a.url, false);
+                        if (audio != null) out.add(new Article(a.title, a.url, t[1]));
+                        if (!cached) {
+                            if (lastCode != 200 && lastCode != 0) refusedInARow++; else refusedInARow = 0;
+                            try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
+                        }
+                    }
+                }
+                log(t[1] + ": checked " + checked + ", " + out.size() + " with audio"
+                        + (refusedInARow >= 3 ? " (stopped: the NYT site refused 3 pages in a row)" : ""));
+                if (!out.isEmpty()) {
+                    JSONArray a = new JSONArray();
+                    try {
+                        for (Article x : out) {
+                            String au = audioCache.get(x.url);
+                            a.put(new JSONObject().put("t", x.title).put("u", x.url).put("a", au == null ? "" : au));
+                        }
+                    } catch (Exception ignored) {}
+                    prefs.edit().putString("topic_" + key, a.toString()).putLong("topicTime_" + key, System.currentTimeMillis()).apply();
+                }
+                for (Article x : out) measure(x.url);
+                return refusedInARow < 3;
+            } finally { searching = false; searchingTopic = null; }
+        }
+    }
+
+    /** Blocking. All topics, favourites first; stops early if the site starts refusing. */
+    public void searchAllTopics() {
+        for (String[] t : TOPICS) if (!searchTopic(t[0])) { log("Topics: stopped early, try again later"); return; }
+    }
 
     public static final class Article {
         public final String title, url, note;

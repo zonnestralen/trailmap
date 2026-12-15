@@ -24,6 +24,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private static final String SAVED = "nyt:saved";
     private static final String TOP = "nyt:top";
     private static final String HIST = "nyt:history";
+    private static final String TOPIC = "nyt:topic:";
     private static final String GEARHEAD = "com.google.android.projection.gearhead";
     private long lastCarHello = 0;
     private static final String REMOVE = "remove";
@@ -57,7 +58,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             @Override public void onPlayFromMediaId(String id, Bundle extras) {
                 if (id != null && extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
                 if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("list") != null)
-                    fromList.put(id.substring(OPEN.length()), "top".equals(extras.getString("list")) ? TOP : SAVED);
+                    fromList.put(id.substring(OPEN.length()), "top".equals(extras.getString("list")) ? TOP
+                            : extras.getString("list").startsWith("topic:") ? "nyt:" + extras.getString("list") : SAVED);
                 else if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("title") != null)
                     fromList.remove(id.substring(OPEN.length())); // played from history: no autoplay after it
                 if (id != null && id.startsWith(OPEN)) openArticle(id);
@@ -390,7 +392,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         return true;
     }
 
-    /** An article ended: mark it heard, drop it from Listen later, and start the next one. */
+    /** An article ended: mark it heard; from Listen later, drop it and start the next one in that list. */
     private void finished(String url) {
         Nyt nyt = Nyt.get(this);
         nyt.log("  finished");
@@ -404,14 +406,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         if (SAVED.equals(list) || (list == null && wasSaved)) {
             List<Nyt.Article> saved = nyt.saved();
             if (!saved.isEmpty()) { next = saved.get(0); list = SAVED; }
-        } else if (TOP.equals(list)) {
-            List<Nyt.Article> top = nyt.top5();
-            boolean after = false;
-            for (Nyt.Article a : top) {
-                if (a.url.equals(url)) { after = true; continue; }
-                if (after && !nyt.heard(a.url)) { next = a; break; }
-            }
-        }
+        } // Top 10 and topic lists: no autoplay, Chris picks each article himself.
+        if (list != null && list.startsWith(TOPIC)) notifyChildrenChanged(list);
         notifyChildrenChanged(SAVED);
         notifyChildrenChanged(TOP);
         notifyChildrenChanged(ROOT);
@@ -491,11 +487,18 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             items.add(folder(TOP, "NYT: Top 10 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
             int h = Nyt.get(this).history().size();
             items.add(folder(HIST, "NYT: Played this week", h + (h == 1 ? " article" : " articles")));
+            for (String[] t : Nyt.TOPICS) {
+                int c = Nyt.get(this).topic(t[0]).size();
+                items.add(folder(TOPIC + t[0], t[1], c == 0 ? "Search on your phone first" : c + " with audio, newest"));
+            }
             for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
         } else if (SAVED.equals(parentId)) {
             items.addAll(articles(Nyt.get(this).saved(), SAVED));
         } else if (TOP.equals(parentId)) {
             items.addAll(articles(Nyt.get(this).top5(), TOP)); // searched from the phone
+        } else if (parentId.startsWith(TOPIC)) {
+            String key = parentId.substring(TOPIC.length());
+            items.addAll(articles(Nyt.get(this).topic(key), parentId));
         } else if (HIST.equals(parentId)) {
             List<Nyt.Article> l = new ArrayList<>();
             for (Nyt.Played p : Nyt.get(this).history()) l.add(new Nyt.Article(p.title, p.url, null));
