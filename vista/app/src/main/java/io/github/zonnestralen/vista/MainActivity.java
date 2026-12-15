@@ -204,6 +204,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         super.onStop();
     }
 
+    @Override public void onVistaChanged() { photo.invalidate(); }
+
     @Override public void onBackPressed() {
         if (nytPanel.getVisibility() == View.VISIBLE) toggleNyt(); else super.onBackPressed();
     }
