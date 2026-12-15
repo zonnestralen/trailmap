@@ -104,7 +104,7 @@ public final class Nyt {
                 int checked = 0, refusedInARow = 0;
                 for (int f = 2; f < t.length && out.size() < PER_TOPIC; f++) {
                     List<Article> items;
-                    try { items = parseRss(Vista.download(RSS + t[f] + ".xml", 3_000_000)); }
+                    try { items = parseRss(Vista.download(RSS + t[f] + ".xml", 3_000_000)); noteAuthors(items); }
                     catch (Exception e) { log("  feed failed: " + t[f] + " " + e.getMessage()); continue; }
                     for (Article a : items) {
                         if (out.size() >= PER_TOPIC || checked >= 10 || refusedInARow >= 3) break;
@@ -137,14 +137,160 @@ public final class Nyt {
         }
     }
 
+    // ---------- Authors to follow ----------
+
+    /** "By Paul Krugman" / "Paul Krugman and Jane Doe" -> names. */
+    static List<String> names(String creator) {
+        List<String> out = new ArrayList<>();
+        if (creator == null) return out;
+        String c = creator.replaceFirst("(?i)^by\\s+", "");
+        for (String n : c.split("\\s*(?:,|\\band\\b|&)\\s*")) {
+            n = n.trim();
+            if (n.length() > 3 && n.length() < 60 && n.contains(" ")) out.add(n);
+        }
+        return out;
+    }
+
+    /** Remembers which authors write in the feeds, so they can be picked to follow. */
+    synchronized void noteAuthors(List<Article> items) {
+        try {
+            JSONObject seen = new JSONObject(prefs.getString("seenAuthors", "{}"));
+            for (Article a : items) for (String n : names(a.author)) seen.put(n, seen.optInt(n) + 1);
+            if (seen.length() > 300) { // keep the most frequent
+                List<String> keys = new ArrayList<>();
+                for (java.util.Iterator<String> it = seen.keys(); it.hasNext(); ) keys.add(it.next());
+                final JSONObject s = seen;
+                keys.sort((x, y) -> Integer.compare(s.optInt(y), s.optInt(x)));
+                JSONObject keep = new JSONObject();
+                for (int i = 0; i < 200; i++) keep.put(keys.get(i), seen.optInt(keys.get(i)));
+                seen = keep;
+            }
+            prefs.edit().putString("seenAuthors", seen.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** Authors seen in the feeds, most frequent first. */
+    public synchronized List<String> seenAuthors() {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONObject seen = new JSONObject(prefs.getString("seenAuthors", "{}"));
+            for (java.util.Iterator<String> it = seen.keys(); it.hasNext(); ) out.add(it.next());
+            final JSONObject s = seen;
+            out.sort((x, y) -> s.optInt(y) != s.optInt(x) ? Integer.compare(s.optInt(y), s.optInt(x)) : x.compareTo(y));
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public synchronized List<String> followed() {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("authors", "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(a.getString(i));
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public synchronized boolean follows(String name) {
+        for (String n : followed()) if (n.equalsIgnoreCase(name)) return true;
+        return false;
+    }
+
+    public synchronized void follow(String name, boolean on) {
+        name = name == null ? "" : name.trim();
+        if (name.isEmpty()) return;
+        JSONArray a = new JSONArray();
+        for (String n : followed()) if (!n.equalsIgnoreCase(name)) a.put(n);
+        if (on) a.put(name);
+        else prefs.edit().remove("author_" + name.toLowerCase(Locale.US)).apply();
+        prefs.edit().putString("authors", a.toString()).apply();
+    }
+
+    public List<Article> authorList(String name) {
+        List<Article> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("author_" + name.toLowerCase(Locale.US), "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                out.add(new Article(o.optString("t"), o.optString("u"), name, name));
+                if (o.optString("a").length() > 0) audioCache.put(o.optString("u"), o.optString("a"));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public long authorsTime() { return prefs.getLong("authorsTime", 0); }
+
+    private volatile boolean searchingAuthors;
+    public boolean isSearchingAuthors() { return searchingAuthors; }
+
+    /**
+     * Blocking. Reads all section feeds (plain RSS, quick), picks the pieces by followed authors and
+     * checks them for audio: up to 5 per author, newest first, one page every 4 s.
+     */
+    public void searchAuthors() {
+        List<String> follow = followed();
+        if (follow.isEmpty()) return;
+        synchronized (searchLock) {
+            searching = true;
+            searchingAuthors = true;
+            try {
+                log("Authors: reading the section feeds…");
+                java.util.LinkedHashSet<String> feeds = new java.util.LinkedHashSet<>();
+                for (String[] t : TOPICS) for (int f = 2; f < t.length; f++) feeds.add(RSS + t[f] + ".xml");
+                for (String[] f : FEEDS) feeds.add(f[2]);
+                for (String extra : new String[]{"US", "Politics", "Style", "Travel", "Movies", "Television", "Theater"}) feeds.add(RSS + extra + ".xml");
+                java.util.Map<String, List<Article>> by = new java.util.LinkedHashMap<>();
+                for (String n : follow) by.put(n, new ArrayList<>());
+                java.util.Set<String> seenUrls = new java.util.HashSet<>();
+                for (String feed : feeds) {
+                    List<Article> items;
+                    try { items = parseRss(Vista.download(feed, 3_000_000)); } catch (Exception e) { continue; }
+                    noteAuthors(items);
+                    for (Article a : items) {
+                        if (a.author == null || !seenUrls.add(a.url)) continue;
+                        for (String n : follow) if (a.author.toLowerCase(Locale.US).contains(n.toLowerCase(Locale.US))) by.get(n).add(a);
+                    }
+                }
+                int refusedInARow = 0;
+                for (String n : follow) {
+                    List<Article> out = new ArrayList<>();
+                    int checked = 0;
+                    for (Article a : by.get(n)) {
+                        if (out.size() >= PER_TOPIC || checked >= 8 || refusedInARow >= 3) break;
+                        checked++;
+                        boolean cached = audioCache.containsKey(a.url);
+                        if (findAudio(a.url, false) != null) out.add(new Article(a.title, a.url, n, n));
+                        if (!cached) {
+                            if (lastCode != 200 && lastCode != 0) refusedInARow++; else refusedInARow = 0;
+                            try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
+                        }
+                    }
+                    log("  " + n + ": " + by.get(n).size() + " recent pieces, " + out.size() + " with audio");
+                    JSONArray a = new JSONArray();
+                    try {
+                        for (Article x : out) {
+                            String au = audioCache.get(x.url);
+                            a.put(new JSONObject().put("t", x.title).put("u", x.url).put("a", au == null ? "" : au));
+                        }
+                    } catch (Exception ignored) {}
+                    if (!out.isEmpty() || refusedInARow < 3) prefs.edit().putString("author_" + n.toLowerCase(Locale.US), a.toString()).apply();
+                    for (Article x : out) measure(x.url);
+                }
+                if (refusedInARow >= 3) log("Authors: stopped, the NYT site refused 3 pages in a row");
+                prefs.edit().putLong("authorsTime", System.currentTimeMillis()).apply();
+            } finally { searching = false; searchingAuthors = false; }
+        }
+    }
+
     /** Blocking. All topics, favourites first; stops early if the site starts refusing. */
     public void searchAllTopics() {
         for (String[] t : TOPICS) if (!searchTopic(t[0])) { log("Topics: stopped early, try again later"); return; }
     }
 
     public static final class Article {
-        public final String title, url, note;
-        Article(String t, String u, String n) { title = t; url = u; note = n; }
+        public final String title, url, note, author;
+        Article(String t, String u, String n) { this(t, u, n, null); }
+        Article(String t, String u, String n, String by) { title = t; url = u; note = n; author = by; }
     }
 
     private static Nyt instance;
@@ -209,6 +355,7 @@ public final class Nyt {
             for (Article x : list) if (!x.url.equals(url) && a.length() < 30) a.put(new JSONObject().put("t", x.title).put("u", x.url));
         } catch (Exception ignored) {}
         prefs.edit().putString("saved", a.toString()).apply();
+        Offline.schedule(ctx);
         return true;
     }
 
@@ -218,6 +365,7 @@ public final class Nyt {
             for (Article x : saved()) if (!x.url.equals(url)) a.put(new JSONObject().put("t", x.title).put("u", x.url));
         } catch (Exception ignored) {}
         prefs.edit().putString("saved", a.toString()).apply();
+        Offline.delete(ctx, url);
     }
 
     // ---------- Progress per article: position, length, heard ----------
@@ -323,7 +471,7 @@ public final class Nyt {
 
     public boolean isSearching() { return searching; }
     /** True while Most read (not a topic) is being searched. */
-    public boolean isSearchingTop() { return searching && searchingTopic == null; }
+    public boolean isSearchingTop() { return searching && searchingTopic == null && !searchingAuthors; }
 
     /** True if the article page was read and has no audio file (as opposed to: could not be reached). */
     public boolean knownNoAudio(String url) { return NONE.equals(audioCache.get(url)); }
@@ -367,7 +515,7 @@ public final class Nyt {
         java.util.Map<Integer, Integer> codes = new java.util.TreeMap<>();
         for (String feed : POPULAR) {
             List<Article> items;
-            try { items = parseRss(Vista.download(feed, 3_000_000)); }
+            try { items = parseRss(Vista.download(feed, 3_000_000)); noteAuthors(items); }
             catch (Exception e) { log("  feed failed: " + feed.replaceFirst(".*/", "") + " " + e.getMessage()); continue; }
             for (Article a : items) {
                 if (out.size() >= 10 || checked >= 24 || refusedInARow >= 3) break;
@@ -429,20 +577,22 @@ public final class Nyt {
         List<Article> out = new ArrayList<>();
         XmlPullParser p = Xml.newPullParser();
         p.setInput(new ByteArrayInputStream(xml), null);
-        String title = null, link = null, tag = null;
+        String title = null, link = null, tag = null, creator = null;
         boolean inItem = false;
         for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
             if (ev == XmlPullParser.START_TAG) {
                 tag = p.getName();
-                if ("item".equals(tag)) { inItem = true; title = null; link = null; }
+                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; }
             } else if (ev == XmlPullParser.TEXT && inItem && tag != null) {
                 if ("title".equals(tag)) title = (title == null ? "" : title) + p.getText();
                 else if ("link".equals(tag)) link = (link == null ? "" : link) + p.getText();
+                else if ("dc:creator".equals(tag) || "creator".equals(tag)) creator = (creator == null ? "" : creator) + p.getText();
             } else if (ev == XmlPullParser.END_TAG) {
                 if ("item".equals(p.getName())) {
                     inItem = false;
                     String u = findUrl(link);
-                    if (u != null && title != null && out.size() < 40) out.add(new Article(title.trim(), u, null));
+                    if (u != null && title != null && out.size() < 40)
+                        out.add(new Article(title.trim(), u, null, creator == null ? null : creator.trim()));
                 }
                 tag = null;
             }

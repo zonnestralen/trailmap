@@ -62,7 +62,10 @@ public class MainActivity extends Activity implements Vista.Listener {
     private ScrollView panel;
     private LinearLayout box;
     private String panelMode = "nyt"; // "nyt" or "settings"
-    private boolean histOpen, logOpen;
+    private boolean histOpen, logOpen, chooseAuthors;
+    private String openAuthor;
+    private View topCardView;
+    private boolean scrollToTop;
     private String openTopic;
     private TextView logView;
 
@@ -169,9 +172,23 @@ public class MainActivity extends Activity implements Vista.Listener {
         });
 
         setContentView(root);
+        handleIntent(getIntent());
         TopJob.schedule(this, false);
         refreshInfo();
         if (!vista.hasLocationPermission()) askLocation();
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        handleIntent(i);
+    }
+
+    /** From the Sunday digest: open the articles at Most read. */
+    private void handleIntent(Intent i) {
+        if (i != null && "top".equals(i.getStringExtra(TopJob.EXTRA_SECTION))) {
+            scrollToTop = true;
+            openPanel("nyt");
+        }
     }
 
     // ---------- Small view helpers ----------
@@ -345,9 +362,15 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     private void refreshPanel() {
         if (box == null || panel.getVisibility() != View.VISIBLE) return;
+        if (getCurrentFocus() instanceof android.widget.EditText) return; // don't wipe what is being typed
         int y = panel.getScrollY();
         if ("settings".equals(panelMode)) buildSettings(); else buildArticles();
-        panel.post(() -> panel.scrollTo(0, y)); // keep the place when a list updates
+        if (scrollToTop && topCardView != null && "nyt".equals(panelMode)) {
+            scrollToTop = false;
+            panel.post(() -> panel.scrollTo(0, Math.max(0, topCardView.getTop() - dp(8))));
+        } else {
+            panel.post(() -> panel.scrollTo(0, y)); // keep the place when a list updates
+        }
     }
 
     // ---------- Playing (through the same player as the car) ----------
@@ -445,11 +468,16 @@ public class MainActivity extends Activity implements Vista.Listener {
 
         // Listen later: plays on to the next one by itself.
         List<Nyt.Article> saved = nyt.saved();
+        int onPhone = 0;
+        for (Nyt.Article a : saved) if (Offline.local(this, a.url) != null) onPhone++;
         LinearLayout later = card("Listen later", saved.isEmpty() ? null : saved.size() + (saved.size() == 1 ? " article" : " articles")
-                + " · plays on to the next one", null);
+                + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one", null);
         if (saved.isEmpty()) later.addView(note("Empty. In the NYT app, tap Share › NYT Player on an article, or use + Later below."));
+        else if (onPhone < saved.size()) later.addView(note("Audio is saved on your phone over wifi, so tunnels don't interrupt."));
         for (Nyt.Article a : saved) {
-            later.addView(articleRow(a.title, nyt.status(a.url), false,
+            String st = nyt.status(a.url);
+            if (Offline.local(this, a.url) != null) st = st.isEmpty() ? "On your phone" : st + " · on phone";
+            later.addView(articleRow(a.title, st, false,
                     small("Remove", false, v -> { nyt.remove(a.url); refreshPanel(); }),
                     playButton(a, VistaMediaService.LIST_SAVED)));
         }
@@ -466,6 +494,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             topCard.addView(articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOP)));
         }
         box.addView(topCard);
+        topCardView = topCard;
 
         // Topics, favourites first. Tap a topic to open it.
         LinearLayout tc = card("Topics", "Newest " + Nyt.PER_TOPIC + " with audio per topic",
@@ -493,6 +522,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
         box.addView(tc);
 
+        addAuthors(df, busy);
+
         // Played this week.
         List<Nyt.Played> hist = nyt.history();
         LinearLayout hc = card("Played this week", hist.isEmpty() ? "Nothing yet" : hist.size() + (hist.size() == 1 ? " article" : " articles"),
@@ -506,6 +537,78 @@ public class MainActivity extends Activity implements Vista.Listener {
             }
         }
         box.addView(hc);
+    }
+
+    /** Authors you follow: their newest pieces with audio, plus a chooser. */
+    private void addAuthors(SimpleDateFormat df, boolean busy) {
+        List<String> follow = nyt.followed();
+        long when = nyt.authorsTime();
+        String sub = nyt.isSearchingAuthors() ? "Searching…" : follow.isEmpty() ? "Pick columnists to get their new pieces"
+                : follow.size() + (follow.size() == 1 ? " author" : " authors") + (when == 0 ? "" : " · " + df.format(new Date(when)));
+        LinearLayout ac = card("Authors you follow", sub,
+                follow.isEmpty() ? null : small(nyt.isSearchingAuthors() ? "Searching…" : "Search", false, busy ? null : v -> searchAuthors()));
+        for (String n : follow) {
+            List<Nyt.Article> list = nyt.authorList(n);
+            boolean open = n.equals(openAuthor);
+            ac.addView(divider());
+            LinearLayout r = articleRow((open ? "▾  " : "▸  ") + n,
+                    when == 0 ? "Not searched yet" : list.isEmpty() ? "No recent pieces with audio" : list.size() + " with audio", false);
+            r.setOnClickListener(v -> { openAuthor = open ? null : n; refreshPanel(); });
+            ac.addView(r);
+            if (open) {
+                for (Nyt.Article a : list) {
+                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_AUTHOR + n));
+                    ar.setPadding(dp(18), dp(8), 0, dp(4));
+                    ac.addView(ar);
+                }
+            }
+        }
+        ac.addView(divider());
+        LinearLayout cr = articleRow(chooseAuthors ? "▾  Choose authors" : "▸  Choose authors", "Follow or unfollow", false);
+        cr.setOnClickListener(v -> { chooseAuthors = !chooseAuthors; refreshPanel(); });
+        ac.addView(cr);
+        if (chooseAuthors) {
+            LinearLayout in = row();
+            in.setPadding(0, dp(6), 0, dp(4));
+            android.widget.EditText name = new android.widget.EditText(this);
+            name.setHint("Name, e.g. Paul Krugman");
+            name.setTextColor(Color.WHITE);
+            name.setHintTextColor(MUTED);
+            name.setSingleLine(true);
+            name.setTextSize(14);
+            in.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            in.addView(small("Follow", true, v -> {
+                String t = name.getText().toString().trim();
+                if (t.length() < 3) return;
+                name.clearFocus();
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(name.getWindowToken(), 0);
+                nyt.follow(t, true);
+                nyt.log("Following " + t);
+                refreshPanel();
+            }));
+            ac.addView(in);
+            List<String> seen = nyt.seenAuthors();
+            if (seen.isEmpty()) ac.addView(note("Authors from the feeds appear here after a search."));
+            else ac.addView(note("Writing in the feeds lately, most active first:"));
+            int shown = 0;
+            for (String n : follow) if (!seen.contains(n)) seen.add(0, n);
+            for (String n : seen) {
+                if (shown++ >= 40) break;
+                boolean on = nyt.follows(n);
+                ac.addView(articleRow(n, null, false, small(on ? "Following" : "Follow", on, v -> {
+                    nyt.follow(n, !on);
+                    nyt.log((on ? "Unfollowed " : "Following ") + n);
+                    refreshPanel();
+                })));
+            }
+        }
+        box.addView(ac);
+    }
+
+    private void searchAuthors() {
+        if (nyt.isSearching()) return;
+        new Thread(() -> { nyt.searchAuthors(); main.post(this::refreshPanel); }).start();
+        main.postDelayed(this::refreshPanel, 250);
     }
 
     private void openLink(String url) {
@@ -567,8 +670,12 @@ public class MainActivity extends Activity implements Vista.Listener {
         box.addView(o);
 
         LinearLayout d = card("Daily refresh", "Every day from 5:00, on wifi", null);
-        d.addView(note("Most read and all topics are searched again, so fresh lists are ready for the morning drive."));
+        d.addView(note("Most read, all topics and your authors are searched again, and Listen later audio is saved on the phone, so everything is ready for the morning drive."));
         box.addView(d);
+
+        LinearLayout sd = card("Sunday digest", "Sundays at 9:00", null);
+        sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
+        box.addView(sd);
 
         LinearLayout car = card("In the car", null, null);
         car.addView(note("Open NYT Player in Android Auto and pick a list. When the car connects, the last unfinished article carries on where you stopped, unless something else is already playing."));
