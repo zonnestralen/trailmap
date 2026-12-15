@@ -311,8 +311,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, b.toString());
         try {
-            startActivity(new Intent(send).setPackage("com.anthropic.claude"));
-            nyt.log("Discuss: " + title);
+            // A fresh Claude window each time: if Claude was already open it otherwise
+            // brings back its earlier screen with the first article's text.
+            startActivity(new Intent(send).setPackage("com.anthropic.claude")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            nyt.log("Discuss: " + title + "  " + url);
         } catch (Exception e) { // Claude app not installed (or it doesn't take shares): let Android ask
             startActivity(Intent.createChooser(send, "Discuss with"));
         }
