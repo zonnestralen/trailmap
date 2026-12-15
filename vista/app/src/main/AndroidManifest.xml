@@ -20,6 +20,8 @@
 
     <queries>
         <package android:name="com.nytimes.android" />
+        <!-- "Discuss": hand the article to the Claude app -->
+        <package android:name="com.anthropic.claude" />
     </queries>
 
     <application

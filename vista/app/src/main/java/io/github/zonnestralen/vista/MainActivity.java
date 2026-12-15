@@ -297,6 +297,33 @@ public class MainActivity extends Activity implements Vista.Listener {
         return small(resume ? "Resume" : "Play", true, v -> play(a, list));
     }
 
+    /** Opens the Claude app (or the share sheet) with the article, to talk about it. */
+    private void discuss(String title, String url) {
+        String[] about = nyt.about(url);
+        StringBuilder b = new StringBuilder("Let's discuss this New York Times article");
+        b.append(nyt.heard(url) || nyt.position(url) > 60_000 ? " that I listened to.\n\n" : ".\n\n");
+        b.append("Title: ").append(title).append('\n');
+        if (about != null && !about[0].isEmpty()) b.append("By: ").append(about[0]).append('\n');
+        b.append("Link: ").append(url).append('\n');
+        if (about != null && !about[1].isEmpty()) b.append("Summary: ").append(about[1]).append('\n');
+        b.append("\nIf you can't open the link, work from the title and summary and tell me so. "
+                + "Start with a short take on the main argument, then ask what I thought of it.");
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, b.toString());
+        try {
+            startActivity(new Intent(send).setPackage("com.anthropic.claude"));
+            nyt.log("Discuss: " + title);
+        } catch (Exception e) { // Claude app not installed (or it doesn't take shares): let Android ask
+            startActivity(Intent.createChooser(send, "Discuss with"));
+        }
+    }
+
+    private TextView discussButton(String title, String url) {
+        TextView t = small("💬", false, v -> discuss(title, url));
+        t.setContentDescription("Discuss with Claude");
+        return t;
+    }
+
     private TextView laterButton(Nyt.Article a) {
         boolean saved = nyt.isSaved(a.url);
         return small(saved ? "Saved" : "+ Later", false, saved ? null : v -> { nyt.add(a.url, a.title); refreshPanel(); });
@@ -436,6 +463,13 @@ public class MainActivity extends Activity implements Vista.Listener {
         r.addView(small("+30 s", false, loading || error ? null : v -> controller.getTransportControls().fastForward()));
         r.addView(small("Stop", false, v -> controller.getTransportControls().stop()));
         c.addView(r);
+        final String nowUrl = id.substring(VistaMediaService.OPEN.length());
+        final String nowTitle = String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE));
+        LinearLayout r2 = row();
+        r2.setPadding(0, dp(8), 0, 0);
+        r2.setGravity(Gravity.CENTER);
+        r2.addView(small("💬  Discuss with Claude", false, v -> discuss(nowTitle, nowUrl)));
+        c.addView(r2);
         box.addView(c);
     }
 
@@ -478,6 +512,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             String st = nyt.status(a.url);
             if (Offline.local(this, a.url) != null) st = st.isEmpty() ? "On your phone" : st + " · on phone";
             later.addView(articleRow(a.title, st, false,
+                    discussButton(a.title, a.url),
                     small("Remove", false, v -> { nyt.remove(a.url); refreshPanel(); }),
                     playButton(a, VistaMediaService.LIST_SAVED)));
         }
@@ -506,7 +541,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             if (open) {
                 if (top.isEmpty() && !searchingThis) tc.addView(note("Tap Search to find the most read articles that can be read aloud."));
                 for (Nyt.Article a : top) {
-                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOP));
+                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOP));
                     ar.setPadding(dp(18), dp(8), 0, dp(4));
                     tc.addView(ar);
                 }
@@ -527,7 +562,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             if (open) {
                 if (list.isEmpty() && !searchingThis) tc.addView(note("Nothing yet. Tap Search."));
                 for (Nyt.Article a : list) {
-                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOPIC + key));
+                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOPIC + key));
                     ar.setPadding(dp(18), dp(8), 0, dp(4));
                     tc.addView(ar);
                 }
@@ -545,6 +580,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             for (Nyt.Played p : hist) {
                 String st = nyt.status(p.url);
                 hc.addView(articleRow(p.title, df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st), false,
+                        discussButton(p.title, p.url),
                         small("Read", false, v -> openLink(p.url)),
                         playButton(new Nyt.Article(p.title, p.url, null), null)));
             }
@@ -570,7 +606,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             ac.addView(r);
             if (open) {
                 for (Nyt.Article a : list) {
-                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_AUTHOR + n));
+                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, VistaMediaService.LIST_AUTHOR + n));
                     ar.setPadding(dp(18), dp(8), 0, dp(4));
                     ac.addView(ar);
                 }
@@ -656,7 +692,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 : res.size() + " with audio, of " + nyt.searchMatches() + " recent articles that match"));
         for (Nyt.Article a : res) {
             sc.addView(articleRow(a.title, nyt.status(a.url) + (a.author != null && !a.author.isEmpty() ? (nyt.status(a.url).isEmpty() ? "" : " · ") + a.author : ""),
-                    nyt.heard(a.url), laterButton(a), playButton(a, null)));
+                    nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, null)));
         }
         box.addView(sc);
     }
