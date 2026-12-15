@@ -71,7 +71,18 @@ public class MainActivity extends Activity implements Vista.Listener {
         // Top bar: name, build, two small buttons; a location hint only when needed.
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.VERTICAL);
-        top.setPadding(dp(16), dp(36), dp(16), dp(10));
+        top.setPadding(dp(16), dp(56), dp(16), dp(10));
+        // Keep the buttons clear of the status bar and camera cutout (Android 15 draws edge to edge).
+        top.setOnApplyWindowInsetsListener((v, in) -> {
+            int t = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                t = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()).top;
+            } else {
+                t = in.getSystemWindowInsetTop();
+            }
+            v.setPadding(dp(16), Math.max(t, dp(24)) + dp(20), dp(16), dp(10));
+            return in;
+        });
         top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.argb(200, 0, 0, 0), Color.argb(0, 0, 0, 0)}));
         LinearLayout bar = row();
@@ -103,7 +114,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         nytBox.setPadding(dp(14), dp(12), dp(14), dp(90));
         nytPanel.addView(nytBox);
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, -1);
-        np.topMargin = dp(130);
+        np.topMargin = dp(160);
         root.addView(nytPanel, np);
 
         nytBtn = chip("NYT audio", true, v -> {
@@ -143,7 +154,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private TextView chip(String label, boolean primary, View.OnClickListener l) {
         TextView t = text(label, 14, Color.WHITE);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(14), dp(7), dp(14), dp(7));
+        t.setPadding(dp(16), dp(10), dp(16), dp(10));
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(18));
         if (primary) g.setColor(ACCENT); else { g.setColor(Color.argb(90, 255, 255, 255)); }
