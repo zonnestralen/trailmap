@@ -47,15 +47,26 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #status b{font-weight:600}
 #recPill{display:none;color:#ffb0b2;font-weight:600}
 #gps{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));z-index:1000;background:var(--panel);padding:8px 12px;border-radius:10px;font:13px/1.45 ui-monospace,Menlo,monospace;display:none;width:fit-content;max-width:calc(100% - 88px)}
+#gps .ctr{opacity:.75}
 #gps .fl{font-family:system-ui;color:#ffd2ad}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:82vh;overflow:auto}
 .sheet.open{transform:none}
 .sheet h2{font-size:15px;margin:16px 4px 10px;font-weight:600;opacity:.8}
-.sheet h2:first-child{margin-top:4px}
+.sheet h2:first-child,.sheetTop + h2{margin-top:4px}
+.sheetTop{position:sticky;top:-14px;z-index:3;height:0}
+.sheetTop i{position:absolute;left:50%;top:-8px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:rgba(255,255,255,.22)}
+.sheetX{position:absolute;right:-2px;top:0;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:15px;line-height:36px;padding:0}
+#cats{margin-right:42px}
+#selBox{background:rgba(255,255,255,.04);border-radius:12px;padding:2px 4px 6px;margin:4px 0 8px}
+#selBox h2{margin-right:44px;font-size:16px;opacity:1}
+.btn.del{background:rgba(229,72,77,.16);color:#ffb0b2}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .opt{min-height:48px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;font:inherit;text-align:left;padding:10px 12px}
 .opt small{display:block;opacity:.65;font-size:12px}
+.dl{display:inline-block;margin-top:3px;font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px}
+.dl.yes{background:rgba(80,200,120,.22);color:#9ff0b8}
+.dl.no{background:rgba(255,255,255,.1);color:#cfd6d2}
 .opt.sel{border-color:var(--accent);background:rgba(255,122,26,.18)}
 .chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
 .chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:0;background:rgba(255,255,255,.08);color:#fff;font:500 15px system-ui}
@@ -91,6 +102,7 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 #profile{width:100%;height:120px;display:block;margin:6px 0}
 #hrProfile{width:100%;height:110px;display:block;margin:2px 0 6px}
 #recBox{background:rgba(229,72,77,.12);border-radius:12px;padding:6px 4px;margin:0 0 6px}
+#recBox.idle{background:none;padding:0}
 #safeBox{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:1001;background:#5a1d1f;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #logBox{white-space:pre-wrap;font:12px/1.4 ui-monospace,Menlo,monospace;background:#0f1713;border-radius:8px;padding:8px;max-height:220px;overflow:auto;margin:6px 4px}
 #planBar{position:fixed;left:0;right:0;bottom:0;z-index:1040;background:var(--sheet);border-radius:16px 16px 0 0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:none;box-shadow:0 -2px 12px rgba(0,0,0,.4)}
@@ -102,7 +114,7 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 #updBox a.btn{color:#1a1006;text-decoration:none;display:inline-flex;align-items:center}
 .app{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 4px;font-size:14px}
 #statMonths{margin:8px 4px}
-.mrow{display:grid;grid-template-columns:3em minmax(0,1fr) 7.5em;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.mrow{display:grid;grid-template-columns:3em minmax(0,1fr) 9em;gap:8px;align-items:center;font-size:13px;margin:3px 0}
 .mrow i{display:block;height:14px;border-radius:3px;background:var(--accent);min-width:2px}
 .mrow span:last-child{text-align:right;opacity:.8}
 #scrim{position:fixed;inset:0;z-index:1050;background:rgba(0,0,0,.3);display:none}
@@ -164,6 +176,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <div class="sheet" id="layerSheet" role="dialog" aria-label="Choose map">
   <div class="chips" id="cats"></div>
   <div class="opts" id="baseOpts"></div>
+  <p class="note"><span class="dl yes">⬇ Download</span> = you can download an area of this map for offline use. Every map can still keep the tiles you look at (Offline → While browsing).</p>
   <div id="keyRow" style="display:none">
     <p class="note">Thunderforest maps need a free API key (Hobby plan, 150,000 tiles a month). Create an account at thunderforest.com and paste the key from your dashboard. One key works for all Thunderforest maps.</p>
     <div class="row"><input type="text" id="tfKey" placeholder="Thunderforest API key" autocomplete="off" spellcheck="false"><button class="btn" id="tfSave">Save</button></div>
@@ -174,20 +187,27 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <div class="opts" id="overOpts"></div>
   <h2>App</h2>
   <div class="app"><span id="appVer"></span><button class="btn ghost sm" id="updCheck">Check for updates</button><span id="updResult" class="note"></span></div>
+  <div class="app"><span id="tfState"></span><button class="btn ghost sm" id="tfEdit">Change key</button></div>
 </div>
 
 <!-- Offline -->
 <div class="sheet" id="offSheet" role="dialog" aria-label="Offline maps">
   <h2>Download this area</h2>
   <p class="note" id="dlLayerNote"></p>
+  <div id="dlCtl">
   <div class="row"><label for="dlMax">Detail up to zoom</label>
     <select id="dlMax"><option>13</option><option>14</option><option selected>15</option><option>16</option><option>17</option></select>
   </div>
   <div class="row"><input type="text" id="dlName" placeholder="Name, e.g. Huayna Potosí"></div>
   <p class="note" id="dlEstimate"></p>
   <div class="row"><button class="btn" id="dlStart">Download</button><button class="btn ghost" id="dlCancel" style="display:none">Cancel</button></div>
+  </div>
   <div class="bar" id="dlBar" style="display:none"><i></i></div>
   <p class="note" id="dlProgress"></p>
+
+  <div id="tfBulkRow" style="display:none"><label class="switch"><input type="checkbox" id="tfBulk"> My Thunderforest plan includes bulk downloads (Small Business plan or higher)</label>
+  <p class="note">Thunderforest's free Hobby plan forbids downloading areas in advance. Only switch this on if your paid plan allows it.</p></div>
+  <div class="row" id="dlSwitchRow" style="display:none"></div>
 
   <h2>While browsing</h2>
   <label class="switch"><input type="checkbox" id="saveViewed"> Keep every map tile I look at, for offline use</label>
@@ -211,6 +231,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   </div>
 
   <div id="selBox" style="display:none">
+    <div class="sheetTop" style="position:relative;top:0"><button class="sheetX" id="selClose" aria-label="Close this track" style="top:-2px">✕</button></div>
     <h2 id="selName"></h2>
     <div class="stats" id="selStats"></div>
     <canvas id="profile" aria-label="Elevation profile"></canvas>
@@ -222,6 +243,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 
   <div class="chips" id="kinds" style="margin-top:14px"></div>
   <div class="chips" id="ranges"></div>
+  <div class="row"><input type="search" id="trackSearch" placeholder="Search by name or file"></div>
   <p class="note" id="rangeNote"></p>
   <p class="note" id="listNote"></p>
   <div id="trackList"></div>
@@ -233,7 +255,6 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
     <div class="row"><button class="btn ghost" id="heatBtn">Show heatmap of all tracks</button></div>
     <p class="note">Counts your tracks (not courses). Climb uses the elevation in each track; "Correct elevation" on a track makes it more reliable.</p>
   </div>
-  <div class="row"><input type="search" id="trackSearch" placeholder="Search"></div>
   <p class="note" id="listHelp"></p>
   <div class="row" id="planRow" style="display:none"><button class="btn" id="planStart">Plan a course on the map</button></div>
 </div>
@@ -262,7 +283,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.2';
+const VERSION = 'v1.3';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -287,14 +308,15 @@ const BG = plugin('BackgroundGeolocation'), FS = plugin('Filesystem'), SHARE = p
 const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
 
 // ---------- map sources ----------
-// dl:true = area download allowed (OSM, openmaps.fr and Thunderforest's free plan forbid prefetching).
+// dl:true = area download allowed (OSM, openmaps.fr, Esri, CyclOSM and Thunderforest's free plan forbid prefetching).
+// Thunderforest (key:true) allows area downloads only on Small Business plans or higher: opt-in via tfBulk.
 const CATS = [{id:'hiking', name:'Hiking'}, {id:'biking', name:'Biking'}, {id:'city', name:'City'}, {id:'sat', name:'Satellite'}];
 const osmAttr = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const tfAttr = 'Maps © <a href="https://www.thunderforest.com">Thunderforest</a>, ' + osmAttr;
 const BASES = [
-  {id:'topo', cat:'hiking', name:'OpenTopoMap', note:'Contours · downloadable', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+  {id:'topo', cat:'hiking', name:'OpenTopoMap', note:'Contours', url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max:17, dl:true, attr:osmAttr+', SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
   {id:'hiking', cat:'hiking', name:'Outdoor', note:'OpenHikingMap', url:'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png', max:17, attr:'© <a href="https://github.com/sletuffe/OpenHikingMap">OpenHikingMap</a> <a href="https://openmaps.fr/donate">❤ Donation</a> '+osmAttr},
-  {id:'tfout', cat:'hiking', name:'Outdoors', note:'Thunderforest', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
+  {id:'tfout', cat:'hiking', name:'Outdoors', note:'Thunderforest · hiking version of OpenCycleMap', url:'https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
   {id:'esritopo', cat:'hiking', name:'Esri Topo', note:'Shaded relief', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max:19, attr:'Tiles © Esri'},
   {id:'cyclosm', cat:'biking', name:'CyclOSM', note:'Paths & surfaces', url:'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max:20, attr:osmAttr+' | <a href="https://www.cyclosm.org">CyclOSM</a>'},
   {id:'tfcycle', cat:'biking', name:'OpenCycleMap', note:'Thunderforest', url:'https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey={key}', max:22, key:true, attr:tfAttr},
@@ -355,7 +377,9 @@ const CachedLayer = L.TileLayer.extend({
     const img = document.createElement('img');
     img.alt = ''; img.setAttribute('role', 'presentation');
     const key = tileKey(this.options.id, c.z, c.x, c.y), url = this.getTileUrl(c);
-    const show = src => { img.onload = () => done(null, img); img.onerror = e => done(e, img); img.src = src; };
+    // object URLs are freed once the image has loaded, so long sessions don't pile up memory
+    const show = src => { const free = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); };
+      img.onload = () => { free(); done(null, img); }; img.onerror = e => { free(); done(e, img); }; img.src = src; };
     db.get(key).then(blob => {
       if (blob) return show(URL.createObjectURL(blob));
       if (!navigator.onLine) return done(new Error('offline'), img);
@@ -383,6 +407,10 @@ let baseId = store.get('base', 'topo');
 if (!baseLayers[baseId] || (BASES.find(b => b.id === baseId).key && !tfKey)) baseId = 'topo';
 let overOn = new Set(store.get('over', []));
 const baseDef = () => BASES.find(b => b.id === baseId);
+let tfBulk = store.get('tfBulk', false);
+const canDl = d => !!(d.dl || (d.key && tfBulk));
+const dlBadge = d => canDl(d) ? '<span class="dl yes">⬇ Download</span>'
+  : `<span class="dl no">✕ No download${d.key ? ' on free plan' : ''}</span>`;
 let catSel = baseDef().cat, pendingKeyLayer = null;
 
 let fade = store.get('fade', 0);
@@ -398,16 +426,25 @@ function applyLayers(){
 function renderOpts(){
   $('cats').innerHTML = CATS.map(c => `<button class="chip ${c.id===catSel?'sel':''}" data-cat="${c.id}">${c.name}${c.id===baseDef().cat?'<i>●</i>':''}</button>`).join('');
   $('baseOpts').innerHTML = BASES.filter(b => b.cat === catSel).map(b =>
-    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? b.note + ' · tap to add key' : b.note}</small></button>`).join('');
+    `<button class="opt ${b.id===baseId?'sel':''}" data-base="${b.id}">${b.name}<small>${b.key && !tfKey ? b.note + ' · tap to add key' : b.note}</small>${dlBadge(b)}</button>`).join('');
+  $('tfState').textContent = tfKey ? `Thunderforest key: …${tfKey.slice(-4)}` : 'Thunderforest key: not set';
+  $('tfEdit').textContent = tfKey ? 'Change key' : 'Add key';
   $('overOpts').innerHTML = OVERLAYS.map(o =>
-    `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small></button>`).join('');
+    `<button class="opt ${overOn.has(o.id)?'sel':''}" data-over="${o.id}">${o.name}<small>${o.note}</small><span class="dl no">✕ Not in area downloads</span></button>`).join('');
 }
 
 // ---------- sheets ----------
 const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet')}, scrim = $('scrim');
+for (const s of Object.values(sheets)) s.insertAdjacentHTML('afterbegin', '<div class="sheetTop"><i></i><button class="sheetX" data-close aria-label="Close">✕</button></div>');
+document.addEventListener('click', e => { if (e.target.closest('[data-close]')) openSheet(null); });
+let plan = null; // course being planned on the map (see 'plan a course' below)
+let backArmed = false; // one history entry while a sheet or the planner is open, so Back closes it
+const armBack = () => { if (!backArmed){ backArmed = true; history.pushState({tm:1}, ''); } };
+const disarmBack = () => { if (backArmed){ backArmed = false; if (history.state?.tm) history.back(); } };
 function openSheet(name){
   for (const [n, s] of Object.entries(sheets)) s.classList.toggle('open', n === name);
   scrim.classList.toggle('open', !!name);
+  if (name) armBack(); else if (!plan) disarmBack();
   if (name === 'off'){ updateEstimate(); renderAreas(); }
   if (name === 'tracks'){ renderRec(); renderTrackList(); renderSelected(); }
   if (name === 'import') renderRanges();
@@ -419,6 +456,13 @@ $('logCopy').onclick = async () => { showLog(); try { await navigator.clipboard.
 $('logClear').onclick = () => { store.del('log'); showLog(); };
 $('btnLayers').onclick = toggle('layers'); $('btnOffline').onclick = toggle('off'); $('btnTracks').onclick = toggle('tracks'); $('btnImportFab').onclick = toggle('import');
 scrim.onclick = () => openSheet(null);
+addEventListener('popstate', () => {
+  if (!backArmed) return; backArmed = false;
+  if (document.getElementById('updPop')) document.getElementById('updPop').remove();
+  if (Object.values(sheets).some(s => s.classList.contains('open'))){ openSheet(null); if (plan) armBack(); }
+  else if (plan) endPlan();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && backArmed) history.back(); });
 
 sheets.layers.onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -434,9 +478,11 @@ $('tfSave').onclick = () => {
   tfKey = $('tfKey').value.trim(); store.set('tfKey', tfKey);
   BASES.filter(b => b.key).forEach(b => { baseLayers[b.id].options.key = tfKey; baseLayers[b.id].redraw(); });
   $('keyRow').style.display = 'none';
-  if (tfKey && pendingKeyLayer){ baseId = pendingKeyLayer; applyLayers(); openSheet(null); } else renderOpts();
+  if (tfKey && pendingKeyLayer){ baseId = pendingKeyLayer; pendingKeyLayer = null; applyLayers(); openSheet(null); }
+  else if (!tfKey && baseDef().key){ baseId = 'topo'; catSel = 'hiking'; applyLayers(); } // key removed: back to a map that needs none
+  else renderOpts();
 };
-map.on('zoomend', () => { if (lastPos) updateGpsBox(); });
+$('tfEdit').onclick = () => { pendingKeyLayer = null; $('tfKey').value = tfKey; $('keyRow').style.display = 'block'; $('keyRow').scrollIntoView({block:'nearest', behavior:'smooth'}); $('tfKey').focus(); };
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); updateEstimate(); });
 
 // ---------- area download ----------
@@ -456,8 +502,12 @@ let job = null;
 function updateEstimate(){
   if (job) return;
   const d = baseDef();
-  if (!d.dl){
-    $('dlLayerNote').innerHTML = `<span class="warn">${esc(d.name)} doesn't allow downloading areas in advance.</span> Switch to OpenTopoMap to download, or use "keep tiles I look at" below.`;
+  $('tfBulkRow').style.display = d.key ? '' : 'none'; $('tfBulk').checked = tfBulk;
+  const alts = BASES.filter(b => canDl(b) && b.id !== d.id && (!b.key || tfKey));
+  $('dlSwitchRow').style.display = canDl(d) ? 'none' : ''; $('dlCtl').style.display = canDl(d) ? '' : 'none';
+  $('dlSwitchRow').innerHTML = alts.map(b => `<button class="btn ghost sm" data-switch="${b.id}">Switch to ${esc(b.name)}</button>`).join('');
+  if (!canDl(d)){
+    $('dlLayerNote').innerHTML = `<span class="warn">${esc(d.name)} doesn't allow downloading areas in advance.</span> Switch to a map that does, or use "keep tiles I look at" below.`;
     $('dlEstimate').textContent = ''; $('dlStart').disabled = true; return;
   }
   const [zmin, zmax] = zRange(), n = tileList(curBounds(), zmin, zmax).length;
@@ -468,9 +518,11 @@ function updateEstimate(){
   $('dlStart').disabled = n > DL_CAP || n === 0;
 }
 $('dlMax').onchange = updateEstimate;
+$('tfBulk').onchange = e => { tfBulk = e.target.checked; store.set('tfBulk', tfBulk); renderOpts(); updateEstimate(); };
+$('dlSwitchRow').onclick = e => { const id = e.target.closest('button')?.dataset.switch; if (id){ baseId = id; catSel = baseDef().cat; applyLayers(); } };
 $('dlStart').onclick = async () => {
   const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds(), tiles = tileList(bounds, zmin, zmax);
-  if (!d.dl || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
+  if (!canDl(d) || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
   job = {cancel:false};
   $('dlStart').style.display = 'none'; $('dlCancel').style.display = ''; $('dlBar').style.display = '';
   let done = 0, failed = 0, bytes = 0, i = 0;
@@ -525,10 +577,11 @@ async function renderAreas(){
 $('areaList').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   const areas = await db.areas();
-  if (b.dataset.go){ const a = areas.find(x => x.id == b.dataset.go); map.fitBounds([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]]); openSheet(null); }
+  if (b.dataset.go){ const a = areas.find(x => x.id == b.dataset.go); if (!a) return renderAreas(); map.fitBounds([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]]); openSheet(null); }
   if (b.dataset.del){
     if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm'; b.className = 'btn sm'; return; }
-    const a = areas.find(x => x.id == b.dataset.del), others = areas.filter(x => x.id !== a.id && x.layer === a.layer);
+    const a = areas.find(x => x.id == b.dataset.del); if (!a) return renderAreas();
+    const others = areas.filter(x => x.id !== a.id && x.layer === a.layer);
     const inOther = (z, x, y) => others.some(o => z >= o.zmin && z <= o.zmax && x >= lon2x(o.bounds.w, z) && x <= lon2x(o.bounds.e, z) && y >= lat2y(o.bounds.n, z) && y <= lat2y(o.bounds.s, z));
     const keys = tileList(a.bounds, a.zmin, a.zmax).filter(([z, x, y]) => !inOther(z, x, y)).map(([z, x, y]) => tileKey(a.layer, z, x, y));
     await db.del(keys).catch(() => {}); await db.delArea(a.id); renderAreas();
@@ -545,6 +598,7 @@ function trackStats(segs){ // same rules as stored tracks (smoothed climb)
   const g = pack(segs.filter(s => s.length)); if (!g.segs.length) return {dist:0, up:null, down:null, max:null, min:null};
   const {dist, up, down, max, min} = core.stats(g.segs, g.stride); return {dist, up, down, max, min};
 }
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const km = m => m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : Math.round(m) + ' m';
 const hm = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -761,7 +815,7 @@ async function exportTrack(t){
 }
 
 // ---------- tracks ----------
-let tracks = [], selId = store.get('selTrack', null), followId = store.get('followTrack', null);
+let tracksLoaded = false, tracks = [], selId = store.get('selTrack', null), followId = store.get('followTrack', null);
 let hidden = new Set(store.get('hidden', []));
 const saveHidden = () => store.set('hidden', [...hidden]);
 const lines = new Map();
@@ -798,13 +852,14 @@ async function loadTracks(){
   }
   tracks.forEach(t => t.visible = !hidden.has(t.id));
   if (!safeMode) redrawAll();
+  tracksLoaded = true; if (sheets.tracks.classList.contains('open')){ renderTrackList(); renderSelected(); }
 }
 
 async function importTexts(files){ // [{name, src|load}] or async iterable; src = File/Blob/text
   const have = new Set(tracks.map(t => t.sig)), added = [], failed = [], kindAtStart = importKind;
   let dup = 0, nf = 0, total = files.length ?? '?', cur = '';
   const say = s => { $('importNote').textContent = $('listNote').textContent = s; };
-  const prog = pct => say(`Importing file ${nf}${total !== '?' ? '/' + total : ''}: ${cur}${pct != null && pct < 1 ? ` (${Math.round(pct * 100)}%)` : ''}… ${added.length} new track(s) so far`);
+  const prog = pct => say(`Importing file ${nf}${total !== '?' ? '/' + total : ''}: ${cur}${pct != null && pct < 1 ? ` (${Math.round(pct * 100)}%)` : ''}… ${plural(added.length, 'new track')} so far`);
   for await (const f of files){
     nf++; cur = f.name; prog();
     store.set('importing', {file:f.name, n:nf, total, at:Date.now()});
@@ -815,7 +870,7 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
         if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
         const {segs, stride, ...meta} = tr;
         const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
-      if ((meta.kind || kindAtStart) === 'course') t.kind = 'course'; else delete t.kind;
+        if ((meta.kind || kindAtStart) === 'course') t.kind = 'course'; else delete t.kind;
         t.visible = inRange(t); if (!t.visible) hidden.add(t.id);
         await db.putTrackFull(t, {id:t.id, segs, stride}); tracks.push(t); added.push(t); drawTrack(t);
       }
@@ -827,10 +882,10 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
   }
   store.del('importing'); saveHidden();
   const shown = added.filter(t => t.visible).length;
-  let msg = `Imported ${added.length} new track(s) from ${nf - failed.length} file(s)`;
+  let msg = `Imported ${plural(added.length, 'new track')} from ${plural(nf - failed.length, 'file')}`;
   if (dup) msg += `, skipped ${dup} already imported`;
   if (added.length && shown < added.length) msg += `. ${shown} shown on the map with the current date filter`;
-  if (failed.length) msg += `. Skipped ${failed.length} file(s): ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ' …' : ''}`;
+  if (failed.length) msg += `. Skipped ${plural(failed.length, 'file')}: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ' …' : ''}`;
   say(msg + '.');
   if (added.length){ kindTab = kindAtStart; store.set('kindTab', kindTab); openSheet('tracks'); }
   const vis = added.filter(t => t.visible);
@@ -894,11 +949,11 @@ function renderRanges(){
   const nT = tracks.filter(t => !isCourse(t)).length, nC = tracks.length - nT;
   $('kinds').innerHTML = `<button class="chip ${kindTab==='track'?'sel':''}" data-kind="track">Tracks (${nT})</button><button class="chip ${kindTab==='course'?'sel':''}" data-kind="course">Courses (${nC})</button><button class="chip ${kindTab==='stats'?'sel':''}" data-kind="stats">Statistics</button>`;
   const statsTab = kindTab === 'stats';
-  ['ranges', 'rangeNote', 'trackList', 'trackSearch', 'listHelp'].forEach(id => ($(id).closest('.row') || $(id)).style.display = statsTab ? 'none' : '');
+  ['ranges', 'rangeNote', 'listNote', 'trackList', 'trackSearch', 'listHelp'].forEach(id => ($(id).closest('.row') || $(id)).style.display = statsTab ? 'none' : '');
   $('statsBox').style.display = statsTab ? '' : 'none';
   if (statsTab){ $('planRow').style.display = 'none'; renderStats(); }
   const mine = tracks.filter(t => isCourse(t) === (kindTab === 'course')), n = mine.filter(t => t.visible).length;
-  if (statsTab){}
+  if (statsTab){ /* list controls hidden above */ }
   else if (kindTab === 'course'){
     $('ranges').innerHTML = `<button class="chip" data-cshow="1">Show all</button><button class="chip" data-cshow="0">Hide all</button>`;
     $('rangeNote').textContent = nC ? `${n} of ${nC} courses on the map.` : '';
@@ -907,7 +962,7 @@ function renderRanges(){
   } else {
     $('ranges').innerHTML = RANGES.map(r => `<button class="chip ${r.id===range?'sel':''}" data-range="${r.id}">${r.name}</button>`).join('');
     const undated = mine.filter(t => !t.when && t.src !== 'rec').length;
-    $('rangeNote').textContent = nT ? `${n} of ${nT} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${undated} track(s) have no date in the GPX; they count by import date.` : '') : '';
+    $('rangeNote').textContent = nT ? `${n} of ${nT} tracks on the map.` + (undated && range !== 'all' && range !== 'none' ? ` ${plural(undated, 'track')} without a date in the GPX count by import date.` : '') : '';
     $('listHelp').textContent = 'Tap a track to show or hide it on the map. Get tracks in with the Import button.';
     $('planRow').style.display = 'none';
   }
@@ -934,14 +989,14 @@ function renderStats(){
   const sel = statYear === 'all' ? tr : tr.filter(t => yr(t) === +statYear);
   const sum = f => sel.reduce((a, t) => a + (f(t) || 0), 0);
   const top = sel.reduce((m, t) => (t.max || 0) > (m?.max || 0) ? t : m, null);
-  $('statTotals').innerHTML = [[sel.length, 'hikes'], [km(sum(t => t.dist)), 'distance'], [Math.round(sum(t => t.up)).toLocaleString() + ' m', 'climbed'], [top?.max ? top.max + ' m' : '–', 'highest point']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('statTotals').innerHTML = [[sel.length, 'hikes'], [km(sum(t => t.dist)), 'distance'], [Math.round(sum(t => t.up)).toLocaleString() + ' m', 'climbed'], [top?.max ? top.max + ' m' : '–', 'highest']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
   // per month (one year) or per year (all years)
   const buckets = statYear === 'all'
     ? years.slice().reverse().map(y => ({label:String(y), items:tr.filter(t => yr(t) === y)}))
     : Array.from({length:12}, (_, m) => ({label:new Date(2000, m, 1).toLocaleString([], {month:'short'}), items:sel.filter(t => new Date(tWhen(t)).getMonth() === m)}));
   const maxD = Math.max(1, ...buckets.map(b => b.items.reduce((a, t) => a + t.dist, 0)));
   $('statMonths').innerHTML = buckets.map(b => { const d = b.items.reduce((a, t) => a + t.dist, 0), u = b.items.reduce((a, t) => a + (t.up || 0), 0);
-    return `<div class="mrow"><span>${b.label}</span><span><i style="width:${d / maxD * 100}%"></i></span><span>${d ? km(d) + ' · ↑' + Math.round(u / 100) / 10 + 'k' : '–'}</span></div>`; }).join('');
+    return `<div class="mrow"><span>${b.label}</span><span><i style="width:${d / maxD * 100}%"></i></span><span>${d ? km(d) + ' · ↑' + (u < 1000 ? Math.round(u) + ' m' : (u / 1000).toFixed(1) + 'k m') : '–'}</span></div>`; }).join('');
   const longest = sel.reduce((m, t) => t.dist > (m?.dist || 0) ? t : m, null), climb = sel.reduce((m, t) => (t.up || 0) > (m?.up || 0) ? t : m, null);
   $('statRecords').innerHTML = sel.length ? `Longest: <b>${esc(longest.name)}</b> (${km(longest.dist)}). Biggest climb: <b>${esc(climb?.name || '–')}</b>${climb?.up ? ` (↑${climb.up} m)` : ''}. Highest: <b>${esc(top?.name || '–')}</b>${top?.max ? ` (${top.max} m)` : ''}.` : 'No tracks in this period.';
   $('heatBtn').textContent = heatOn ? 'Hide heatmap' : 'Show heatmap of all tracks';
@@ -963,7 +1018,7 @@ function renderTrackList(){
   const list = tracks.filter(t => isCourse(t) === course && (!q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)))
     .sort(course ? (a, b) => a.name.localeCompare(b.name) : (a, b) => tWhen(b) - tWhen(a) || a.name.localeCompare(b.name));
   const shown = list.slice(0, q ? 150 : listLimit);
-  $('trackList').innerHTML = (list.length ? '' : `<p class="note">${q ? 'No match.' : course ? 'No courses yet. Import a GPX as a course to plan a hike.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
+  $('trackList').innerHTML = (list.length ? '' : `<p class="note">${!tracksLoaded ? 'Loading your tracks…' : q ? 'No match.' : course ? 'No courses yet. Import a GPX as a course to plan a hike.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
     shown.map(t => `<div class="item ${t.id===selId?'on':''} ${t.visible?'':'hid'}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show ${esc(t.name)} on map">
       <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${isCourse(t) ? `${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''} · ~${hm(estTime(t))}` : `${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}`}</small></div>
       <div class="acts"><button class="btn ghost sm" data-sel="${t.id}">Open</button></div></div>`).join('') +
@@ -1003,13 +1058,15 @@ function renderSelected(){
   $('selStats').innerHTML = statsHTML(t, isCourse(t) ? [['~' + hm(estTime(t)), 'walking time']] : []);
   renderAlarm();
   const following = followId === t.id;
-  $('selBtns').innerHTML = `<button class="btn" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
+  $('selBtns').innerHTML = `<button class="btn ${following ? 'red' : ''}" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
     <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>${selProfile?.id === t.id && selProfile.hr ? `<button class="btn ${hrColor ? '' : 'ghost '}sm" data-a="hrmap">♥ ${hrColor ? 'Zone colours on' : 'Colour by zone'}</button>` : ''}
-    <button class="btn ghost sm" data-a="ele">${t.eleSrc === 'terrain' ? 'Elevation: terrain data ✓' : 'Correct elevation'}</button>
+    <button class="btn ghost sm" data-a="ele" ${t.eleSrc === 'terrain' ? 'disabled' : ''}>${t.eleSrc === 'terrain' ? 'Elevation from terrain ✓' : 'Correct elevation'}</button>
     <button class="btn ghost sm" data-a="kind">${isCourse(t) ? 'Move to tracks' : 'Make it a course'}</button>
-    <button class="btn ghost sm" data-a="close">Close</button><button class="btn ghost sm" data-a="del">Delete</button>`;
+    <button class="btn del sm" data-a="del">Delete</button>`;
   if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
 }
+function closeSelected(){ const t = tracks.find(x => x.id === selId); selId = null; store.del('selTrack'); if (t) drawTrack(t); renderSelected(); renderTrackList(); }
+$('selClose').onclick = closeSelected;
 $('selBtns').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   const t = tracks.find(x => x.id === selId); if (!t) return;
@@ -1017,7 +1074,6 @@ $('selBtns').onclick = async e => {
   if (a === 'zoom'){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
   if (a === 'export') exportTrack(t);
   if (a === 'hrmap'){ hrColor = !hrColor; store.set('hrColor', hrColor); drawTrack(t); renderSelected(); }
-  if (a === 'close'){ selId = null; store.del('selTrack'); drawTrack(t); renderSelected(); renderTrackList(); }
   if (a === 'follow'){
     const prev = followId; followId = followId === t.id ? null : t.id; store.set('followTrack', followId);
     [prev, t.id].forEach(x => { const y = tracks.find(z => z.id === x); if (y) drawTrack(y); });
@@ -1027,7 +1083,7 @@ $('selBtns').onclick = async e => {
     if (followId){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
     updateGpsBox();
   }
-  if (a === 'ele'){ b.disabled = true; try { await correctElevation(t); } catch(err){ $('listNote').textContent = 'Elevation correction failed: ' + (err.message || err); logProblem('Correct elevation: ' + (err.message || err)); } return; }
+  if (a === 'ele'){ b.disabled = true; b.textContent = 'Correcting…'; try { await correctElevation(t); } catch(err){ $('listNote').textContent = 'Elevation correction failed: ' + (err.message || err); logProblem('Correct elevation: ' + (err.message || err)); } renderSelected(); return; }
   if (a === 'kind'){
     if (isCourse(t)) delete t.kind; else t.kind = 'course';
     t.visible = isCourse(t) ? true : inRange(t); t.visible ? hidden.delete(t.id) : hidden.add(t.id); saveHidden();
@@ -1035,7 +1091,7 @@ $('selBtns').onclick = async e => {
     drawTrack(t); renderSelected(); renderTrackList(); return;
   }
   if (a === 'del'){
-    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm delete'; b.className = 'btn red sm'; return; }
+    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Tap again to delete'; b.className = 'btn red sm'; return; }
     await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); geomCache.delete(t.id);
     tracks = tracks.filter(x => x.id !== t.id); hidden.delete(t.id); saveHidden();
     if (followId === t.id){ followId = null; store.del('followTrack'); await prepFollow(); }
@@ -1144,7 +1200,7 @@ function nearest(lat, lon){
 
 // ---------- GPS & recording ----------
 const btnLoc = $('btnLocate'), gpsBox = $('gps');
-let watchId = null, follow = false, me = null, acc = null, lastPos = null;
+let watchId = null, follow = false, me = null, acc = null, lastPos = null, gpsMsg = '';
 let rec = store.get('rec', null); // {state:'on'|'paused', start, segs:[[...]], pausedMs, pauseAt}
 let recLine = null, bgWatcher = null;
 
@@ -1159,20 +1215,23 @@ function onPos(lat, lng, accuracy, altitude, time){
   if (follow) map.panTo(ll);
   if (followPts){ progress = nearest(lat, lng); checkOffCourse(accuracy); }
   if (rec?.state === 'on') addRecPoint(lat, lng, accuracy, altitude, time);
-  updateGpsBox();
+  gpsMsg = ''; updateGpsBox();
+  if (followPts && sheets.tracks.classList.contains('open')) drawProfile(); // moves the "you are here" marker
 }
 function updateGpsBox(){
-  if (!lastPos && !followPts){ gpsBox.style.display = 'none'; return; }
   let h = '';
-  if (lastPos) h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '') + `  z=${+map.getZoom().toFixed(1)}`;
+  if (!lastPos){ const c = map.getCenter(); h += `<span class="ctr" title="map centre (no GPS fix)">✛ ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</span>  z=${+map.getZoom().toFixed(1)}`; }
+  else h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '') + `  z=${+map.getZoom().toFixed(1)}`;
   if (followPts){
     h += `<div class="fl">${esc(followPts.name)}: ` + (progress
       ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > (alarm || 40) ? ` · <b>${km(progress.off)} off course</b>` : ''}`
       : 'waiting for GPS…') + '</div>';
   }
+  if (gpsMsg) h += `<div class="fl">GPS: ${esc(gpsMsg)}</div>`;
   gpsBox.innerHTML = h; gpsBox.style.display = 'block';
-  if (sheets.tracks.classList.contains('open')) drawProfile();
 }
+// box at the bottom: GPS position, or the map centre when there is no fix, plus the zoom level
+map.on('zoomend moveend', updateGpsBox);
 // Off-course alarm: two fixes in a row beyond the limit (and beyond GPS accuracy) -> vibrate + notification
 let alarm = store.get('alarm', 50), offState = {off:false, n:0, last:0}, toastT;
 function toast(msg, ok){ const el = $('toast'); el.textContent = msg; el.className = ok ? 'ok' : ''; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', ok ? 4000 : 9000); }
@@ -1195,7 +1254,7 @@ function renderAlarm(){
 }
 $('alarmChips').onclick = e => { const b = e.target.closest('[data-alarm]'); if (!b) return; alarm = +b.dataset.alarm; store.set('alarm', alarm); offState = {off:false, n:0, last:0}; renderAlarm(); if (alarm) NOTIF?.requestPermissions?.().catch(() => {}); };
 
-function gpsErr(e){ gpsBox.style.display = 'block'; gpsBox.textContent = 'GPS: ' + (e.code === 1 ? 'permission denied' : e.code === 2 ? 'no signal' : 'timeout, retrying…'); }
+function gpsErr(e){ gpsMsg = e.code === 1 ? 'location permission denied. Allow it in Android settings → Apps → TrailMap.' : e.code === 2 ? 'no signal yet' : 'still searching…'; updateGpsBox(); }
 function startGPS(){
   if (!('geolocation' in navigator)) return gpsErr({code:2});
   watchId = navigator.geolocation.watchPosition(p => onPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.altitude, p.timestamp), gpsErr, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
@@ -1203,7 +1262,7 @@ function startGPS(){
 }
 function stopGPS(){
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null; follow = false; btnLoc.className = 'fab';
+  watchId = null; follow = false; btnLoc.className = 'fab'; gpsMsg = '';
   if (!rec){ if (me){ map.removeLayer(me); map.removeLayer(acc); me = acc = null; } lastPos = null; updateGpsBox(); }
 }
 btnLoc.onclick = () => {
@@ -1295,7 +1354,8 @@ function renderRecStats(){
   const pill = $('recPill'), on = !!rec;
   $('btnTracks').classList.toggle('rec', rec?.state === 'on');
   pill.style.display = on ? 'inline' : 'none';
-  if (!on){ $('recStats').innerHTML = [['0 m', 'distance'], ['0:00:00', 'time'], ['0 m', 'ascent'], ['0 m', 'descent']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join(''); return; }
+  $('recBox').classList.toggle('idle', !on); $('recStats').style.display = on ? '' : 'none';
+  if (!on) return;
   const st = recStats(), el = recElapsed();
   pill.textContent = `${rec.state === 'on' ? '● REC' : '❚❚'} ${km(st.dist)}`;
   $('recStats').innerHTML = [[km(st.dist), 'distance'], [hms(el), 'time'], [(st.up ?? 0) + ' m', 'ascent'], [(st.down ?? 0) + ' m', 'descent']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
@@ -1306,7 +1366,7 @@ function renderRec(){
     : rec.state === 'on' ? `<button class="btn ghost" data-r="pause">Pause</button><button class="btn red" data-r="stop">Stop & save</button>`
     : `<button class="btn" data-r="resume">Resume</button><button class="btn red" data-r="stop">Stop & save</button><button class="btn ghost sm" data-r="discard">Discard</button>`;
   if (!rec) $('recNote').textContent = BG ? 'Keeps recording with the screen off.' : '';
-  if (rec && baro) $('recNote').textContent = 'Height from the barometer' + (baro.offset != null ? ` (calibrated with ${baro.src})` : ' (calibrating…)') + '. Records with the screen off too.';
+  baroNote();
 }
 $('recBtns').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1327,7 +1387,9 @@ async function checkUpdate(manual){
   try {
     if (manual) $('updResult').textContent = 'Checking…';
     const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/releases/latest', {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'GitHub is busy, try again later' : 'GitHub ' + r.status);
     const j = await r.json(), latest = parseInt(String(j.tag_name || '').replace(/\D+/g, ''), 10) || 0;
+    if (!latest) throw new Error('no build found');
     store.set('updChecked', Date.now());
     if (latest > BUILD){
       if (manual){ $('updText').textContent = `Update available: build ${latest} (you have ${BUILD}).`; $('updBox').style.display = 'flex'; }
@@ -1366,7 +1428,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) updA
 setTimeout(updAuto, 3000);
 
 // ---------- plan a course by tapping the map ----------
-let plan = null; // {pts:[[lat,lon]], legs:[[[lat,lon,ele|null],...]], line, marks}
+// plan (declared with the sheets): {pts:[[lat,lon]], legs:[[[lat,lon,ele|null],...]], start, pending, snapFail}
 const planGroup = L.layerGroup();
 function densify(a, b){ // points every ~60 m along a straight leg (max 100)
   const d = hav(a, b), n = Math.min(100, Math.max(1, Math.ceil(d / 60))), o = [];
@@ -1416,10 +1478,8 @@ async function refreshStats(){
 }
 async function fillElevation(leg){
   if (!navigator.onLine) return;
-  try {
-    const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${leg.map(p => p[0].toFixed(5)).join(',')}&longitude=${leg.map(p => p[1].toFixed(5)).join(',')}`);
-    const j = await r.json(); (j.elevation || []).forEach((e, i) => { if (leg[i] && isFinite(e)) leg[i][2] = e; });
-  } catch(e){ logProblem('Elevation lookup failed: ' + (e.message || e)); }
+  try { (await terrainFor(leg)).forEach((e, i) => { if (leg[i] && e != null && isFinite(e)) leg[i][2] = e; }); }
+  catch(e){ logProblem('Elevation lookup failed: ' + (e.message || e)); }
 }
 // Routing along paths with BRouter (public server, hiking-mountain profile); falls back to straight lines
 const HTTPN = plugin('CapacitorHttp');
@@ -1446,14 +1506,15 @@ function renderPlan(){
   const hasEle = st.up != null;
   $('planStats').innerHTML = [[km(st.dist), 'distance'], [hasEle ? st.up + ' m' : '–', 'ascent'], [hasEle ? st.down + ' m' : '–', 'descent'], ['~' + hm(estTime(st)), 'walking time']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
   $('planNote').textContent = !plan.pts.length ? 'Tap the map to add points.' : plan.pending ? (planSnap ? 'Finding the path…' : 'Looking up elevation…') : !navigator.onLine ? 'Offline: straight lines and distance only.' : plan.snapFail ? "Couldn't follow paths for some legs; those are straight lines." : planSnap ? 'Tap the next point. The line follows paths (BRouter, OpenStreetMap).' : 'Tap the next point. Straight lines between points.';
-  $('planSave').disabled = plan.pts.length < 2;
+  $('planSave').disabled = plan.pts.length < 2 || plan.pending > 0;
+  $('planUndo').disabled = !plan.pts.length || plan.pending > 0;
 }
 function startPlan(){
   plan = {pts:[], legs:[], start:null, pending:0};
-  openSheet(null); planGroup.addTo(map); $('planBar').classList.add('on'); gpsBox.style.visibility = 'hidden';
+  openSheet(null); armBack(); planGroup.addTo(map); $('planBar').classList.add('on'); gpsBox.style.visibility = 'hidden';
   $('planName').value = ''; map.getContainer().style.cursor = 'crosshair'; renderPlan();
 }
-function endPlan(){ plan = null; planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; }
+function endPlan(){ plan = null; disarmBack(); planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; }
 map.on('click', async e => {
   if (!plan) return;
   const p = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
@@ -1474,10 +1535,10 @@ map.on('click', async e => {
   if (plan) renderPlan();
 });
 $('planStart').onclick = startPlan;
-$('planUndo').onclick = () => { if (!plan?.pts.length) return; plan.pts.pop(); if (plan.legs.length >= plan.pts.length && plan.legs.length) plan.legs.pop(); renderPlan(); };
+$('planUndo').onclick = () => { if (!plan?.pts.length || plan.pending) return; plan.pts.pop(); if (plan.legs.length >= plan.pts.length && plan.legs.length) plan.legs.pop(); renderPlan(); };
 $('planCancel').onclick = endPlan;
 $('planSave').onclick = async () => {
-  if (!plan || plan.pts.length < 2) return;
+  if (!plan || plan.pts.length < 2 || plan.pending) return;
   const segs = planSegs(), g = pack(segs), name = $('planName').value.trim() || `Course ${new Date().toLocaleDateString()}`;
   const t = {id:'plan-' + Date.now(), name, src:'plan', kind:'course', visible:true, date:Date.now(), ...core.analyse({name, ...g})};
   await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden();
@@ -1488,7 +1549,7 @@ $('planSave').onclick = async () => {
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
 addEventListener('online', net); addEventListener('offline', net); net();
 
-applyLayers(); applyFade(); renderAreas();
+applyLayers(); applyFade(); renderAreas(); updateGpsBox();
 const stopped = store.get('importing', null);
 if (stopped){ store.del('importing'); logProblem(`An import stopped at file ${stopped.n}/${stopped.total}: ${stopped.file}`); $('importNote').textContent = $('listNote').textContent = `Last import stopped at file ${stopped.n} of ${stopped.total}: ${stopped.file}. The tracks imported before it are kept.`; }
 if (safeMode){ $('safeBox').style.display = ''; logProblem('Started in safe mode after ' + (boots - 1) + ' failed starts'); }
