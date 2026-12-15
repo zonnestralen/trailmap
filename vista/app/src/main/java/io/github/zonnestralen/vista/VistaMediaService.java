@@ -28,6 +28,15 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private static final String FEED = "feed:";
     private static final String OPEN = "open:";
     private final java.util.Map<String, String> titles = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Which list an article was picked from (SAVED or TOP), for autoplay of the next one. */
+    private final java.util.Map<String, String> fromList = new java.util.concurrent.ConcurrentHashMap<>();
+    private final android.os.Handler ticker = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable savePos = new Runnable() {
+        @Override public void run() {
+            savePosition();
+            ticker.postDelayed(this, 10_000);
+        }
+    };
     private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
     private MediaSession session;
     private Vista vista;
@@ -36,7 +45,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     @Override public void onCreate() {
         super.onCreate();
         vista = Vista.get(this);
-        session = new MediaSession(this, "Vista");
+        session = new MediaSession(this, "NYT Player");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() {
                 if (player != null) { if (focus()) { player.start(); state(PlaybackState.STATE_PLAYING); } }
@@ -44,15 +53,18 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             }
             @Override public void onPlayFromMediaId(String id, Bundle extras) {
                 if (id != null && extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
+                if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("list") != null)
+                    fromList.put(id.substring(OPEN.length()), "top".equals(extras.getString("list")) ? TOP : SAVED);
                 if (id != null && id.startsWith(OPEN)) openArticle(id);
                 else { stopAudio(); audioTitle = null; currentUrl = null; setPlaying(true); onVistaChanged(); }
             }
             @Override public void onPause() {
-                if (player != null) { player.pause(); state(PlaybackState.STATE_PAUSED); }
+                if (player != null) { player.pause(); savePosition(); state(PlaybackState.STATE_PAUSED); }
                 else setPlaying(false);
             }
             @Override public void onStop() {
                 boolean had = player != null;
+                savePosition();
                 stopAudio(); audioTitle = null; currentUrl = null; setPlaying(false); onVistaChanged();
                 if (had) updateForeground(PlaybackState.STATE_STOPPED);
             }
@@ -105,7 +117,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 new android.content.Intent(this, MainActivity.class), imm);
         return new android.app.Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(audioTitle == null ? "Vista" : audioTitle)
+                .setContentTitle(audioTitle == null ? "NYT Player" : audioTitle)
                 .setContentText("NYT · read aloud")
                 .setContentIntent(open)
                 .setOngoing(playing)
@@ -143,6 +155,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     @Override public void onDestroy() {
         try { getSystemService(android.app.NotificationManager.class).cancel(7); } catch (Exception ignored) {}
+        savePosition();
+        ticker.removeCallbacks(savePos);
         stopAudio();
         vista.removeListener(this);
         vista.stop();
@@ -211,7 +225,21 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build();
     }
 
+    /** Remembers where the current article is, so it resumes there next time. */
+    private void savePosition() {
+        try {
+            if (player != null && currentUrl != null && prepared) {
+                long p = player.getCurrentPosition();
+                if (p > 0) Nyt.get(this).setPosition(currentUrl, p);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private boolean prepared = false;
+
     private void stopAudio() {
+        prepared = false;
+        ticker.removeCallbacks(savePos);
         if (player != null) {
             try { player.release(); } catch (Exception ignored) {}
             player = null;
@@ -262,6 +290,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         final String url = mediaId.substring(OPEN.length());
         final String title = titles.containsKey(mediaId) ? titles.get(mediaId) : Nyt.titleFromUrl(url);
         final Nyt nyt = Nyt.get(this);
+        savePosition();
         stopAudio();
         audioTitle = title;
         currentUrl = url;
@@ -294,11 +323,22 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             mp.setDataSource(audio);
             mp.setOnPreparedListener(p -> {
                 if (player != p) return;
-                articleMeta(mediaId, title, "NYT · read aloud", p.getDuration());
-                if (focus()) { p.start(); state(PlaybackState.STATE_PLAYING); nyt.log("  playing in Vista"); }
+                prepared = true;
+                String url = mediaId.substring(OPEN.length());
+                int dur = p.getDuration();
+                nyt.setDuration(url, dur);
+                long at = nyt.position(url);
+                if (at > 5000 && (dur <= 0 || at < dur - 15_000)) {
+                    p.seekTo((int) at);
+                    nyt.log("  resuming at " + (at / 60000) + ":" + String.format(java.util.Locale.US, "%02d", (at / 1000) % 60));
+                }
+                articleMeta(mediaId, title, "NYT · " + nyt.status(url), dur);
+                ticker.removeCallbacks(savePos);
+                ticker.postDelayed(savePos, 10_000);
+                if (focus()) { p.start(); state(PlaybackState.STATE_PLAYING); nyt.log("  playing"); }
                 else { state(PlaybackState.STATE_PAUSED); nyt.log("  audio ready, but another app holds the audio"); }
             });
-            mp.setOnCompletionListener(p -> { state(PlaybackState.STATE_STOPPED); nyt.log("  finished"); });
+            mp.setOnCompletionListener(p -> { if (player == p) finished(mediaId.substring(OPEN.length())); });
             mp.setOnErrorListener((p, what, extra) -> {
                 nyt.log("  could not play the audio (" + what + "/" + extra + ")");
                 state(PlaybackState.STATE_ERROR);
@@ -312,6 +352,42 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         }
     }
 
+    /** An article ended: mark it heard, drop it from Listen later, and start the next one. */
+    private void finished(String url) {
+        Nyt nyt = Nyt.get(this);
+        nyt.log("  finished");
+        nyt.setHeard(url);
+        String list = fromList.get(url);
+        boolean wasSaved = nyt.isSaved(url);
+        if (wasSaved) { nyt.remove(url); nyt.log("  removed from Listen later"); }
+        Nyt.Article next = null;
+        if (SAVED.equals(list) || (list == null && wasSaved)) {
+            List<Nyt.Article> saved = nyt.saved();
+            if (!saved.isEmpty()) { next = saved.get(0); list = SAVED; }
+        } else if (TOP.equals(list)) {
+            List<Nyt.Article> top = nyt.top5();
+            boolean after = false;
+            for (Nyt.Article a : top) {
+                if (a.url.equals(url)) { after = true; continue; }
+                if (after && !nyt.heard(a.url)) { next = a; break; }
+            }
+        }
+        notifyChildrenChanged(SAVED);
+        notifyChildrenChanged(TOP);
+        notifyChildrenChanged(ROOT);
+        if (next == null) {
+            nyt.log("  end of the list");
+            stopAudio();
+            state(PlaybackState.STATE_STOPPED);
+            return;
+        }
+        nyt.log("Next: " + next.title);
+        String id = OPEN + next.url;
+        titles.put(id, next.title);
+        fromList.put(next.url, list);
+        openArticle(id);
+    }
+
     private MediaBrowser.MediaItem folder(String id, String title, String subtitle) {
         Bundle ex = new Bundle();
         ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // articles as a list
@@ -320,13 +396,16 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
     }
 
-    private List<MediaBrowser.MediaItem> articles(List<Nyt.Article> list) {
+    private List<MediaBrowser.MediaItem> articles(List<Nyt.Article> list, String from) {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        Nyt nyt = Nyt.get(this);
         for (Nyt.Article a : list) {
             String id = OPEN + a.url;
             titles.put(id, a.title);
+            if (from != null) fromList.put(a.url, from);
+            String st = nyt.status(a.url);
             MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(a.title)
-                    .setSubtitle("NYT").build();
+                    .setSubtitle(st.isEmpty() ? "NYT" : st).build();
             items.add(new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE));
         }
         return items;
@@ -354,7 +433,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             if (s != null) {
                 d.setTitle(s.photo.title).setSubtitle(s.photo.distance()).setIconUri(ArtProvider.uri(s.version));
             } else {
-                d.setTitle("Vista").setSubtitle(vista.status());
+                d.setTitle("Aerial photo").setSubtitle(vista.status());
             }
             items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
             int n = Nyt.get(this).saved().size();
@@ -362,13 +441,13 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             items.add(folder(TOP, "NYT: Top 10 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
             for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
         } else if (SAVED.equals(parentId)) {
-            items.addAll(articles(Nyt.get(this).saved()));
+            items.addAll(articles(Nyt.get(this).saved(), SAVED));
         } else if (TOP.equals(parentId)) {
-            items.addAll(articles(Nyt.get(this).top5())); // searched from the phone
+            items.addAll(articles(Nyt.get(this).top5(), TOP)); // searched from the phone
         } else if (parentId.startsWith(FEED)) {
             result.detach();
             final String key = parentId.substring(FEED.length());
-            io.execute(() -> result.sendResult(articles(Nyt.get(this).feed(key))));
+            io.execute(() -> result.sendResult(articles(Nyt.get(this).feed(key), null)));
             return;
         }
         result.sendResult(items);

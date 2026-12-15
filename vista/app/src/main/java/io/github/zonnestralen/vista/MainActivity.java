@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.argb(200, 0, 0, 0), Color.argb(0, 0, 0, 0)}));
         LinearLayout bar = row();
-        TextView name = text("Vista", 22, Color.WHITE);
+        TextView name = text("NYT Player", 22, Color.WHITE);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(name);
         TextView build = text("  build " + BuildConfig.BUILD_NUMBER, 12, MUTED);
@@ -182,13 +182,17 @@ public class MainActivity extends Activity implements Vista.Listener {
     }
 
     /** One article: title (max 2 lines) with small buttons on the right. */
-    private LinearLayout articleRow(String title, View... buttons) {
+    private LinearLayout articleRow(String title, String sub, View... buttons) {
         LinearLayout r = row();
         r.setPadding(0, dp(8), 0, dp(4));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
         TextView t = text(title, 14, Color.WHITE);
         t.setMaxLines(2);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(t);
+        if (sub != null && !sub.isEmpty()) col.addView(text(sub, 12, MUTED));
+        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         for (View b : buttons) r.addView(b);
         return r;
     }
@@ -249,13 +253,14 @@ public class MainActivity extends Activity implements Vista.Listener {
     }
 
     /** Plays an article with Vista's own player (same as in the car); without audio it opens the NYT app. */
-    private void play(Nyt.Article a) {
+    private void play(Nyt.Article a, String list) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
         }
         if (controller == null) { Nyt.get(this).log("Player not ready yet, try again"); return; }
         Bundle ex = new Bundle();
         ex.putString("title", a.title);
+        ex.putString("list", list);
         controller.getTransportControls().playFromMediaId("open:" + a.url, ex);
     }
 
@@ -305,12 +310,12 @@ public class MainActivity extends Activity implements Vista.Listener {
 
         boolean ov = nyt.canDrawOverlays();
         LinearLayout o = card("Display over other apps", text(ov ? "✓" : "optional", 14, ov ? Color.rgb(110, 200, 120) : MUTED));
-        o.addView(note("Only needed when an article has no audio: then Vista opens it in the NYT app from the car."));
+        o.addView(note("Only needed when an article has no audio: then NYT Player opens it in the NYT app from the car."));
         if (!ov) {
             o.addView(note("Android greys this switch out for apps not installed from the Play Store. To allow it:\n"
                     + "1. Tap \"App info\" below.\n"
                     + "2. Tap ⋮ (top right) › \"Allow restricted settings\" and confirm.\n"
-                    + "3. Come back and tap \"Allow\", then switch it on for Vista."));
+                    + "3. Come back and tap \"Allow\", then switch it on for NYT Player."));
             LinearLayout r = row();
             r.setPadding(0, dp(6), 0, 0);
             r.addView(chip("App info", false, v -> startActivity(
@@ -336,17 +341,17 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void buildNyt() {
         Nyt nyt = Nyt.get(this);
         nytBox.removeAllViews();
-        nytBox.addView(note("In the car, open Vista and pick a list. To add an article, use Share › Vista in the NYT app."));
+        nytBox.addView(note("In the car, open NYT Player and pick a list. To add an article, use Share › NYT Player in the NYT app. When an article ends, the next one in the list starts."));
 
 
         addPlayer();
 
         List<Nyt.Article> saved = nyt.saved();
         LinearLayout later = card("Listen later", text(saved.size() + "", 14, MUTED));
-        if (saved.isEmpty()) later.addView(note("Nothing yet. Share an article to Vista."));
+        if (saved.isEmpty()) later.addView(note("Nothing yet. Share an article to NYT Player."));
         for (Nyt.Article a : saved) {
-            later.addView(articleRow(a.title,
-                    chip("Play", true, v -> play(a)),
+            later.addView(articleRow(a.title, nyt.status(a.url),
+                    chip(nyt.position(a.url) > 5000 ? "Resume" : "Play", true, v -> play(a, "saved")),
                     chip("Remove", false, v -> { nyt.remove(a.url); buildNyt(); })));
         }
         nytBox.addView(later);
@@ -360,7 +365,11 @@ public class MainActivity extends Activity implements Vista.Listener {
             boolean isSaved = nyt.isSaved(a.url);
             TextView add = chip(isSaved ? "Saved" : "+ Later", false, isSaved ? null : v -> { nyt.add(a.url, a.title); buildNyt(); });
             if (isSaved) add.setAlpha(0.5f);
-            topCard.addView(articleRow(a.title, add, chip("Play", true, v -> play(a))));
+            boolean heard = nyt.heard(a.url);
+            LinearLayout ar = articleRow(a.title, nyt.status(a.url), add,
+                    chip(!heard && nyt.position(a.url) > 5000 ? "Resume" : "Play", true, v -> play(a, "top")));
+            if (heard) ar.getChildAt(0).setAlpha(0.5f);
+            topCard.addView(ar);
         }
         nytBox.addView(topCard);
 
@@ -406,7 +415,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void refreshInfo() {
         View row = (View) info.getParent();
         if (!vista.hasLocationPermission()) {
-            info.setText("Vista needs your location.");
+            info.setText("NYT Player needs your location for the aerial photo.");
             row.setVisibility(View.VISIBLE);
         } else if (!background()) {
             info.setText("For the car: set location to \"Allow all the time\".");
