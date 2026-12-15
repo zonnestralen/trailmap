@@ -17,7 +17,7 @@ import java.util.Calendar;
 import java.util.List;
 
 /**
- * Background jobs: the daily refresh (from 5:00, on wifi), the Sunday digest (9:00) and
+ * Background jobs: the daily refresh (from 5:00, on wifi), the Sunday digest (7:00) and
  * downloading Listen later audio (on wifi).
  */
 public class TopJob extends JobService {
@@ -41,7 +41,7 @@ public class TopJob extends JobService {
 
     private static void scheduleDigest(Context c) {
         schedule(c.getSystemService(JobScheduler.class), c, new JobInfo.Builder(DIGEST, new ComponentName(c, TopJob.class))
-                .setMinimumLatency(untilNext(Calendar.SUNDAY, 9))
+                .setMinimumLatency(untilNext(Calendar.SUNDAY, 7))
                 .setPersisted(true).build());
     }
 

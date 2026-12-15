@@ -187,6 +187,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void handleIntent(Intent i) {
         if (i != null && "top".equals(i.getStringExtra(TopJob.EXTRA_SECTION))) {
             scrollToTop = true;
+            openTopic = "top";
             openPanel("nyt");
         }
     }
@@ -365,7 +366,10 @@ public class MainActivity extends Activity implements Vista.Listener {
         if ("settings".equals(panelMode)) buildSettings(); else buildArticles();
         if (scrollToTop && topCardView != null && "nyt".equals(panelMode)) {
             scrollToTop = false;
-            panel.post(() -> panel.scrollTo(0, Math.max(0, topCardView.getTop() - dp(8))));
+            panel.post(() -> {
+                View card = (View) topCardView.getParent();
+                panel.scrollTo(0, Math.max(0, card.getTop() + topCardView.getTop() - dp(8)));
+            });
         } else {
             panel.post(() -> panel.scrollTo(0, y)); // keep the place when a list updates
         }
@@ -479,22 +483,35 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
         box.addView(later);
 
-        // Most read with audio.
-        List<Nyt.Article> top = nyt.top5();
-        long t = nyt.top5Time();
-        LinearLayout topCard = card("Most read",
-                nyt.isSearchingTop() ? "Searching, about two minutes…" : t == 0 ? "Not searched yet" : "Articles with audio · " + df.format(new Date(t)),
-                small(nyt.isSearchingTop() ? "Searching…" : "Search", false, busy ? null : v -> search(null, true)));
-        if (top.isEmpty() && !nyt.isSearchingTop()) topCard.addView(note("Tap Search to find the most read articles that can be read aloud."));
-        for (Nyt.Article a : top) {
-            topCard.addView(articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOP)));
-        }
-        box.addView(topCard);
-        topCardView = topCard;
+
+        addSearch(busy);
 
         // Topics, favourites first. Tap a topic to open it.
-        LinearLayout tc = card("Topics", "Newest " + Nyt.PER_TOPIC + " with audio per topic",
+        LinearLayout tc = card("Topics", "Most read, plus the newest " + Nyt.PER_TOPIC + " with audio per topic",
                 small("Search all", false, busy ? null : v -> search(null, false)));
+
+        // Most read: the first list under Topics.
+        {
+            List<Nyt.Article> top = nyt.top5();
+            long t = nyt.top5Time();
+            boolean open = "top".equals(openTopic);
+            boolean searchingThis = nyt.isSearchingTop();
+            tc.addView(divider());
+            String sub = searchingThis ? "Searching, about two minutes…" : t == 0 ? "Not searched yet" : top.size() + " with audio · " + df.format(new Date(t));
+            LinearLayout tr = articleRow((open ? "▾  " : "▸  ") + "Most read", sub, false,
+                    small(searchingThis ? "Searching…" : "Search", false, busy ? null : v -> { openTopic = "top"; search(null, true); }));
+            tr.setOnClickListener(v -> { openTopic = open ? null : "top"; refreshPanel(); });
+            tc.addView(tr);
+            topCardView = tr;
+            if (open) {
+                if (top.isEmpty() && !searchingThis) tc.addView(note("Tap Search to find the most read articles that can be read aloud."));
+                for (Nyt.Article a : top) {
+                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOP));
+                    ar.setPadding(dp(18), dp(8), 0, dp(4));
+                    tc.addView(ar);
+                }
+            }
+        }
         for (String[] tp : Nyt.TOPICS) {
             final String key = tp[0];
             List<Nyt.Article> list = nyt.topic(key);
@@ -601,6 +618,49 @@ public class MainActivity extends Activity implements Vista.Listener {
         box.addView(ac);
     }
 
+    /** Search by keyword in the recent articles of all sections. */
+    private void addSearch(boolean busy) {
+        boolean running = nyt.isSearchingKeyword();
+        String q = nyt.searchQuery();
+        List<Nyt.Article> res = nyt.searchResults();
+        LinearLayout sc = card("Search", "Recent articles of all sections, with audio", null);
+        LinearLayout in = row();
+        in.setPadding(0, dp(6), 0, dp(4));
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setHint("e.g. AI, Netherlands, Krugman");
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(MUTED);
+        field.setSingleLine(true);
+        field.setTextSize(15);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        if (q != null) field.setText(q);
+        Runnable go = () -> {
+            String text = field.getText().toString().trim();
+            if (text.isEmpty() || nyt.isSearching()) return;
+            field.clearFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(), 0);
+            new Thread(() -> { nyt.searchKeyword(text, 8); main.post(this::refreshPanel); }).start();
+            main.postDelayed(new Runnable() { // show results as they come in
+                @Override public void run() {
+                    refreshPanel();
+                    if (nyt.isSearchingKeyword()) main.postDelayed(this, 3000);
+                }
+            }, 300);
+        };
+        field.setOnEditorActionListener((v, action, ev) -> { go.run(); return true; });
+        in.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
+        in.addView(small(running ? "Searching…" : "Search", true, busy ? null : v -> go.run()));
+        sc.addView(in);
+        if (running) sc.addView(note(res.size() + " with audio so far · checking the matches one by one"));
+        else if (q != null) sc.addView(note(res.isEmpty() ? "No recent article with audio found for \"" + q + "\". The search covers the last few days of each section."
+                : res.size() + " with audio, of " + nyt.searchMatches() + " recent articles that match"));
+        for (Nyt.Article a : res) {
+            sc.addView(articleRow(a.title, nyt.status(a.url) + (a.author != null && !a.author.isEmpty() ? (nyt.status(a.url).isEmpty() ? "" : " · ") + a.author : ""),
+                    nyt.heard(a.url), laterButton(a), playButton(a, null)));
+        }
+        box.addView(sc);
+    }
+
     private void searchAuthors() {
         if (nyt.isSearching()) return;
         new Thread(() -> { nyt.searchAuthors(); main.post(this::refreshPanel); }).start();
@@ -669,7 +729,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         d.addView(note("Most read, all topics and your authors are searched again, and Listen later audio is saved on the phone, so everything is ready for the morning drive."));
         box.addView(d);
 
-        LinearLayout sd = card("Sunday digest", "Sundays at 9:00", null);
+        LinearLayout sd = card("Sunday digest", "Sundays at 7:00", null);
         sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
         box.addView(sd);
 
@@ -748,12 +808,31 @@ public class MainActivity extends Activity implements Vista.Listener {
         return updateLabel != null ? updateLabel : "Check for updates";
     }
 
+    private static boolean checkedThisLaunch = false;
+    private static int popupShownFor = 0;
+    private boolean popupWanted = false;
+
+    /** On every app start (and when coming back after 10 minutes): check, and show a pop-up for a newer build. */
     private void autoCheckUpdate() {
         SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
         long last = p.getLong("updateCheck", 0);
-        if (updateUrl != null || System.currentTimeMillis() - last < 30 * 60_000L) return;
+        if (checkedThisLaunch && System.currentTimeMillis() - last < 10 * 60_000L) return;
+        checkedThisLaunch = true;
         p.edit().putLong("updateCheck", System.currentTimeMillis()).apply();
+        popupWanted = true;
         checkUpdate();
+    }
+
+    private void updatePopup() {
+        if (isFinishing() || updateUrl == null || popupShownFor == updateBuild) return;
+        popupShownFor = updateBuild;
+        final String url = updateUrl;
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Update available")
+                .setMessage("NYT Player build " + updateBuild + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".")
+                .setPositiveButton("Download", (dlg, w) -> openLink(url))
+                .setNegativeButton("Later", null)
+                .show();
     }
 
     private void onUpdateButton() {
@@ -793,6 +872,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 updateBuild = fb;
                 updateChip.setVisibility(fu != null ? View.VISIBLE : View.GONE);
                 refreshPanel();
+                if (popupWanted) { popupWanted = false; updatePopup(); }
             });
         }).start();
     }

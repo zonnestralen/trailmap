@@ -134,6 +134,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             @Override public void onSkipToNext() { if (player == null) vista.next(); else onFastForward(); }
             @Override public void onSkipToPrevious() { if (player != null) onRewind(); }
             @Override public void onCustomAction(String action, Bundle extras) { if (REMOVE.equals(action)) removeCurrent(); }
+            @Override public void onPlayFromSearch(String query, Bundle extras) { playSearch(query); }
         });
         setSessionToken(session.getSessionToken());
         session.setActive(true);
@@ -160,7 +161,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void showPhoto(boolean play) {
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP
-                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
+                        | PlaybackState.ACTION_PLAY_FROM_SEARCH)
                 .setState(play ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN, play ? 1f : 0f)
                 .build());
@@ -355,6 +357,35 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         }
     }
 
+    /** Voice: "play <words> on NYT Player". Plays the newest recent article with audio that matches. */
+    private void playSearch(String query) {
+        if (query == null || query.trim().isEmpty()) { session.getController().getTransportControls().play(); return; }
+        final String q = query.trim();
+        stopArticle();
+        session.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Searching: " + q)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Looking through recent NYT articles…").build());
+        session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_CONNECTING, 0, 0f).build());
+        io.execute(() -> {
+            List<Nyt.Article> found = nyt.searchKeyword(q, 1);
+            main.post(() -> {
+                if (currentId != null) return; // something else was started meanwhile
+                if (found.isEmpty()) {
+                    session.setMetadata(new MediaMetadata.Builder()
+                            .putString(MediaMetadata.METADATA_KEY_TITLE, "Nothing found for " + q).build());
+                    session.setPlaybackState(new PlaybackState.Builder()
+                            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_SEARCH | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
+                            .setState(PlaybackState.STATE_ERROR, 0, 0f)
+                            .setErrorMessage("No recent article with audio about \"" + q + "\"").build());
+                    return;
+                }
+                Nyt.Article a = found.get(0);
+                titles.put(OPEN + a.url, a.title);
+                openArticle(OPEN + a.url, null);
+            });
+        });
+    }
+
     /** Starts the last unfinished article again, where it stopped. False if there is none. */
     private boolean resumeLast(String why) {
         String url = nyt.lastUrl();
@@ -419,7 +450,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_REWIND
                         | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_SKIP_TO_NEXT
-                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
+                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
+                        | PlaybackState.ACTION_PLAY_FROM_SEARCH)
                 .setState(st, pos, st == PlaybackState.STATE_PLAYING ? 1f : 0f);
         if (st == PlaybackState.STATE_ERROR && errorText != null) b.setErrorMessage(errorText);
         if (currentUrl != null && nyt.isSaved(currentUrl)) {
