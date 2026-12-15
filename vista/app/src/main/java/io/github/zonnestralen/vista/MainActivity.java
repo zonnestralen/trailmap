@@ -154,6 +154,31 @@ public class MainActivity extends Activity implements Vista.Listener {
             r.addView(button("✕", v -> { nyt.remove(a.url); buildNyt(); }));
             nytBox.addView(r);
         }
+        nytBox.addView(text("Top 5 with audio (most read)", 17, Color.WHITE));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.addView(text("Loading… (checks each article for audio, can take 30 s)", 13, Color.LTGRAY));
+        nytBox.addView(top);
+        new Thread(() -> {
+            java.util.List<Nyt.Article> list = nyt.popularWithAudio();
+            runOnUiThread(() -> {
+                top.removeAllViews();
+                if (list.isEmpty()) top.addView(text("None found right now.", 13, Color.LTGRAY));
+                for (Nyt.Article a : list) {
+                    LinearLayout r = new LinearLayout(this);
+                    r.setOrientation(LinearLayout.HORIZONTAL);
+                    r.setGravity(Gravity.CENTER_VERTICAL);
+                    r.addView(text(a.title, 14, Color.WHITE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    boolean saved = nyt.isSaved(a.url);
+                    Button add = button(saved ? "✓" : "+ Later", null);
+                    add.setOnClickListener(v -> { nyt.add(a.url, a.title); buildNyt(); });
+                    add.setEnabled(!saved);
+                    r.addView(add);
+                    r.addView(button("Open", v -> nyt.openInNytApp(a.url, a.title)));
+                    top.addView(r);
+                }
+            });
+        }).start();
         nytBox.addView(text("What happened", 17, Color.WHITE));
         nytLog = text(nyt.logText(), 12, Color.LTGRAY);
         nytLog.setTextIsSelectable(true);
