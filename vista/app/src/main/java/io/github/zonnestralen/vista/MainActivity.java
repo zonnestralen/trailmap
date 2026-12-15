@@ -34,6 +34,10 @@ public class MainActivity extends Activity implements Vista.Listener {
     private TextView info;
     private Button locBtn, updBtn;
     private String updateUrl;
+    private android.widget.ScrollView nytPanel;
+    private LinearLayout nytBox;
+    private TextView nytLog;
+    private final Runnable logChanged = () -> { if (nytLog != null) nytLog.setText(Nyt.get(this).logText()); };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -64,7 +68,21 @@ public class MainActivity extends Activity implements Vista.Listener {
         row.addView(next);
         row.addView(updBtn);
         top.addView(row);
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(button("NYT articles", v -> toggleNyt()));
+        top.addView(row2);
         root.addView(top, new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        nytPanel = new android.widget.ScrollView(this);
+        nytPanel.setBackgroundColor(Color.argb(225, 0, 0, 0));
+        nytPanel.setVisibility(View.GONE);
+        nytBox = new LinearLayout(this);
+        nytBox.setOrientation(LinearLayout.VERTICAL);
+        nytBox.setPadding(dp(16), dp(8), dp(16), dp(16));
+        nytPanel.addView(nytBox);
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, -1);
+        np.topMargin = dp(150);
+        root.addView(nytPanel, np);
         setContentView(root);
         refreshInfo();
         if (!vista.hasLocationPermission()) askLocation();
@@ -85,13 +103,68 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     @Override protected void onStart() {
         super.onStart();
+        Nyt.get(this).addLogListener(logChanged);
+        if (nytPanel != null && nytPanel.getVisibility() == View.VISIBLE) buildNyt();
         vista.addListener(this);
         vista.start();
         vista.permissionsChanged();
         refreshInfo();
     }
 
+    private void toggleNyt() {
+        if (nytPanel.getVisibility() == View.VISIBLE) { nytPanel.setVisibility(View.GONE); return; }
+        buildNyt();
+        nytPanel.setVisibility(View.VISIBLE);
+    }
+
+    private TextView text(String s, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setPadding(0, dp(6), 0, dp(2));
+        return t;
+    }
+
+    /** NYT panel: setup, the Listen later list with test buttons, and what happened last time. */
+    private void buildNyt() {
+        Nyt nyt = Nyt.get(this);
+        nytBox.removeAllViews();
+        nytBox.addView(text("In the car: open Vista in Android Auto, then pick \"NYT: Listen later\" or a section. "
+                + "Vista opens the article in the NYT app and presses Play. Add articles with Share > Vista in the NYT app.", 14, Color.WHITE));
+        boolean overlay = nyt.canDrawOverlays(), media = nyt.canControlMedia();
+        nytBox.addView(text((overlay ? "✓" : "✗") + " Display over other apps (lets Vista open the NYT app while the phone is locked)", 14, Color.WHITE));
+        if (!overlay) nytBox.addView(button("Allow display over other apps", v -> startActivity(
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
+        nytBox.addView(text((media ? "✓" : "✗") + " Notification access (lets Vista press Play in the NYT app)", 14, Color.WHITE));
+        if (!media) nytBox.addView(button("Allow notification access", v -> startActivity(
+                new Intent("android.settings.NOTIFICATION_LISTENER_SETTINGS"))));
+        nytBox.addView(button("Test: open the first article in 10 s (lock your phone now)", v -> {
+            java.util.List<Nyt.Article> l = nyt.saved();
+            if (l.isEmpty()) return;
+            Nyt.Article a = l.get(0);
+            nyt.log("Test starts in 10 s");
+            new Handler(Looper.getMainLooper()).postDelayed(() -> nyt.openInNytApp(a.url, a.title), 10_000);
+        }));
+        nytBox.addView(text("Listen later", 17, Color.WHITE));
+        for (Nyt.Article a : nyt.saved()) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = text(a.title, 14, Color.WHITE);
+            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            r.addView(button("Open", v -> nyt.openInNytApp(a.url, a.title)));
+            r.addView(button("✕", v -> { nyt.remove(a.url); buildNyt(); }));
+            nytBox.addView(r);
+        }
+        nytBox.addView(text("What happened", 17, Color.WHITE));
+        nytLog = text(nyt.logText(), 12, Color.LTGRAY);
+        nytLog.setTextIsSelectable(true);
+        nytBox.addView(nytLog);
+    }
+
     @Override protected void onStop() {
+        Nyt.get(this).removeLogListener(logChanged);
         vista.removeListener(this);
         vista.stop();
         super.onStop();

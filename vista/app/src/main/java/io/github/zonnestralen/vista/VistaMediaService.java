@@ -13,13 +13,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Fallback for Android Auto: a "media" source whose artwork is the current photo.
- * Android Auto lets sideloaded media apps run when "Unknown sources" is on in its developer settings.
- * No sound is played.
+ * Android Auto "media" source: the current aerial photo as artwork, plus lists of NYT articles
+ * that open in the NYT app on the phone. Android Auto lets sideloaded media apps run when
+ * "Unknown sources" is on in its developer settings. Vista itself plays no sound.
  */
 public class VistaMediaService extends MediaBrowserService implements Vista.Listener {
     private static final String ROOT = "root";
     private static final String ITEM = "here";
+    private static final String SAVED = "nyt:saved";
+    private static final String FEED = "feed:";
+    private static final String OPEN = "open:";
+    private final java.util.Map<String, String> titles = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
     private MediaSession session;
     private Vista vista;
     private boolean playing = false;
@@ -30,7 +35,10 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         session = new MediaSession(this, "Vista");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { setPlaying(true); }
-            @Override public void onPlayFromMediaId(String id, Bundle extras) { setPlaying(true); }
+            @Override public void onPlayFromMediaId(String id, Bundle extras) {
+                if (id != null && id.startsWith(OPEN)) openArticle(id);
+                else setPlaying(true);
+            }
             @Override public void onPause() { setPlaying(false); }
             @Override public void onStop() { setPlaying(false); }
             @Override public void onSkipToNext() { vista.next(); }
@@ -83,6 +91,41 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         notifyChildrenChanged(ROOT);
     }
 
+    private void openArticle(String mediaId) {
+        String url = mediaId.substring(OPEN.length());
+        String title = titles.containsKey(mediaId) ? titles.get(mediaId) : Nyt.titleFromUrl(url);
+        Nyt.get(this).openInNytApp(url, title);
+        // Show what happened on the car's media screen; the sound comes from the NYT app.
+        session.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, mediaId)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Opened in the NYT app on your phone")
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, "Opened in the NYT app on your phone")
+                .build());
+        setPlaying(false);
+    }
+
+    private MediaBrowser.MediaItem folder(String id, String title, String subtitle) {
+        Bundle ex = new Bundle();
+        ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // articles as a list
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title)
+                .setSubtitle(subtitle).setExtras(ex).build();
+        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    private List<MediaBrowser.MediaItem> articles(List<Nyt.Article> list) {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        for (Nyt.Article a : list) {
+            String id = OPEN + a.url;
+            titles.put(id, a.title);
+            MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(a.title)
+                    .setSubtitle("Opens in the NYT app").build();
+            items.add(new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE));
+        }
+        return items;
+    }
+
     /** Small copy only: metadata travels over Binder, which has a 1 MB limit. */
     private static Bitmap thumb(Bitmap b) {
         int w = 320, h = Math.max(1, Math.round(b.getHeight() * (320f / b.getWidth())));
@@ -93,7 +136,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         Bundle extras = new Bundle();
         // Ask Android Auto for big grid tiles instead of a list.
         extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);
-        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 2);
+        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1);
         return new BrowserRoot(ROOT, extras);
     }
 
@@ -108,6 +151,16 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 d.setTitle("Vista").setSubtitle(vista.status());
             }
             items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+            int n = Nyt.get(this).saved().size();
+            items.add(folder(SAVED, "NYT: Listen later", n + (n == 1 ? " article" : " articles")));
+            for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
+        } else if (SAVED.equals(parentId)) {
+            items.addAll(articles(Nyt.get(this).saved()));
+        } else if (parentId.startsWith(FEED)) {
+            result.detach();
+            final String key = parentId.substring(FEED.length());
+            io.execute(() -> result.sendResult(articles(Nyt.get(this).feed(key))));
+            return;
         }
         result.sendResult(items);
     }

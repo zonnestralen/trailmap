@@ -8,6 +8,12 @@
     <!-- Car App Library: a navigation-category app may draw on the full car screen -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <!-- NYT articles: open the NYT app from the car while Vista is in the background -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <queries>
+        <package android:name="com.nytimes.android" />
+    </queries>
 
     <application
         android:label="Vista"
@@ -26,6 +32,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Share > Vista: add an NYT article to Listen later -->
+        <activity android:name=".ShareActivity" android:exported="true" android:label="Vista: listen later"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Notification access: lets Vista press Play on the NYT app's player -->
+        <service android:name=".NytListener" android:exported="true" android:label="Vista"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- Full-screen photo on the car display -->
         <service android:name=".VistaCarService" android:exported="true">
