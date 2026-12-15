@@ -153,14 +153,14 @@ public final class Nyt {
         log("Top 5: searching popular articles…");
         List<Article> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
-        int checked = 0, blocked = 0, failed = 0, mentions = 0;
+        int checked = 0, blocked = 0, failed = 0, mentions = 0, refusedInARow = 0;
         java.util.Map<Integer, Integer> codes = new java.util.TreeMap<>();
         for (String feed : POPULAR) {
             List<Article> items;
             try { items = parseRss(Vista.download(feed, 3_000_000)); }
             catch (Exception e) { log("  feed failed: " + feed.replaceFirst(".*/", "") + " " + e.getMessage()); continue; }
             for (Article a : items) {
-                if (out.size() >= 5 || checked >= 30) break;
+                if (out.size() >= 5 || checked >= 12 || refusedInARow >= 3) break;
                 if (!seen.add(a.url)) continue;
                 checked++;
                 boolean cached = audioCache.containsKey(a.url);
@@ -168,18 +168,19 @@ public final class Nyt {
                 if (audio != null) out.add(new Article(a.title, a.url, "Popular"));
                 if (!cached) {
                     if (lastCode == 0) failed++;
-                    else if (lastCode != 200) blocked++;
+                    else if (lastCode != 200) { blocked++; refusedInARow++; }
+                    else refusedInARow = 0;
                     codes.merge(lastCode, 1, Integer::sum);
                     if (audio == null && lastCode == 200 && lastMentionsAudio) mentions++;
-                    try { Thread.sleep(1200); } catch (InterruptedException ignored) {}
+                    try { Thread.sleep(4000); } catch (InterruptedException ignored) {} // gentle: one page every few seconds
                 }
                 if (checked <= 3 && !cached) log("  " + a.title + ": HTTP " + lastCode + ", " + (audio != null ? "audio" : "no audio link")
-                        + (lastMentionsAudio && audio == null ? " (page mentions audio)" : ""));
+                        + (lastMentionsAudio && audio == null ? " (page mentions audio)" : "") + "\n      " + a.url);
             }
             if (out.size() >= 5) break;
         }
         log("Top 5: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
-                + (blocked > 0 ? ", " + blocked + " refused by the NYT site" : "")
+                + (blocked > 0 ? ", " + blocked + " refused by the NYT site" + (refusedInARow >= 3 ? " (stopped after 3 refusals in a row)" : "") : "")
                 + (failed > 0 ? ", " + failed + " no connection" : "")
                 + (mentions > 0 ? ", " + mentions + " mention audio without a file link" : ""));
         top5 = out;
@@ -344,10 +345,6 @@ public final class Nyt {
     private volatile int lastCode;              // HTTP status of the last page check (0 = no connection)
     private volatile boolean lastMentionsAudio; // the page talks about audio
 
-    static {
-        // Keep cookies between page checks, like a browser; sites often refuse cookie-less repeat visits.
-        if (java.net.CookieHandler.getDefault() == null) java.net.CookieHandler.setDefault(new java.net.CookieManager());
-    }
 
     public String findAudio(String url, boolean verbose) {
         lastCode = 0;
@@ -362,7 +359,6 @@ public final class Nyt {
             c.setConnectTimeout(15_000);
             c.setReadTimeout(20_000);
             c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
             c.setRequestProperty("Accept", "text/html,application/xhtml+xml");
             c.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
             int code = c.getResponseCode();

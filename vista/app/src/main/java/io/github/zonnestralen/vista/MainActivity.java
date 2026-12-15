@@ -169,7 +169,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void loadTop5(LinearLayout top, boolean force) {
         Nyt nyt = Nyt.get(this);
         top.removeAllViews();
-        top.addView(text("Searching… (checks articles one by one, can take a minute; see What happened)", 13, Color.LTGRAY));
+        top.addView(text("Searching… (checks articles one by one, up to a minute; see What happened)", 13, Color.LTGRAY));
         new Thread(() -> {
             java.util.List<Nyt.Article> list = nyt.popularWithAudio(force);
             runOnUiThread(() -> {
