@@ -12,9 +12,9 @@
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button{font:inherit;color:inherit;cursor:pointer}
-header{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+header{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);position:relative}
 header h1{margin:0;font-size:22px;font-weight:800;flex:1;line-height:1.1}
-header small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+header small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;font-weight:400;color:var(--mute);margin-top:2px}
 .ib{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:transparent;font-size:20px;position:relative}
 .ib.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 .badge{position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:5px;background:var(--st);display:none}.badge.on{display:block}
@@ -34,19 +34,31 @@ ol{list-style:none;margin:0;padding:0}
 .item h2{margin:0;font-size:16px;font-weight:600;line-height:1.3}
 .meta{font-size:13px;color:var(--mute);margin-top:3px}
 .sum{font-size:15px;margin:6px 0 0}
-.item a{font-size:14px;color:var(--acc);font-weight:600;text-decoration:none;display:inline-block;padding:4px 0}
+.item a{font-size:14px;color:var(--acc);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;min-height:36px;padding:0 4px 0 0}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;margin-top:2px}
 .tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:4px;background:var(--line);margin-left:4px}
 .tag.new{background:var(--st);color:#fff}
-.place{border:0;background:none;color:var(--acc);font-size:13px;padding:4px 0;margin-left:10px}
+.place{border:0;background:none;color:var(--acc);font-size:13px;min-height:36px;padding:0 8px}
 footer{padding:14px 16px 24px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 footer button{position:relative;border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;font-size:14px}
 footer a{color:var(--acc)}
 .sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:2000}
 .sheet.on{display:flex}
-.sheet>div{background:var(--bg);width:100%;max-height:70vh;border-radius:14px 14px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
-#sheet input{font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink)}
-#plist{overflow:auto;display:flex;flex-direction:column}
-#plist button{text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 4px}
+.sheet>div{background:var(--bg);width:100%;max-width:640px;margin:0 auto;max-height:82vh;border-radius:14px 14px 0 0;padding:0 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;box-shadow:0 -4px 20px #0004}
+.sh{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;align-items:center;gap:8px;padding:12px 0 8px;border-bottom:1px solid var(--line)}
+.sh strong{flex:1;font-size:18px}
+.x{width:40px;height:40px;border-radius:20px;border:1px solid var(--line);background:transparent;font-size:16px;flex:none}
+.set>details{font-size:13px;color:var(--mute)}.set>details summary{padding:6px 0;cursor:pointer}
+.empty{padding:28px 16px;text-align:center;color:var(--mute);font-size:15px}
+.empty .chip{margin:10px 4px 0}
+.busy{position:absolute;left:0;right:0;bottom:-1px;height:3px;overflow:hidden;display:none}.busy.on{display:block}
+.busy::after{content:"";position:absolute;inset:0;width:35%;background:var(--acc);animation:bz 1.2s ease-in-out infinite}@keyframes bz{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.leaflet-bar a{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}
+.leaflet-container a.leaflet-popup-close-button{color:var(--mute)}
+#sheet input{flex:none;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink)}
+#plist{display:flex;flex-direction:column}
+#plist button{text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 4px;flex:none}
 .filters{position:sticky;top:0;z-index:500;background:var(--bg);padding-bottom:2px;border-bottom:1px solid var(--line)}
 .set{display:flex;flex-direction:column;gap:12px;overflow:auto}
 .set button.big{border:1px solid var(--line);background:transparent;border-radius:10px;padding:12px;text-align:left;font-size:16px;position:relative}
@@ -60,6 +72,9 @@ footer a{color:var(--acc)}
 .tbl{border-collapse:collapse;font-size:13px;width:100%}
 .tbl td,.tbl th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .tbl th{font-weight:600;color:var(--mute)}
+.tbl td:not(:first-child),.tbl th:not(:first-child){text-align:right;white-space:nowrap}
+.tbl td:first-child{overflow-wrap:anywhere}
+.err{color:var(--st);font-weight:600}
 .bar{display:inline-block;height:8px;background:var(--acc);border-radius:2px;margin-right:4px;vertical-align:middle}
 .wchips{display:flex;flex-wrap:wrap;gap:6px}
 .set details{font-size:13px;color:var(--mute)}.set details li{margin:2px 0}
@@ -72,6 +87,7 @@ footer a{color:var(--acc)}
   <h1>Evides Nieuws<small id="upd">Nog niet bijgewerkt</small></h1>
   <button class="ib" id="refresh" aria-label="Nieuws ophalen">↻</button>
   <button class="ib" id="gear" aria-label="Instellingen">⚙<span class="badge" id="updBadge"></span></button>
+  <div class="busy" id="busy" aria-hidden="true"></div>
 </header>
 <div id="map"></div>
 <main>
@@ -82,8 +98,8 @@ footer a{color:var(--acc)}
   </div>
   <ol id="list"></ol>
 </main>
-<div class="sheet" id="setSheet"><div class="set">
-  <strong>Instellingen</strong>
+<div class="sheet" id="setSheet" role="dialog" aria-label="Instellingen"><div class="set">
+  <div class="sh"><strong>Instellingen</strong><button class="x" data-close="setSheet" aria-label="Sluiten">✕</button></div>
   <button class="big" id="export">Exporteer alles naar Excel</button><span class="note" id="expRes"></span>
   <button class="big" id="updCheck">Controleer op updates</button><span class="note" id="updRes"></span>
   <button class="big" id="diagBtn">Diagnose: wat leverde elke zoekopdracht op?</button>
@@ -91,34 +107,29 @@ footer a{color:var(--acc)}
   <button class="big" id="bfBtn">Archief opnieuw ophalen (12 maanden)</button><span class="note" id="bfRes"></span>
   <div><strong style="font-size:15px">Niet relevant</strong><div class="note" id="blkNote"></div><div class="blk" id="blkList"></div></div>
   <span class="note" id="ver"></span>
-  <span class="note">Bronnen: Waterstoring.nl (officiële meldingen van Evides), Omroep Zeeland en Rijnmond (RSS), Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel over water gaat en een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). <b>RCA</b>-kandidaat: een storing met kookadvies, 5 of meer berichten, of nieuws op 3 of meer verschillende dagen. Kaart © OpenStreetMap-bijdragers.</span>
-  <button class="chip" id="setClose" style="align-self:flex-end">Sluiten</button>
+  <details><summary>Over de bronnen en de regels</summary><p class="note">Bronnen: Waterstoring.nl (officiële meldingen van Evides), Omroep Zeeland en Rijnmond (RSS), Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel over water gaat en een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). <b>RCA</b>-kandidaat: een storing met kookadvies, 5 of meer berichten, of nieuws op 3 of meer verschillende dagen. Kaart © OpenStreetMap-bijdragers.</p></details>
 </div></div>
-<div class="sheet" id="diagSheet"><div class="set">
-  <strong>Diagnose</strong>
+<div class="sheet" id="diagSheet" role="dialog" aria-label="Diagnose"><div class="set">
+  <div class="sh"><strong>Diagnose</strong><button class="x" data-close="diagSheet" aria-label="Sluiten">✕</button></div>
   <div id="diagBody"></div>
-  <button class="chip" data-close="diagSheet" style="align-self:flex-end">Sluiten</button>
 </div></div>
-<div class="sheet" id="cmpSheet"><div class="set">
-  <strong>Vergelijking drinkwaterbedrijven</strong>
+<div class="sheet" id="cmpSheet" role="dialog" aria-label="Vergelijking drinkwaterbedrijven"><div class="set">
+  <div class="sh"><strong>Vergelijking drinkwaterbedrijven</strong><button class="x" data-close="cmpSheet" aria-label="Sluiten">✕</button></div>
   <div id="cmpBody"></div>
   <button class="big" id="cmpFetch">Nieuws per bedrijf ophalen (12 maanden)</button><span class="note" id="cmpRes"></span>
-  <button class="chip" data-close="cmpSheet" style="align-self:flex-end">Sluiten</button>
 </div></div>
-<div class="sheet" id="nrSheet"><div class="set">
-  <strong>Niet relevant</strong>
+<div class="sheet" id="nrSheet" role="dialog" aria-label="Niet relevant"><div class="set">
+  <div class="sh"><strong>Niet relevant</strong><button class="x" data-close="nrSheet" aria-label="Sluiten">✕</button></div>
   <div class="note" id="nrTitle"></div>
   <button class="big" id="nrOnly">Alleen dit bericht verbergen</button>
   <button class="big" id="nrSrc"></button>
   <div class="note">Of blokkeer een woord uit de titel (verbergt ook toekomstige berichten met dat woord):</div>
   <div class="wchips" id="nrWords"></div>
-  <button class="chip" data-close="nrSheet" style="align-self:flex-end">Annuleren</button>
 </div></div>
-<div class="sheet" id="sheet"><div>
-  <strong id="sheetT">Plaats kiezen</strong>
+<div class="sheet" id="sheet" role="dialog" aria-label="Plaats kiezen"><div class="set">
+  <div class="sh"><strong id="sheetT">Plaats kiezen</strong><button class="x" data-close="sheet" aria-label="Sluiten">✕</button></div>
   <input id="pq" placeholder="Plaats, of “straat, plaats”…" autocomplete="off">
   <div id="plist"></div>
-  <button class="chip" id="pclose" style="align-self:flex-end">Sluiten</button>
 </div></div>
 <script src="leaflet.js"></script>
 <script src="xlsx.mini.min.js"></script>
@@ -203,11 +214,12 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-$
 const fmt = s => pd(s).toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'});
 function chips(){
   $('cats').innerHTML = [['all','Alles',''], ...Object.entries(CATS).map(([k,[l,v]]) => [k,l,v])].map(([k,l,v]) => `<button class="chip" data-c="${k}" aria-pressed="${cat===k}">${v?`<span class="dot" style="background:var(${v})"></span>`:''}${l}</button>`).join('');
+  requestAnimationFrame(() => document.querySelectorAll('.chips [aria-pressed=true]').forEach(c => c.scrollIntoView({block:'nearest', inline:'nearest'})));
   $('per').innerHTML = PERS.map(([k,l]) => `<button class="chip" data-p="${k}" aria-pressed="${per===k}">${l}</button>`).join('') + `<button class="chip" data-rca="1" aria-pressed="${rcaOnly}"><span class="tag rca" style="margin:0">RCA</span>alleen kandidaten</button>`;
 }
-$('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b){ cat = b.dataset.c; store.set('cat', cat); chips(); render(); } };
-$('per').onclick = e => { if (e.target.closest('[data-rca]')){ rcaOnly = !rcaOnly; store.set('rcaOnly', rcaOnly); chips(); render(); return; }
-  const b = e.target.closest('[data-p]'); if (b){ per = b.dataset.p; store.set('per', per); chips(); render(); } };
+$('cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b){ cat = b.dataset.c; store.set('cat', cat); fitNext = true; chips(); render(); } };
+$('per').onclick = e => { if (e.target.closest('[data-rca]')){ rcaOnly = !rcaOnly; store.set('rcaOnly', rcaOnly); fitNext = true; chips(); render(); return; }
+  const b = e.target.closest('[data-p]'); if (b){ per = b.dataset.p; store.set('per', per); fitNext = true; chips(); render(); } };
 // ---------- "niet relevant": hidden items, blocked sources and words ----------
 let blockSrc = store.get('blockSrc', []), blockWords = store.get('blockWords', []);
 const wordRx = w => new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu');
@@ -263,16 +275,27 @@ function render(){
     m.addTo(layer); g.items.forEach(j => marks[j.id] = m);
   });
   const tot = Object.keys(items).length, onMap = v.filter(i => marks[i.id]).length;
-  $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${onMap} op de kaart (${groups.length} pins)` : 'Geen berichten voor dit filter.') + ` · ${tot} opgeslagen`;
+  $('status').textContent = (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${onMap} op de kaart (${groups.length} pin${groups.length===1?'':'s'})` : 'Geen berichten') + ` · ${tot} opgeslagen`;
   $('list').innerHTML = v.map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
     return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}"><span class="dot" style="background:var(${c[1]})"></span><div>
       <h2>${esc(i.title)}${isNew?'<span class="tag new">nieuw</span>':''}${i.official?'<span class="tag off">officieel</span>':''}${rca[i.id]?`<span class="tag rca" title="${esc(rca[i.id])}">RCA</span>`:''}</h2>
       <div class="meta">${esc(fmt(i.date))} · ${i.prec==='street'&&i.street?esc(i.street)+', ':''}${i.place?esc(i.place):'<span class="tag">geen plaats</span>'}${i.place&&i.prec!=='street'?'<span class="tag">± plaats</span>':''} · ${esc(c[0])}${i.source?' · '+esc(i.source):''}</div>
       ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:''}${rca[i.id]?`<div class="meta">RCA-kandidaat: ${esc(rca[i.id])}</div>`:''}
-      ${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Lees artikel ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats</button><button class="place" data-nr="${esc(i.id)}">niet relevant</button>
-    </div></li>`; }).join('');
+      <div class="acts">${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${i.official ? 'Bekijk melding' : 'Lees artikel'} ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats wijzigen</button><button class="place" data-nr="${esc(i.id)}">niet relevant</button></div>
+    </div></li>`; }).join('') || emptyState();
+  if (fitNext && groups.length){ fitNext = false; const b = L.latLngBounds(groups.map(g => [g.lat, g.lng])); map.fitBounds(b.pad(.15), {maxZoom:11, animate:false}); }
+}
+// map zooms to the pins on start and after a filter change, not after every refresh
+let fitNext = true, mapTouched = false;
+$('map').addEventListener('pointerdown', () => mapTouched = true, {passive:true});
+function emptyState(){
+  const tot = Object.keys(items).length;
+  if (!tot) return `<li class="empty">${busy ? 'Nieuws wordt opgehaald…' : 'Nog geen berichten. Tik ↻ om nieuws op te halen.'}</li>`;
+  const tips = [per !== '365' && '<button class="chip" data-fix="per">Toon het hele jaar</button>', cat !== 'all' && '<button class="chip" data-fix="cat">Alle soorten</button>', rcaOnly && '<button class="chip" data-fix="rca">Niet alleen RCA</button>'].filter(Boolean);
+  return `<li class="empty">Geen berichten voor dit filter.${tips.length ? '<br>' + tips.join('') : ''}</li>`;
 }
 $('list').onclick = e => {
+  const fx = e.target.closest('[data-fix]'); if (fx){ const k = fx.dataset.fix; if (k === 'per'){ per = '365'; store.set('per', per); } else if (k === 'cat'){ cat = 'all'; store.set('cat', cat); } else { rcaOnly = false; store.set('rcaOnly', false); } fitNext = true; chips(); render(); return; }
   if (e.target.closest('a')) return;
   const pb = e.target.closest('[data-place]'); if (pb){ openSheet(pb.dataset.place); return; }
   const nb = e.target.closest('[data-nr]'); if (nb){ openNr(nb.dataset.nr); return; }
@@ -281,28 +304,32 @@ $('list').onclick = e => {
 
 // ---------- manual place correction ----------
 let sheetId = null;
-function openSheet(id){ sheetId = id; $('pq').value = ''; fillPl(''); $('sheet').classList.add('on'); }
+function openSheet(id){ sheetId = id; $('pq').value = ''; fillPl(''); openS('sheet'); }
 function fillPl(q){ const ql = q.toLowerCase(); $('plist').innerHTML = (q.trim().length >= 3 ? `<button data-q="${esc(q.trim())}"><b>Zoek adres: ${esc(q.trim())}</b></button>` : '') + ['— geen plaats (regiobreed)', ...Object.keys(PL).sort()].filter(n => n.toLowerCase().includes(ql)).slice(0, 60).map(n => `<button data-n="${esc(n)}">${esc(n)}</button>`).join(''); }
 $('pq').oninput = e => fillPl(e.target.value);
-$('gear').onclick = () => $('setSheet').classList.add('on');
-$('setClose').onclick = () => $('setSheet').classList.remove('on');
-$('setSheet').onclick = e => { if (e.target.id === 'setSheet') $('setSheet').classList.remove('on'); };
-$('pclose').onclick = () => $('sheet').classList.remove('on');
+$('gear').onclick = () => openS('setSheet');
 $('plist').onclick = async e => {
   const qb = e.target.closest('[data-q]');
   if (qb){ const it = items[sheetId]; qb.textContent = 'Zoeken…';
     try { const h = await geocode(qb.dataset.q + ', Nederland', null) || await geocode(qb.dataset.q, null);
       if (!h){ qb.textContent = 'Niet gevonden — probeer “straat, plaats”'; return; }
       it.lat = h.lat; it.lng = h.lng; it.prec = 'street'; it.street = qb.dataset.q; it.place = findPlaces(qb.dataset.q)[0] || it.place; it.manual = true; it.how = 'handmatig (adres)';
-      save(); $('sheet').classList.remove('on'); render(); pick(it.id, true); } catch(err){ qb.textContent = 'Zoeken mislukt: ' + err.message; }
+      save(); closeS('sheet'); render(); pick(it.id, true); } catch(err){ qb.textContent = 'Zoeken mislukt: ' + nice(err); }
     return; }
   const b = e.target.closest('[data-n]'); if (!b) return; const it = items[sheetId], n = b.dataset.n;
   if (PL[n]){ it.place = n; [it.lat, it.lng] = PL[n]; it.prec = 'town'; delete it.street; it.how = 'handmatig (plaats)'; } else { it.place = null; delete it.lat; delete it.lng; }
-  it.manual = true; save(); $('sheet').classList.remove('on'); render(); };
+  it.manual = true; save(); closeS('sheet'); render(); };
 
 // ---------- "niet relevant" sheet ----------
-document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) $(c.dataset.close).classList.remove('on');
-  if (e.target.classList?.contains('sheet') && e.target.id !== 'sheet') e.target.classList.remove('on'); });
+// sheets: ✕, a tap outside, Escape and the Android back button all close the top sheet
+const sheets = [];
+function openS(id){ if (sheets.includes(id)) return; $(id).classList.add('on'); sheets.push(id); history.pushState({sheet:id}, ''); $(id).querySelector('.x')?.focus({preventScroll:true}); }
+function closeS(id){ if (sheets[sheets.length - 1] === id) history.back(); else if (sheets.includes(id)){ sheets.splice(sheets.indexOf(id), 1); $(id).classList.remove('on'); } }
+function swapS(from, to){ const k = sheets.indexOf(from); $(from).classList.remove('on'); if (k >= 0) sheets[k] = to; else { sheets.push(to); history.pushState({sheet:to}, ''); } $(to).classList.add('on'); }
+window.addEventListener('popstate', () => { const id = sheets.pop(); if (id) $(id).classList.remove('on'); });
+document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) closeS(c.dataset.close);
+  else if (e.target.classList?.contains('sheet')) closeS(e.target.id); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheets.length) closeS(sheets[sheets.length - 1]); });
 const STOP = new Set('de het een en van in op te met voor door bij aan uit naar over na om als is zijn wordt worden werd nog niet geen ook maar dan dat die dit deze er hij zij ze we wij je jij u was waren heeft hebben had al meer veel weer na tot toe onder boven tegen'.split(' '));
 let nrId = null;
 function openNr(id){
@@ -311,9 +338,9 @@ function openNr(id){
   $('nrSrc').style.display = it.source ? '' : 'none'; $('nrSrc').textContent = `Blokkeer bron: ${it.source || ''}`;
   const words = [...new Set((it.title.match(/[\p{L}][\p{L}'’-]{3,}/gu) || []).filter(w => !STOP.has(w.toLowerCase())))];
   $('nrWords').innerHTML = words.map(w => `<button class="chip" data-w="${esc(w.toLowerCase())}">${esc(w)}</button>`).join('');
-  $('nrSheet').classList.add('on');
+  openS('nrSheet');
 }
-const nrDone = () => { save(); $('nrSheet').classList.remove('on'); render(); };
+const nrDone = () => { save(); closeS('nrSheet'); render(); };
 $('nrOnly').onclick = () => { items[nrId].hide = true; nrDone(); };
 $('nrSrc').onclick = () => { const s = items[nrId].source; if (s && !blockSrc.includes(s)){ blockSrc.push(s); store.set('blockSrc', blockSrc); } nrDone(); };
 $('nrWords').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; if (!blockWords.includes(b.dataset.w)){ blockWords.push(b.dataset.w); store.set('blockWords', blockWords); } nrDone(); };
@@ -330,6 +357,16 @@ $('blkList').onclick = e => { const b = e.target.closest('[data-unb]'); if (!b) 
   save(); render(); };
 
 // ---------- fetching ----------
+// readable error text for the status line and the diagnostics
+function nice(e){
+  const m = String(e?.message || e || '');
+  if (/failed to fetch|networkerror|load failed|unable to resolve|unknownhost|no address associated/i.test(m)) return offline() ? 'geen internet' : 'geen verbinding met de bron';
+  if (/timeout/i.test(m)) return 'bron reageert niet (time-out)';
+  if (/HTTP 429/.test(m)) return 'te veel verzoeken, later opnieuw (HTTP 429)';
+  if (/HTTP 403/.test(m)) return 'geweigerd door de bron (HTTP 403)';
+  if (/HTTP 5\d\d/.test(m)) return 'bron heeft een storing (' + m + ')';
+  return m;
+}
 async function getText(url){
   if (HTTPN){ const r = await Promise.race([HTTPN.request({url, method:'GET', responseType:'text', headers:{'Accept-Language':'nl-NL,nl'}}), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 15000))]);
     if (r.status >= 400) throw new Error('HTTP ' + r.status); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); }
@@ -340,6 +377,7 @@ const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const hash = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return 'n' + h.toString(36); };
 function parseRss(xml, src){
   const d = new DOMParser().parseFromString(xml, 'text/xml');
+  if (!d.querySelector('rss, channel, feed')) throw new Error(/<html/i.test(xml) ? 'bron gaf een webpagina in plaats van RSS (toestemmingspagina?)' : 'geen geldige RSS ontvangen');
   return [...d.querySelectorAll('item')].map(it => {
     const g = s => it.querySelector(s)?.textContent || '';
     let title = g('title'), link = g('link'), source = g('source') || '';
@@ -390,14 +428,14 @@ async function locateStreet(it, street){
     const h = await geocode(near ? `${street}, ${it.place}` : street, near);
     if (h){ it.lat = h.lat; it.lng = h.lng; it.street = street; it.prec = 'street'; it.how = 'straat via OpenStreetMap'; return 'hit'; }
     return 'miss';
-  } catch(e){ return 'fout: ' + (e?.message || e); }
+  } catch(e){ return nice(e); }
 }
 let streetBusy = false;
 async function streetPass(){
-  if (streetBusy) return ''; streetBusy = true;
+  if (streetBusy || offline()) return ''; streetBusy = true;
   const todo = Object.values(items).filter(i => !i.manual && !i.geoTried).slice(0, 25);
   const n = {hit:0, miss:0, err:0}; let lastErr = '';
-  for (const it of todo){
+  try { for (const it of todo){
     const street = findStreet(it.title + '. ' + (it.summary || ''), false) || it.artStreet;
     if (street) $('upd').textContent = `Straat opzoeken: ${street}…`;
     const r = await locateStreet(it, street);
@@ -405,8 +443,7 @@ async function streetPass(){
     else if (r === 'miss'){ n.miss++; it.geoTried = true; it.geoMiss = street; }
     else if (r === 'none') it.geoTried = true;
     else { n.err++; lastErr = r; it.geoErr = r; if (n.err >= 3) break; }   // keep geoTried unset: retry next time
-  }
-  save(); streetBusy = false;
+  } } finally { save(); streetBusy = false; }
   const parts = [n.hit && `${n.hit} straat gevonden`, n.miss && `${n.miss} straat niet gevonden`, n.err && `straat opzoeken mislukt (${lastErr})`].filter(Boolean);
   return parts.length ? ' · ' + parts.join(', ') : '';
 }
@@ -467,7 +504,7 @@ async function fetchJobs(suffix, withExtra, note, win){
     const r = {name:J.name, list:[], err:''};
     try { const l = parseRss(await getText(J.url), J.src);
       l.forEach(g => { if (J.feed) g.source = g.source || J.feed; if (win && (g.date < win[0] || g.date > win[1])) r.out = (r.out || 0) + 1; r.list.push([g, J.gen]); }); }
-    catch(e){ r.err = e.message || String(e); }
+    catch(e){ r.err = nice(e); }
     out.push(r); if (note) note(++n, jobs.length); await sleep(400);
   }
   return out;
@@ -481,49 +518,64 @@ async function placeAndStreets(todo){
   return streetPass();
 }
 let busy = false;
+const setBusy = on => { busy = on; $('refresh').classList.toggle('spin', on); $('busy').classList.toggle('on', on); $('refresh').setAttribute('aria-busy', on); };
+const offline = () => navigator.onLine === false;
 async function refresh(manual){
-  if (busy) return; busy = true; $('refresh').classList.add('spin'); $('upd').textContent = 'Nieuws ophalen…';
-  const days = Math.min(120, Math.max(7, Math.ceil((Date.now() - store.get('fetched', 0)) / 864e5) + 2));
-  const res = await fetchJobs(` when:${days}d`, true, (n, t) => $('upd').textContent = `Nieuws ophalen… ${n}/${t}`);
-  const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [], diag = [];
-  let added = 0; const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.name + ': ' + r.err);
-  res.forEach(r => { const d = {name:r.name, err:r.err, got:0}; added += ingest(r.list, known, todo, d); diag.push(d); });
-  $('upd').textContent = 'Waterstoring.nl ophalen…';
-  const ws = await fetchWaterstoring(); diag.unshift(ws.diag); added += ws.added;
-  store.set('diag', {t:Date.now(), days, rows:diag});
-  render();
-  const streetNote = await placeAndStreets(todo);
-  save(); store.set('fetched', Date.now());
-  busy = false; $('refresh').classList.remove('spin'); stamp();
-  if (!got.length && errs.length && ws.diag.err) $('upd').textContent = 'Ophalen mislukt (' + errs.slice(0, 2).join('; ') + ')';
-  else if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
-  $('upd').textContent += streetNote;
-  render();
-  if (!store.get('bfDone', false)) backfill();
+  if (busy) return;
+  if (offline()){ $('upd').textContent = 'Geen internet. Je ziet de opgeslagen berichten.'; return; }
+  setBusy(true); $('upd').textContent = 'Nieuws ophalen…';
+  let bf = false;
+  try {
+    const days = Math.min(120, Math.max(7, Math.ceil((Date.now() - store.get('fetched', 0)) / 864e5) + 2));
+    const res = await fetchJobs(` when:${days}d`, true, (n, t) => $('upd').textContent = `Nieuws ophalen… ${n}/${t}`);
+    const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [], diag = [];
+    let added = 0; const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.err);
+    res.forEach(r => { const d = {name:r.name, err:r.err, got:0}; added += ingest(r.list, known, todo, d); diag.push(d); });
+    $('upd').textContent = 'Officiële meldingen ophalen…';
+    const ws = await fetchWaterstoring(); diag.unshift(ws.diag); added += ws.added;
+    store.set('diag', {t:Date.now(), days, rows:diag});
+    render();
+    if (!got.length && ws.diag.err){ $('upd').textContent = `Ophalen mislukt: ${[...new Set([ws.diag.err, ...errs])].slice(0, 2).join('; ')}. Tik ↻ om het opnieuw te proberen.`; return; }
+    const streetNote = await placeAndStreets(todo);
+    save(); store.set('fetched', Date.now()); stamp();
+    const failed = diag.filter(d => d.err).length;
+    if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
+    if (failed) $('upd').textContent += ` · ${failed} van ${diag.length} bronnen mislukt (zie ⚙ › Diagnose)`;
+    $('upd').textContent += streetNote;
+    bf = !store.get('bfDone', false);
+  } catch(e){ $('upd').textContent = 'Er ging iets mis bij het ophalen: ' + nice(e); }
+  finally { setBusy(false); if (!mapTouched) fitNext = true; render(); }
+  if (bf) backfill();
 }
 // one-time archive: the past 12 months, one month at a time (Google returns at most ~100 per search)
 async function backfill(force){
-  if (busy) return; busy = true; $('refresh').classList.add('spin');
-  const done = force ? [] : store.get('bfMonths', []), now = new Date(); let total = 0, failed = 0; const bfDiag = force ? {} : store.get('bfDiag', {});
-  for (let m = 0; m < 12; m++){
-    const a = new Date(now.getFullYear(), now.getMonth() - m - 1, now.getDate()), b = new Date(now.getFullYear(), now.getMonth() - m, now.getDate() + 1), key = ymd(a);
-    if (done.includes(key)) continue;
-    $('upd').textContent = `Archief ophalen: ${a.toLocaleDateString('nl-NL', {month:'long', year:'numeric'})} (${m + 1}/12)…`; $('bfRes').textContent = $('upd').textContent;
-    const res = await fetchJobs(` after:${ymd(a)} before:${ymd(b)}`, false, null, [ymd(a), ymd(b)]);
-    const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.err);
-    const md = {month:key, label:a.toLocaleDateString('nl-NL', {month:'short', year:'numeric'}), got:0, out:res.reduce((s, r) => s + (r.out || 0), 0), err:errs[0] || ''};
-    bfDiag[key] = md; store.set('bfDiag', bfDiag);
-    if (!got.length && errs.length){ failed++; continue; }
-    const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [];
-    total += ingest(got, known, todo, md); bfDiag[key] = md; store.set('bfDiag', bfDiag); done.push(key); store.set('bfMonths', done); save(); render();
-  }
-  if (!failed) store.set('bfDone', true);
-  busy = false; $('refresh').classList.remove('spin');
+  if (busy) return;
+  if (offline()){ $('bfRes').textContent = 'Geen internet.'; return; }
+  setBusy(true);
+  let total = 0, failed = 0, streak = 0;
+  try {
+    const done = force ? [] : store.get('bfMonths', []), now = new Date(), bfDiag = force ? {} : store.get('bfDiag', {});
+    for (let m = 0; m < 12; m++){
+      const a = new Date(now.getFullYear(), now.getMonth() - m - 1, now.getDate()), b = new Date(now.getFullYear(), now.getMonth() - m, now.getDate() + 1), key = ymd(a);
+      if (done.includes(key)) continue;
+      $('upd').textContent = `Archief ophalen: ${a.toLocaleDateString('nl-NL', {month:'long', year:'numeric'})} (${m + 1}/12)…`; $('bfRes').textContent = $('upd').textContent;
+      const res = await fetchJobs(` after:${ymd(a)} before:${ymd(b)}`, false, null, [ymd(a), ymd(b)]);
+      const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.err);
+      const md = {month:key, label:a.toLocaleDateString('nl-NL', {month:'short', year:'numeric'}), got:0, out:res.reduce((s, r) => s + (r.out || 0), 0), err:errs[0] || ''};
+      bfDiag[key] = md; store.set('bfDiag', bfDiag);
+      if (!got.length && errs.length){ failed++; if (++streak >= 2) break; continue; }   // two failed months in a row: stop, try again later
+      streak = 0;
+      const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [];
+      total += ingest(got, known, todo, md); bfDiag[key] = md; store.set('bfDiag', bfDiag); done.push(key); store.set('bfMonths', done); save(); render();
+    }
+    if (!failed) store.set('bfDone', true);
+  } catch(e){ failed++; }
+  finally { setBusy(false); }
   const note = await placeAndStreets([]); save(); stamp();
-  $('upd').textContent += ` · archief: ${total} berichten toegevoegd${failed ? `, ${failed} maanden mislukt` : ''}${note}`; $('bfRes').textContent = $('upd').textContent;
+  $('upd').textContent += ` · archief: ${total} berichten toegevoegd${failed ? ` · ${failed} maand${failed > 1 ? 'en' : ''} mislukt, volgende keer opnieuw` : ''}${note}`; $('bfRes').textContent = $('upd').textContent;
   render();
 }
-$('bfBtn').onclick = () => { $('setSheet').classList.remove('on'); store.set('bfDone', false); backfill(true); };
+$('bfBtn').onclick = () => { closeS('setSheet'); store.set('bfDone', false); backfill(true); };
 function stamp(){ const t = store.get('fetched', 0); $('upd').textContent = t ? 'Bijgewerkt ' + new Date(t).toLocaleString('nl-NL', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : 'Nog niet bijgewerkt'; }
 $('refresh').onclick = () => refresh(true);
 
@@ -569,22 +621,26 @@ async function fetchWaterstoring(){
         source:'Waterstoring.nl', url:'https://waterstoring.nl/evides', official:true, boil,
         summary:[addr && addr.slice(0, 160), fx.length && 'Gevolgen: ' + fx.join(', '), 'Status: ' + (WS_STATUS[x.incidentStatus] || x.incidentStatus)].filter(Boolean).join('. '),
         cat:WS_STORING.has(x.incidentType) || boil ? 'storing' : 'project', place};
-      if (!it){ items[id] = {...base, seen:now}; added++; } else Object.assign(it, base);
+      if (!it){ items[id] = {...base, seen:now}; added++; } else { Object.assign(it, base); delete it.closed; }
       const t = items[id];
       if (!t.manual && isFinite(lat) && isFinite(lng) && lat){ t.lat = lat; t.lng = lng; t.prec = 'street'; t.street = addr.split(/[,;]/)[0].slice(0, 60); t.how = 'officiële locatie (Waterstoring.nl)'; t.geoTried = true; t.tried = true; }
     }
+    // Evides incidents that are no longer listed are over: say so instead of showing them as active forever
+    const open = new Set(inc.map(x => 'w' + x.nid));
+    Object.values(items).forEach(i => { if (i.official && !open.has(i.id) && !i.closed){ i.closed = true; i.summary = (i.summary || '').replace(/Status: [^.]*$/, '').trim() + (i.summary ? ' ' : '') + 'Status: afgesloten.'; } });
     // keep a year of history for the comparison
     for (const k in ws) if (now - ws[k].last > 400 * 864e5) delete ws[k];
     store.set('ws', ws); if (!store.get('wsSince', 0)) store.set('wsSince', now);
     diag.added = added; diag.per = per;
-  } catch(e){ diag.err = e.message || String(e); }
+  } catch(e){ diag.err = nice(e); }
   return {diag, added};
 }
 
 // ---------- diagnostics ----------
+const CONAME = {evides:'Evides', oasen:'Oasen', brabantwater:'Brabant Water', vitens:'Vitens', wml:'WML'};
 function diagRender(){
   const d = store.get('diag', null), bf = store.get('bfDiag', {});
-  const rows = r => `<tr><td>${esc(r.name)}${r.per ? `<br><small>${Object.entries(r.per).map(([k, v]) => esc(k) + ' ' + v).join(' · ')}</small>` : ''}</td><td>${r.err ? '—' : r.got || 0}</td><td>${r.added || 0}</td><td>${r.dup || 0}</td><td>${r.err ? `<b>fout: ${esc(r.err)}</b>` : Object.values(r.rej || {}).reduce((a, b) => a + b, 0)}</td></tr>`;
+  const rows = r => `<tr><td>${esc(r.name)}${r.per ? `<br><small>${Object.entries(r.per).map(([k, v]) => esc(CONAME[k] || k) + ' ' + v).join(' · ')}</small>` : ''}${r.err ? `<br><b class="err">Mislukt: ${esc(r.err)}</b>` : ''}</td><td>${r.err ? '–' : r.got || 0}</td><td>${r.err ? '–' : r.added || 0}</td><td>${r.err ? '–' : r.dup || 0}</td><td>${r.err ? '–' : Object.values(r.rej || {}).reduce((a, b) => a + b, 0)}</td></tr>`;
   const reasons = list => { const all = {}, ex = {}; list.forEach(r => { for (const k in r.rej || {}){ all[k] = (all[k] || 0) + r.rej[k]; ex[k] = [...new Set((ex[k] || []).concat(r.ex?.[k] || []))]; } });
     const e = Object.entries(all).sort((a, b) => b[1] - a[1]);
     return e.length ? `<p class="note">Waarom afgewezen:</p>` + e.map(([k, n]) => `<details><summary>${n} × ${esc(k)}</summary><ul>${ex[k].slice(0, 6).map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>`).join('') : ''; };
@@ -596,11 +652,11 @@ function diagRender(){
   const months = Object.values(bf).sort((a, b) => a.month < b.month ? 1 : -1);
   if (months.length){
     h += `<p class="note" style="margin-top:14px"><b>Archief (12 maanden).</b> <i>Buiten venster</i> = Google gaf berichten buiten de gevraagde maand; als dat bij elke maand hoog is, negeert Google de maandvensters.</p>
-      <table class="tbl"><tr><th>Maand</th><th>Binnen</th><th>Nieuw</th><th>Afgewezen</th><th>Buiten venster</th></tr>${months.map(m => `<tr><td>${esc(m.label)}</td><td>${m.got || 0}</td><td>${m.added || 0}</td><td>${Object.values(m.rej || {}).reduce((a, b) => a + b, 0)}</td><td>${m.out || 0}${m.err ? ` <b>fout: ${esc(m.err)}</b>` : ''}</td></tr>`).join('')}</table>${reasons(months)}`;
+      <table class="tbl"><tr><th>Maand</th><th>Binnen</th><th>Nieuw</th><th>Afgewezen</th><th>Buiten venster</th></tr>${months.map(m => `<tr><td>${esc(m.label)}</td><td>${m.got || 0}</td><td>${m.added || 0}</td><td>${Object.values(m.rej || {}).reduce((a, b) => a + b, 0)}</td><td>${m.out || 0}</td></tr>${m.err ? `<tr><td colspan="5"><b class="err">Mislukt: ${esc(m.err)}</b></td>` : ''}</tr>`).join('')}</table>${reasons(months)}`;
   }
   $('diagBody').innerHTML = h;
 }
-$('diagBtn').onclick = () => { diagRender(); $('setSheet').classList.remove('on'); $('diagSheet').classList.add('on'); };
+$('diagBtn').onclick = () => { diagRender(); swapS('setSheet', 'diagSheet'); };
 
 // ---------- comparison with other water companies ----------
 // 1) news about outages per company per month (same Google search for each company, counted by publication month)
@@ -612,21 +668,24 @@ const mkey = d => d.slice(0, 7);
 const lastMonths = n => { const now = new Date(), out = []; for (let m = 0; m < n; m++){ const a = new Date(now.getFullYear(), now.getMonth() - m, 1); out.push(ymd(a).slice(0, 7)); } return out; };
 let cmpBusy = false;
 async function cmpFetch(all){
-  if (cmpBusy) return; cmpBusy = true;
-  const c = store.get('cmp', {data:{}, t:0}), months = lastMonths(all ? 12 : 2); let n = 0, errs = 0; const tot = CMP.length * months.length;
-  for (const [name] of CMP){
+  if (cmpBusy) return;
+  if (offline()){ $('cmpRes').textContent = 'Geen internet.'; return; }
+  cmpBusy = true; $('cmpFetch').disabled = true;
+  const c = store.get('cmp', {data:{}, t:0}), months = lastMonths(all ? 12 : 2); let n = 0, errs = 0, lastErr = ''; const tot = CMP.length * months.length;
+  try { for (const [name] of CMP){
     const per = c.data[name] = c.data[name] || {};
     for (const mk of months){
       const [y, m] = mk.split('-').map(Number), a = ymd(new Date(y, m - 1, 1)), b = ymd(new Date(y, m, 1));
       $('cmpRes').textContent = `Ophalen ${name}, ${mk} (${++n}/${tot})…`;
       try { parseRss(await getText(gUrl(`"${name}" ${CMPQ} after:${a} before:${b}`)), 'google').forEach(g => {
           if (!CMPRX.test(g.title)) return; const k = mkey(g.date), h = hash(norm(g.title)); const l = per[k] = per[k] || []; if (!l.includes(h)) l.push(h); }); }
-      catch(e){ errs++; }
+      catch(e){ errs++; lastErr = nice(e); }
       await sleep(400);
     }
   }
-  c.t = Date.now(); store.set('cmp', c); cmpBusy = false;
-  $('cmpRes').textContent = errs ? `${errs} zoekopdrachten mislukt.` : 'Bijgewerkt.'; cmpRender();
+  if (errs < tot){ c.t = Date.now(); store.set('cmp', c); }
+  } finally { cmpBusy = false; $('cmpFetch').disabled = false; }
+  $('cmpRes').textContent = errs ? `${errs} van ${tot} zoekopdrachten mislukt (${lastErr}).` : 'Bijgewerkt.'; cmpRender();
 }
 function cmpTable(title, cols, get, note){
   const months = lastMonths(12), vals = months.map(mk => cols.map(c => get(c, mk))), max = Math.max(1, ...vals.flat().filter(v => v != null));
@@ -644,7 +703,7 @@ function cmpRender(){
     `Nu open: ${active}. Waterstoring.nl toont alleen lopende meldingen, dus deze historie groeit vanaf ${since ? new Date(since).toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'}) : 'de eerste keer ophalen'}. Dunea staat niet op Waterstoring.nl.`);
   $('cmpBody').innerHTML = h;
 }
-$('cmpBtn').onclick = () => { cmpRender(); $('setSheet').classList.remove('on'); $('cmpSheet').classList.add('on'); const c = store.get('cmp', {t:0}); if (c.t && Date.now() - c.t > 12 * 3600e3) cmpFetch(false); };
+$('cmpBtn').onclick = () => { cmpRender(); swapS('setSheet', 'cmpSheet'); const c = store.get('cmp', {t:0}); if (c.t && Date.now() - c.t > 12 * 3600e3) cmpFetch(false); };
 $('cmpFetch').onclick = () => cmpFetch(true);
 
 // ---------- export to Excel (all stored items, regardless of filter) ----------
@@ -693,7 +752,7 @@ async function checkUpdate(quiet){
       $('updBadge').classList.add('on'); $('updCheck').textContent = `Update beschikbaar: build ${rel.n}`;
       if (quiet) updPopup({title: 'Update beschikbaar', text: `Evides Nieuws build ${rel.n} staat klaar (je hebt ${BUILD}).`, url, install: 'Installeren', later: 'Later'});
     } else if (!quiet) $('updRes').textContent = 'Je hebt de nieuwste versie.';
-  } catch(e){ if (!quiet) $('updRes').textContent = 'Controle mislukt: ' + e.message; }
+  } catch(e){ if (!quiet) $('updRes').textContent = 'Controle mislukt: ' + nice(e); }
 }
 $('updCheck').onclick = () => { $('updRes').textContent = 'Controleren…'; checkUpdate(false); };
 
