@@ -33,18 +33,20 @@ public class ChargeWidget extends AppWidgetProvider {
         JSONObject a = s.optJSONObject("advice");
         JSONObject bat = s.optJSONObject("battery");
         if (bat != null && !bat.optBoolean("unset"))
-            v.setTextViewText(R.id.w_pct, Math.round(bat.optDouble("pct")) + "%" + (bat.optBoolean("estimated") ? "*" : ""));
+            v.setTextViewText(R.id.w_pct, (bat.optBoolean("estimated") ? "~" : "") + Math.round(bat.optDouble("pct")) + "%");
         else v.setTextViewText(R.id.w_pct, "–%");
         if (a != null) {
             v.setTextViewText(R.id.w_title, a.optString("title"));
             v.setTextColor(R.id.w_title, a.optBoolean("charge") ? 0xFF5BD08A : 0xFFF2F2F2);
-            String t = a.optString("text");
-            int cut = t.indexOf(". ");
-            v.setTextViewText(R.id.w_text, cut > 0 && cut < t.length() - 2 ? t.substring(cut + 2) : t);
+            String t = a.optString("short", a.optString("text"));
+            if (bat != null && bat.optBoolean("unset")) t = "Tap to enter your battery %";
+            else if ("close".equals(s.optString("confidence"))) t += " · close call";
+            v.setTextViewText(R.id.w_text, t);
         } else {
             v.setTextViewText(R.id.w_title, "Charge Planner");
             v.setTextViewText(R.id.w_text, s.optString("error", "Open the app"));
         }
+        v.setTextViewText(R.id.w_time, "Updated " + Engine.fmt("HH:mm").format(new java.util.Date()) + " · tap to update %");
         Intent open = new Intent(c, MainActivity.class).putExtra("battery", true)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 12, open,

@@ -18,11 +18,15 @@ public class ChargePlugin extends Plugin {
     void answer(PluginCall call, int mode) {
         final Context c = getContext().getApplicationContext();
         BG.execute(() -> {
-            JSONObject s = Engine.compute(c, mode);
-            ChargeWidget.update(c, s);
-            JSObject o = new JSObject();
-            o.put("state", s.toString());
-            call.resolve(o);
+            try {
+                JSONObject s = Engine.compute(c, mode);
+                ChargeWidget.update(c, s);
+                JSObject o = new JSObject();
+                o.put("state", s.toString());
+                call.resolve(o);
+            } catch (Exception e) {
+                call.reject("Something went wrong: " + e.getMessage());
+            }
         });
     }
 
@@ -35,7 +39,7 @@ public class ChargePlugin extends Plugin {
     @PluginMethod
     public void setBattery(PluginCall call) {
         Double pct = call.getDouble("pct");
-        if (pct == null || pct < 0 || pct > 100) { call.reject("0–100%"); return; }
+        if (pct == null || pct.isNaN() || pct < 0 || pct > 100) { call.reject("Enter a battery level from 0 to 100%"); return; }
         try {
             JSONObject e = new JSONObject().put("pct", pct).put("at", System.currentTimeMillis());
             Engine.prefs(getContext()).edit().putString("entry", e.toString()).apply();
@@ -47,6 +51,7 @@ public class ChargePlugin extends Plugin {
     public void setConfig(PluginCall call) {
         String cfg = call.getString("cfg");
         if (cfg == null) { call.reject("cfg missing"); return; }
+        try { new JSONObject(cfg); } catch (Exception e) { call.reject("Invalid settings"); return; }
         Context c = getContext();
         Engine.prefs(c).edit().putString("cfg", cfg).apply();
         ChargeAlert.schedule(c);
@@ -59,6 +64,7 @@ public class ChargePlugin extends Plugin {
     public void toggleDay(PluginCall call) {
         String date = call.getString("date");
         Boolean drive = call.getBoolean("drive");
+        if (date == null) { call.reject("date missing"); return; }
         Context c = getContext();
         try {
             JSONObject over = Engine.obj(Engine.prefs(c), "over");
@@ -73,8 +79,12 @@ public class ChargePlugin extends Plugin {
         askNotifications();
         final Context c = getContext().getApplicationContext();
         BG.execute(() -> {
-            ChargeAlert.notify(c, Engine.compute(c, 1));
-            call.resolve();
+            try {
+                ChargeAlert.notify(c, Engine.compute(c, 1));
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
         });
     }
 

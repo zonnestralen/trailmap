@@ -59,7 +59,11 @@ public class ChargeAlert extends BroadcastReceiver {
             try {
                 JSONObject s = Engine.compute(app, 1);
                 ChargeWidget.update(app, s);
-                notify(app, s);
+                JSONObject a = s.optJSONObject("advice");
+                boolean quiet = "charge".equals(Engine.cfg(app).optString("notifyWhen"))
+                        && a != null && !a.optBoolean("charge") && !s.optBoolean("shortfall");
+                if (!quiet) notify(app, s);
+            } catch (Exception ignored) {
             } finally {
                 pr.finish();
             }

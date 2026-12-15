@@ -39,4 +39,14 @@
         android:textColor="#A8ADB4"
         android:textSize="12sp"
         android:maxLines="3" />
+
+    <TextView
+        android:id="@+id/w_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingTop="4dp"
+        android:text=""
+        android:textColor="#7A7F86"
+        android:textSize="11sp"
+        android:maxLines="1" />
 </LinearLayout>

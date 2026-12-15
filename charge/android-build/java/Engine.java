@@ -48,8 +48,19 @@ public final class Engine {
             def(o, "fee", 0.01652); def(o, "tax", 0.0916); def(o, "vat", 21.0);
             if (!o.has("notify")) o.put("notify", true);
             if (!o.has("notifyAt")) o.put("notifyAt", "20:00");
+            if (!o.has("notifyWhen")) o.put("notifyWhen", "always");
+            // Keep odd values from breaking the plan.
+            clamp(o, "capacity", 10, 200); clamp(o, "cons", 5, 50); clamp(o, "km", 0, 1000);
+            clamp(o, "reserve", 0, 90); clamp(o, "limit", 20, 100); clamp(o, "kw", 0.5, 50);
+            clamp(o, "eff", 50, 100); clamp(o, "maxHours", 1, 24); clamp(o, "from", 0, 23); clamp(o, "to", 0, 23);
+            clamp(o, "plug", 0, 20); clamp(o, "vat", 0, 50);
+            if (o.getDouble("reserve") >= o.getDouble("limit")) o.put("reserve", Math.max(0, o.getDouble("limit") - 10));
         } catch (Exception ignored) { }
         return o;
+    }
+
+    static void clamp(JSONObject o, String k, double lo, double hi) throws Exception {
+        o.put(k, Math.max(lo, Math.min(hi, o.getDouble(k))));
     }
 
     static void def(JSONObject o, String k, double v) throws Exception {
@@ -198,13 +209,16 @@ public final class Engine {
             JSONObject bat = new JSONObject();
             bat.put("kwh", soc).put("pct", soc / cap * 100).put("estimated", estimated).put("unset", unset)
                     .put("entryPct", entry.optDouble("pct", Double.NaN)).put("entryAt", entryAt)
-                    .put("km", soc / cfg.optDouble("cons") * 100);
+                    .put("km", soc / cfg.optDouble("cons") * 100)
+                    .put("ageH", entryAt > 0 ? (System.currentTimeMillis() - entryAt) / 3600000.0 : -1);
             out.put("battery", bat);
 
             if (pr == null) { out.put("error", err[0] != null ? err[0] : "No price data yet"); return out; }
             JSONObject src = new JSONObject().put("name", pr.optString("src")).put("fetched", pr.optLong("fetched"))
                     .put("made", pr.optString("made"));
             out.put("source", src);
+            // Old data: the refresh failed (offline?) and the cache is from earlier.
+            out.put("stale", System.currentTimeMillis() - pr.optLong("fetched") > 12 * 3600000L);
 
             Map<String, JSONArray> rows = new HashMap<>();
             JSONArray rr = pr.getJSONArray("rows");
@@ -341,13 +355,14 @@ public final class Engine {
         if (ns == null || ns.length() == 0) { a.put("title", "No plan yet").put("text", "Open Charge Planner").put("charge", false); return a; }
         JSONObject n0 = ns.getJSONObject(0);
         String when = n0.optBoolean("inProgress") ? "now" : "tonight";
-        String pct = Math.round(bat.optDouble("pct")) + "%";
+        String pct = (bat.optBoolean("estimated") ? "~" : "") + Math.round(bat.optDouble("pct")) + "%";
         if (n0.optDouble("grid") > 0.05) {
             String span = n0.optInt("from") >= 0 ? hhmm(n0.optInt("from")) + "–" + hhmm(n0.optInt("to")) : "";
             a.put("title", "Charge " + when + (span.isEmpty() ? "" : " · " + span));
             a.put("text", String.format(Locale.US, "Battery %s → %d%% by morning. %.0f kWh for about €%.2f (%.0f ct/kWh).",
                     pct, Math.round(n0.optDouble("morningPct")), n0.optDouble("grid"), n0.optDouble("cost50"),
                     n0.optDouble("cost50") / n0.optDouble("grid") * 100));
+            a.put("short", String.format(Locale.US, "+%.0f kWh · €%.2f · to %d%%", n0.optDouble("batt"), n0.optDouble("cost50"), Math.round(n0.optDouble("morningPct"))));
             a.put("charge", true);
         } else {
             String next = null;
@@ -357,11 +372,13 @@ public final class Engine {
             a.put("title", "No need to charge " + when);
             a.put("text", "Battery " + pct + " is enough" + (next == null ? " for the coming days." :
                     String.format(Locale.US, ". Next charge: %s (%.0f ct/kWh).", next, nn.optDouble("cost50") / nn.optDouble("grid") * 100)));
+            a.put("short", next == null ? "Enough for the coming days" : "Next charge: " + next);
             a.put("charge", false);
         }
         if ("close".equals(s.optString("confidence"))) a.put("text", a.getString("text") + " Close call: depends on the forecast.");
         if (s.optBoolean("shortfall")) a.put("text", a.getString("text") + " Range is tight: even this plan dips below your reserve.");
-        if (bat.optBoolean("unset")) a.put("text", "Enter your battery % first. " + a.getString("text"));
+        if (bat.optBoolean("unset")) a.put("text", "Enter your battery % first (plan assumes 50%). " + a.getString("text"));
+        else if (bat.optDouble("ageH") > 72) a.put("text", a.getString("text") + " Your battery % is from " + Math.round(bat.optDouble("ageH") / 24) + " days ago: update it for a sharper plan.");
         return a;
     }
 

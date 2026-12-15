@@ -38,6 +38,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 #tonight .title{font-size:22px;font-weight:800;line-height:1.2}
 #tonight .title.go{color:var(--ok)}
 #tonight .text{margin-top:4px}
+.chip[hidden]{display:none}
 .chip{display:inline-block;margin-top:10px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--track)}
 .chip.sure{color:var(--ok)}.chip.close{color:var(--amber)}.chip.low{color:var(--red)}
 
@@ -68,6 +69,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 #totals b{font-weight:800}
 .save{color:var(--ok);font-weight:800}
 
+#refresh.busy svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#bat.unset #batBtn{background:var(--ok);border-color:var(--ok);color:#06140b}
+#tonight .retry{margin-top:12px}
+.night.low .act small,.night.low .meta .lowtxt{color:var(--red);font-weight:600}
+#hint{display:none;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--hair);font-size:14px}
+.skel{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 footer{margin-top:16px;font-size:12px;color:var(--mute)}
 footer a{color:inherit}
 
@@ -103,6 +112,7 @@ legend{font-weight:700;margin-bottom:8px}
 
 <div id="upd"></div>
 <div id="msg" role="status"></div>
+<div id="hint"></div>
 
 <section class="card" id="bat" role="button" tabindex="0" aria-label="Update battery level">
   <div id="batPct">–<small>%</small></div>
@@ -111,9 +121,10 @@ legend{font-weight:700;margin-bottom:8px}
 </section>
 
 <section class="card" id="tonight">
-  <div class="title">Loading…</div>
+  <div class="title skel">Working out the plan…</div>
   <div class="text mute"></div>
   <span class="chip" hidden></span>
+  <div><button type="button" class="retry" id="retry" hidden>Try again</button></div>
 </section>
 
 <section class="card" id="chart" hidden>
@@ -177,7 +188,8 @@ legend{font-weight:700;margin-bottom:8px}
     <fieldset><legend>Evening notification</legend><div class="fields">
       <label class="chk full"><input name="notify" type="checkbox"> Tell me tonight's advice every evening</label>
       <label>Time<input name="notifyAt" type="time"></label>
-      <label>&nbsp;<button type="button" id="testNotify">Send one now</button></label>
+      <label>When<select name="notifyWhen"><option value="always">Every evening</option><option value="charge">Only on charge nights</option></select></label>
+      <label class="full"><button type="button" id="testNotify">Send one now</button></label>
     </div></fieldset>
     <p class="small mute" id="setMsg"></p>
     <div class="row"><button type="button" id="setCancel">Cancel</button><button class="primary" value="save">Save</button></div>
@@ -203,10 +215,20 @@ const eur=v=>'€'+(v||0).toFixed(2);
 const pct=v=>Math.round(v)+'%';
 function msg(t){$('msg').textContent=t||'';$('msg').style.display=t?'block':'none'}
 
+let busy=0;
 async function call(fn,args){
+  busy++;$('refresh').classList.add('busy');
   try{const r=await N[fn](args||{});if(r&&r.state){S=JSON.parse(r.state);render()}return r}
-  catch(e){msg(e.message||String(e))}
+  catch(e){msg(e.message||String(e));if(!S)noPlan('Something went wrong',e.message||String(e))}
+  finally{if(--busy===0)$('refresh').classList.remove('busy')}
 }
+function noPlan(title,text){
+  const t=$('tonight');t.querySelector('.title').textContent=title;t.querySelector('.title').className='title';
+  t.querySelector('.text').textContent=text;t.querySelector('.chip').hidden=true;$('retry').hidden=false;
+}
+$('retry').addEventListener('click',()=>{$('retry').hidden=true;$('tonight').querySelector('.title').textContent='Refreshing…';load(2)});
+const tfmt=ms=>{const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false});
+  return d.toDateString()===now.toDateString()?'today '+t:DAY[d.getDay()]+' '+t};
 const load=mode=>call('state',{mode});
 
 function nightName(n,i){
@@ -220,24 +242,30 @@ function render(){
   const cfg=s.cfg||{};
   // battery
   const b=s.battery||{};
-  if(b.unset){$('batPct').innerHTML='–<small>%</small>';$('batKm').textContent='Battery not set';$('batSub').textContent='Tap to enter your battery level (plan assumes 50% until then)'}
+  $('bat').classList.toggle('unset',!!b.unset);
+  $('batBtn').textContent=b.unset?'Enter %':'Update';
+  if(b.unset){$('batPct').innerHTML='–<small>%</small>';$('batKm').textContent='Battery level not set';$('batSub').textContent='Check the % in your car or the BYD app and enter it here. Until then the plan assumes 50%.'}
   else{
     $('batPct').innerHTML=Math.round(b.pct)+'<small>%</small>';
     $('batKm').textContent='≈ '+Math.round(b.km)+' km range';
-    const at=new Date(b.entryAt);
-    const when=at.toDateString()===new Date().toDateString()?at.toTimeString().slice(0,5):DAY[at.getDay()]+' '+at.toTimeString().slice(0,5);
-    $('batSub').textContent=b.estimated?`Estimated from ${Math.round(b.entryPct)}% at ${when}, after drives and planned charges. Tap to correct.`:`Entered at ${when}`;
+    const when=tfmt(b.entryAt);
+    $('batPct').innerHTML=(b.estimated?'~':'')+Math.round(b.pct)+'<small>%</small>';
+    $('batSub').textContent=(b.estimated?`Estimated from ${Math.round(b.entryPct)}% (${when}), after drives and planned charges.`:`Entered ${when}.`)+(b.ageH>72?' That is a while ago: update it for a sharper plan.':'');
   }
-  let err=s.error;
-  if(s.priceErr&&!err)err=null;
-  msg(err||(s.priceErr&&s.source&&Date.now()-s.source.fetched>6*3600e3?`Couldn't refresh prices (${s.priceErr}). Showing data from ${new Date(s.source.fetched).toLocaleString()}.`:''));
+  const err=s.error;
+  let note='';
+  if(!err&&s.source&&(s.stale||!navigator.onLine))note=(navigator.onLine?`Couldn't refresh the prices${s.priceErr?' ('+s.priceErr+')':''}.`:`You're offline.`)+` Using prices from ${tfmt(s.source.fetched)}.`;
+  else if(!err&&s.source&&s.source.name!=='jeroen.nl')note='jeroen.nl could not be reached, so later days use a rough own forecast. Advice for those nights is less certain.';
+  msg(note);
   const ns=s.nights||[];
   // tonight
   const a=s.advice;
   const t=$('tonight');
-  t.querySelector('.title').textContent=a?a.title:(err?'No plan':'Loading…');
+  $('retry').hidden=!err;
+  if(err){noPlan('No plan yet',!navigator.onLine?"You're offline and there are no saved prices yet. Connect to the internet and try again.":`Couldn't get prices: ${err}`)}
+  else t.querySelector('.title').textContent=a?a.title:'Working out the plan…';
   t.querySelector('.title').className='title'+(a&&a.charge?' go':'');
-  t.querySelector('.text').textContent=a?a.text.replace(/ Close call:.*$| Range is tight:.*$/,''):'';
+  if(!err)t.querySelector('.text').textContent=a?a.text.replace(/ Close call:.*$| Range is tight:.*$| Your battery % is from.*$/,'').replace(/^Enter your battery % first \(plan assumes 50%\)\. /,''):'';
   const chip=t.querySelector('.chip');
   if(a){
     chip.hidden=false;
@@ -245,6 +273,7 @@ function render(){
     else if(s.confidence==='sure'){chip.className='chip sure';chip.textContent='Same advice across the whole forecast band'}
     else{chip.className='chip close';chip.textContent='Close call: if prices end up '+(ns[0]&&ns[0].grid>0.05?'low':'high')+' later this week, the advice flips'}
   }else chip.hidden=true;
+  if(err)chip.hidden=true;
   // nights
   $('plan').hidden=!ns.length;$('chart').hidden=!ns.length;$('totals').hidden=!ns.length;
   if(!ns.length){$('src').textContent=srcText(s);return}
@@ -255,7 +284,7 @@ function render(){
   const med=s.totals.ref;
   $('nights').innerHTML='';
   ns.forEach((n,i)=>{
-    const el=document.createElement('div');el.className='night';
+    const el=document.createElement('div');el.className='night'+(n.commute&&n.eveningPct<cfg.reserve-0.5?' low':'');
     const go=n.grid>0.05;
     const known=n.known===n.hours?'known price':n.known>0?'partly known':'forecast';
     const col=n.avg50<=med*0.95?'var(--ok)':n.avg50>=med*1.05?'var(--red)':'var(--amber)';
@@ -267,7 +296,7 @@ function render(){
       <div class="act${go?' go':''}">${go?'Charge':'Skip'}<small>${go?'+'+n.batt.toFixed(0)+' kWh · '+eur(n.cost50):'morning '+pct(n.morningPct)}</small></div>
       <div class="meta">${go?`<span>${n.from>=0?(n.contiguous?'':'~')+hh(n.from)+'–'+hh(n.to):''} · ${pct(n.morningPct-n.batt/cfg.capacity*100)} → ${pct(n.morningPct)}</span>`:''}
         <button type="button" class="drive${n.commuteOver?' over':''}" aria-pressed="${n.commute}" data-date="${n.next}" data-drive="${n.commute}">${wd(n.next)}: ${n.commute?'drive '+Math.round(cfg.km)+' km':'no drive'}</button>
-        <span>${known}</span></div>`;
+        <span>${known}${n.inProgress?' · '+n.hours+' h left':''}</span>${n.commute&&n.eveningPct<cfg.reserve-0.5?`<span class="lowtxt">${pct(n.eveningPct)} after the drive</span>`:''}</div>`;
     $('nights').append(el);
   });
   // chart
@@ -279,6 +308,7 @@ function render(){
     <p><b>${T.batt.toFixed(0)} kWh</b> into the car for <b>${eur(T.cost50)}</b> (${ct(T.cost50/T.grid)} ct/kWh from the grid).</p>
     <p class="mute">If prices land at the low or high end of the forecast band: ${eur(T.cost10)} – ${eur(T.cost90)}.</p>
     <p>Plugging in every night for the same energy: ${eur(T.baseline)}. ${save>0.05?`<span class="save">You save about ${eur(save)} (${Math.round(save/T.baseline*100)}%).</span>`:'About the same.'}</p>
+    ${s.shortfall?`<p style="color:var(--red)">Even with this plan the battery dips below your ${cfg.reserve}% reserve: ${Math.round(cfg.kw*cfg.maxHours*cfg.eff/100)} kWh a night doesn't cover the driving. Charge longer, at work, or at a fast charger.</p>`:''}
     <p class="small mute">The last night with a full forecast is ${wd(ns[ns.length-1].date)}. Energy left at the end counts at a typical night price (${ct(med)} ct), so the plan doesn't empty the car to look cheap.</p>`
     :`<h2>Cost of this plan</h2><p>No charging needed in the coming ${ns.length} nights.</p>`;
   $('src').innerHTML=srcText(s);
@@ -286,7 +316,7 @@ function render(){
 
 function srcText(s){
   const src=s.source;if(!src)return '';
-  const t=new Date(src.fetched).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'});
+  const t=tfmt(src.fetched);
   if(src.name==='jeroen.nl')return `Prices: <a href="https://jeroen.nl/dynamische-energie/stroom/prijzen/voorspelling" target="_blank" rel="noopener">jeroen.nl</a> price forecast with p10–p90 band (market prices from ENTSO-E), fetched ${t}.`;
   return `Prices: EnergyZero (today and tomorrow) plus a rough own forecast for later days, fetched ${t}. jeroen.nl couldn't be reached.`;
 }
@@ -303,6 +333,7 @@ function drawChart(s){
     if(n.grid>0.05)g+=`<rect x="${X(i+0.35)}" y="${pt}" width="${X(i+0.8)-X(i+0.35)}" height="${H-pt-pb}" fill="var(--ok)" opacity=".18"/>`;
     g+=`<text x="${X(i+1.15)}" y="${H-8}" font-size="10" text-anchor="middle" fill="var(--mute)">${wd(n.next)}</text>`;
   });
+  g+=`<text x="${X(0)}" y="${H-8}" font-size="10" text-anchor="start" fill="var(--mute)">now</text>`;
   g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(cfg.reserve)}" y2="${Y(cfg.reserve)}" stroke="var(--red)" stroke-dasharray="4 3"/>`;
   g+=`<polyline fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>X(p.x).toFixed(1)+','+Y(Math.max(0,Math.min(100,p.v))).toFixed(1)).join(' ')}"/>`;
   pts.forEach(p=>g+=`<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.5" fill="var(--blue)"/>`);
@@ -348,6 +379,7 @@ function openSettings(){
   f.elements.days.value=c.days||'weekdays';
   f.elements.notify.checked=c.notify!==false;
   f.elements.notifyAt.value=c.notifyAt||'20:00';
+  f.elements.notifyWhen.value=c.notifyWhen||'always';
   $('setMsg').textContent='';
   history.pushState({dlg:1},'');
   $('setDlg').showModal();
@@ -358,8 +390,11 @@ $('setForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const f=$('setForm'),c=Object.assign({},S&&S.cfg||{});
   for(const k of NUM){const v=parseFloat(String(f.elements[k].value).replace(',','.'));if(!isNaN(v))c[k]=v}
-  c.days=f.elements.days.value;c.notify=f.elements.notify.checked;c.notifyAt=f.elements.notifyAt.value||'20:00';
-  if(c.reserve>=c.limit){$('setMsg').textContent='The reserve must be below the charge limit.';return}
+  c.days=f.elements.days.value;c.notify=f.elements.notify.checked;c.notifyAt=f.elements.notifyAt.value||'20:00';c.notifyWhen=f.elements.notifyWhen.value;
+  const bad=[[c.reserve>=c.limit,'The reserve must be below the charge limit.'],[c.from===c.to,'"Plugged in from" and "Until" must differ.'],
+    [!(c.from>=0&&c.from<=23&&c.to>=0&&c.to<=23),'Hours are 0 to 23.'],[c.capacity<10||c.cons<5||c.kw<=0,'Check battery size, consumption and charger power.'],
+    [c.eff<50||c.eff>100,'Charging efficiency is 50 to 100%.']].find(x=>x[0]);
+  if(bad){$('setMsg').textContent=bad[1];return}
   $('setDlg').close();
   await call('setConfig',{cfg:JSON.stringify(c)});
 });
@@ -420,8 +455,16 @@ setTimeout(updAuto,3000);
 
 // ---------- start ----------
 async function action(){
-  try{const r=N.consumeAction?await N.consumeAction():null;if(r&&r.battery)openBattery()}catch(e){}
+  try{
+    const r=N.consumeAction?await N.consumeAction():null;
+    if(r&&r.battery)openBattery();
+    const off=r&&r.notifications===false&&S&&S.cfg&&S.cfg.notify!==false;
+    $('hint').textContent=off?'Notifications are off for Charge Planner, so the evening advice can\'t reach you. Allow them in Android Settings › Apps › Charge Planner › Notifications.':'';
+    $('hint').style.display=off?'block':'none';
+  }catch(e){}
 }
+window.addEventListener('online',()=>load(1));
+window.addEventListener('offline',()=>S&&render());
 let lastLoad=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){action();if(Date.now()-lastLoad>5*60e3){lastLoad=Date.now();load(1)}}});
 (async()=>{await load(0);lastLoad=Date.now();await action();load(1)})();
