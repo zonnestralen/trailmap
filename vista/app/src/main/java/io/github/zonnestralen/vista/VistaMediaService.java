@@ -6,6 +6,7 @@ import android.media.MediaMetadata;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.media.MediaBrowserService;
 
@@ -42,6 +43,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 else setPlaying(true);
             }
             @Override public void onPlayFromMediaId(String id, Bundle extras) {
+                if (id != null && extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
                 if (id != null && id.startsWith(OPEN)) openArticle(id);
                 else { stopAudio(); audioTitle = null; currentUrl = null; setPlaying(true); onVistaChanged(); }
             }
@@ -49,7 +51,11 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 if (player != null) { player.pause(); state(PlaybackState.STATE_PAUSED); }
                 else setPlaying(false);
             }
-            @Override public void onStop() { stopAudio(); audioTitle = null; currentUrl = null; setPlaying(false); onVistaChanged(); }
+            @Override public void onStop() {
+                boolean had = player != null;
+                stopAudio(); audioTitle = null; currentUrl = null; setPlaying(false); onVistaChanged();
+                if (had) updateForeground(PlaybackState.STATE_STOPPED);
+            }
             @Override public void onSeekTo(long pos) {
                 if (player != null) { player.seekTo((int) pos); state(player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED); }
             }
@@ -66,7 +72,77 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         onVistaChanged();
     }
 
+    // ---------- Keep playing with the screen off (phone use, outside Android Auto) ----------
+
+    private static final String CHANNEL = "playback";
+    private static final String ACT_TOGGLE = "io.github.zonnestralen.vista.TOGGLE";
+    private static final String ACT_STOP = "io.github.zonnestralen.vista.STOP";
+    private boolean foreground = false;
+
+    @Override public int onStartCommand(android.content.Intent intent, int flags, int startId) {
+        String a = intent == null ? null : intent.getAction();
+        if (ACT_TOGGLE.equals(a)) {
+            if (player != null && player.isPlaying()) session.getController().getTransportControls().pause();
+            else session.getController().getTransportControls().play();
+        } else if (ACT_STOP.equals(a)) {
+            session.getController().getTransportControls().stop();
+        }
+        return START_NOT_STICKY;
+    }
+
+    private android.app.Notification notification(boolean playing) {
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(new android.app.NotificationChannel(CHANNEL, "Playing articles",
+                    android.app.NotificationManager.IMPORTANCE_LOW));
+        }
+        int imm = android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+        android.app.PendingIntent toggle = android.app.PendingIntent.getService(this, 1,
+                new android.content.Intent(this, VistaMediaService.class).setAction(ACT_TOGGLE), imm);
+        android.app.PendingIntent stop = android.app.PendingIntent.getService(this, 2,
+                new android.content.Intent(this, VistaMediaService.class).setAction(ACT_STOP), imm);
+        android.app.PendingIntent open = android.app.PendingIntent.getActivity(this, 3,
+                new android.content.Intent(this, MainActivity.class), imm);
+        return new android.app.Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(audioTitle == null ? "Vista" : audioTitle)
+                .setContentText("NYT · read aloud")
+                .setContentIntent(open)
+                .setOngoing(playing)
+                .addAction(new android.app.Notification.Action.Builder(null, playing ? "Pause" : "Play", toggle).build())
+                .addAction(new android.app.Notification.Action.Builder(null, "Stop", stop).build())
+                .setStyle(new android.app.Notification.MediaStyle().setMediaSession(session.getSessionToken())
+                        .setShowActionsInCompactView(0, 1))
+                .build();
+    }
+
+    /** Called on every player state change. */
+    private void updateForeground(int st) {
+        try {
+            if (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING) {
+                if (!foreground) {
+                    startForegroundService(new android.content.Intent(this, VistaMediaService.class));
+                    foreground = true;
+                }
+                if (Build.VERSION.SDK_INT >= 29) startForeground(7, notification(true), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                else startForeground(7, notification(true));
+            } else if (st == PlaybackState.STATE_PAUSED && foreground) {
+                stopForeground(STOP_FOREGROUND_DETACH);
+                getSystemService(android.app.NotificationManager.class).notify(7, notification(false));
+                foreground = false;
+            } else if (st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_ERROR || st == PlaybackState.STATE_NONE) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                getSystemService(android.app.NotificationManager.class).cancel(7);
+                foreground = false;
+                stopSelf();
+            }
+        } catch (Exception e) {
+            Nyt.get(this).log("  background playback: " + e.getClass().getSimpleName());
+        }
+    }
+
     @Override public void onDestroy() {
+        try { getSystemService(android.app.NotificationManager.class).cancel(7); } catch (Exception ignored) {}
         stopAudio();
         vista.removeListener(this);
         vista.stop();
@@ -157,6 +233,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from Listen later", R.drawable.ic_remove).build());
         }
         session.setPlaybackState(b.build());
+        if (player != null || st == PlaybackState.STATE_STOPPED) updateForeground(st);
     }
 
     private void removeCurrent() {
@@ -282,7 +359,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
             int n = Nyt.get(this).saved().size();
             items.add(folder(SAVED, "NYT: Listen later", n + (n == 1 ? " article" : " articles")));
-            items.add(folder(TOP, "NYT: Top 5 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
+            items.add(folder(TOP, "NYT: Top 10 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
             for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
         } else if (SAVED.equals(parentId)) {
             items.addAll(articles(Nyt.get(this).saved()));
