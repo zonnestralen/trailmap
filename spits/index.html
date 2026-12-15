@@ -70,6 +70,11 @@ header .hbtn{display:flex;gap:8px}
 #refreshOld{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 #refresh:disabled svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+#delay.empty{font-size:clamp(56px,16vw,84px);color:var(--mute);opacity:.5}
+#hero.stale #delay,#hero.stale #verdict{opacity:.45}
+#verdict.idle{color:var(--mute)}#verdict.idle::before{display:none}
+#more[hidden]{display:none}
+#msg button{margin-top:10px;min-height:40px}
 #msg{padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--red);border-radius:12px;margin-top:12px;display:none;font-size:15px}
 </style>
 <section id="hero" class="card" aria-live="polite">
@@ -130,6 +135,7 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 #laterNote{font-size:13px;color:var(--mute);margin:12px 4px 0}
 footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 </style>
+<div id="more" hidden>
 <h2>Routes</h2>
 <div id="routes" class="card"></div>
 <h2 id="jamsH">On the route</h2>
@@ -137,20 +143,27 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 <h2>Leave later?</h2>
 <div id="laterBox" class="card"><div id="later" class="cols"></div></div>
 <div id="laterNote"></div>
+</div>
 <footer>Traffic data: TomTom · Long-press your home screen to add the SpitsTracker widget</footer>
 
 <style>
 dialog{border:1px solid var(--hair);border-radius:24px;background:var(--bg);color:var(--ink);padding:22px 18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
 dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
 label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:14px}
-label textarea{display:block;width:100%;margin-top:6px;font:14px/1.5 ui-monospace,Menlo,monospace;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
+label textarea{display:block;width:100%;margin-top:6px;overflow-x:auto;font:13px/1.6 ui-monospace,Menlo,monospace;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
 label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink)}
 .hint{font-size:12px;color:var(--mute);margin-top:6px}
 .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
 .acts button{flex:1}
 .acts .pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #setMsg{font-size:13px;margin-top:10px;min-height:1.4em}
-.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin-top:20px;border-top:1px solid var(--hair);padding-top:16px}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin-top:10px}
+.sec{font-size:13px;font-weight:800;font-stretch:112%;text-transform:uppercase;letter-spacing:.06em;color:var(--ink);margin:26px 0 -4px;padding-top:16px;border-top:1px solid var(--hair)}
+#frm>.sec:first-child{margin-top:8px;border-top:0;padding-top:0}
+dialog h1:focus{outline:none}
+.bar{position:sticky;bottom:-22px;margin:18px -18px -22px;padding:10px 18px 18px;background:var(--bg);border-top:1px solid var(--hair)}
+.bar .acts{margin-top:6px}
+#setMsg:empty{display:none}
 .chk input{width:22px;height:22px;accent-color:var(--red)}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,5fr);gap:10px}
@@ -159,30 +172,33 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
 #updBanner{display:none;margin-top:12px;padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--ok);border-radius:12px;font-size:15px}
 </style>
 <dialog id="dlg">
-  <h1 style="font-size:24px">Settings</h1>
+  <h1 style="font-size:24px" tabindex="-1" autofocus>Settings</h1>
   <form id="frm">
+    <h3 class="sec">Places</h3>
     <label>Home<input id="sHome" required></label>
     <div class="pair"><label>Route 1<input id="sN1" required maxlength="14"></label><label>Address<input id="sWork" required></label></div>
     <div class="pair"><label>Route 2<input id="sN2" required maxlength="14"></label><label>Address<input id="sWork2" required></label></div>
     <div class="hint">Street + town is enough. Checked against TomTom when you save.</div>
-    <label><span id="lR1">Ways home from route 1</span><textarea id="sR1" rows="4" spellcheck="false"></textarea></label>
-    <label><span id="lR2">Ways home from route 2</span><textarea id="sR2" rows="3" spellcheck="false"></textarea></label>
+    <h3 class="sec">Routes</h3>
+    <label><span id="lR1">Ways home from route 1</span><textarea id="sR1" rows="4" spellcheck="false" wrap="off"></textarea></label>
+    <label><span id="lR2">Ways home from route 2</span><textarea id="sR2" rows="3" spellcheck="false" wrap="off"></textarea></label>
     <div class="hint">One route per line, written from work to home: <b>name = via / via</b>. A via is a place name (passes within 2.5 km; add @1500 for a tighter circle in metres) or lat,lon[,metres]. <b>name = auto</b> adds TomTom's own fastest. The first line is your regular route: the big delay number follows it. Leave empty for TomTom's alternatives.</div>
     <label>Leave out of descriptions<input id="sIgn" placeholder="N446" spellcheck="false"></label>
     <div class="hint">Roads to skip in route descriptions, e.g. access roads. Separate with commas.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
-    <label class="chk"><input type="checkbox" id="aOn"> Commute alert</label>
+    <h3 class="sec">Commute alert</h3>
+    <label class="chk"><input type="checkbox" id="aOn"> Notify me on weekdays</label>
     <div class="trio"><label>From<input id="aFrom" type="time"></label><label>Until<input id="aTo" type="time"></label><label>Faster by<input id="aGain" type="number" min="2" max="30" inputmode="numeric"></label></div>
     <div class="hint">Weekdays. Checks every 10 minutes in the background and only notifies when something changes: an alternative is this many minutes faster, your regular route is 10+ min slower than usual, or it's back to normal. The notification has a Navigate button. About 4 TomTom calls per check.</div>
     <div class="hint"><button type="button" id="aTest" style="min-height:36px">Check now</button> <span id="aMsg"></span></div>
+    <h3 class="sec">TomTom</h3>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
     <div class="hint" id="useSet"></div>
-    <div id="setMsg"></div>
     <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
     <div id="updResult" class="hint"></div>
     <details class="hint" style="margin-top:10px"><summary>Last route check</summary><pre id="diag" style="white-space:pre-wrap;font-size:12px;margin:6px 0 0"></pre></details>
-    <div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div>
+    <div class="bar"><div id="setMsg" role="status"></div><div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>
   </form>
 </dialog>
 </main>
@@ -218,7 +234,10 @@ function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pres
   $('toWork').textContent='To '+w;
   $('routeLab').textContent=d==='work'?`${short(S.homeName||S.home)} → ${w}`:`${w} → home`}
 
-function msg(t){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none'}
+// Error box under the hero; act = {label, fn} adds a button (Try again / Open settings).
+function msg(t,act){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none';
+  if(t&&act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=act.fn;m.append(document.createElement('br'),b)}}
+function idle(text){$('delay').textContent='–';$('delay').className='big empty';$('verdict').className='idle';$('verdict').textContent=text;$('extra').textContent='';$('tip').textContent='';$('nav').hidden=true}
 
 const Cap=window.Capacitor;
 const plugin=n=>{try{return Cap?.isNativePlatform?.()?(Cap.registerPlugin?Cap.registerPlugin(n):Cap.Plugins?.[n]):null}catch(e){return null}};
@@ -431,8 +450,8 @@ let busy=false,last=0;
 async function load(){
   paintDir();
   if(S.key&&S.route===2&&!S.work2Pos){try{const g=await geocode(S.work2);S.work2Pos=g.pos;S.work2Name=g.name;store.set(S)}catch(e){msg(e.message);return}}
-  if(!S.key||!S.homePos||!W().pos){msg('');$('delay').textContent='–';$('verdict').textContent='Add your TomTom key and addresses in Settings.';openSettings();return}
-  if(busy)return;busy=true;$('refresh').disabled=true;$('verdict').textContent=last?$('verdict').textContent:'Loading…';
+  if(!S.key||!S.homePos||!W().pos){msg('');idle('Add your TomTom key and addresses in Settings.');openSettings();return}
+  if(busy)return;busy=true;$('refresh').disabled=true;if(!last)idle('Loading…');
   const d=dir(),wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
   try{
     const now=new Date(),key=S.route+'|'+d;
@@ -479,9 +498,9 @@ async function load(){
     const s=R[sel].s;
     S.diag=(diag.length?diag.join('\n'):'TomTom alternatives (no fixed routes)')+'\n'+new Date().toLocaleString('nl-NL');store.set(S);
     toWidget(false);
-    last=Date.now();
+    last=Date.now();$('more').hidden=false;
     S.cache={d,r:S.route,s,at:last};store.set(S);
-  }catch(e){msg(e.message);if(!last)$('verdict').textContent='No data'}
+  }catch(e){msg(e.message,/key/i.test(e.message)?{label:'Open settings',fn:openSettings}:{label:'Try again',fn:load});if(!last)idle('No traffic data yet')}
   finally{busy=false;$('refresh').disabled=false;stamp();store.set(S);paintUse()}
 }
 // Delay = travel time now minus travel time on an empty road (free flow)
@@ -559,9 +578,14 @@ function paintLater(){
   $('laterNote').textContent=note;
 }
 $('later').addEventListener('click',e=>{const c=e.target.closest('.col');if(!c)return;const i=+c.dataset.i;picked=picked===i?-1:i;paintLater()});
-function stamp(){if(!last){$('when').textContent='Not updated yet';return}const m=Math.round((Date.now()-last)/60000);$('when').textContent=`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`}
+function stamp(){
+  if(!last){$('when').textContent='Not updated yet';return}
+  const m=Math.round((Date.now()-last)/60000),stale=m>Math.max(10,2*S.every);
+  $('hero').classList.toggle('stale',stale);
+  $('when').textContent=stale?`Last update ${hhmm(new Date(last))} · ${m<120?m+' min':Math.round(m/60)+' h'} ago`:`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`;
+}
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open)$('dlg').showModal()}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open){$('dlg').showModal();history.pushState({dlg:1},'')}}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -579,6 +603,9 @@ $('frm').addEventListener('submit',async e=>{
   }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
 });
 $('cancel').addEventListener('click',()=>$('dlg').close());
+// Android's back button goes back in the WebView's history: give the open sheet its own entry so back closes it, not the app.
+$('dlg').addEventListener('close',()=>{if(history.state&&history.state.dlg)history.back()});
+window.addEventListener('popstate',()=>{if($('dlg').open)$('dlg').close()});
 $('gear').addEventListener('click',openSettings);
 $('refresh').addEventListener('click',load);
 $('toWork').addEventListener('click',()=>setDir('work'));
@@ -636,6 +663,7 @@ setTimeout(updAuto,3000);
 let tick=null;
 function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilityState==='visible')load()},S.every*60000)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>60000)load()});
+window.addEventListener('online',()=>{if(Date.now()-last>60000)load()});
 setInterval(()=>{stamp();paintUse()},30000);
 
 S.dir=null;toWidget(false);toAlert();

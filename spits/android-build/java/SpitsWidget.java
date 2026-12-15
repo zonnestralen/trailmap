@@ -47,12 +47,25 @@ public class SpitsWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** The 15-minute timer; marked "auto" so the night pause can skip it (a tap always refreshes). */
+    static PendingIntent autoIntent(Context c) {
+        Intent i = new Intent(c, SpitsWidget.class).setAction(ACTION_REFRESH).putExtra("auto", true);
+        return PendingIntent.getBroadcast(c, 5, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     static void schedule(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
+        am.cancel(refreshIntent(c)); // timer from builds before 18
         am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
                 SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
-                AlarmManager.INTERVAL_FIFTEEN_MINUTES, refreshIntent(c));
+                AlarmManager.INTERVAL_FIFTEEN_MINUTES, autoIntent(c));
+    }
+
+    /** No automatic TomTom calls between 22:00 and 05:00: nobody commutes then, and it saves ~25 calls a night. */
+    static boolean night() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        return h >= 22 || h < 5;
     }
 
     static boolean hasWidgets(Context c) {
@@ -66,7 +79,7 @@ public class SpitsWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) am.cancel(refreshIntent(c));
+        if (am != null) { am.cancel(refreshIntent(c)); am.cancel(autoIntent(c)); }
     }
 
     @Override
@@ -81,6 +94,7 @@ public class SpitsWidget extends AppWidgetProvider {
         super.onReceive(c, i);
         if (ACTION_REFRESH.equals(i.getAction())) {
             if (!hasWidgets(c)) return;
+            if (i.getBooleanExtra("auto", false) && night()) { render(c, false); return; }
             render(c, true);
             fetch(c, goAsync());
         }
@@ -214,9 +228,11 @@ public class SpitsWidget extends AppWidgetProvider {
             String via = p.getString("via", "");
             v.setTextViewText(R.id.w_label, (toWork ? "To " + name : "Home") + (via.isEmpty() ? "" : " via " + via));
             v.setTextViewText(R.id.w_delay, "+" + dm + " min");
-            v.setTextColor(R.id.w_delay, dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
+            boolean stale = System.currentTimeMillis() - at > 45 * 60 * 1000L;
+            v.setTextColor(R.id.w_delay, stale ? GREY : dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
             long arrive = System.currentTimeMillis() + p.getInt("travel", 0) * 1000L;
-            v.setTextViewText(R.id.w_detail, tm + " min · arrive " + hm.format(new Date(arrive)));
+            v.setTextViewText(R.id.w_detail, stale ? tm + " min at " + hm.format(new Date(at)) + " · tap ↻"
+                    : tm + " min · arrive " + hm.format(new Date(arrive)));
             String alt = p.getString("alt", "");
             String t = busy ? "updating…" : (err != null ? message(err) + " · " : "")
                     + (alt.isEmpty() ? "" : alt + " −" + Math.round(p.getInt("altGain", 0) / 60f) + " min · ")
