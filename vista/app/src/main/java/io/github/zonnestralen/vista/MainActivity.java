@@ -49,6 +49,13 @@ public class MainActivity extends Activity implements Vista.Listener {
     private LinearLayout nytBox;
     private TextView nytLog;
     private boolean logOpen = false;
+    private String panelMode = "nyt"; // "nyt" or "settings"
+    private android.media.browse.MediaBrowser browser;
+    private android.media.session.MediaController controller;
+    private final android.media.session.MediaController.Callback playerCallback = new android.media.session.MediaController.Callback() {
+        @Override public void onPlaybackStateChanged(android.media.session.PlaybackState st) { refreshPanel(); }
+        @Override public void onMetadataChanged(android.media.MediaMetadata m) { refreshPanel(); }
+    };
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable logChanged = () -> { if (nytLog != null) nytLog.setText(Nyt.get(this).logText()); };
 
@@ -74,8 +81,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         TextView build = text("  build " + BuildConfig.BUILD_NUMBER, 12, MUTED);
         bar.addView(build, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(chip("Zoom", false, v -> vista.next()));
-        updBtn = chip("Updates", false, v -> onUpdateButton());
-        bar.addView(updBtn);
+        bar.addView(chip("Settings", false, v -> openPanel("settings")));
         top.addView(bar);
         LinearLayout locRow = row();
         info = text("", 13, Color.WHITE);
@@ -100,7 +106,9 @@ public class MainActivity extends Activity implements Vista.Listener {
         np.topMargin = dp(130);
         root.addView(nytPanel, np);
 
-        nytBtn = chip("NYT audio", true, v -> toggleNyt());
+        nytBtn = chip("NYT audio", true, v -> {
+            if (nytPanel.getVisibility() == View.VISIBLE) closePanel(); else openPanel("nyt");
+        });
         nytBtn.setTextSize(16);
         nytBtn.setPadding(dp(22), dp(12), dp(22), dp(12));
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
@@ -190,7 +198,17 @@ public class MainActivity extends Activity implements Vista.Listener {
     @Override protected void onStart() {
         super.onStart();
         Nyt.get(this).addLogListener(logChanged);
-        if (nytPanel.getVisibility() == View.VISIBLE) buildNyt();
+        browser = new android.media.browse.MediaBrowser(this,
+                new android.content.ComponentName(this, VistaMediaService.class),
+                new android.media.browse.MediaBrowser.ConnectionCallback() {
+                    @Override public void onConnected() {
+                        controller = new android.media.session.MediaController(MainActivity.this, browser.getSessionToken());
+                        controller.registerCallback(playerCallback);
+                        refreshPanel();
+                    }
+                }, null);
+        browser.connect();
+        refreshPanel();
         vista.addListener(this);
         vista.start();
         vista.permissionsChanged();
@@ -199,6 +217,9 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     @Override protected void onStop() {
         Nyt.get(this).removeLogListener(logChanged);
+        if (controller != null) controller.unregisterCallback(playerCallback);
+        controller = null;
+        if (browser != null) browser.disconnect();
         vista.removeListener(this);
         vista.stop();
         super.onStop();
@@ -207,14 +228,107 @@ public class MainActivity extends Activity implements Vista.Listener {
     @Override public void onVistaChanged() { photo.invalidate(); }
 
     @Override public void onBackPressed() {
-        if (nytPanel.getVisibility() == View.VISIBLE) toggleNyt(); else super.onBackPressed();
+        if (nytPanel.getVisibility() == View.VISIBLE) closePanel(); else super.onBackPressed();
     }
 
-    private void toggleNyt() {
-        boolean open = nytPanel.getVisibility() == View.VISIBLE;
-        if (!open) buildNyt();
-        nytPanel.setVisibility(open ? View.GONE : View.VISIBLE);
-        nytBtn.setText(open ? "NYT audio" : "Close");
+    private void openPanel(String mode) {
+        panelMode = mode;
+        nytPanel.setVisibility(View.VISIBLE);
+        nytBtn.setText("Close");
+        refreshPanel();
+    }
+
+    private void closePanel() {
+        nytPanel.setVisibility(View.GONE);
+        nytBtn.setText("NYT audio");
+    }
+
+    private void refreshPanel() {
+        if (nytPanel == null || nytPanel.getVisibility() != View.VISIBLE) return;
+        if ("settings".equals(panelMode)) buildSettings(); else buildNyt();
+    }
+
+    /** Plays an article with Vista's own player (same as in the car); without audio it opens the NYT app. */
+    private void play(Nyt.Article a) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
+        }
+        if (controller == null) { Nyt.get(this).log("Player not ready yet, try again"); return; }
+        Bundle ex = new Bundle();
+        ex.putString("title", a.title);
+        controller.getTransportControls().playFromMediaId("open:" + a.url, ex);
+    }
+
+    /** "Now playing" card with Pause/Play and Stop, when an article is loaded. */
+    private void addPlayer() {
+        if (controller == null || controller.getMetadata() == null || controller.getPlaybackState() == null) return;
+        String id = controller.getMetadata().getString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID);
+        if (id == null || !id.startsWith("open:")) return;
+        int st = controller.getPlaybackState().getState();
+        if (st == android.media.session.PlaybackState.STATE_STOPPED || st == android.media.session.PlaybackState.STATE_NONE) return;
+        boolean playing = st == android.media.session.PlaybackState.STATE_PLAYING;
+        LinearLayout c = card("Now playing", null);
+        TextView t = text(String.valueOf(controller.getMetadata().getString(android.media.MediaMetadata.METADATA_KEY_TITLE)), 14, Color.WHITE);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        c.addView(t);
+        String line = controller.getMetadata().getString(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+        if (st == android.media.session.PlaybackState.STATE_BUFFERING || st == android.media.session.PlaybackState.STATE_CONNECTING) line = "Loading…";
+        if (line != null) c.addView(note(line));
+        LinearLayout r = row();
+        r.setPadding(0, dp(6), 0, 0);
+        r.addView(chip("−15 s", false, v -> controller.getTransportControls().rewind()));
+        r.addView(chip(playing ? "Pause" : "Play", true, v -> {
+            if (playing) controller.getTransportControls().pause(); else controller.getTransportControls().play();
+        }));
+        r.addView(chip("+30 s", false, v -> controller.getTransportControls().fastForward()));
+        r.addView(chip("Stop", false, v -> controller.getTransportControls().stop()));
+        c.addView(r);
+        nytBox.addView(c);
+    }
+
+    // ---------- Settings panel ----------
+
+    private void buildSettings() {
+        Nyt nyt = Nyt.get(this);
+        nytBox.removeAllViews();
+        TextView h = text("Settings", 20, Color.WHITE);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        nytBox.addView(h);
+
+        boolean loc = vista.hasLocationPermission(), bg = background();
+        LinearLayout l = card("Location", text(loc && bg ? "✓" : "!", 16, loc && bg ? Color.rgb(110, 200, 120) : Color.rgb(240, 180, 80)));
+        l.addView(note(loc && bg ? "Allowed all the time, so the car screen follows you with the phone locked."
+                : "Set location to \"Allow all the time\" so the car screen keeps following you."));
+        if (!(loc && bg)) { LinearLayout r = row(); r.addView(chip("Allow", true, v -> askLocation())); l.addView(r); }
+        nytBox.addView(l);
+
+        boolean ov = nyt.canDrawOverlays();
+        LinearLayout o = card("Display over other apps", text(ov ? "✓" : "optional", 14, ov ? Color.rgb(110, 200, 120) : MUTED));
+        o.addView(note("Only needed when an article has no audio: then Vista opens it in the NYT app from the car."));
+        if (!ov) {
+            o.addView(note("Android greys this switch out for apps not installed from the Play Store. To allow it:\n"
+                    + "1. Tap \"App info\" below.\n"
+                    + "2. Tap ⋮ (top right) › \"Allow restricted settings\" and confirm.\n"
+                    + "3. Come back and tap \"Allow\", then switch it on for Vista."));
+            LinearLayout r = row();
+            r.setPadding(0, dp(6), 0, 0);
+            r.addView(chip("App info", false, v -> startActivity(
+                    new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
+            r.addView(chip("Allow", true, v -> startActivity(
+                    new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
+            o.addView(r);
+        }
+        nytBox.addView(o);
+
+        LinearLayout u = card("Updates", null);
+        u.addView(note("You have build " + BuildConfig.BUILD_NUMBER + "."));
+        LinearLayout r = row();
+        r.setPadding(0, dp(6), 0, 0);
+        updBtn = chip(updateUrl != null ? "Download" : "Check for updates", true, v -> onUpdateButton());
+        r.addView(updBtn);
+        u.addView(r);
+        nytBox.addView(u);
     }
 
     // ---------- NYT panel ----------
@@ -224,36 +338,29 @@ public class MainActivity extends Activity implements Vista.Listener {
         nytBox.removeAllViews();
         nytBox.addView(note("In the car, open Vista and pick a list. To add an article, use Share › Vista in the NYT app."));
 
-        if (!nyt.canDrawOverlays()) {
-            LinearLayout setup = card("Setup", null);
-            setup.addView(note("Allow \"Display over other apps\" so Vista can open the NYT app from the car when an article has no audio."));
-            LinearLayout r = row();
-            r.addView(chip("Allow", true, v -> startActivity(
-                    new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
-            setup.addView(r);
-            nytBox.addView(setup);
-        }
+
+        addPlayer();
 
         List<Nyt.Article> saved = nyt.saved();
         LinearLayout later = card("Listen later", text(saved.size() + "", 14, MUTED));
         if (saved.isEmpty()) later.addView(note("Nothing yet. Share an article to Vista."));
         for (Nyt.Article a : saved) {
             later.addView(articleRow(a.title,
-                    chip("Open", false, v -> nyt.openInNytApp(a.url, a.title)),
+                    chip("Play", true, v -> play(a)),
                     chip("Remove", false, v -> { nyt.remove(a.url); buildNyt(); })));
         }
         nytBox.addView(later);
 
-        LinearLayout topCard = card("Top 5 with audio", chip(nyt.isSearching() ? "Searching…" : "Search", true, v -> searchTop5()));
+        LinearLayout topCard = card("Top 10 with audio", chip(nyt.isSearching() ? "Searching…" : "Search", true, v -> searchTop5()));
         long t = nyt.top5Time();
-        topCard.addView(note(nyt.isSearching() ? "Checking the most read articles one by one, about a minute."
+        topCard.addView(note(nyt.isSearching() ? "Checking the most read articles one by one, about two minutes."
                 : t == 0 ? "Not searched yet. Tap Search." : "Most read articles that can be read aloud · searched "
                 + new SimpleDateFormat("EEE HH:mm", Locale.US).format(new Date(t))));
         for (Nyt.Article a : nyt.top5()) {
             boolean isSaved = nyt.isSaved(a.url);
             TextView add = chip(isSaved ? "Saved" : "+ Later", false, isSaved ? null : v -> { nyt.add(a.url, a.title); buildNyt(); });
             if (isSaved) add.setAlpha(0.5f);
-            topCard.addView(articleRow(a.title, add, chip("Open", false, v -> nyt.openInNytApp(a.url, a.title))));
+            topCard.addView(articleRow(a.title, add, chip("Play", true, v -> play(a))));
         }
         nytBox.addView(topCard);
 
@@ -284,9 +391,9 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (nyt.isSearching()) return;
         new Thread(() -> {
             nyt.searchPopular();
-            main.post(() -> { if (nytPanel.getVisibility() == View.VISIBLE) buildNyt(); });
+            main.post(this::refreshPanel);
         }).start();
-        main.postDelayed(this::buildNyt, 200); // show "Searching…"
+        main.postDelayed(this::refreshPanel, 200); // show "Searching…"
     }
 
     // ---------- location and updates ----------

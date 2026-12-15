@@ -178,7 +178,7 @@ public final class Nyt {
 
     private List<Article> doSearch() {
         for (java.util.Map.Entry<String, String> e : audioCache.entrySet()) if (e.getValue().isEmpty()) audioCache.remove(e.getKey());
-        log("Top 5: searching popular articles…");
+        log("Top 10: searching popular articles…");
         List<Article> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         int checked = 0, blocked = 0, failed = 0, mentions = 0, refusedInARow = 0;
@@ -188,7 +188,7 @@ public final class Nyt {
             try { items = parseRss(Vista.download(feed, 3_000_000)); }
             catch (Exception e) { log("  feed failed: " + feed.replaceFirst(".*/", "") + " " + e.getMessage()); continue; }
             for (Article a : items) {
-                if (out.size() >= 5 || checked >= 12 || refusedInARow >= 3) break;
+                if (out.size() >= 10 || checked >= 24 || refusedInARow >= 3) break;
                 if (!seen.add(a.url)) continue;
                 checked++;
                 boolean cached = audioCache.containsKey(a.url);
@@ -205,9 +205,9 @@ public final class Nyt {
                 if (checked <= 3 && !cached) log("  " + a.title + ": HTTP " + lastCode + ", " + (audio != null ? "audio" : "no audio link")
                         + (lastMentionsAudio && audio == null ? " (page mentions audio)" : "") + "\n      " + a.url);
             }
-            if (out.size() >= 5) break;
+            if (out.size() >= 10) break;
         }
-        log("Top 5: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
+        log("Top 10: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
                 + (blocked > 0 ? ", " + blocked + " refused by the NYT site" + (refusedInARow >= 3 ? " (stopped after 3 refusals in a row)" : "") : "")
                 + (failed > 0 ? ", " + failed + " no connection" : "")
                 + (mentions > 0 ? ", " + mentions + " mention audio without a file link" : ""));
