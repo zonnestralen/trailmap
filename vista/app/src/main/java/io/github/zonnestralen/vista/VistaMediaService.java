@@ -50,10 +50,12 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private static final String HIST = "nyt:history";
     private static final String TOPIC = "nyt:topic:";
     private static final String FEED = "feed:";
+    private static final String AUTHORS = "nyt:authors";
+    private static final String AUTHOR = "nyt:author:";
     static final String OPEN = "open:";
 
     // Lists as the phone names them in the "list" extra
-    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:";
+    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:", LIST_AUTHOR = "author:";
 
     private static final String REMOVE = "remove";
     private static final String GEARHEAD = "com.google.android.projection.gearhead";
@@ -224,6 +226,12 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         articleMeta("Finding the audio…", 0);
         state(PlaybackState.STATE_CONNECTING);
         nyt.log("Play: " + title);
+        String offline = Offline.local(this, url);
+        if (offline != null) { // saved on the phone: no network needed
+            nyt.log("  playing the saved copy");
+            startPlayer(offline);
+            return;
+        }
         io.execute(() -> {
             String audio = nyt.findAudio(url);
             boolean none = audio == null && nyt.knownNoAudio(url);
@@ -428,6 +436,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         notifyChildrenChanged(TOP);
         notifyChildrenChanged(HIST);
         for (String[] t : Nyt.TOPICS) notifyChildrenChanged(TOPIC + t[0]);
+        notifyChildrenChanged(AUTHORS);
+        for (String n : nyt.followed()) notifyChildrenChanged(AUTHOR + n);
     }
 
     private static String clock(long ms) {
@@ -602,6 +612,20 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             return;
         }
         if (HIST.equals(parentId)) { result.sendResult(history()); return; }
+        if (AUTHORS.equals(parentId)) {
+            List<MediaBrowser.MediaItem> items = new ArrayList<>();
+            for (String n : nyt.followed()) {
+                int c = nyt.authorList(n).size();
+                items.add(folder(AUTHOR + n, n, c == 0 ? "No recent pieces with audio" : count(c) + ", newest"));
+            }
+            result.sendResult(items);
+            return;
+        }
+        if (parentId.startsWith(AUTHOR)) {
+            String n = parentId.substring(AUTHOR.length());
+            result.sendResult(articles(nyt.authorList(n), LIST_AUTHOR + n));
+            return;
+        }
         if (parentId.startsWith(FEED)) {
             result.detach();
             final String key = parentId.substring(FEED.length());
@@ -620,6 +644,12 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         for (String[] t : Nyt.TOPICS) {
             int c = nyt.topic(t[0]).size();
             items.add(folder(TOPIC + t[0], t[1], c == 0 ? "Search on your phone first" : count(c) + ", newest"));
+        }
+        List<String> follow = nyt.followed();
+        if (!follow.isEmpty()) {
+            int pieces = 0;
+            for (String n : follow) pieces += nyt.authorList(n).size();
+            items.add(authorsFolder(follow.size() + (follow.size() == 1 ? " author" : " authors") + " · " + count(pieces)));
         }
         int h = nyt.history().size();
         items.add(folder(HIST, "Played this week", h == 0 ? "Nothing yet" : count(h)));
@@ -648,6 +678,14 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
     }
 
+    private MediaBrowser.MediaItem authorsFolder(String subtitle) {
+        Bundle ex = new Bundle();
+        ex.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1); // authors as rows
+        MediaDescription d = new MediaDescription.Builder().setMediaId(AUTHORS).setTitle("Authors you follow")
+                .setSubtitle(subtitle).setExtras(ex).build();
+        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
     private MediaBrowser.MediaItem article(Nyt.Article a, String list, String subtitle) {
         String id = OPEN + a.url;
         titles.put(id, a.title);
@@ -660,6 +698,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         for (Nyt.Article a : list) {
             String st = nyt.status(a.url);
+            if (LIST_SAVED.equals(from) && Offline.local(this, a.url) != null) st = st.isEmpty() ? "On your phone" : st + " · on phone";
             items.add(article(a, from, st.isEmpty() ? "New York Times" : st));
         }
         return items;
