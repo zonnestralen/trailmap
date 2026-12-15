@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.charge",
+  "appName": "Charge Planner",
+  "webDir": "www",
+  "backgroundColor": "#0b0b0c",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,0 +1,54 @@
+package io.github.zonnestralen.charge;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.widget.RemoteViews;
+import org.json.JSONObject;
+
+/** Home-screen widget: tonight's advice and the estimated battery level. Tap to open the app on the battery input. */
+public class ChargeWidget extends AppWidgetProvider {
+
+    @Override
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        final PendingResult pr = goAsync();
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try {
+                update(app, Engine.compute(app, 1));
+            } finally {
+                pr.finish();
+            }
+        }).start();
+    }
+
+    static void update(Context c, JSONObject s) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, ChargeWidget.class));
+        if (ids == null || ids.length == 0) return;
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.charge_widget);
+        JSONObject a = s.optJSONObject("advice");
+        JSONObject bat = s.optJSONObject("battery");
+        if (bat != null && !bat.optBoolean("unset"))
+            v.setTextViewText(R.id.w_pct, Math.round(bat.optDouble("pct")) + "%" + (bat.optBoolean("estimated") ? "*" : ""));
+        else v.setTextViewText(R.id.w_pct, "–%");
+        if (a != null) {
+            v.setTextViewText(R.id.w_title, a.optString("title"));
+            v.setTextColor(R.id.w_title, a.optBoolean("charge") ? 0xFF5BD08A : 0xFFF2F2F2);
+            String t = a.optString("text");
+            int cut = t.indexOf(". ");
+            v.setTextViewText(R.id.w_text, cut > 0 && cut < t.length() - 2 ? t.substring(cut + 2) : t);
+        } else {
+            v.setTextViewText(R.id.w_title, "Charge Planner");
+            v.setTextViewText(R.id.w_text, s.optString("error", "Open the app"));
+        }
+        Intent open = new Intent(c, MainActivity.class).putExtra("battery", true)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 12, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        m.updateAppWidget(ids, v);
+    }
+}
