@@ -132,6 +132,41 @@ public final class Nyt {
     // ---------- Section feeds (RSS) ----------
 
     /** Blocking: call off the main thread. */
+    private static final String[] POPULAR = {
+            "https://rss.nytimes.com/services/xml/rss/nyt/MostViewed.xml",
+            "https://rss.nytimes.com/services/xml/rss/nyt/MostShared.xml",
+            "https://rss.nytimes.com/services/xml/rss/nyt/MostEmailed.xml",
+    };
+    private List<Article> top5;
+    private long top5Time;
+
+    /** Blocking. The five most viewed NYT articles that have read-aloud audio (refreshed hourly). */
+    public synchronized List<Article> popularWithAudio() {
+        if (top5 != null && System.currentTimeMillis() - top5Time < 3600_000) return top5;
+        List<Article> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int checked = 0;
+        for (String feed : POPULAR) {
+            List<Article> items;
+            try { items = parseRss(Vista.download(feed, 3_000_000)); } catch (Exception e) { continue; }
+            for (Article a : items) {
+                if (out.size() >= 5 || checked >= 30) break;
+                if (!seen.add(a.url)) continue;
+                checked++;
+                if (findAudio(a.url, false) != null) out.add(new Article(a.title, a.url, "Popular"));
+            }
+            if (out.size() >= 5) break;
+        }
+        log("Top 5: checked " + checked + " popular articles, " + out.size() + " with audio");
+        if (!out.isEmpty()) { top5 = out; top5Time = System.currentTimeMillis(); }
+        return out;
+    }
+
+    public boolean isSaved(String url) {
+        for (Article a : saved()) if (a.url.equals(url)) return true;
+        return false;
+    }
+
     public List<Article> feed(String key) {
         for (String[] f : FEEDS) if (f[0].equals(key)) {
             try {
@@ -275,7 +310,18 @@ public final class Nyt {
     }
 
     /** Blocking. Downloads the article page and returns its audio file, or null. Logs what it saw. */
-    public String findAudio(String url) {
+    public String findAudio(String url) { return findAudio(url, true); }
+
+    /** Audio links found earlier, so a second play (or the Top 5 list) needs no new page download. */
+    private final java.util.Map<String, String> audioCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final String NONE = "";
+
+    public String findAudio(String url, boolean verbose) {
+        String cached = audioCache.get(url);
+        if (cached != null) {
+            if (verbose) log(cached.isEmpty() ? "  (checked before: no audio)" : "  audio (found before): " + cached);
+            return cached.isEmpty() ? null : cached;
+        }
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(15_000);
@@ -294,13 +340,15 @@ public final class Nyt {
             }
             String html = new String(body, "UTF-8");
             List<String> links = audioLinks(html);
+            if (code == 200) audioCache.put(url, links.isEmpty() ? NONE : links.get(0));
+            if (!verbose) return links.isEmpty() ? null : links.get(0);
             log("  article page: HTTP " + code + ", " + (body.length / 1024) + " KB, "
                     + links.size() + " audio link" + (links.size() == 1 ? "" : "s")
                     + (html.contains("\"audio") || html.contains("Listen to") ? ", page mentions audio" : ""));
             for (int i = 0; i < Math.min(3, links.size()); i++) log("    " + links.get(i));
             return links.isEmpty() ? null : links.get(0);
         } catch (Exception e) {
-            log("  article page failed: " + e.getClass().getSimpleName() + " " + e.getMessage());
+            if (verbose) log("  article page failed: " + e.getClass().getSimpleName() + " " + e.getMessage());
             return null;
         }
     }

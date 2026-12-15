@@ -23,7 +23,11 @@ public class ShareActivity extends Activity {
                 if (nl > 0) rest = rest.substring(0, nl).trim();
                 if (rest.length() > 8 && rest.length() < 160 && !rest.startsWith("http")) subject = rest;
             }
-            Nyt.get(this).add(url, subject);
+            Nyt nyt = Nyt.get(this);
+            nyt.add(url, subject);
+            nyt.log("Shared: " + (subject != null ? subject : Nyt.titleFromUrl(url)) + "  " + url);
+            final String u = url;
+            new Thread(() -> nyt.findAudio(u)).start(); // check right away, so the log shows if it has audio
             Toast.makeText(this, "Added to Vista's Listen later", Toast.LENGTH_SHORT).show();
         }
         finish();
