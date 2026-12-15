@@ -386,12 +386,6 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         });
     }
 
-    /** Search from the car's own search screen: matching recent articles with audio. */
-    @Override public void onSearch(String query, Bundle extras, Result<List<MediaBrowser.MediaItem>> result) {
-        result.detach();
-        io.execute(() -> result.sendResult(articles(nyt.searchKeyword(query, 5), null)));
-    }
-
     /** Starts the last unfinished article again, where it stopped. False if there is none. */
     private boolean resumeLast(String why) {
         String url = nyt.lastUrl();
