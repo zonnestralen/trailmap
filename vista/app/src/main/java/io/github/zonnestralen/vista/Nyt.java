@@ -137,19 +137,47 @@ public final class Nyt {
             "https://rss.nytimes.com/services/xml/rss/nyt/MostShared.xml",
             "https://rss.nytimes.com/services/xml/rss/nyt/MostEmailed.xml",
     };
-    private List<Article> top5;
-    private long top5Time;
+    private volatile List<Article> top5;
+    private volatile long top5Time;
 
     /** Blocking. The five most viewed NYT articles that have read-aloud audio (refreshed hourly). */
-    public List<Article> popularWithAudio() { return popularWithAudio(false); }
+    private final Object searchLock = new Object();
+    private volatile boolean searching = false;
+
+    public boolean isSearching() { return searching; }
+
+    /** The last Top 5 found (kept across restarts). Never searches; use searchPopular() for that. */
+    public List<Article> top5() {
+        if (top5 == null) {
+            top5 = new ArrayList<>();
+            try {
+                JSONArray a = new JSONArray(prefs.getString("top5", "[]"));
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    top5.add(new Article(o.optString("t"), o.optString("u"), "Popular"));
+                    if (o.has("a")) audioCache.put(o.optString("u"), o.optString("a"));
+                }
+            } catch (Exception ignored) {}
+            top5Time = prefs.getLong("top5Time", 0);
+        }
+        return top5;
+    }
+
+    public long top5Time() { top5(); return top5Time; }
 
     /**
-     * Blocking. The five most read NYT articles that have read-aloud audio (cached for an hour).
-     * force = search again now. Checks pages slowly, so the NYT site does not block the phone.
+     * Blocking, call off the main thread. Searches the most read NYT articles for ones with
+     * read-aloud audio and keeps the first five. Pages are checked slowly, one at a time.
      */
-    public synchronized List<Article> popularWithAudio(boolean force) {
-        if (!force && top5 != null && System.currentTimeMillis() - top5Time < (top5.isEmpty() ? 600_000 : 3600_000)) return top5;
-        if (force) for (java.util.Map.Entry<String, String> e : audioCache.entrySet()) if (e.getValue().isEmpty()) audioCache.remove(e.getKey());
+    public List<Article> searchPopular() {
+        synchronized (searchLock) {
+            searching = true;
+            try { return doSearch(); } finally { searching = false; }
+        }
+    }
+
+    private List<Article> doSearch() {
+        for (java.util.Map.Entry<String, String> e : audioCache.entrySet()) if (e.getValue().isEmpty()) audioCache.remove(e.getKey());
         log("Top 5: searching popular articles…");
         List<Article> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
@@ -183,10 +211,21 @@ public final class Nyt {
                 + (blocked > 0 ? ", " + blocked + " refused by the NYT site" + (refusedInARow >= 3 ? " (stopped after 3 refusals in a row)" : "") : "")
                 + (failed > 0 ? ", " + failed + " no connection" : "")
                 + (mentions > 0 ? ", " + mentions + " mention audio without a file link" : ""));
-        top5 = out;
-        top5Time = System.currentTimeMillis();
-        return out;
+        if (!out.isEmpty() || top5().isEmpty()) {
+            top5 = out;
+            top5Time = System.currentTimeMillis();
+            JSONArray a = new JSONArray();
+            try {
+                for (Article x : out) {
+                    String au = audioCache.get(x.url);
+                    a.put(new JSONObject().put("t", x.title).put("u", x.url).put("a", au == null ? "" : au));
+                }
+            } catch (Exception ignored) {}
+            prefs.edit().putString("top5", a.toString()).putLong("top5Time", top5Time).apply();
+        }
+        return top5;
     }
+
 
     public boolean isSaved(String url) {
         for (Article a : saved()) if (a.url.equals(url)) return true;
