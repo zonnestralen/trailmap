@@ -1,13 +1,12 @@
 package io.github.zonnestralen.vista;
 
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
-import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
-import android.media.session.PlaybackState;
+import android.media.AudioManager;
+import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -172,15 +171,12 @@ public final class Nyt {
         return Settings.canDrawOverlays(ctx);
     }
 
-    public boolean canControlMedia() {
-        String s = Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
-        return s != null && s.contains(ctx.getPackageName());
-    }
-
     /**
      * Opens the article in the NYT app, also when Vista is in the background (needs
-     * "Display over other apps"), then presses Play on the NYT player if it shows up
-     * (needs notification access, which lets Vista see other apps' players).
+     * "Display over other apps"), then sends a Play key, which Android passes to the
+     * app that played audio last (the NYT app, once it has played something).
+     * (Notification access would allow pressing Play directly, but Play Protect blocks
+     * sideloaded apps that ask for it.)
      */
     public void openInNytApp(String url, String title) {
         log("Open: " + title);
@@ -203,7 +199,7 @@ public final class Nyt {
         }
         final View ov = overlay;
         if (ov != null) main.postDelayed(() -> removeOverlay(ov), 3000);
-        for (int s : new int[]{3, 6, 10, 15}) main.postDelayed(() -> checkNytPlayer(s), s * 1000L);
+        main.postDelayed(this::sendPlayKey, 6000);
     }
 
     private View showTinyOverlay() {
@@ -226,39 +222,18 @@ public final class Nyt {
         try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeView(v); } catch (Exception ignored) {}
     }
 
-    private boolean pressedPlay = false;
-
-    private void checkNytPlayer(int seconds) {
-        if (seconds == 3) pressedPlay = false;
-        if (pressedPlay) return;
-        if (!canControlMedia()) {
-            if (seconds == 3) log("  no notification access: can't press Play in the NYT app");
-            return;
-        }
+    private void sendPlayKey() {
         try {
-            MediaSessionManager m = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
-            List<MediaController> sessions = m.getActiveSessions(new ComponentName(ctx, NytListener.class));
-            MediaController nyt = null;
-            StringBuilder seen = new StringBuilder();
-            for (MediaController c : sessions) {
-                seen.append(c.getPackageName()).append(' ');
-                if (NYT_PACKAGE.equals(c.getPackageName())) nyt = c;
-            }
-            if (nyt == null) {
-                log("  after " + seconds + " s: no NYT player yet (players: " + (seen.length() == 0 ? "none" : seen.toString().trim()) + ")");
-                return;
-            }
-            PlaybackState st = nyt.getPlaybackState();
-            int state = st == null ? -1 : st.getState();
-            CharSequence t = nyt.getMetadata() == null ? null : nyt.getMetadata().getDescription().getTitle();
-            log("  after " + seconds + " s: NYT player found, state " + state + (t == null ? "" : ", \"" + t + "\""));
-            if (state != PlaybackState.STATE_PLAYING) {
-                nyt.getTransportControls().play();
-                log("  pressed Play on the NYT player");
-            }
-            pressedPlay = true;
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            boolean before = am.isMusicActive();
+            if (before) { log("  after 6 s: audio is already playing, no Play key needed"); return; }
+            long t = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+            log("  after 6 s: sent a Play key");
+            main.postDelayed(() -> log("  after 9 s: " + (am.isMusicActive() ? "audio is playing" : "still no audio")), 3000);
         } catch (Exception e) {
-            log("  player check failed: " + e.getMessage());
+            log("  Play key failed: " + e.getMessage());
         }
     }
 
