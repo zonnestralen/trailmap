@@ -157,6 +157,53 @@ public final class Nyt {
         }
     }
 
+    // ---------- Last article (for auto-start in the car) and listening history ----------
+
+    public void setLast(String url, String title, String list) {
+        progress().edit().putString("lastUrl", url).putString("lastTitle", title)
+                .putString("lastList", list == null ? "" : list).apply();
+    }
+    public String lastUrl() { return progress().getString("lastUrl", null); }
+    public String lastTitle() { return progress().getString("lastTitle", null); }
+    public String lastList() { return progress().getString("lastList", ""); }
+
+    /** Adds or updates an entry: newest first, kept for 30 days. */
+    public synchronized void addHistory(String url, String title, boolean heard) {
+        JSONArray out = new JSONArray();
+        long now = System.currentTimeMillis();
+        try {
+            boolean wasHeard = false;
+            JSONArray a = new JSONArray(progress().getString("history", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("u").equals(url)) wasHeard = a.getJSONObject(i).optBoolean("h");
+            out.put(new JSONObject().put("t", title).put("u", url).put("w", now).put("h", heard || wasHeard));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (o.optString("u").equals(url) || now - o.optLong("w") > 30L * 86_400_000L) continue;
+                out.put(o);
+            }
+        } catch (Exception ignored) {}
+        progress().edit().putString("history", out.toString()).apply();
+    }
+
+    public static final class Played {
+        public final String title, url; public final long when; public final boolean heard;
+        Played(String t, String u, long w, boolean h) { title = t; url = u; when = w; heard = h; }
+    }
+
+    /** What was played in the last 7 days, newest first. */
+    public synchronized List<Played> history() {
+        List<Played> out = new ArrayList<>();
+        long since = System.currentTimeMillis() - 7L * 86_400_000L;
+        try {
+            JSONArray a = new JSONArray(progress().getString("history", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (o.optLong("w") >= since) out.add(new Played(o.optString("t"), o.optString("u"), o.optLong("w"), o.optBoolean("h")));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
     /** "12 min", "12 min · 4 min left", "12 min · heard", or "" when unknown. */
     public String status(String url) {
         long d = duration(url), p = position(url);

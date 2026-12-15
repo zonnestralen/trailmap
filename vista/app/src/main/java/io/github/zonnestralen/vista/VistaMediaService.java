@@ -23,6 +23,9 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private static final String ITEM = "here";
     private static final String SAVED = "nyt:saved";
     private static final String TOP = "nyt:top";
+    private static final String HIST = "nyt:history";
+    private static final String GEARHEAD = "com.google.android.projection.gearhead";
+    private long lastCarHello = 0;
     private static final String REMOVE = "remove";
     private String currentUrl;
     private static final String FEED = "feed:";
@@ -49,12 +52,14 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() {
                 if (player != null) { if (focus()) { player.start(); state(PlaybackState.STATE_PLAYING); } }
-                else setPlaying(true);
+                else if (!resumeLast("Play")) setPlaying(true);
             }
             @Override public void onPlayFromMediaId(String id, Bundle extras) {
                 if (id != null && extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
                 if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("list") != null)
                     fromList.put(id.substring(OPEN.length()), "top".equals(extras.getString("list")) ? TOP : SAVED);
+                else if (id != null && id.startsWith(OPEN) && extras != null && extras.getString("title") != null)
+                    fromList.remove(id.substring(OPEN.length())); // played from history: no autoplay after it
                 if (id != null && id.startsWith(OPEN)) openArticle(id);
                 else { stopAudio(); audioTitle = null; currentUrl = null; setPlaying(true); onVistaChanged(); }
             }
@@ -176,7 +181,11 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     }
 
     @Override public void onVistaChanged() {
-        if (player != null || audioTitle != null) { notifyChildrenChanged(ROOT); return; } // keep the article on screen
+        if (player != null || audioTitle != null) { // keep the article on screen, with the new photo
+            if (metaId != null) articleMeta(metaId, metaTitle, metaLine, metaDur);
+            notifyChildrenChanged(ROOT);
+            return;
+        }
         Vista.Shown s = vista.shown();
         MediaMetadata.Builder m = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, ITEM);
         if (s != null) {
@@ -274,7 +283,11 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         state(player != null && player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
     }
 
+    private String metaId, metaTitle, metaLine;
+    private long metaDur;
+
     private void articleMeta(String id, String title, String line, long durationMs) {
+        metaId = id; metaTitle = title; metaLine = line; metaDur = durationMs;
         MediaMetadata.Builder m = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, id)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -282,6 +295,15 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, line)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, line);
         if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+        Vista.Shown s = vista.shown(); // the aerial photo of where you are, as album art
+        if (s != null) {
+            String uri = ArtProvider.uri(s.version).toString();
+            m.putString(MediaMetadata.METADATA_KEY_ALBUM, s.photo.title)
+             .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri)
+             .putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
+             .putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI, uri)
+             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, thumb(s.bitmap));
+        }
         session.setMetadata(m.build());
     }
 
@@ -297,6 +319,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         articleMeta(mediaId, title, "Looking for the audio…", 0);
         state(PlaybackState.STATE_CONNECTING);
         nyt.log("Car: " + title);
+        nyt.setLast(url, title, fromList.get(url));
+        nyt.addHistory(url, title, false);
         io.execute(() -> {
             String audio = nyt.findAudio(url);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
@@ -352,11 +376,27 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         }
     }
 
+    /** Starts the last unfinished article again (where it stopped). False if there is none. */
+    private boolean resumeLast(String why) {
+        Nyt nyt = Nyt.get(this);
+        String url = nyt.lastUrl();
+        if (url == null || nyt.heard(url)) return false;
+        String title = nyt.lastTitle() != null ? nyt.lastTitle() : Nyt.titleFromUrl(url);
+        String list = nyt.lastList();
+        if (!list.isEmpty()) fromList.put(url, list);
+        nyt.log(why + ": resuming " + title);
+        titles.put(OPEN + url, title);
+        openArticle(OPEN + url);
+        return true;
+    }
+
     /** An article ended: mark it heard, drop it from Listen later, and start the next one. */
     private void finished(String url) {
         Nyt nyt = Nyt.get(this);
         nyt.log("  finished");
         nyt.setHeard(url);
+        nyt.addHistory(url, audioTitle != null ? audioTitle : Nyt.titleFromUrl(url), true);
+        notifyChildrenChanged(HIST);
         String list = fromList.get(url);
         boolean wasSaved = nyt.isSaved(url);
         if (wasSaved) { nyt.remove(url); nyt.log("  removed from Listen later"); }
@@ -418,6 +458,16 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     }
 
     @Override public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
+        boolean newDrive = System.currentTimeMillis() - lastCarHello > 10 * 60_000L;
+        if (GEARHEAD.equals(clientPackageName)) lastCarHello = System.currentTimeMillis();
+        if (GEARHEAD.equals(clientPackageName) && newDrive) { // once per car connection
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (player != null || audioTitle != null) return;
+                if (am.isMusicActive()) { Nyt.get(this).log("Car connected: other audio is playing, not auto-starting"); return; }
+                resumeLast("Car connected");
+            }, 3000);
+        }
         Bundle extras = new Bundle();
         // Ask Android Auto for big grid tiles instead of a list.
         extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);
@@ -439,11 +489,17 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             int n = Nyt.get(this).saved().size();
             items.add(folder(SAVED, "NYT: Listen later", n + (n == 1 ? " article" : " articles")));
             items.add(folder(TOP, "NYT: Top 10 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
+            int h = Nyt.get(this).history().size();
+            items.add(folder(HIST, "NYT: Played this week", h + (h == 1 ? " article" : " articles")));
             for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
         } else if (SAVED.equals(parentId)) {
             items.addAll(articles(Nyt.get(this).saved(), SAVED));
         } else if (TOP.equals(parentId)) {
             items.addAll(articles(Nyt.get(this).top5(), TOP)); // searched from the phone
+        } else if (HIST.equals(parentId)) {
+            List<Nyt.Article> l = new ArrayList<>();
+            for (Nyt.Played p : Nyt.get(this).history()) l.add(new Nyt.Article(p.title, p.url, null));
+            items.addAll(articles(l, null));
         } else if (parentId.startsWith(FEED)) {
             result.detach();
             final String key = parentId.substring(FEED.length());

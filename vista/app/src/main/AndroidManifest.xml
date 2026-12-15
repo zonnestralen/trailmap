@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Keep the daily 5:00 Top 10 refresh scheduled after a restart -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
         <package android:name="com.nytimes.android" />
@@ -63,6 +65,10 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Daily Top 10 refresh at 5:00 on wifi -->
+        <service android:name=".TopJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <provider android:name=".ArtProvider"
             android:authorities="io.github.zonnestralen.vista.art"
