@@ -21,7 +21,7 @@
     </queries>
 
     <application
-        android:label="Vista"
+        android:label="NYT Player"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:allowBackup="false">
@@ -39,7 +39,7 @@
         </activity>
 
         <!-- Share > Vista: add an NYT article to Listen later -->
-        <activity android:name=".ShareActivity" android:exported="true" android:label="Vista: listen later"
+        <activity android:name=".ShareActivity" android:exported="true" android:label="NYT Player: listen later"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

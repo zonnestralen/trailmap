@@ -129,6 +129,45 @@ public final class Nyt {
         prefs.edit().putString("saved", a.toString()).apply();
     }
 
+    // ---------- Progress per article: position, length, heard ----------
+
+    private SharedPreferences progress() { return ctx.getSharedPreferences("progress", Context.MODE_PRIVATE); }
+    private static String k(String url) { return Integer.toHexString(url.hashCode()); }
+
+    public long position(String url) { return progress().getLong("p" + k(url), 0); }
+    public void setPosition(String url, long ms) { progress().edit().putLong("p" + k(url), ms).apply(); }
+    public boolean heard(String url) { return progress().getBoolean("h" + k(url), false); }
+    public void setHeard(String url) { progress().edit().putBoolean("h" + k(url), true).remove("p" + k(url)).apply(); }
+    public long duration(String url) { return progress().getLong("d" + k(url), 0); }
+    public void setDuration(String url, long ms) { if (ms > 0) progress().edit().putLong("d" + k(url), ms).apply(); }
+
+    /** Blocking. Finds the audio and reads its length, if not known yet. */
+    public void measure(String url) {
+        if (duration(url) > 0) return;
+        String audio = findAudio(url, false);
+        if (audio == null) return;
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(audio, new java.util.HashMap<>());
+            String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (d != null) setDuration(url, Long.parseLong(d));
+        } catch (Exception ignored) {
+        } finally {
+            try { r.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** "12 min", "12 min · 4 min left", "12 min · heard", or "" when unknown. */
+    public String status(String url) {
+        long d = duration(url), p = position(url);
+        String len = d > 0 ? Math.max(1, Math.round(d / 60000.0)) + " min" : "";
+        String extra = heard(url) ? "heard"
+                : (p > 5000 && d > 0) ? Math.max(1, Math.round((d - p) / 60000.0)) + " min left"
+                : p > 5000 ? "started" : "";
+        if (len.isEmpty()) return extra;
+        return extra.isEmpty() ? len : len + " · " + extra;
+    }
+
     // ---------- Section feeds (RSS) ----------
 
     /** Blocking: call off the main thread. */
@@ -223,6 +262,7 @@ public final class Nyt {
             } catch (Exception ignored) {}
             prefs.edit().putString("top5", a.toString()).putLong("top5Time", top5Time).apply();
         }
+        for (Article x : out) measure(x.url);
         return top5;
     }
 
