@@ -50,17 +50,24 @@ public final class Nyt {
     private static final String RSS = "https://rss.nytimes.com/services/xml/rss/nyt/";
     /** Chris's topics (Dec 15), favourites first: key, name, section feeds. Newest articles with audio. */
     public static final String[][] TOPICS = {
-            {"tech", "Technology & AI", "Technology", "PersonalTech"},
+            {"ai", "AI", "Technology", "Business", "Opinion", "Science", "Upshot", "Magazine", "HomePage", "Economy", "US", "World"},
+            {"tech", "Technology", "Technology", "PersonalTech"},
             {"magazine", "The Magazine", "Magazine"},
             {"world", "World & Europe", "Europe", "World"},
             {"business", "Business & economy", "Business", "Economy"},
             {"science", "Science & climate", "Science", "Climate"},
             {"health", "Health", "Health", "Well"},
             {"opinion", "Opinion", "Opinion"},
-            {"arts", "Arts & books", "Arts", "Books"},
             {"upshot", "The Upshot", "Upshot"},
     };
     public static final int PER_TOPIC = 5;
+
+    /** Topics the NYT has no section for: articles from the feeds whose title or summary matches. */
+    private static final java.util.Map<String, Pattern> FILTERS = new java.util.HashMap<>();
+    static {
+        FILTERS.put("ai", Pattern.compile("\\b(AI|A\\.I\\.|LLMs?|OpenAI|ChatGPT|Anthropic|Nvidia|DeepMind|Altman)(?![\\w])"
+                + "|(?i:artificial intelligence|chatbot|machine learning|deep learning|large language model|superintelligence|data center)"));
+    }
 
     public static String topicName(String key) {
         for (String[] t : TOPICS) if (t[0].equals(key)) return t[1];
@@ -102,12 +109,14 @@ public final class Nyt {
                 List<Article> out = new ArrayList<>();
                 java.util.Set<String> seen = new java.util.HashSet<>();
                 int checked = 0, refusedInARow = 0;
+                Pattern filter = FILTERS.get(key);
                 for (int f = 2; f < t.length && out.size() < PER_TOPIC; f++) {
                     List<Article> items;
                     try { items = parseRss(Vista.download(RSS + t[f] + ".xml", 3_000_000)); noteAuthors(items); }
                     catch (Exception e) { log("  feed failed: " + t[f] + " " + e.getMessage()); continue; }
                     for (Article a : items) {
                         if (out.size() >= PER_TOPIC || checked >= 10 || refusedInARow >= 3) break;
+                        if (filter != null && !filter.matcher(a.title + " " + (a.summary == null ? "" : a.summary)).find()) continue;
                         if (!seen.add(a.url)) continue;
                         checked++;
                         boolean cached = audioCache.containsKey(a.url);
@@ -288,9 +297,10 @@ public final class Nyt {
     }
 
     public static final class Article {
-        public final String title, url, note, author;
-        Article(String t, String u, String n) { this(t, u, n, null); }
-        Article(String t, String u, String n, String by) { title = t; url = u; note = n; author = by; }
+        public final String title, url, note, author, summary;
+        Article(String t, String u, String n) { this(t, u, n, null, null); }
+        Article(String t, String u, String n, String by) { this(t, u, n, by, null); }
+        Article(String t, String u, String n, String by, String s) { title = t; url = u; note = n; author = by; summary = s; }
     }
 
     private static Nyt instance;
@@ -577,22 +587,23 @@ public final class Nyt {
         List<Article> out = new ArrayList<>();
         XmlPullParser p = Xml.newPullParser();
         p.setInput(new ByteArrayInputStream(xml), null);
-        String title = null, link = null, tag = null, creator = null;
+        String title = null, link = null, tag = null, creator = null, desc = null;
         boolean inItem = false;
         for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
             if (ev == XmlPullParser.START_TAG) {
                 tag = p.getName();
-                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; }
+                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; desc = null; }
             } else if (ev == XmlPullParser.TEXT && inItem && tag != null) {
                 if ("title".equals(tag)) title = (title == null ? "" : title) + p.getText();
                 else if ("link".equals(tag)) link = (link == null ? "" : link) + p.getText();
+                else if ("description".equals(tag)) desc = (desc == null ? "" : desc) + p.getText();
                 else if ("dc:creator".equals(tag) || "creator".equals(tag)) creator = (creator == null ? "" : creator) + p.getText();
             } else if (ev == XmlPullParser.END_TAG) {
                 if ("item".equals(p.getName())) {
                     inItem = false;
                     String u = findUrl(link);
                     if (u != null && title != null && out.size() < 40)
-                        out.add(new Article(title.trim(), u, null, creator == null ? null : creator.trim()));
+                        out.add(new Article(title.trim(), u, null, creator == null ? null : creator.trim(), desc));
                 }
                 tag = null;
             }

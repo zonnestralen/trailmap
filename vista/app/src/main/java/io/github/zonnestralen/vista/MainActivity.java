@@ -275,15 +275,13 @@ public class MainActivity extends Activity implements Vista.Listener {
         return v;
     }
 
-    /** One article: title (2 lines max) and a grey line below, with buttons on the right. */
+    /** One article: full title and a grey line below, with buttons on the right. */
     private LinearLayout articleRow(String title, String sub, boolean dim, View... buttons) {
         LinearLayout r = row();
         r.setPadding(0, dp(10), 0, dp(4));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(title, 14, Color.WHITE);
-        t.setMaxLines(2);
-        t.setEllipsize(TextUtils.TruncateAt.END);
+        TextView t = text(title, 14, Color.WHITE); // full title, wrapped over as many lines as it needs
         col.addView(t);
         if (sub != null && !sub.isEmpty()) col.addView(text(sub, 12, MUTED));
         if (dim) col.setAlpha(0.5f);
@@ -402,8 +400,6 @@ public class MainActivity extends Activity implements Vista.Listener {
 
         LinearLayout c = card("Now playing", null, null);
         TextView t = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 15, Color.WHITE);
-        t.setMaxLines(3);
-        t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(0, dp(4), 0, 0);
         c.addView(t);
         String line = loading ? "Loading…" : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
