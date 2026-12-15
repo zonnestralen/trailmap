@@ -51,7 +51,9 @@ public class HrService extends Service {
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        b.setSmallIcon(getApplicationInfo().icon)
+        // monochrome heart for the status bar (a full-colour launcher icon shows as a white square there)
+        int ic = getResources().getIdentifier("ic_stat_heart", "drawable", getPackageName());
+        b.setSmallIcon(ic != 0 ? ic : getApplicationInfo().icon)
          .setContentTitle(getApplicationInfo().loadLabel(getPackageManager()))
          .setContentText(text)
          .setOngoing(true)

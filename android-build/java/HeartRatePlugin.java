@@ -165,13 +165,17 @@ public class HeartRatePlugin extends Plugin {
         } catch (Exception ignored) {}
         scanner.startScan(f, s, scanCb);
         state("scanning");
-        main.removeCallbacksAndMessages(null);
-        main.postDelayed(this::stopScanInternal, all ? 20000 : 12000);
+        main.removeCallbacks(scanTimeout); // only the scan timer: a reconnect or voice prompt may be pending too
+        main.postDelayed(scanTimeout, all ? 20000 : 12000);
         call.resolve();
     }
 
+    private final Runnable scanTimeout = this::stopScanInternal;
+    private final Runnable retryRun = () -> { if (!userStopped) open(); };
+
     @SuppressLint("MissingPermission")
     private void stopScanInternal() {
+        main.removeCallbacks(scanTimeout);
         if (scanner != null && scanCb != null) {
             try { scanner.stopScan(scanCb); } catch (Exception ignored) {}
             state("scanstop");
@@ -342,6 +346,9 @@ public class HeartRatePlugin extends Plugin {
         wantedName = call.getString("name", "");
         userStopped = false;
         retry = 0;
+        main.removeCallbacks(retryRun);
+        alarm.set(alarm.hi, alarm.lo);                       // a new session starts unarmed
+        synchronized (voice) { voice.set(voice.everyMs, voice.onZone, voice.bounds); }
         if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             try { getActivity().requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 4243); } catch (Exception ignored) {}
         try { HrService.update("Connecting to " + (wantedName.isEmpty() ? "watch" : wantedName) + "…"); HrService.start(getContext()); } catch (Exception ignored) {}
@@ -365,7 +372,8 @@ public class HeartRatePlugin extends Plugin {
     private void scheduleRetry() {
         if (userStopped) return;
         long wait = Math.min(30000, 2000L * (1 + retry++));
-        main.postDelayed(() -> { if (!userStopped) open(); }, wait);
+        main.removeCallbacks(retryRun); // never more than one reconnect pending
+        main.postDelayed(retryRun, wait);
     }
 
     @SuppressLint("MissingPermission")
@@ -413,6 +421,11 @@ public class HeartRatePlugin extends Plugin {
 
         @SuppressLint("MissingPermission")
         @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+            if (g != gatt) return;
+            if (status != BluetoothGatt.GATT_SUCCESS) { // flaky first connect: start over
+                main.post(() -> { if (g == gatt) { closeGatt(); if (!userStopped) { state("lost"); scheduleRetry(); } } });
+                return;
+            }
             BluetoothGattService s = g.getService(HR_SERVICE);
             BluetoothGattCharacteristic c = s == null ? null : s.getCharacteristic(HR_MEASUREMENT);
             if (c == null) { state("noservice"); g.disconnect(); return; }

@@ -39,7 +39,7 @@ button.icon svg{width:26px;height:26px}
 #btnDev.wait{background:rgba(245,165,36,.18);color:#f5a524}
 .badge{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--red);display:none}
 .badge.on{display:block}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));background:#2c2428;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;z-index:20;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));cursor:pointer;background:#2c2428;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;z-index:20;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #toast b{font-variant-numeric:tabular-nums}
 .note{font-size:14px;opacity:.8;line-height:1.45}
 .opt{display:block;width:100%;text-align:left;margin:8px 0;background:rgba(255,255,255,.07);border:2px solid transparent;padding:10px 14px;min-height:54px}
@@ -83,6 +83,34 @@ body.gfull.stale #gBig{opacity:.06}
 #gMini small{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:#6b6b73}
 #gRec{font-size:13px;opacity:.9;margin-left:6px}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9}
+/* refinement pass: sheets, sections, tables, disabled state */
+.sheet{padding-top:8px}
+.sheet .grab{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);margin:0 auto 6px}
+.sheet .hd{display:flex;align-items:center;gap:8px;position:sticky;top:-8px;background:var(--panel);padding:6px 0 8px;z-index:1}
+.sheet .hd h2{margin:0;flex:1}
+.sheet .x{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:rgba(255,255,255,.08);font-size:20px;line-height:1}
+.sec{background:rgba(255,255,255,.04);border-radius:14px;padding:12px 14px;margin:10px 0}
+.sec h3{margin:0 0 4px;font-size:16px}
+.sec .row{margin-top:8px;align-items:center}
+.sec .note{margin:8px 0 0}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:14px;opacity:.9;min-height:40px}
+.chk input{width:20px;height:20px;accent-color:var(--red);margin:0}
+.lbl{font-size:14px;opacity:.9;display:inline-flex;align-items:center}
+.warn{color:#ffb4b4}
+.tbl{font-size:14px;font-variant-numeric:tabular-nums}
+.tbl>div{display:grid;gap:8px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
+.tbl>div.h{opacity:.55;font-size:12px;border-top:0;padding-top:2px}
+.tbl.ses>div{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1fr) minmax(0,.5fr);font-size:13px}
+.tbl>div>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbl small{opacity:.6}
+.tbl.laps>div{grid-template-columns:.4fr 1fr 1fr 1fr}
+.tbl.rec>div{grid-template-columns:1.6fr 1.2fr .6fr}
+.tbl b{text-align:right}.tbl .r{text-align:right}
+.zb{display:flex;height:6px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.06)}
+.empty{font-size:14px;opacity:.6;padding:6px 0}
+#acts button:disabled{opacity:.4}
+#scan:disabled{opacity:.6}
+.stats div{min-width:0}
 #scrim.open{display:block}
 </style>
 </head>
@@ -96,47 +124,55 @@ body.gfull.stale #gBig{opacity:.06}
     <div id="acts"><button class="ghost" id="btnLap">Lap</button><button class="ghost" id="btnRec">Recovery</button><button class="ghost" id="btnLog">Log</button></div>
     <div id="lapInfo"></div><div id="recInfo"></div>
     <div id="zBar"></div><div class="stats" id="zTimes"></div>
-    <div class="stats"><div><b id="sMin">--</b>min</div><div><b id="sAvg">--</b>avg</div><div><b id="sMax">--</b>max</div><div><b id="sLoad">0</b>load</div><div><b id="sTime">0:00</b>connected</div></div>
+    <div class="stats"><div><b id="sMin">--</b>min</div><div><b id="sAvg">--</b>avg</div><div><b id="sMax">--</b>max</div><div><b id="sLoad">0</b>load</div><div><b id="sTime">0:00</b>time</div></div>
   </div>
 </main>
 <div id="scrim"></div>
 <div class="sheet" id="sheet">
-  <h2>Watch</h2>
+  <div class="grab"></div><div class="hd"><h2>Watch</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
   <p class="note" id="note">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
   <div id="list"></div>
-  <div class="row"><button id="scan">Search</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" data-close>Close</button></div>
+  <div class="row"><button id="scan">Search</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button></div>
   <p class="note" style="margin-top:14px">Pulse keeps receiving in the background (see the notification; tap <b>Stop</b> there to end). The screen stays on while Pulse is open.</p>
 </div>
 <div class="sheet" id="sheetSet">
-  <h2>Voice prompts</h2>
-  <div class="row" style="align-items:center"><label class="note">Say heart rate: <select id="vEvery"><option value="0">off</option><option value="1">every 1 min</option><option value="2">every 2 min</option><option value="5">every 5 min</option><option value="10">every 10 min</option></select></label>
-  <label class="note"><input type="checkbox" id="vZone" style="width:20px;height:20px;vertical-align:-4px"> on zone change</label>
-  <button class="ghost" id="vTest">Test</button></div>
-  <p class="note" id="vNote">Speaks through your earbuds or speaker, with the screen off too. Music dips while it talks. With voice on, the zone alarm speaks instead of beeping.</p>
-  <h2 style="margin-top:16px">Zone alarm</h2>
-  <div class="row" style="align-items:center"><label class="note">Too high: <select id="alHi"><option value="0">off</option><option value="2">above Z2</option><option value="3">above Z3</option><option value="4">above Z4</option></select></label>
-  <label class="note">Too low: <select id="alLo"><option value="0">off</option><option value="1">below Z1</option><option value="2">below Z2</option><option value="3">below Z3</option></select></label>
-  <label class="note"><input type="checkbox" id="alSnd" style="width:20px;height:20px;vertical-align:-4px"> sound</label></div>
-  <p class="note" id="alNote">Vibrates (and beeps) after 5 s outside the range, then every 30 s while it lasts. Works with the screen off. "Too low" only starts once you've been above it.</p>
-  <h2 style="margin-top:16px">Heart rate zones</h2>
-  <div class="row" style="align-items:center"><label class="note">Max <input type="number" id="inMax" inputmode="numeric" min="100" max="230"></label><label class="note">Resting <input type="number" id="inRest" inputmode="numeric" min="30" max="100"></label></div>
-  <div id="zTable"></div>
-  <p class="note">Zones use heart-rate reserve (Karvonen), like Garmin's %HRR: Z1 50–60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100 % of (max − resting) above resting.</p>
-  <div class="upd"><span class="note" id="ver"></span><button class="ghost" id="updCheck">Check for updates</button><span class="note" id="updRes"></span></div>
-  <div class="row"><button class="ghost" data-close>Close</button></div>
+  <div class="grab"></div><div class="hd"><h2>Settings</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
+  <div class="sec">
+    <h3>Heart rate zones</h3>
+    <div class="row"><label class="lbl">Max&nbsp;<input type="number" id="inMax" inputmode="numeric" min="100" max="230"></label><label class="lbl">Resting&nbsp;<input type="number" id="inRest" inputmode="numeric" min="30" max="100"></label></div>
+    <p class="note warn" id="zWarn" style="display:none"></p>
+    <div id="zTable" style="margin-top:8px"></div>
+    <p class="note">Heart-rate reserve zones (Karvonen), like Garmin's %HRR: Z1 50–60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100 % of (max − resting), added to resting.</p>
+  </div>
+  <div class="sec">
+    <h3>Zone alarm</h3>
+    <div class="row"><label class="lbl">Too high <select id="alHi"><option value="0">off</option><option value="2">above Z2</option><option value="3">above Z3</option><option value="4">above Z4</option></select></label>
+    <label class="lbl">Too low <select id="alLo"><option value="0">off</option><option value="1">below Z1</option><option value="2">below Z2</option><option value="3">below Z3</option></select></label>
+    <label class="chk"><input type="checkbox" id="alSnd"> sound</label></div>
+    <p class="note" id="alNote"></p>
+  </div>
+  <div class="sec">
+    <h3>Voice prompts</h3>
+    <div class="row"><label class="lbl">Say heart rate <select id="vEvery"><option value="0">off</option><option value="1">every 1 min</option><option value="2">every 2 min</option><option value="5">every 5 min</option><option value="10">every 10 min</option></select></label>
+    <label class="chk"><input type="checkbox" id="vZone"> on zone change</label>
+    <button class="ghost" id="vTest">Test</button></div>
+    <p class="note" id="vNote">Speaks through your earbuds or speaker, also with the screen off. Music dips while it talks. With voice on, the zone alarm speaks instead of beeping.</p>
+  </div>
+  <div class="sec">
+    <h3>App</h3>
+    <div class="upd" style="margin-top:6px;padding-top:0;border-top:0"><span class="note" id="ver" style="margin:0"></span><button class="ghost" id="updCheck">Check for updates</button><span class="note" id="updRes" style="margin:0"></span></div>
+  </div>
 </div>
 <div id="err"></div>
 <div id="alarmFlash"></div>
 <div id="toast"></div>
 <div class="sheet" id="sheet2">
-  <h2>Sessions</h2>
-  <p class="note" id="loadNote"></p>
-  <div class="log" id="sesLog"></div>
-  <h2 style="margin-top:16px">Laps</h2><div class="log" id="lapLog"></div>
-  <h2 style="margin-top:16px">Recovery tests</h2>
-  <p class="note">Tap <b>Recovery</b> right when you stop a hard effort. Pulse measures how many beats your heart rate drops in 60 seconds. A bigger drop means faster recovery; compare it with your own earlier tests.</p>
-  <div class="log" id="recLog"></div>
-  <div class="row"><button class="ghost" data-close>Close</button></div>
+  <div class="grab"></div><div class="hd"><h2>Log</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
+  <div class="sec"><h3>Sessions</h3><p class="note" id="loadNote"></p><div class="tbl ses" id="sesLog"></div></div>
+  <div class="sec"><h3>Laps <span style="font-weight:400;opacity:.6;font-size:13px">this session</span></h3><div class="tbl laps" id="lapLog"></div></div>
+  <div class="sec"><h3>Recovery tests</h3>
+  <p class="note">Tap <b>Recovery</b> right when you stop a hard effort. Pulse measures how far your heart rate drops in 60 seconds. A bigger drop means faster recovery; compare it with your own earlier tests.</p>
+  <div class="tbl rec" id="recLog"></div></div>
 </div>
 <script>
 {
@@ -160,7 +196,7 @@ let openS = null;
 function showS(el){
   if (openS && openS !== el) openS.classList.remove('open');
   if (!openS) history.pushState({sheet: 1}, '');
-  openS = el; el.classList.add('open'); scrim.classList.add('open');
+  openS = el; el.classList.add('open'); scrim.classList.add('open'); $('toast').style.display = 'none'; el.scrollTop = 0;
 }
 function hideS(fromBack){
   if (!openS) return;
@@ -177,11 +213,13 @@ const sub = (t, cls) => { $('sub').textContent = t; if (cls !== undefined){ $('d
 function render(){
   $('stop').style.display = on ? '' : 'none';
   found.sort((a, b) => (b.hr !== false) - (a.hr !== false) || (b.rssi || -999) - (a.rssi || -999));
-  $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}${d.hr === false ? ' · no heart rate advertised' : d.hr ? ' · heart rate ✓' : ''}</small></button>`).join('')
+  $('list').innerHTML = found.length || saved ? '' : '<p class="empty">No devices yet.</p>';
+  if (found.length || saved) $('list').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-id="${d.id}">${esc(d.name)}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}${d.hr === false ? ' · no heart rate advertised' : d.hr ? ' · heart rate ✓' : ''}</small></button>`).join('')
     || (saved ? `<button class="opt sel" data-id="${saved.id}">${esc(saved.name)}<small>last used</small></button>` : '');
 }
 async function connect(d){
   if (!HR) return;
+  if (on){ archive(curRec()); store.set('cur', null); }  // switching watch: keep the session so far
   try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ sub(e.message || String(e), ''); showErr(e.message || String(e)); return; }
   $('toast').style.display = 'none';
   saved = d; store.set('dev', d); on = true; since = Date.now(); zt = [0,0,0,0,0,0]; load = 0; laps = [{t0: since, sum: 0, n: 0, max: 0}]; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
@@ -250,6 +288,7 @@ if (HR){
   });
   HR.addListener('state', d => {
     if (d.state.startsWith('scan')) {
+      $('scan').disabled = d.state === 'scanning'; $('scan').textContent = d.state === 'scanning' ? 'Searching…' : 'Search again';
       $('note').textContent = d.state === 'scanning' ? 'Searching…' : d.state === 'scanstop'
         ? (found.length ? 'Search finished. Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?') : 'Search failed (' + d.state + ')';
       return;
@@ -340,7 +379,15 @@ function draw(){
   cx.setLineDash([5 * dpr, 5 * dpr]); cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1.5 * dpr;
   laps.forEach((l, i) => { if (now - l.t0 < win && i > 0){ const X = x(l.t0); cx.beginPath(); cx.moveTo(X, 0); cx.lineTo(X, H); cx.stroke(); cx.fillStyle = 'rgba(255,255,255,.8)'; const nearR = X > L + PW - 30 * dpr; cx.textAlign = nearR ? 'right' : 'left'; cx.textBaseline = 'top'; cx.fillText('L' + (i + 1), X + (nearR ? -3 : 3) * dpr, 3 * dpr); } });
   cx.setLineDash([]);
-  if (!pts.length){ $('rng').textContent = ''; return; }
+  if (!pts.length){
+    $('rng').textContent = '';
+    const msg = on ? 'Waiting for heart rate…' : hist.length ? `No data in the last ${wLabel(win).replace('m', ' min').replace('h', ' h')}` : 'Connect your watch to see your heart rate';
+    cx.font = `${14 * dpr}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const tw = cx.measureText(msg).width + 24 * dpr, th = 30 * dpr;
+    cx.fillStyle = 'rgba(22,18,20,.85)'; cx.beginPath(); cx.roundRect ? cx.roundRect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th, th / 2) : cx.rect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th); cx.fill();
+    cx.fillStyle = 'rgba(255,255,255,.7)'; cx.fillText(msg, L + PW / 2, H / 2);
+    return;
+  }
   // fill + line, coloured per zone
   cx.lineWidth = (win > 600000 ? 2.5 : win > 300000 ? 3 : 4) * dpr; cx.lineJoin = cx.lineCap = 'round';
   // one path per run of the same zone, so joins stay smooth; a gap > 10 s breaks the line
@@ -371,7 +418,7 @@ setInterval(() => {
   const st = on && last && Date.now() - last > 5000; if (st) $('big').classList.add('stale'); document.body.classList.toggle('stale', !!st);
   if (st && /^(Live|No data)/.test($('sub').textContent)) sub(`No data for ${Math.round((Date.now() - last) / 1000)} s – is Broadcast Heart Rate still on?`, 'wait');
   if (on){ const s = Math.floor((Date.now() - since) / 1000); $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-  zoneBar(); lapInfo(); recTick();
+  zoneBar(); lapInfo(); recTick(); $('btnLap').disabled = $('btnRec').disabled = !on;
   $('sLoad').textContent = Math.round(load);
   $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
   draw();
@@ -404,6 +451,9 @@ $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) retu
 // ---------- sessions + training load ----------
 // Load = minutes in each zone × zone number (Edwards' TRIMP): 30 min in Z2 = 60, 30 min in Z4 = 120.
 const sessions = store.get('sessions', []);
+const dayStr = t => { const d = new Date(t), now = new Date(), y = new Date(now - 864e5), hm = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+  return d.toDateString() === now.toDateString() ? 'Today ' + hm : d.toDateString() === y.toDateString() ? 'Yesterday ' + hm : d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' + hm; };
+const signed = v => (v >= 0 ? '−' : '+') + Math.abs(v);   // a recovery drop of 30 shows as −30
 const curRec = () => n && since ? {t: since, dur: Date.now() - since, avg: Math.round(sum / n), max: mx, min: mn, load: Math.round(load), zt: zt.slice(1).map(x => Math.round(x / 1000)), laps: Math.max(0, laps.length - 1)} : null;
 function saveCur(){ const c = curRec(); if (c) store.set('cur', c); }
 function archive(c){
@@ -418,8 +468,8 @@ setInterval(() => { if (on) saveCur(); }, 30000);
 function loadSum(days){ const from = Date.now() - days * 864e5; return sessions.filter(s => s.t >= from).reduce((a, s) => a + s.load, 0) + (on ? Math.round(load) : 0); }
 function renderSessions(){
   $('loadNote').innerHTML = `Training load: <b>${loadSum(7)}</b> last 7 days · <b>${loadSum(28)}</b> last 28 days. Load = minutes in each zone × zone number (Z1 ×1 … Z5 ×5), so 30 min in Z2 = 60 and 30 min in Z4 = 120.`;
-  const zb = s => `<span style="display:flex;height:6px;border-radius:3px;overflow:hidden;width:60px;align-self:center">${(s.zt || []).map((v, i) => `<i style="flex:${v};background:${zColor(i + 1)}"></i>`).join('')}</span>`;
-  $('sesLog').innerHTML = sessions.length ? '<div style="opacity:.6"><span>date</span><span>time</span><span>avg/max</span><span>zones</span><span>load</span></div>' + sessions.slice(0, 60).map(s => `<div><span>${new Date(s.t).toLocaleString([], {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}</span><span>${fmtD(s.dur)}</span><span>${s.avg}/${s.max}</span>${zb(s)}<b>${s.load}</b></div>`).join('') : '<p class="note">No sessions yet. A session is saved when you disconnect (if it lasted over a minute).</p>';
+  const zb = s => `<span class="zb">${(s.zt || []).map((v, i) => v ? `<i style="flex:${v};background:${zColor(i + 1)}"></i>` : '').join('')}</span>`;
+  $('sesLog').innerHTML = sessions.length ? '<div class="h"><span>when</span><span>duration</span><span>bpm</span><span>zones</span><span class="r">load</span></div>' + sessions.slice(0, 60).map(s => `<div><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b></div>`).join('') : '<p class="empty">No sessions yet. A session is saved when you disconnect, if it lasted over a minute.</p>';
 }
 
 // ---------- laps ----------
@@ -449,7 +499,7 @@ function recTick(){
   if (end && now - rec.t0 >= 60000){
     const drop = rec.b0 - end[1];
     recLog.unshift({t: rec.t0, b0: rec.b0, b1: end[1], drop}); recLog.length = Math.min(recLog.length, 30); store.set('rec', recLog);
-    $('recInfo').innerHTML = `Recovery: <b>${drop >= 0 ? '−' : '+'}${Math.abs(drop)} bpm</b> in 60 s (${rec.b0} → ${end[1]})` + (recLog[1] ? ` · last time −${recLog[1].drop}` : '');
+    $('recInfo').innerHTML = `Recovery: <b>${signed(drop)} bpm</b> in 60 s (${rec.b0} → ${end[1]})` + (recLog[1] ? ` · last time ${signed(recLog[1].drop)}` : '');
     HR?.buzz?.({ms: 300}); rec = null; $('btnRec').textContent = 'Recovery'; renderLog(); return;
   }
   const cur = hist[hist.length - 1];
@@ -465,8 +515,8 @@ $('btnRec').onclick = () => {
 };
 function renderLog(){
   const now = Date.now(), list = laps.map((l, i) => ({...l, i: i + 1, t1: l.t1 || now}));
-  $('lapLog').innerHTML = list.length ? '<div style="opacity:.6"><span>#</span><span>time</span><span>avg</span><span>max</span></div>' + list.reverse().map(l => `<div><span>${l.i}</span><span>${fmtD(l.t1 - l.t0)}</span><span>${l.n ? Math.round(l.sum / l.n) : '--'}</span><span>${l.n ? l.max : '--'}</span></div>`).join('') : '<p class="note">No laps yet. Tap Lap to start a new one.</p>';
-  $('recLog').innerHTML = recLog.length ? recLog.map(r => `<div><span>${new Date(r.t).toLocaleString([], {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}</span><span>${r.b0} → ${r.b1}</span><b>−${r.drop}</b></div>`).join('') : '<p class="note">No tests yet.</p>';
+  $('lapLog').innerHTML = list.length > 1 ? '<div class="h"><span>#</span><span>duration</span><span>avg</span><span class="r">max</span></div>' + list.reverse().map(l => `<div><span>${l.i}</span><span>${fmtD(l.t1 - l.t0)}</span><span>${l.n ? Math.round(l.sum / l.n) : '--'}</span><b>${l.n ? l.max : '--'}</b></div>`).join('') : '<p class="empty">No laps yet. Tap Lap during a session to start a new one.</p>';
+  $('recLog').innerHTML = recLog.length ? '<div class="h"><span>when</span><span>start → 60 s</span><span class="r">drop</span></div>' + recLog.map(r => `<div><span>${dayStr(r.t)}</span><span>${r.b0} → ${r.b1}</span><b>${signed(r.drop)}</b></div>`).join('') : '<p class="empty">No tests yet.</p>';
 }
 $('btnLog').onclick = () => { renderLog(); renderSessions(); showS($('sheet2')); };
 $('btnSet').onclick = () => showS($('sheetSet'));
@@ -477,7 +527,7 @@ $('alHi').value = alHi; $('alLo').value = alLo; $('alSnd').checked = alSnd;
 function pushAlarm(){
   let hi = alHi ? bound(alHi) : 0, lo = alLo ? bound(alLo - 1) : 0, clash = hi && lo && lo >= hi;
   if (clash) lo = 0;   // above Zk = from Z(k+1) lower bound; below Zk = under Zk lower bound
-  $('alNote').textContent = (clash ? '"Too low" must be below "Too high" – too-low alarm is off. ' : '') + (hi || lo ? `Alarm ${hi ? 'at ' + hi + ' bpm or more' : ''}${hi && lo ? ', and ' : ''}${lo ? 'under ' + lo + ' bpm' : ''}. ` : 'Alarm off. ') + 'Vibrates (and beeps) after 5 s outside the range, then every 30 s while it lasts (too low: max 3 times until you\'re back above). Works with the screen off and on silent. "Too low" only starts once you\'ve been above it.';
+  $('alNote').textContent = (clash ? '"Too low" must be below "Too high" – too-low alarm is off. ' : '') + (hi || lo ? `Goes off ${hi ? 'at ' + hi + ' bpm or more' : ''}${hi && lo ? ' and ' : ''}${lo ? 'under ' + lo + ' bpm' : ''}, after 5 s out of range, then every 30 s (too low: at most 3 times until you\'re back above). "Too low" only arms once you\'ve been above it. Works with the screen off and on silent.` : 'Off. Pick a limit to get a vibration (and a beep or voice) when you leave your target zones.');
   HR?.setAlarm?.({hi, lo, hiText: alHi ? 'above Z' + alHi : '', loText: alLo ? 'below Z' + alLo : '', sound: alSnd}).catch?.(() => {});
 }
 $('alHi').onchange = () => { alHi = +$('alHi').value; store.set('alHi', alHi); pushAlarm(); };
@@ -544,7 +594,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) updA
 setTimeout(updAuto, 3000);
 
 $('inMax').value = hrMax; $('inRest').value = hrRest;
-const setZ = () => { const a = +$('inMax').value, b = +$('inRest').value; if (a > b + 30 && a <= 240 && b >= 25){ hrMax = a; hrRest = b; store.set('max', a); store.set('rest', b); zoneTable(); draw(); pushAlarm(); pushVoice(); if (hist.length) showZone(hist[hist.length-1][1]); } };
+const setZ = () => { const a = +$('inMax').value, b = +$('inRest').value, ok = a > b + 30 && a <= 240 && b >= 25 && b <= 110;
+  $('zWarn').style.display = ok ? 'none' : ''; $('zWarn').textContent = ok ? '' : `Not saved: max must be at most 240 and at least 30 above resting (25–110). Still using ${hrMax} / ${hrRest}.`;
+  if (ok){ hrMax = a; hrRest = b; store.set('max', a); store.set('rest', b); zoneTable(); draw(); pushAlarm(); pushVoice(); if (hist.length) showZone(hist[hist.length-1][1]); } };
 $('inMax').onchange = $('inRest').onchange = setZ;
 zoneTable(); applyFull(); zoneBar(); draw(); pushAlarm(); pushVoice();
 
