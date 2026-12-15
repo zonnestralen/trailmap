@@ -64,7 +64,6 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         vista.addListener(this);
         vista.start();
         onVistaChanged();
-        io.execute(() -> Nyt.get(this).popularWithAudio()); // warm up: checking pages for audio takes a while
     }
 
     @Override public void onDestroy() {
@@ -283,14 +282,12 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
             int n = Nyt.get(this).saved().size();
             items.add(folder(SAVED, "NYT: Listen later", n + (n == 1 ? " article" : " articles")));
-            items.add(folder(TOP, "NYT: Top 5 with audio", "Most viewed, read aloud"));
+            items.add(folder(TOP, "NYT: Top 5 with audio", Nyt.get(this).top5().isEmpty() ? "Search on your phone first" : "Most read, read aloud"));
             for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles"));
         } else if (SAVED.equals(parentId)) {
             items.addAll(articles(Nyt.get(this).saved()));
         } else if (TOP.equals(parentId)) {
-            result.detach();
-            io.execute(() -> result.sendResult(articles(Nyt.get(this).popularWithAudio())));
-            return;
+            items.addAll(articles(Nyt.get(this).top5())); // searched from the phone
         } else if (parentId.startsWith(FEED)) {
             result.detach();
             final String key = parentId.substring(FEED.length());
