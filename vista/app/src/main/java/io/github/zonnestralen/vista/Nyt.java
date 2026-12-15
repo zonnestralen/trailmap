@@ -160,8 +160,32 @@ public final class Nyt {
         return out;
     }
 
+    /** Summary and author of articles seen in the feeds, for "Discuss". */
+    private final java.util.Map<String, String[]> about = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** {author, summary} of an article if a feed mentioned it, else null. */
+    public String[] about(String url) {
+        String[] a = about.get(url);
+        if (a != null) return a;
+        String s = progress().getString("about" + k(url), null);
+        if (s == null) return null;
+        try { JSONObject o = new JSONObject(s); return new String[]{o.optString("by"), o.optString("s")}; } catch (Exception e) { return null; }
+    }
+
+    /** Keeps the summary of an article that is on one of the lists, across restarts. */
+    void keepAbout(String url) {
+        String[] a = about.get(url);
+        if (a == null) return;
+        try { progress().edit().putString("about" + k(url), new JSONObject().put("by", a[0]).put("s", a[1]).toString()).apply(); } catch (Exception ignored) {}
+    }
+
+    private static String plain(String html) {
+        return html == null ? "" : android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+    }
+
     /** Remembers which authors write in the feeds, so they can be picked to follow. */
     synchronized void noteAuthors(List<Article> items) {
+        for (Article a : items) if (a.summary != null || a.author != null) about.put(a.url, new String[]{a.author == null ? "" : a.author, plain(a.summary)});
         try {
             JSONObject seen = new JSONObject(prefs.getString("seenAuthors", "{}"));
             for (Article a : items) for (String n : names(a.author)) seen.put(n, seen.optInt(n) + 1);
@@ -455,6 +479,7 @@ public final class Nyt {
             for (Article x : list) if (!x.url.equals(url) && a.length() < 30) a.put(new JSONObject().put("t", x.title).put("u", x.url));
         } catch (Exception ignored) {}
         prefs.edit().putString("saved", a.toString()).apply();
+        keepAbout(url);
         Offline.schedule(ctx);
         return true;
     }
@@ -482,6 +507,7 @@ public final class Nyt {
 
     /** Blocking. Finds the audio and reads its length, if not known yet. */
     public void measure(String url) {
+        keepAbout(url);
         if (duration(url) > 0) return;
         String audio = findAudio(url, false);
         if (audio == null) return;
