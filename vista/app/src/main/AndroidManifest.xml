@@ -43,14 +43,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Notification access: lets Vista press Play on the NYT app's player -->
-        <service android:name=".NytListener" android:exported="true" android:label="Vista"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
         <!-- Full-screen photo on the car display -->
         <service android:name=".VistaCarService" android:exported="true">
             <intent-filter>

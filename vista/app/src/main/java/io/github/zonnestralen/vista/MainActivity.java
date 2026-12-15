@@ -131,14 +131,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         Nyt nyt = Nyt.get(this);
         nytBox.removeAllViews();
         nytBox.addView(text("In the car: open Vista in Android Auto, then pick \"NYT: Listen later\" or a section. "
-                + "Vista opens the article in the NYT app and presses Play. Add articles with Share > Vista in the NYT app.", 14, Color.WHITE));
-        boolean overlay = nyt.canDrawOverlays(), media = nyt.canControlMedia();
+                + "Vista opens the article in the NYT app and sends a Play key. Add articles with Share > Vista in the NYT app.", 14, Color.WHITE));
+        boolean overlay = nyt.canDrawOverlays();
         nytBox.addView(text((overlay ? "✓" : "✗") + " Display over other apps (lets Vista open the NYT app while the phone is locked)", 14, Color.WHITE));
         if (!overlay) nytBox.addView(button("Allow display over other apps", v -> startActivity(
                 new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
-        nytBox.addView(text((media ? "✓" : "✗") + " Notification access (lets Vista press Play in the NYT app)", 14, Color.WHITE));
-        if (!media) nytBox.addView(button("Allow notification access", v -> startActivity(
-                new Intent("android.settings.NOTIFICATION_LISTENER_SETTINGS"))));
         nytBox.addView(button("Test: open the first article in 10 s (lock your phone now)", v -> {
             java.util.List<Nyt.Article> l = nyt.saved();
             if (l.isEmpty()) return;
