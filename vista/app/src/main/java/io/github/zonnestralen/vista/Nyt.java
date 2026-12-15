@@ -4,9 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
-import android.media.AudioManager;
-import android.os.SystemClock;
-import android.view.KeyEvent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -36,9 +33,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * NYT articles for the car: a "Listen later" list (shared from the NYT app or a browser)
- * plus section feeds. Tapping one in Android Auto opens it in the NYT app on the phone
- * and then tries to press Play on the NYT app's player.
+ * NYT articles: the Listen later list (shared from the NYT app or a browser), Most read and topic
+ * lists of articles with read-aloud audio, per-article progress and history, and finding the audio file.
+ * Article pages are fetched plainly and slowly; if the site refuses, searching stops.
  */
 public final class Nyt {
     public static final String NYT_PACKAGE = "com.nytimes.android";
@@ -325,6 +322,11 @@ public final class Nyt {
     private volatile boolean searching = false;
 
     public boolean isSearching() { return searching; }
+    /** True while Most read (not a topic) is being searched. */
+    public boolean isSearchingTop() { return searching && searchingTopic == null; }
+
+    /** True if the article page was read and has no audio file (as opposed to: could not be reached). */
+    public boolean knownNoAudio(String url) { return NONE.equals(audioCache.get(url)); }
 
     /** The last Top 5 found (kept across restarts). Never searches; use searchPopular() for that. */
     public List<Article> top5() {
@@ -358,7 +360,7 @@ public final class Nyt {
 
     private List<Article> doSearch() {
         for (java.util.Map.Entry<String, String> e : audioCache.entrySet()) if (e.getValue().isEmpty()) audioCache.remove(e.getKey());
-        log("Top 10: searching popular articles…");
+        log("Most read: searching…");
         List<Article> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         int checked = 0, blocked = 0, failed = 0, mentions = 0, refusedInARow = 0;
@@ -382,12 +384,10 @@ public final class Nyt {
                     if (audio == null && lastCode == 200 && lastMentionsAudio) mentions++;
                     try { Thread.sleep(4000); } catch (InterruptedException ignored) {} // gentle: one page every few seconds
                 }
-                if (checked <= 3 && !cached) log("  " + a.title + ": HTTP " + lastCode + ", " + (audio != null ? "audio" : "no audio link")
-                        + (lastMentionsAudio && audio == null ? " (page mentions audio)" : "") + "\n      " + a.url);
             }
             if (out.size() >= 10) break;
         }
-        log("Top 10: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
+        log("Most read: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
                 + (blocked > 0 ? ", " + blocked + " refused by the NYT site" + (refusedInARow >= 3 ? " (stopped after 3 refusals in a row)" : "") : "")
                 + (failed > 0 ? ", " + failed + " no connection" : "")
                 + (mentions > 0 ? ", " + mentions + " mention audio without a file link" : ""));
@@ -457,10 +457,8 @@ public final class Nyt {
     }
 
     /**
-     * Opens the article in the NYT app, also when Vista is in the background (needs
-     * "Display over other apps"), then sends a Play button press to the NYT app only.
-     * (Notification access would allow pressing Play directly, but Play Protect blocks
-     * sideloaded apps that ask for it.)
+     * Opens an article without audio in the NYT app. From the car NYT Player is in the background,
+     * which Android only allows with "Display over other apps" (a 1-pixel overlay is shown briefly).
      */
     public void openInNytApp(String url, String title) {
         log("Open: " + title);
@@ -483,7 +481,6 @@ public final class Nyt {
         }
         final View ov = overlay;
         if (ov != null) main.postDelayed(() -> removeOverlay(ov), 3000);
-        main.postDelayed(this::sendPlayKey, 6000);
     }
 
     private View showTinyOverlay() {
@@ -504,30 +501,6 @@ public final class Nyt {
 
     private void removeOverlay(View v) {
         try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeView(v); } catch (Exception ignored) {}
-    }
-
-    /**
-     * Sends a Play button press to the NYT app only (not to whatever app played last,
-     * which was Spotify in the first test). Works if the NYT app listens for media buttons.
-     */
-    private void sendPlayKey() {
-        try {
-            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-            if (am.isMusicActive()) { log("  after 6 s: audio is already playing, no Play press sent"); return; }
-            long t = SystemClock.uptimeMillis();
-            int n = 0;
-            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
-                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON)
-                        .setPackage(NYT_PACKAGE)
-                        .putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(t, t, action, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
-                n = ctx.getPackageManager().queryBroadcastReceivers(i, 0).size();
-                ctx.sendBroadcast(i);
-            }
-            log("  after 6 s: sent Play to the NYT app (" + (n == 0 ? "it has no media button receiver" : n + " receiver") + ")");
-            main.postDelayed(() -> log("  after 10 s: " + (am.isMusicActive() ? "audio is playing" : "still no audio")), 4000);
-        } catch (Exception e) {
-            log("  Play press failed: " + e.getMessage());
-        }
     }
 
     // ---------- Finding the article's own audio file ----------
