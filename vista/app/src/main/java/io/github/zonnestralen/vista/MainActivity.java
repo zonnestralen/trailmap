@@ -131,17 +131,17 @@ public class MainActivity extends Activity implements Vista.Listener {
         Nyt nyt = Nyt.get(this);
         nytBox.removeAllViews();
         nytBox.addView(text("In the car: open Vista in Android Auto, then pick \"NYT: Listen later\" or a section. "
-                + "Vista opens the article in the NYT app and sends it a Play press. Add articles with Share > Vista in the NYT app.", 14, Color.WHITE));
+                + "Vista plays the read-aloud audio itself; if it finds none, it opens the article in the NYT app. Add articles with Share > Vista in the NYT app.", 14, Color.WHITE));
         boolean overlay = nyt.canDrawOverlays();
         nytBox.addView(text((overlay ? "✓" : "✗") + " Display over other apps (lets Vista open the NYT app while the phone is locked)", 14, Color.WHITE));
         if (!overlay) nytBox.addView(button("Allow display over other apps", v -> startActivity(
                 new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
-        nytBox.addView(button("Test: open the first article in 10 s (lock your phone now)", v -> {
+        nytBox.addView(button("Test: look for the audio in the first article", v -> {
             java.util.List<Nyt.Article> l = nyt.saved();
             if (l.isEmpty()) return;
             Nyt.Article a = l.get(0);
-            nyt.log("Test starts in 10 s");
-            new Handler(Looper.getMainLooper()).postDelayed(() -> nyt.openInNytApp(a.url, a.title), 10_000);
+            nyt.log("Test: " + a.title);
+            new Thread(() -> nyt.findAudio(a.url)).start();
         }));
         nytBox.addView(text("Listen later", 17, Color.WHITE));
         for (Nyt.Article a : nyt.saved()) {

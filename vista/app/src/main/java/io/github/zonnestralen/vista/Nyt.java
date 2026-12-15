@@ -22,6 +22,10 @@ import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -242,6 +246,62 @@ public final class Nyt {
             main.postDelayed(() -> log("  after 10 s: " + (am.isMusicActive() ? "audio is playing" : "still no audio")), 4000);
         } catch (Exception e) {
             log("  Play press failed: " + e.getMessage());
+        }
+    }
+
+    // ---------- Finding the article's own audio file ----------
+
+    private static final Pattern AUDIO = Pattern.compile(
+            "https?:(?://|\\\\/\\\\/)[^\"'\\s<>]+?\\.(?:mp3|m4a|aac)(?:\\?[^\"'\\s<>]*)?", Pattern.CASE_INSENSITIVE);
+
+    /** Audio file links in an article page (JSON-escaped slashes are unescaped). Best guess first. */
+    static List<String> audioLinks(String html) {
+        String h = html.replace("\\u002F", "/").replace("\\/", "/");
+        List<String> out = new ArrayList<>();
+        Matcher m = AUDIO.matcher(h);
+        while (m.find()) {
+            String u = m.group().replace("&amp;", "&");
+            if (!out.contains(u)) out.add(u);
+        }
+        // Prefer NYT-hosted narration over ads or podcasts elsewhere.
+        out.sort((x, y) -> Integer.compare(rank(x), rank(y)));
+        return out;
+    }
+
+    private static int rank(String u) {
+        String l = u.toLowerCase(Locale.US);
+        if (l.contains("nyt.com") || l.contains("nytimes.com")) return l.contains("audio") || l.contains("narrat") ? 0 : 1;
+        return 2;
+    }
+
+    /** Blocking. Downloads the article page and returns its audio file, or null. Logs what it saw. */
+    public String findAudio(String url) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(15_000);
+            c.setReadTimeout(20_000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
+            c.setRequestProperty("Accept", "text/html");
+            int code = c.getResponseCode();
+            byte[] body;
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while (in != null && (n = in.read(buf)) > 0 && bo.size() < 6_000_000) bo.write(buf, 0, n);
+                body = bo.toByteArray();
+            }
+            String html = new String(body, "UTF-8");
+            List<String> links = audioLinks(html);
+            log("  article page: HTTP " + code + ", " + (body.length / 1024) + " KB, "
+                    + links.size() + " audio link" + (links.size() == 1 ? "" : "s")
+                    + (html.contains("\"audio") || html.contains("Listen to") ? ", page mentions audio" : ""));
+            for (int i = 0; i < Math.min(3, links.size()); i++) log("    " + links.get(i));
+            return links.isEmpty() ? null : links.get(0);
+        } catch (Exception e) {
+            log("  article page failed: " + e.getClass().getSimpleName() + " " + e.getMessage());
+            return null;
         }
     }
 
