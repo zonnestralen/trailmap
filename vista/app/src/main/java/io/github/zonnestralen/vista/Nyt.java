@@ -173,8 +173,7 @@ public final class Nyt {
 
     /**
      * Opens the article in the NYT app, also when Vista is in the background (needs
-     * "Display over other apps"), then sends a Play key, which Android passes to the
-     * app that played audio last (the NYT app, once it has played something).
+     * "Display over other apps"), then sends a Play button press to the NYT app only.
      * (Notification access would allow pressing Play directly, but Play Protect blocks
      * sideloaded apps that ask for it.)
      */
@@ -222,18 +221,27 @@ public final class Nyt {
         try { ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeView(v); } catch (Exception ignored) {}
     }
 
+    /**
+     * Sends a Play button press to the NYT app only (not to whatever app played last,
+     * which was Spotify in the first test). Works if the NYT app listens for media buttons.
+     */
     private void sendPlayKey() {
         try {
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-            boolean before = am.isMusicActive();
-            if (before) { log("  after 6 s: audio is already playing, no Play key needed"); return; }
+            if (am.isMusicActive()) { log("  after 6 s: audio is already playing, no Play press sent"); return; }
             long t = SystemClock.uptimeMillis();
-            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
-            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
-            log("  after 6 s: sent a Play key");
-            main.postDelayed(() -> log("  after 9 s: " + (am.isMusicActive() ? "audio is playing" : "still no audio")), 3000);
+            int n = 0;
+            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON)
+                        .setPackage(NYT_PACKAGE)
+                        .putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(t, t, action, KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+                n = ctx.getPackageManager().queryBroadcastReceivers(i, 0).size();
+                ctx.sendBroadcast(i);
+            }
+            log("  after 6 s: sent Play to the NYT app (" + (n == 0 ? "it has no media button receiver" : n + " receiver") + ")");
+            main.postDelayed(() -> log("  after 10 s: " + (am.isMusicActive() ? "audio is playing" : "still no audio")), 4000);
         } catch (Exception e) {
-            log("  Play key failed: " + e.getMessage());
+            log("  Play press failed: " + e.getMessage());
         }
     }
 
