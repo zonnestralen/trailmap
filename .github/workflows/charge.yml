@@ -1,0 +1,112 @@
+name: Build Charge Planner APK
+
+# Charge Planner: multi-night EV charge planner (BYD Seal, Zonneplan dynamic prices).
+# Push to main -> signed APK released as tag charge-N, plus the fixed link
+# releases/download/charge/ChargePlanner.apk. Push to a claude/** branch -> build check only.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'charge/**'
+      - '.github/workflows/charge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: charge
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Collect web files
+        run: |
+          mkdir -p www
+          cp index.html icon-192.png www/
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
+
+      - name: Install Capacitor
+        run: |
+          npm init -y >/dev/null
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Create Android project
+        run: |
+          npx cap add android
+          python3 android-build/patch_manifest.py android/app/src/main/AndroidManifest.xml
+          D=android/app/src/main/java/io/github/zonnestralen/charge
+          cp android-build/java/*.java $D/
+          cp -r android-build/res/* android/app/src/main/res/
+          npx cap sync android
+
+      - name: Build APK signed with the private key
+        env:
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
+        run: |
+          if [ -z "$KEYSTORE_PASSPHRASE" ]; then echo "::error::Secret KEYSTORE_PASSPHRASE is missing - refusing to build"; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in ../android-build/release.keystore.enc -out "$RUNNER_TEMP/k.keystore" -pass env:KEYSTORE_PASSPHRASE
+          export TM_KEYSTORE="$RUNNER_TEMP/k.keystore"
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  own {
+                      storeFile file(System.getenv("TM_KEYSTORE"))
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+              buildTypes {
+                  debug { signingConfig signingConfigs.own }
+              }
+          }
+          GRADLE
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../ChargePlanner.apk
+          cd ..
+          keytool -printcert -jarfile ChargePlanner.apk | grep SHA256: | head -1 | tr -d ' \t' | grep -q "SHA256:7E:F2:30:2D:92:B8:57:E9:2D:6E:B5:3B:7D:69:96:BF:33:71:9B:39:35:00:FB:73:E4:DF:D9:F1:E0:C9:04:67" || { echo "::error::APK is not signed with the private key"; exit 1; }
+          rm -f "$RUNNER_TEMP/k.keystore"
+
+      - name: Keep the APK of a branch build
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChargePlanner-apk
+          path: charge/ChargePlanner.apk
+
+      - name: Publish as release (not 'latest', so TrailMap's update check is unaffected)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: charge-${{ github.run_number }}
+          name: Charge Planner build ${{ github.run_number }}
+          body: "Install ChargePlanner.apk on your Android phone: picks the cheapest nights to charge the car over the coming days (prices: jeroen.nl forecast)."
+          files: charge/ChargePlanner.apk
+          make_latest: false
+
+      - name: Also publish under a fixed link (releases/download/charge/ChargePlanner.apk)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: charge
+          name: Charge Planner (always the newest build)
+          body: "Fixed download link for the newest Charge Planner build: https://github.com/zonnestralen/trailmap/releases/download/charge/ChargePlanner.apk"
+          files: charge/ChargePlanner.apk
+          overwrite_files: true
+          make_latest: false
