@@ -141,24 +141,49 @@ public final class Nyt {
     private long top5Time;
 
     /** Blocking. The five most viewed NYT articles that have read-aloud audio (refreshed hourly). */
-    public synchronized List<Article> popularWithAudio() {
-        if (top5 != null && System.currentTimeMillis() - top5Time < 3600_000) return top5;
+    public List<Article> popularWithAudio() { return popularWithAudio(false); }
+
+    /**
+     * Blocking. The five most read NYT articles that have read-aloud audio (cached for an hour).
+     * force = search again now. Checks pages slowly, so the NYT site does not block the phone.
+     */
+    public synchronized List<Article> popularWithAudio(boolean force) {
+        if (!force && top5 != null && System.currentTimeMillis() - top5Time < (top5.isEmpty() ? 600_000 : 3600_000)) return top5;
+        if (force) for (java.util.Map.Entry<String, String> e : audioCache.entrySet()) if (e.getValue().isEmpty()) audioCache.remove(e.getKey());
+        log("Top 5: searching popular articles…");
         List<Article> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
-        int checked = 0;
+        int checked = 0, blocked = 0, failed = 0, mentions = 0;
+        java.util.Map<Integer, Integer> codes = new java.util.TreeMap<>();
         for (String feed : POPULAR) {
             List<Article> items;
-            try { items = parseRss(Vista.download(feed, 3_000_000)); } catch (Exception e) { continue; }
+            try { items = parseRss(Vista.download(feed, 3_000_000)); }
+            catch (Exception e) { log("  feed failed: " + feed.replaceFirst(".*/", "") + " " + e.getMessage()); continue; }
             for (Article a : items) {
                 if (out.size() >= 5 || checked >= 30) break;
                 if (!seen.add(a.url)) continue;
                 checked++;
-                if (findAudio(a.url, false) != null) out.add(new Article(a.title, a.url, "Popular"));
+                boolean cached = audioCache.containsKey(a.url);
+                String audio = findAudio(a.url, false);
+                if (audio != null) out.add(new Article(a.title, a.url, "Popular"));
+                if (!cached) {
+                    if (lastCode == 0) failed++;
+                    else if (lastCode != 200) blocked++;
+                    codes.merge(lastCode, 1, Integer::sum);
+                    if (audio == null && lastCode == 200 && lastMentionsAudio) mentions++;
+                    try { Thread.sleep(1200); } catch (InterruptedException ignored) {}
+                }
+                if (checked <= 3 && !cached) log("  " + a.title + ": HTTP " + lastCode + ", " + (audio != null ? "audio" : "no audio link")
+                        + (lastMentionsAudio && audio == null ? " (page mentions audio)" : ""));
             }
             if (out.size() >= 5) break;
         }
-        log("Top 5: checked " + checked + " popular articles, " + out.size() + " with audio");
-        if (!out.isEmpty()) { top5 = out; top5Time = System.currentTimeMillis(); }
+        log("Top 5: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
+                + (blocked > 0 ? ", " + blocked + " refused by the NYT site" : "")
+                + (failed > 0 ? ", " + failed + " no connection" : "")
+                + (mentions > 0 ? ", " + mentions + " mention audio without a file link" : ""));
+        top5 = out;
+        top5Time = System.currentTimeMillis();
         return out;
     }
 
@@ -316,7 +341,17 @@ public final class Nyt {
     private final java.util.Map<String, String> audioCache = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String NONE = "";
 
+    private volatile int lastCode;              // HTTP status of the last page check (0 = no connection)
+    private volatile boolean lastMentionsAudio; // the page talks about audio
+
+    static {
+        // Keep cookies between page checks, like a browser; sites often refuse cookie-less repeat visits.
+        if (java.net.CookieHandler.getDefault() == null) java.net.CookieHandler.setDefault(new java.net.CookieManager());
+    }
+
     public String findAudio(String url, boolean verbose) {
+        lastCode = 0;
+        lastMentionsAudio = false;
         String cached = audioCache.get(url);
         if (cached != null) {
             if (verbose) log(cached.isEmpty() ? "  (checked before: no audio)" : "  audio (found before): " + cached);
@@ -328,7 +363,8 @@ public final class Nyt {
             c.setReadTimeout(20_000);
             c.setInstanceFollowRedirects(true);
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
-            c.setRequestProperty("Accept", "text/html");
+            c.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+            c.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
             int code = c.getResponseCode();
             byte[] body;
             try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
@@ -340,11 +376,13 @@ public final class Nyt {
             }
             String html = new String(body, "UTF-8");
             List<String> links = audioLinks(html);
+            lastCode = code;
+            lastMentionsAudio = html.contains("\"audio") || html.contains("Listen to") || html.contains("listen to this article");
             if (code == 200) audioCache.put(url, links.isEmpty() ? NONE : links.get(0));
             if (!verbose) return links.isEmpty() ? null : links.get(0);
             log("  article page: HTTP " + code + ", " + (body.length / 1024) + " KB, "
                     + links.size() + " audio link" + (links.size() == 1 ? "" : "s")
-                    + (html.contains("\"audio") || html.contains("Listen to") ? ", page mentions audio" : ""));
+                    + (lastMentionsAudio ? ", page mentions audio" : ""));
             for (int i = 0; i < Math.min(3, links.size()); i++) log("    " + links.get(i));
             return links.isEmpty() ? null : links.get(0);
         } catch (Exception e) {
