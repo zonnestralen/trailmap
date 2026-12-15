@@ -300,14 +300,20 @@ public class MainActivity extends Activity implements Vista.Listener {
     /** Opens the Claude app (or the share sheet) with the article, to talk about it. */
     private void discuss(String title, String url) {
         String[] about = nyt.about(url);
-        StringBuilder b = new StringBuilder("Let's discuss this New York Times article");
+        StringBuilder b = new StringBuilder("\u201C").append(title).append("\u201D\n\n");
+        b.append("Let's discuss this New York Times article");
         b.append(nyt.heard(url) || nyt.position(url) > 60_000 ? " that I listened to.\n\n" : ".\n\n");
-        b.append("Title: ").append(title).append('\n');
         if (about != null && !about[0].isEmpty()) b.append("By: ").append(about[0]).append('\n');
         b.append("Link: ").append(url).append('\n');
         if (about != null && !about[1].isEmpty()) b.append("Summary: ").append(about[1]).append('\n');
         b.append("\nIf you can't open the link, work from the title and summary and tell me so. "
                 + "Start with a short take on the main argument, then ask what I thought of it.");
+        // Also on the clipboard: if Claude shows an older text, paste this one instead.
+        try {
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Discuss", b.toString()));
+        } catch (Exception ignored) {}
+        android.widget.Toast.makeText(this, "Opening Claude with: " + title + "\n(also copied, to paste if needed)", android.widget.Toast.LENGTH_LONG).show();
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, b.toString());
         try {
@@ -315,7 +321,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             // brings back its earlier screen with the first article's text.
             startActivity(new Intent(send).setPackage("com.anthropic.claude")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-            nyt.log("Discuss: " + title + "  " + url);
+            nyt.log("Discuss: " + title + "  " + url + (about != null ? "  (by " + about[0] + ")" : "  (no summary)"));
         } catch (Exception e) { // Claude app not installed (or it doesn't take shares): let Android ask
             startActivity(Intent.createChooser(send, "Discuss with"));
         }
@@ -507,8 +513,10 @@ public class MainActivity extends Activity implements Vista.Listener {
         List<Nyt.Article> saved = nyt.saved();
         int onPhone = 0;
         for (Nyt.Article a : saved) if (Offline.local(this, a.url) != null) onPhone++;
-        LinearLayout later = card("Listen later", saved.isEmpty() ? null : saved.size() + (saved.size() == 1 ? " article" : " articles")
-                + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one", null);
+        LinearLayout later = card("Listen later", nyt.isRefreshing() ? "Refreshing titles and summaries…"
+                : saved.isEmpty() ? null : saved.size() + (saved.size() == 1 ? " article" : " articles")
+                + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one",
+                saved.isEmpty() ? null : small(nyt.isRefreshing() ? "Refreshing…" : "Refresh", false, busy ? null : v -> refreshSaved()));
         if (saved.isEmpty()) later.addView(note("Empty. In the NYT app, tap Share › NYT Player on an article, or use + Later below."));
         else if (onPhone < saved.size()) later.addView(note("Audio is saved on your phone over wifi, so tunnels don't interrupt."));
         for (Nyt.Article a : saved) {
@@ -698,6 +706,12 @@ public class MainActivity extends Activity implements Vista.Listener {
                     nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, null)));
         }
         box.addView(sc);
+    }
+
+    private void refreshSaved() {
+        if (nyt.isSearching()) return;
+        new Thread(() -> { nyt.refreshSaved(); main.post(this::refreshPanel); }).start();
+        main.postDelayed(this::refreshPanel, 250);
     }
 
     private void searchAuthors() {
