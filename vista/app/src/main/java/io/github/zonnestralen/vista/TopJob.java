@@ -91,7 +91,9 @@ public class TopJob extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters p) {
-        return true; // try again later (e.g. wifi lost)
+        // Android stops jobs after about 10 minutes. The daily search can take longer; its thread
+        // carries on as far as it can and then schedules the next day itself, so no retry here.
+        return p.getJobId() != DAILY;
     }
 
     // ---------- Sunday digest ----------

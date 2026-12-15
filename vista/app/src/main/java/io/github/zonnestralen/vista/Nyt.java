@@ -241,6 +241,7 @@ public final class Nyt {
         try {
             for (Article x : saved()) a.put(new JSONObject().put("t", x.url.equals(url) ? title : x.title).put("u", x.url));
         } catch (Exception ignored) {}
+        savedCache = null;
         prefs.edit().putString("saved", a.toString()).apply();
     }
 
@@ -522,7 +523,10 @@ public final class Nyt {
         return s.isEmpty() ? url : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
+    private List<Article> savedCache; // parsed Listen later list; cleared on every change
+
     public synchronized List<Article> saved() {
+        if (savedCache != null) return new ArrayList<>(savedCache);
         List<Article> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs.getString("saved", "[]"));
@@ -531,7 +535,8 @@ public final class Nyt {
                 out.add(new Article(o.optString("t"), o.optString("u"), "Saved"));
             }
         } catch (Exception ignored) {}
-        return out;
+        savedCache = out;
+        return new ArrayList<>(out);
     }
 
     public synchronized boolean add(String url, String title) {
@@ -543,6 +548,7 @@ public final class Nyt {
             a.put(new JSONObject().put("t", t).put("u", url));
             for (Article x : list) if (!x.url.equals(url) && a.length() < 30) a.put(new JSONObject().put("t", x.title).put("u", x.url));
         } catch (Exception ignored) {}
+        savedCache = null;
         prefs.edit().putString("saved", a.toString()).apply();
         keepAbout(url);
         Offline.schedule(ctx);
@@ -554,6 +560,7 @@ public final class Nyt {
         try {
             for (Article x : saved()) if (!x.url.equals(url)) a.put(new JSONObject().put("t", x.title).put("u", x.url));
         } catch (Exception ignored) {}
+        savedCache = null;
         prefs.edit().putString("saved", a.toString()).apply();
         Offline.delete(ctx, url);
     }
@@ -668,7 +675,7 @@ public final class Nyt {
     public boolean knownNoAudio(String url) { return NONE.equals(audioCache.get(url)); }
 
     /** The last Top 5 found (kept across restarts). Never searches; use searchPopular() for that. */
-    public List<Article> top5() {
+    public synchronized List<Article> top5() {
         if (top5 == null) {
             top5 = new ArrayList<>();
             try {

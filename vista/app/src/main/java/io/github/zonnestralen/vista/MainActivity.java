@@ -217,6 +217,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(16), dp(10), dp(16), dp(10));
         t.setMinWidth(dp(48));
+        t.setMinHeight(dp(44)); // comfortable to hit, also while the car is moving
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(20));
         g.setColor(primary ? ACCENT : Color.argb(70, 255, 255, 255));
@@ -233,6 +234,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         TextView t = chip(label, primary, l);
         t.setTextSize(13);
         t.setPadding(dp(12), dp(8), dp(12), dp(8));
+        t.setMinHeight(dp(40));
         return t;
     }
 
@@ -313,16 +315,32 @@ public class MainActivity extends Activity implements Vista.Listener {
             ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                     .setPrimaryClip(android.content.ClipData.newPlainText("Discuss", b.toString()));
         } catch (Exception ignored) {}
-        android.widget.Toast.makeText(this, "Opening Claude with: " + title + "\n(also copied, to paste if needed)", android.widget.Toast.LENGTH_LONG).show();
-        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, b.toString());
-        try {
-            // A fresh Claude window each time: if Claude was already open it otherwise
-            // brings back its earlier screen with the first article's text.
-            startActivity(new Intent(send).setPackage("com.anthropic.claude")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-            nyt.log("Discuss: " + title + "  " + url + (about != null ? "  (by " + about[0] + ")" : "  (no summary)"));
-        } catch (Exception e) { // Claude app not installed (or it doesn't take shares): let Android ask
+        nyt.log("Discuss: " + title + "  " + url + (about != null ? "  (by " + about[0] + ")" : "  (no summary)"));
+        final String text = b.toString();
+        SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
+        if (!p.getBoolean("discussExplained", false)) {
+            // The Claude app adds shared text to the chat that is already open, so every article
+            // ended up in the same chat. A copied text in a new chat is reliable.
+            new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Discuss with Claude")
+                    .setMessage("The article details are copied.\n\nIn Claude, tap New chat, then long-press the message box and Paste.")
+                    .setPositiveButton("Open Claude", (dl, w) -> { p.edit().putBoolean("discussExplained", true).apply(); openClaude(text, title); })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } else {
+            openClaude(text, title);
+        }
+    }
+
+    /** Opens the Claude app itself (not its share screen); the text is on the clipboard. */
+    private void openClaude(String text, String title) {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.anthropic.claude");
+        if (launch != null) {
+            android.widget.Toast.makeText(this, "Copied: " + title + "\nNew chat › Paste", android.widget.Toast.LENGTH_LONG).show();
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else { // no Claude app: let Android offer the apps that take text
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(send, "Discuss with"));
         }
     }
@@ -547,6 +565,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             LinearLayout tr = articleRow((open ? "▾  " : "▸  ") + "Most read", sub, false,
                     small(searchingThis ? "Searching…" : "Search", false, busy ? null : v -> { openTopic = "top"; search(null, true); }));
             tr.setOnClickListener(v -> { openTopic = open ? null : "top"; refreshPanel(); });
+            tr.setContentDescription((open ? "Close " : "Open ") + "Most read, " + sub);
             tc.addView(tr);
             topCardView = tr;
             if (open) {
@@ -569,6 +588,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             LinearLayout tr = articleRow((open ? "▾  " : "▸  ") + tp[1], sub, false,
                     small(searchingThis ? "Searching…" : "Search", false, busy ? null : v -> search(key, false)));
             tr.setOnClickListener(v -> { openTopic = open ? null : key; refreshPanel(); });
+            tr.setContentDescription((open ? "Close " : "Open ") + tp[1] + ", " + sub);
             tc.addView(tr);
             if (open) {
                 if (list.isEmpty() && !searchingThis) tc.addView(note("Nothing yet. Tap Search."));
