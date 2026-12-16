@@ -124,6 +124,59 @@ details.help summary{cursor:pointer;opacity:.85;min-height:32px}
 details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-bottom.leaflet-left{bottom:calc(env(safe-area-inset-bottom) + 70px)}
+/* ---------- visual refresh (v1.4): glass controls, calmer panels, one type scale ---------- */
+:root{--glass:rgba(18,28,23,.9);--line:rgba(255,255,255,.09);--card:rgba(255,255,255,.055);--muted:rgba(255,255,255,.62);--accent-soft:rgba(255,122,26,.17);--accent-ink:#ffd6b8;--sheet:#141d19}
+body{-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+.fab{width:50px;height:50px;border-radius:16px;background:var(--glass);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:transform .12s ease,background .2s ease}
+.fab svg{width:24px;height:24px}
+.fab:active{transform:scale(.93)}
+#btnLocate{border-radius:50%;width:54px;height:54px}
+#btnLocate.on{background:var(--accent);border-color:transparent;color:#1a1006}
+#btnLocate.follow{background:#2a7de1;border-color:transparent}
+#btnTracks.rec,#btnHr.on{background:var(--rec);border-color:transparent}
+#status,#gps,#hrPill{background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.22)}
+#status{border-radius:999px;padding:7px 14px 7px 12px}
+#gps{border-radius:14px;padding:8px 14px;font-size:12.5px}
+#gps .fl{color:var(--accent-ink);font-size:13px}
+.sheet,#planBar{left:0;right:0;margin:0 auto;max-width:620px;background:linear-gradient(180deg,#1b2621 0,var(--sheet) 120px);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;box-shadow:0 -10px 34px rgba(0,0,0,.45)}
+.sheetTop{top:-18px}
+.sheet{padding-top:18px;transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.sheet h2{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);opacity:1;margin:22px 4px 10px}
+.sheetTop + h2{font-size:20px;letter-spacing:-.01em;text-transform:none;color:#fff;margin:2px 48px 14px 4px}
+#selBox h2{font-size:17px;text-transform:none;letter-spacing:0;color:#fff}
+.sheetX{background:rgba(255,255,255,.08);border:1px solid var(--line)}
+#scrim{background:rgba(5,12,9,.38)}
+.btn{border-radius:12px;background:linear-gradient(180deg,#ff8a34,#f26a10);box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 2px 8px rgba(242,106,16,.25);transition:transform .1s ease,filter .15s ease}
+.btn:active{transform:scale(.97);filter:brightness(.95)}
+.btn.ghost{background:rgba(255,255,255,.07);border:1px solid var(--line);box-shadow:none}
+.btn.red{background:linear-gradient(180deg,#ef5a5f,#d63c42);box-shadow:0 2px 8px rgba(229,72,77,.25)}
+.btn.del{background:rgba(229,72,77,.12);border:1px solid rgba(229,72,77,.3);box-shadow:none}
+.btn:disabled{opacity:.38;box-shadow:none;transform:none}
+.chip{background:rgba(255,255,255,.06);border:1px solid transparent;font-weight:600;font-size:14px;transition:background .15s ease}
+.chip.sel{background:var(--accent-soft);border-color:rgba(255,122,26,.7);color:var(--accent-ink)}
+.opt{border-radius:14px;border:1px solid var(--line);background:var(--card);transition:background .15s ease,border-color .15s ease}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent) inset}
+.opt small{color:var(--muted);opacity:1}
+input[type=text],input[type=search],input[type=number],select{border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:#fff}
+input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.note{color:var(--muted);opacity:1}
+.stats{gap:8px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px;min-width:0}
+.stats b{font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.stats small{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);opacity:1}
+#selBox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 6px 8px}
+#recBox{border:1px solid rgba(229,72,77,.25);border-radius:16px}
+#recBox.idle{border:0}
+.item{border-top:1px solid var(--line);padding:12px 4px}
+.item small{color:var(--muted);opacity:1}
+.item.on b{color:var(--accent-ink)}
+.bar{height:8px;background:rgba(255,255,255,.09)}
+.bar i{background:linear-gradient(90deg,#ff9a4d,var(--accent))}
+.mrow i{background:linear-gradient(90deg,#ff9a4d,var(--accent));border-radius:4px}
+#toast{border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#updBox,#safeBox{border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.leaflet-control-scale-line{background:rgba(255,255,255,.75);border-color:#3d4a44;border-radius:0 0 4px 4px;font-weight:600}
+.leaflet-control-attribution{background:rgba(255,255,255,.7)!important;border-radius:8px 0 0 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -283,7 +336,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.3.1';
+const VERSION = 'v1.4';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1137,8 +1190,8 @@ function drawProfile(){
   const span = Math.max(hi - lo, 20), L0 = 38, B = 16;
   const X = v => L0 + v / d * (W - L0 - 4), Y = v => 6 + (1 - (v - lo) / span) * (H - B - 10);
   g.beginPath(); g.moveTo(X(0), H - B); pts.forEach(p => g.lineTo(X(p[0]), Y(p[1]))); g.lineTo(X(d), H - B); g.closePath();
-  g.fillStyle = 'rgba(255,122,26,.25)'; g.fill();
-  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = '#ff7a1a'; g.lineWidth = 2; g.stroke();
+  const grad = g.createLinearGradient(0, 6, 0, H - B); grad.addColorStop(0, 'rgba(255,122,26,.42)'); grad.addColorStop(1, 'rgba(255,122,26,.04)'); g.fillStyle = grad; g.fill();
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = '#ff7a1a'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '11px system-ui';
   g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.fillText(km(d), W - 50, H - 3);
   if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke(); }
