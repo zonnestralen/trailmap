@@ -88,6 +88,7 @@ public class ChargeAlert extends BroadcastReceiver {
         PendingIntent pBat = PendingIntent.getActivity(c, 11, bat, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_charge_notif)
+                .setColor(0xFF1764C4)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))

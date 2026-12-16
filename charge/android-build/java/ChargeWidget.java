@@ -37,7 +37,7 @@ public class ChargeWidget extends AppWidgetProvider {
         else v.setTextViewText(R.id.w_pct, "–%");
         if (a != null) {
             v.setTextViewText(R.id.w_title, a.optString("title"));
-            v.setTextColor(R.id.w_title, a.optBoolean("charge") ? 0xFF5BD08A : 0xFFF2F2F2);
+            v.setTextColor(R.id.w_title, a.optBoolean("charge") ? 0xFF5AA9FF : 0xFFF2F2F2);
             String t = a.optString("short", a.optString("text"));
             if (bat != null && bat.optBoolean("unset")) t = "Tap to enter your battery %";
             else if ("close".equals(s.optString("confidence"))) t += " · close call";

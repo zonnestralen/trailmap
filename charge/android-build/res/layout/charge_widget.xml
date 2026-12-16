@@ -36,7 +36,7 @@
         android:layout_height="wrap_content"
         android:paddingTop="2dp"
         android:text="Open the app to set up"
-        android:textColor="#A8ADB4"
+        android:textColor="#A9BBD8"
         android:textSize="12sp"
         android:maxLines="3" />
 
@@ -46,7 +46,7 @@
         android:layout_height="wrap_content"
         android:paddingTop="4dp"
         android:text=""
-        android:textColor="#7A7F86"
+        android:textColor="#7F93B5"
         android:textSize="11sp"
         android:maxLines="1" />
 </LinearLayout>
