@@ -160,8 +160,8 @@ label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16
 .sec{font-size:13px;font-weight:800;font-stretch:112%;text-transform:uppercase;letter-spacing:.06em;color:var(--ink);margin:26px 0 -4px;padding-top:16px;border-top:1px solid var(--hair)}
 #frm>.sec:first-child{margin-top:8px;border-top:0;padding-top:0}
 dialog h1:focus{outline:none}
-.bar{position:sticky;bottom:-22px;margin:18px -18px -22px;padding:10px 18px 18px;background:var(--bg);border-top:1px solid var(--hair)}
-.bar .acts{margin-top:6px}
+.sbar{position:sticky;bottom:-22px;margin:18px -18px -22px;padding:10px 18px 18px;background:var(--bg);border-top:1px solid var(--hair)}
+.sbar .acts{margin-top:6px}
 #setMsg:empty{display:none}
 .chk input{width:22px;height:22px;accent-color:var(--red)}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -197,7 +197,7 @@ dialog h1:focus{outline:none}
     <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
     <div id="updResult" class="hint"></div>
     <details class="hint" style="margin-top:10px"><summary>Last route check</summary><pre id="diag" style="white-space:pre-wrap;font-size:12px;margin:6px 0 0"></pre></details>
-    <div class="bar"><div id="setMsg" role="status"></div><div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>
+    <div class="sbar"><div id="setMsg" role="status"></div><div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>
   </form>
 </dialog>
 </main>
