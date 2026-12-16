@@ -47,7 +47,9 @@ import java.util.regex.Pattern;
  */
 public class MainActivity extends Activity implements Vista.Listener {
     private static final String RELEASES = "https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=40";
-    private static final int CARD = Color.rgb(30, 32, 36);
+    private static final int CARD = Color.rgb(28, 29, 33);
+    private static final int CARD_EDGE = Color.argb(26, 255, 255, 255);
+    private static final Typeface SERIF_BOLD = Typeface.create(Typeface.SERIF, Typeface.BOLD);
     private static final int PANEL = Color.argb(242, 16, 17, 20);
     private static final int ACCENT = Color.rgb(74, 144, 226);
     private static final int MUTED = Color.rgb(160, 166, 175);
@@ -118,8 +120,9 @@ public class MainActivity extends Activity implements Vista.Listener {
         LinearLayout bar = row();
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView name = text("NYT Player", 22, Color.WHITE);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView name = text("NYT Player", 24, Color.WHITE);
+        name.setTypeface(SERIF_BOLD);
+        name.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
         titleCol.addView(name);
         titleCol.addView(text("build " + BuildConfig.BUILD_NUMBER, 12, MUTED));
         bar.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
@@ -219,9 +222,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         t.setMinWidth(dp(48));
         t.setMinHeight(dp(44)); // comfortable to hit, also while the car is moving
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(20));
-        g.setColor(primary ? ACCENT : Color.argb(70, 255, 255, 255));
+        g.setCornerRadius(dp(22));
+        if (primary) g.setColor(ACCENT);
+        else { g.setColor(Color.argb(22, 255, 255, 255)); g.setStroke(Math.max(1, dp(1)), Color.argb(70, 255, 255, 255)); }
         t.setBackground(g);
+        if (primary) t.setTypeface(Typeface.DEFAULT_BOLD);
         if (l != null) t.setOnClickListener(l); else t.setAlpha(0.45f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.setMarginStart(dp(8));
@@ -244,18 +249,20 @@ public class MainActivity extends Activity implements Vista.Listener {
         c.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
-        g.setCornerRadius(dp(14));
+        g.setCornerRadius(dp(16));
+        g.setStroke(Math.max(1, dp(1) / 2), CARD_EDGE);
         c.setBackground(g);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(12);
         c.setLayoutParams(lp);
         LinearLayout h = row();
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(title, 16, Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView t = text(title, 19, Color.WHITE);
+        t.setTypeface(SERIF_BOLD); // newspaper-style section heading
         col.addView(t);
-        if (subtitle != null && !subtitle.isEmpty()) col.addView(text(subtitle, 12, MUTED));
+        if (subtitle != null && !subtitle.isEmpty()) { TextView st = text(subtitle, 12, MUTED); st.setPadding(0, dp(2), 0, 0); col.addView(st); }
         h.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         if (right != null) h.addView(right);
         c.addView(h);
@@ -284,7 +291,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         r.setPadding(0, dp(10), 0, dp(4));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(title, 14, Color.WHITE); // full title, wrapped over as many lines as it needs
+        TextView t = text(title, 15, Color.WHITE); // full title, wrapped over as many lines as it needs
+        t.setLineSpacing(0, 1.08f);
         col.addView(t);
         if (sub != null && !sub.isEmpty()) col.addView(text(sub, 12, MUTED));
         if (dim) col.setAlpha(0.5f);
@@ -457,8 +465,15 @@ public class MainActivity extends Activity implements Vista.Listener {
         boolean error = st == PlaybackState.STATE_ERROR;
 
         LinearLayout c = card("Now playing", null, null);
-        TextView t = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 15, Color.WHITE);
-        t.setPadding(0, dp(4), 0, 0);
+        GradientDrawable ng = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(28, 52, 82), Color.rgb(24, 26, 31)});
+        ng.setCornerRadius(dp(16));
+        ng.setStroke(Math.max(1, dp(1) / 2), Color.argb(60, 74, 144, 226));
+        c.setBackground(ng);
+        TextView t = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 18, Color.WHITE);
+        t.setTypeface(Typeface.SERIF);
+        t.setLineSpacing(0, 1.1f);
+        t.setPadding(0, dp(6), 0, 0);
         c.addView(t);
         String line = loading ? "Loading…" : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
         if (error && controller.getPlaybackState().getErrorMessage() != null) line = controller.getPlaybackState().getErrorMessage().toString();
@@ -768,8 +783,8 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     private void buildSettings() {
         box.removeAllViews();
-        TextView h = text("Settings", 20, Color.WHITE);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView h = text("Settings", 24, Color.WHITE);
+        h.setTypeface(SERIF_BOLD);
         h.setPadding(0, dp(8), 0, 0);
         box.addView(h);
 
