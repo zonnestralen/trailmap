@@ -96,7 +96,11 @@ public class SpitsAlert extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String act = i.getAction();
-        if (!ACTION.equals(act)) { schedule(c); return; } // boot, app update
+        if (!ACTION.equals(act)) { // boot, app update: alarms are gone, set them again (alert and widget timer)
+            schedule(c);
+            if (SpitsWidget.hasWidgets(c)) SpitsWidget.schedule(c);
+            return;
+        }
         schedule(c);
         JSONObject a = cfg(c);
         if (a == null || !a.optBoolean("on") || !inWindow(a, Calendar.getInstance())) return;

@@ -67,7 +67,6 @@ header .hbtn{display:flex;gap:8px}
 #use.warn{color:var(--amber)}#use.bad{color:var(--red)}
 #stamp{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px 0;color:var(--mute);font-size:13px}
 #refresh{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
-#refreshOld{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 #refresh:disabled svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #delay.empty{font-size:clamp(56px,16vw,84px);color:var(--mute);opacity:.5}
@@ -77,10 +76,10 @@ header .hbtn{display:flex;gap:8px}
 #msg button{margin-top:10px;min-height:40px}
 #msg{padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--red);border-radius:12px;margin-top:12px;display:none;font-size:15px}
 </style>
-<section id="hero" class="card" aria-live="polite">
+<section id="hero" class="card" aria-labelledby="routeLab">
   <div class="lab"><span id="routeLab">Leiderdorp → work</span><span id="via"></span></div>
   <div class="big" id="delay">–</div>
-  <div id="verdict">Loading…</div>
+  <div id="verdict" role="status">Loading…</div>
   <div id="extra"></div>
   <div id="tip"></div>
   <button id="nav" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z"/></svg><span id="navTxt">Navigate</span></button>
@@ -117,9 +116,9 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 .chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}
 #via{color:var(--ink)}
 .col .g{font-size:10px;line-height:1.15;text-align:center;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:-3px;overflow:hidden;max-width:100%}
-#laterBox{padding:16px 12px 12px}
+#laterBox{padding:16px 12px 12px;cursor:pointer}
 .cols{display:grid;grid-template-columns:repeat(var(--n,9),minmax(0,1fr));gap:2px;align-items:end}
-.col{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-width:0}
+.col{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-width:0;border:0;background:none;padding:0;min-height:0;border-radius:4px;font-weight:inherit}
 .col .bar{position:relative}
 .col .bar i.wait{background:var(--track);animation:pulse 1.2s ease-in-out infinite}.col .bar i.gone{background:transparent;border:1px dashed var(--hair)}
 @keyframes pulse{50%{opacity:.4}}
@@ -142,7 +141,7 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 <div id="jams" class="card"><div class="none">–</div></div>
 <h2>Leave later?</h2>
 <div id="laterBox" class="card"><div id="later" class="cols"></div></div>
-<div id="laterNote"></div>
+<div id="laterNote" aria-live="polite"></div>
 </div>
 <footer>Traffic data: TomTom · Long-press your home screen to add the SpitsTracker widget</footer>
 
@@ -227,8 +226,10 @@ const dist=(a,b)=>{const R=6371e3,r=Math.PI/180,dl=(b.latitude-a.latitude)*r,dn=
 const short=n=>String(n||'').split(',')[0];
 
 function dir(){return S.dir||(new Date().getHours()<12?'work':'home')}
-function setDir(d){S.dir=d;store.set(S);paintDir();load()}
-function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);last=0;paintDir();load().then(()=>toWidget(true))}
+function setDir(d){if(dir()===d)return;S.dir=d;store.set(S);reset();load()}
+function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);reset();load().then(()=>toWidget(true))}
+// Clears the screen for another trip: no old numbers under a new label while it loads.
+function reset(){last=0;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
 function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
   $('r1').textContent=S.n1;$('r2').textContent=S.n2;$('r1').setAttribute('aria-pressed',S.route!==2);$('r2').setAttribute('aria-pressed',S.route===2);
   $('toWork').textContent='To '+w;
@@ -298,7 +299,12 @@ async function geocode(q){
 }
 function routeUrl(a,b,extra){return `${API}/routing/1/calculateRoute/${a.lat},${a.lon}:${b.lat},${b.lon}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all${extra}`}
 
+const whereCache=new Map();
 async function where(p){
+  const ck=p.latitude.toFixed(3)+','+p.longitude.toFixed(3);if(whereCache.has(ck))return whereCache.get(ck);
+  const v=await where1(p);if(v!=='Location unavailable'){whereCache.set(ck,v);if(whereCache.size>60)whereCache.delete(whereCache.keys().next().value)}return v;
+}
+async function where1(p){
   try{const j=await getJSON(`${API}/search/2/reverseGeocode/${p.latitude},${p.longitude}.json?key=${encodeURIComponent(S.key)}&language=nl-NL&returnRoadUse=true`);
     const a=(j.addresses[0]||{}).address||{};const road=(a.routeNumbers||[]).join('/')||a.street||a.streetName||'';const town=a.municipalitySubdivision||a.municipality||'';
     return[road,town].filter(Boolean).join(', ')||'Unknown spot'}catch(e){return'Location unavailable'}
@@ -342,10 +348,8 @@ const IGN=()=>String(S.ignore||'').toUpperCase().split(/[\s,;]+/).filter(Boolean
 function roadsInOrder(r){const ins=(r.guidance&&r.guidance.instructions)||[],km=new Map();
   for(let i=0;i<ins.length-1;i++){const rn=(ins[i].roadNumbers||[]).find(x=>/^[AN]\d+$/.test(x));if(rn)km.set(rn,(km.get(rn)||0)+((ins[i+1].routeOffsetInMeters||0)-(ins[i].routeOffsetInMeters||0)))}
   return[...km].filter(e=>e[1]>=1500&&!IGN().includes(e[0])).map(e=>e[0]).join(' → ')}
-const tagHtml=n=>{const t=n.length>9&&!n.includes('-')?n.slice(0,6)+'…':n;return esc(t).replace(/-/g,'<br>')};
 function paintRoutes(){
   if(!R.length){$('routes').innerHTML='';return}
-  const fast=Math.min(...R.map(r=>r.s.travelTimeInSeconds));
   $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(delayOf(s)),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
     return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n"><span class="rk">${i+1}</span>${esc(r.name)}${i===0&&R.length>1?'<span class="chip">Fastest</span>':''}${r.regular?'<span class="chip reg">Regular</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
   for(const b of $('routes').querySelectorAll('.rr'))b.addEventListener('click',()=>{sel=+b.dataset.i;showSel()});
@@ -446,12 +450,12 @@ async function showSel(){
   await paintJams(r.r);
 }
 const CAUSE={JAM:'Jam',ROAD_WORK:'Roadworks',ROAD_CLOSURE:'Road closed',OTHER:'Slow traffic'};
-let busy=false,last=0;
+let busy=false,again=false,last=0;
 async function load(){
   paintDir();
   if(S.key&&S.route===2&&!S.work2Pos){try{const g=await geocode(S.work2);S.work2Pos=g.pos;S.work2Name=g.name;store.set(S)}catch(e){msg(e.message);return}}
   if(!S.key||!S.homePos||!W().pos){msg('');idle('Add your TomTom key and addresses in Settings.');openSettings();return}
-  if(busy)return;busy=true;$('refresh').disabled=true;if(!last)idle('Loading…');
+  if(busy){again=true;return}busy=true;$('refresh').disabled=true;if(!last)idle('Loading…');
   const d=dir(),wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
   try{
     const now=new Date(),key=S.route+'|'+d;
@@ -501,7 +505,7 @@ async function load(){
     last=Date.now();$('more').hidden=false;
     S.cache={d,r:S.route,s,at:last};store.set(S);
   }catch(e){msg(e.message,/key/i.test(e.message)?{label:'Open settings',fn:openSettings}:{label:'Try again',fn:load});if(!last)idle('No traffic data yet')}
-  finally{busy=false;$('refresh').disabled=false;stamp();store.set(S);paintUse()}
+  finally{busy=false;$('refresh').disabled=false;stamp();store.set(S);paintUse();if(again){again=false;load()}}
 }
 // Delay = travel time now minus travel time on an empty road (free flow)
 const delayOf=s=>Math.max(0,(s.travelTimeInSeconds||0)-(s.noTrafficTravelTimeInSeconds||s.travelTimeInSeconds||0));
@@ -519,7 +523,8 @@ function paintMain(s,now){
   const f=s.noTrafficTravelTimeInSeconds;
   $('fUsual').textContent=(u?mins(u):'–')+' / '+(f?mins(f):'–');
 }
-async function paintJams(r){
+let jamTok=0;
+async function paintJams(r){const tok=++jamTok;
   const pts=(r.legs||[]).flatMap(l=>l.points||[]);
   const secs=(r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=30).sort((x,y)=>y.delayInSeconds-x.delayInSeconds).slice(0,5);
   if(!secs.length){$('jams').innerHTML='<div class="none">No jams or incidents on your route.</div>';return}
@@ -528,7 +533,7 @@ async function paintJams(r){
     const at=pts[x.startPointIndex]?await where(pts[x.startPointIndex]):'';
     const sp=x.effectiveSpeedInKmh?`, ${x.effectiveSpeedInKmh} km/h`:'';
     return `<div class="jam"><div class="d${x.delayInSeconds>=600?' r':''}">+${mins(x.delayInSeconds)}′</div><div><b>${esc(CAUSE[x.simpleCategory]||'Slow traffic')}</b> · ${esc(at)}<div class="w">${(len/1000).toFixed(1)} km${esc(sp)}</div></div></div>`}));
-  $('jams').innerHTML=rows.join('');
+  if(tok===jamTok)$('jams').innerHTML=rows.join('');
 }
 // "Leave later": regular route every 5 min, alternatives every 15 min, filled in as answers arrive.
 let FC=null,fcTok=0,picked=-1;
@@ -541,13 +546,13 @@ function forecast(o){
   picked=-1;paintLater();
   let pend=0,raf=0;const repaint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(tok===fcTok)paintLater()})};
   for(const t of slots)if(!(t in FC.reg)){pend++;getJSON(o.reg(new Date(t)),'lo').then(j=>{FC.reg[t]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.reg[t]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
-  for(const t of FC.altSlots)for(const a of o.alts){const k=t+'|'+a.name;if(k in FC.alt)continue;pend++;
+  for(const t of FC.altSlots)for(const a of o.alts){const k=t+'\u0001'+a.name;if(k in FC.alt)continue;pend++;
     getJSON(a.url(new Date(t)),'lo').then(j=>{FC.alt[k]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.alt[k]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
   if(!pend)paintLater();
 }
 function bestAlt(t){
   if(!FC||!FC.hasAlts)return null;let b=null;
-  for(const k in FC.alt){const [ts,name]=k.split('|');if(+ts===t&&FC.alt[k]&&(!b||FC.alt[k].travelTimeInSeconds<b.s.travelTimeInSeconds))b={name,s:FC.alt[k]}}
+  for(const k in FC.alt){const [ts,name]=k.split('\u0001');if(+ts===t&&FC.alt[k]&&(!b||FC.alt[k].travelTimeInSeconds<b.s.travelTimeInSeconds))b={name,s:FC.alt[k]}}
   return b;
 }
 function paintLater(){
@@ -561,9 +566,11 @@ function paintLater(){
   $('later').innerHTML=list.map((x,i)=>{
     const d=x.t?new Date(x.t):null,lbl=!d||(d.getMinutes()%15===0&&x.t-Date.now()>=10*60000),t=d?hhmm(d):'Now';
     const altFaster=x.alt&&x.s&&tt(x.alt)<=tt(x)-180;
-    if(!x.s)return `<div class="col${x.t?'':' now'}${i===picked?' pk':''}" data-i="${i}"><span class="v">${lbl?'–':''}</span><span class="bar"><i class="${x.wait?'wait':'gone'}" style="height:30%"></i></span><span class="t">${lbl?t:''}</span></div>`;
+    const lab=(x.t?'Leave '+t:'Leave now')+(x.s?`: ${mins(tt(x))} min`+(altFaster?`, ${x.alt.name} ${mins(tt(x.alt))} min`:''):x.wait?': calculating':': no data');
+    const open=`<button type="button" class="col${x.t?'':' now'}${i===picked?' pk':''}" data-i="${i}" aria-pressed="${i===picked}" aria-label="${esc(lab)}">`;
+    if(!x.s)return `${open}<span class="v">${lbl?'–':''}</span><span class="bar"><i class="${x.wait?'wait':'gone'}" style="height:30%"></i></span><span class="t">${lbl?t:''}</span></button>`;
     const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+300?'hi':'';
-    return `<div class="col${x.t?'':' now'}${i===picked?' pk':''}" data-i="${i}"><span class="v">${lbl?mins(v):''}</span><span class="bar">${altFaster?'<b class="dot"></b>':''}<i class="${c}" style="height:${h}%"></i></span><span class="t">${lbl?t:''}</span></div>`}).join('');
+    return `${open}<span class="v">${lbl?mins(v):''}</span><span class="bar">${altFaster?'<b class="dot"></b>':''}<i class="${c}" style="height:${h}%"></i></span><span class="t">${lbl?t:''}</span></button>`}).join('');
   const waiting=list.some(x=>x.wait),name=FC.regName||reg.name;
   let note;
   if(picked>=0&&list[picked]){
@@ -577,7 +584,11 @@ function paintLater(){
   }
   $('laterNote').textContent=note;
 }
-$('later').addEventListener('click',e=>{const c=e.target.closest('.col');if(!c)return;const i=+c.dataset.i;picked=picked===i?-1:i;paintLater()});
+// Columns are only ~11 px wide: a tap anywhere in the chart picks the nearest column; keyboard uses the button itself.
+$('laterBox').addEventListener('click',e=>{const cols=[...$('later').querySelectorAll('.col')];if(!cols.length)return;
+  let c=e.detail===0?e.target.closest('.col'):null;
+  if(!c){let bd=Infinity;for(const x of cols){const r=x.getBoundingClientRect(),d=Math.abs(e.clientX-(r.left+r.width/2));if(d<bd){bd=d;c=x}}}
+  if(!c)return;const i=+c.dataset.i;picked=picked===i?-1:i;paintLater();const f=$('later').querySelector(`[data-i="${i}"]`);if(f&&document.activeElement===document.body)f.focus({preventScroll:true})});
 function stamp(){
   if(!last){$('when').textContent='Not updated yet';return}
   const m=Math.round((Date.now()-last)/60000),stale=m>Math.max(10,2*S.every);

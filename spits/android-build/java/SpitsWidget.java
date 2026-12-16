@@ -82,9 +82,15 @@ public class SpitsWidget extends AppWidgetProvider {
         if (am != null) { am.cancel(refreshIntent(c)); am.cancel(autoIntent(c)); }
     }
 
+    /**
+     * Android also calls this every 30 minutes (updatePeriodMillis), at boot and when a widget is added.
+     * Only fetch when the data is old and it isn't night, so it doesn't stack on the 15-minute timer.
+     */
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         schedule(c);
+        long at = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at", 0);
+        if (night() || System.currentTimeMillis() - at < 10 * 60 * 1000L) { render(c, false); return; }
         render(c, true);
         fetch(c, goAsync());
     }
@@ -103,8 +109,20 @@ public class SpitsWidget extends AppWidgetProvider {
     /** Runs the TomTom call off the main thread, stores the result, redraws. */
     static void fetch(final Context c, final PendingResult pr) { fetch(c, pr, null); }
 
+    /** One fetch at a time: a tap during a running refresh (or widget + alert together) doesn't double the TomTom calls. */
+    static final java.util.concurrent.atomic.AtomicBoolean BUSY = new java.util.concurrent.atomic.AtomicBoolean(false);
+
     static void fetch(final Context c, final PendingResult pr, final Runnable done) {
         final Context app = c.getApplicationContext();
+        if (!BUSY.compareAndSet(false, true)) {
+            // Another fetch is running: wait for it (max 40 s) and reuse its result.
+            new Thread(() -> {
+                for (int i = 0; i < 80 && BUSY.get(); i++) { try { Thread.sleep(500); } catch (InterruptedException ignored) { } }
+                if (done != null) { try { done.run(); } catch (Exception ignored) { } }
+                if (pr != null) pr.finish();
+            }).start();
+            return;
+        }
         new Thread(() -> {
             SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             try {
@@ -194,6 +212,7 @@ public class SpitsWidget extends AppWidgetProvider {
             } catch (Exception e) {
                 p.edit().putString("err", "offline").apply();
             } finally {
+                BUSY.set(false);
                 render(app, false);
                 if (done != null) { try { done.run(); } catch (Exception ignored) { } }
                 if (pr != null) pr.finish();
