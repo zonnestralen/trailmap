@@ -511,6 +511,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         r2.setPadding(0, dp(8), 0, 0);
         r2.setGravity(Gravity.CENTER);
         r2.addView(small("💬  Discuss with Claude", false, v -> discuss(nowTitle, nowUrl)));
+        r2.addView(small("Not for me", false, v -> controller.getTransportControls().sendCustomAction("notforme", null)));
         c.addView(r2);
         box.addView(c);
     }
@@ -541,6 +542,19 @@ public class MainActivity extends Activity implements Vista.Listener {
         addPlayer();
         boolean busy = nyt.isSearching();
         SimpleDateFormat df = new SimpleDateFormat("EEE HH:mm", Locale.US);
+
+        // Heard today: talk them over in the evening.
+        List<Nyt.Played> today = nyt.today();
+        if (!today.isEmpty()) {
+            LinearLayout td = card("Heard today", "Tap 💬 to talk an article over with Claude", null);
+            SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US);
+            for (Nyt.Played p : today) {
+                String st = nyt.status(p.url);
+                td.addView(articleRow(p.title, hm.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st), false,
+                        discussButton(p.title, p.url), small("Read", false, v -> openLink(p.url))));
+            }
+            box.addView(td);
+        }
 
         // Listen later: plays on to the next one by itself.
         List<Nyt.Article> saved = nyt.saved();
@@ -632,6 +646,8 @@ public class MainActivity extends Activity implements Vista.Listener {
             }
         }
         box.addView(hc);
+
+        addRecap();
     }
 
     /** Authors you follow: their newest pieces with audio, plus a chooser. */
@@ -755,6 +771,33 @@ public class MainActivity extends Activity implements Vista.Listener {
         main.postDelayed(this::refreshPanel, 250);
     }
 
+    /** Your week: listening time per topic and author (this also shapes Top 10 for you). */
+    private void addRecap() {
+        Nyt.Recap r = nyt.recap(0);
+        Nyt.Recap last = nyt.recap(1);
+        LinearLayout c = card("Your week", r.totalSec < 60 ? "Nothing listened yet this week"
+                : duration(r.totalSec) + " · " + r.heard + (r.heard == 1 ? " article" : " articles") + " finished", null);
+        if (!r.topics.isEmpty()) c.addView(note("Topics: " + join(r.topics, 4)));
+        if (!r.authors.isEmpty()) c.addView(note("Authors: " + join(r.authors, 3)));
+        if (last.totalSec >= 60) c.addView(note("Last week: " + duration(last.totalSec) + (last.topics.isEmpty() ? "" : ", most " + last.topics.get(0)[0])));
+        c.addView(note("Top 10 for you puts the topics and authors you listen to most first, and those you mark Not for me last."));
+        box.addView(c);
+    }
+
+    private static String duration(long sec) {
+        long m = Math.round(sec / 60.0);
+        return m >= 60 ? (m / 60) + " h " + (m % 60) + " min" : m + " min";
+    }
+
+    private static String join(List<String[]> l, int max) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(max, l.size()); i++) {
+            if (b.length() > 0) b.append(" · ");
+            b.append(l.get(i)[0]).append(' ').append(l.get(i)[1]).append(" min");
+        }
+        return b.toString();
+    }
+
     private void openLink(String url) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
         catch (Exception e) { nyt.log("Could not open the link: " + e.getMessage()); }
@@ -820,6 +863,19 @@ public class MainActivity extends Activity implements Vista.Listener {
         LinearLayout sd = card("Sunday digest", "Sundays at 7:00", null);
         sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
         box.addView(sd);
+
+        SharedPreferences ap = getSharedPreferences("app", MODE_PRIVATE);
+        boolean pv = ap.getBoolean("preview", true);
+        LinearLayout pc = card("Preview before playing", pv ? "On" : "Off",
+                small(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPanel(); }));
+        pc.addView(note("When you pick an article from a list in the car, you first hear its headline and one-line summary. Press next ⏭ to skip it; otherwise it starts. Not for Listen later or articles you already started."));
+        box.addView(pc);
+
+        int hidden = nyt.hiddenCount();
+        LinearLayout nf = card("Not for me", hidden == 0 ? "Nothing hidden yet" : hidden + (hidden == 1 ? " article" : " articles") + " hidden",
+                hidden == 0 ? null : small("Forget all", false, v -> { nyt.resetTaste(); refreshPanel(); }));
+        nf.addView(note("The Not for me button in the car player hides an article from Top 10 for you and goes to the next one. Topics and authors you skip often move down the list."));
+        box.addView(nf);
 
         LinearLayout car = card("In the car", null, null);
         car.addView(note("Open NYT Player in Android Auto and pick a list. When the car connects, the last unfinished article carries on where you stopped, unless something else is already playing."));

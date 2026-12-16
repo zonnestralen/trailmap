@@ -57,7 +57,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     // Lists as the phone names them in the "list" extra
     static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:", LIST_AUTHOR = "author:", LIST_FORYOU = "foryou";
     private static final String FORYOU = "nyt:foryou";
-    private static final String SHOW_TOP10 = "top10";
+    private static final String SHOW_TOP10 = "top10", NOT_FOR_ME = "notforme";
     /** The list the queue shows (also when nothing plays: then Top 10 for you). */
     private String queueList;
 
@@ -97,6 +97,9 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private final Runnable savePos = new Runnable() {
         @Override public void run() {
             savePosition();
+            try {
+                if (player != null && prepared && player.isPlaying() && currentUrl != null) nyt.addListening(currentUrl, sourceKey(), 10);
+            } catch (Exception ignored) {}
             main.postDelayed(this, 10_000);
         }
     };
@@ -107,11 +110,15 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         super.onCreate();
         vista = Vista.get(this);
         nyt = Nyt.get(this);
+        initTts();
         session = new MediaSession(this, "NYT Player");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() {
                 if (player != null) {
                     if (prepared) resumePlayer(); else wantPlay = true;
+                } else if (currentId != null && pendingAudio != null) { // paused during the preview
+                    wantPlay = true;
+                    startPlayer(pendingAudio);
                 } else if (!resumeLast("Play")) {
                     showPhoto(true);
                 }
@@ -125,6 +132,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 openArticle(id, list);
             }
             @Override public void onPause() {
+                if (previewing) { stopPreview(); wantPlay = false; state(PlaybackState.STATE_PAUSED); return; }
                 if (player == null) { showPhoto(false); return; }
                 wantPlay = false;
                 pausedByFocus = false;
@@ -151,6 +159,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 if (REMOVE.equals(action)) removeCurrent();
                 else if (BACK15.equals(action)) onRewind();
                 else if (FWD30.equals(action)) onFastForward();
+                else if (NOT_FOR_ME.equals(action)) notForMe();
                 else if (SHOW_TOP10.equals(action)) { queueList = LIST_FORYOU; fillQueue(nyt.forYou(), "Top 10 for you"); nyt.log("Queue: Top 10 for you"); }
             }
             @Override public void onPlayFromSearch(String query, Bundle extras) { playSearch(query); }
@@ -172,6 +181,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         session.release();
         io.shutdownNow();
         browseIo.shutdownNow();
+        if (tts != null) tts.shutdown();
         super.onDestroy();
     }
 
@@ -251,10 +261,12 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         articleMeta("Finding the audio…", 0);
         state(PlaybackState.STATE_CONNECTING);
         nyt.log("Play: " + title);
+        pendingAudio = null;
+        final boolean preview = wantsPreview(url, list);
         String offline = Offline.local(this, url);
         if (offline != null) { // saved on the phone: no network needed
             nyt.log("  playing the saved copy");
-            startPlayer(offline);
+            if (preview) preview(offline); else startPlayer(offline);
             return;
         }
         io.execute(() -> {
@@ -262,7 +274,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             boolean none = audio == null && nyt.knownNoAudio(url);
             main.post(() -> {
                 if (!id.equals(currentId)) return; // another article was picked meanwhile
-                if (audio != null) { startPlayer(audio); return; }
+                if (audio != null) { if (preview) preview(audio); else startPlayer(audio); return; }
                 if (none) {
                     nyt.log("  this article has no audio: opening it in the NYT app");
                     nyt.openInNytApp(url, title);
@@ -382,6 +394,97 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         }
     }
 
+    // ---------- Preview: headline and summary first, then the article (skip with next) ----------
+
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady, previewing;
+    private String pendingAudio;
+
+    private void initTts() {
+        if (tts != null) return;
+        tts = new android.speech.tts.TextToSpeech(this, status -> {
+            ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS;
+            if (ttsReady) {
+                tts.setLanguage(Locale.US);
+                tts.setAudioAttributes(speech());
+            }
+        });
+    }
+
+    /** Only for articles you haven't started, picked from a list (not Listen later: you chose those already). */
+    private boolean wantsPreview(String url, String list) {
+        if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("preview", true)) return false;
+        if (LIST_SAVED.equals(list) || list == null) return false;
+        return nyt.position(url) < 5000 && !nyt.heard(url);
+    }
+
+    private void preview(String audio) {
+        pendingAudio = audio;
+        if (!ttsReady || !focus()) { startPlayer(audio); return; }
+        final String id = currentId;
+        String[] ab = nyt.about(currentUrl);
+        String summary = ab != null ? firstSentence(ab[1]) : "";
+        String by = ab != null && !ab[0].isEmpty() ? ". By " + ab[0] : "";
+        String len = nyt.duration(currentUrl) > 0 ? ". " + Math.max(1, Math.round(nyt.duration(currentUrl) / 60000.0)) + " minutes" : "";
+        previewing = true;
+        articleMeta("Preview · next ⏭ skips it, otherwise it starts", 0);
+        state(PlaybackState.STATE_PLAYING);
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            @Override public void onStart(String u) {}
+            @Override public void onDone(String u) { main.post(() -> afterPreview(u)); }
+            @Override public void onError(String u) { main.post(() -> afterPreview(u)); }
+        });
+        tts.speak(currentTitle + by + len + ". " + summary, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id);
+    }
+
+    private void afterPreview(String utterance) {
+        if (!previewing || currentId == null || !currentId.equals(utterance)) return;
+        previewing = false;
+        if (pendingAudio != null && wantPlay) main.postDelayed(() -> {
+            if (currentId != null && currentId.equals(utterance) && player == null && wantPlay) startPlayer(pendingAudio);
+        }, 600);
+    }
+
+    private void stopPreview() {
+        if (previewing && tts != null) tts.stop();
+        previewing = false;
+    }
+
+    private static String firstSentence(String s) {
+        if (s == null) return "";
+        s = s.trim();
+        int dot = s.indexOf(". ");
+        return dot > 20 && dot < 240 ? s.substring(0, dot + 1) : s.length() > 240 ? s.substring(0, 240) : s;
+    }
+
+    // ---------- Not for me ----------
+
+    /** Where the current article came from, as a taste key: "t:AI", "a:Paul Krugman", "p:Most read". */
+    private String sourceKey() {
+        for (Nyt.Article a : queue) if (a.url.equals(currentUrl) && a.note != null && LIST_FORYOU.equals(queueList)) {
+            return (a.author != null && a.note.equals(a.author) ? "a:" : "Popular".equals(a.note) || "Most read".equals(a.note) ? "p:" : "t:")
+                    + ("Popular".equals(a.note) ? "Most read" : a.note);
+        }
+        String l = currentList;
+        if (l == null || LIST_SAVED.equals(l)) return null;
+        if (LIST_TOP.equals(l)) return "p:Most read";
+        if (l.startsWith(LIST_TOPIC)) return "t:" + Nyt.topicName(l.substring(LIST_TOPIC.length()));
+        if (l.startsWith(LIST_AUTHOR)) return "a:" + l.substring(LIST_AUTHOR.length());
+        return null;
+    }
+
+    /** Hides this article from Top 10 for you, remembers the skip, and goes on to the next one. */
+    private void notForMe() {
+        if (currentUrl == null) return;
+        String[] ab = nyt.about(currentUrl);
+        nyt.setNotForMe(currentUrl, sourceKey(), ab != null ? ab[0] : null);
+        int at = -1;
+        for (int i = 0; i < queue.size(); i++) if (queue.get(i).url.equals(currentUrl)) at = i;
+        if (at >= 0 && at + 1 < queue.size()) { skip(1); return; }
+        stopArticle();
+        showPhoto(false);
+    }
+
     /** Voice: "play <words> on NYT Player". Plays the newest recent article with audio that matches. */
     private void playSearch(String query) {
         if (query == null || query.trim().isEmpty()) { session.getController().getTransportControls().play(); return; }
@@ -441,6 +544,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     }
 
     private void releasePlayer() {
+        stopPreview();
         main.removeCallbacks(savePos);
         if (player != null) {
             try { player.release(); } catch (Exception ignored) {}
@@ -484,6 +588,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         if (currentUrl != null && nyt.isSaved(currentUrl)) {
             b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from Listen later", R.drawable.ic_remove).build());
         }
+        if (currentUrl != null && !LIST_SAVED.equals(currentList))
+            b.addCustomAction(new PlaybackState.CustomAction.Builder(NOT_FOR_ME, "Not for me", R.drawable.ic_notforme).build());
         b.addCustomAction(new PlaybackState.CustomAction.Builder(SHOW_TOP10, "Top 10 for you", R.drawable.ic_top10).build());
         if (player != null && prepared) {
             b.addCustomAction(new PlaybackState.CustomAction.Builder(BACK15, "Back 15 seconds", R.drawable.ic_back15).build());
