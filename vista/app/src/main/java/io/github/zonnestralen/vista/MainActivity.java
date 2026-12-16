@@ -318,13 +318,13 @@ public class MainActivity extends Activity implements Vista.Listener {
         nyt.log("Discuss: " + title + "  " + url + (about != null ? "  (by " + about[0] + ")" : "  (no summary)"));
         final String text = b.toString();
         SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
-        if (!p.getBoolean("discussExplained", false)) {
+        if (!p.getBoolean("discussExplained2", false)) {
             // The Claude app adds shared text to the chat that is already open, so every article
             // ended up in the same chat. A copied text in a new chat is reliable.
             new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Discuss with Claude")
-                    .setMessage("The article details are copied.\n\nIn Claude, tap New chat, then long-press the message box and Paste.")
-                    .setPositiveButton("Open Claude", (dl, w) -> { p.edit().putBoolean("discussExplained", true).apply(); openClaude(text, title); })
+                    .setMessage("Only this article is copied.\n\nIn Claude, tap New chat. If the message box still holds text from earlier shares, clear it first (Claude keeps unsent text). Then long-press the box and Paste.")
+                    .setPositiveButton("Open Claude", (dl, w) -> { p.edit().putBoolean("discussExplained2", true).apply(); openClaude(text, title); })
                     .setNegativeButton("Cancel", null)
                     .show();
         } else {
