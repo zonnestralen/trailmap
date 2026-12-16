@@ -1,6 +1,6 @@
 // Stage 1: cache the app shell so the app opens without a connection.
 // Map tiles are NOT cached yet (that is stage 2).
-const SHELL = 'trailmap-shell-v1.3';
+const SHELL = 'trailmap-shell-v1.3.1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'leaflet.js', 'leaflet.css',
   'icon-192.png', 'icon-512.png', 'icon-180.png'];
 

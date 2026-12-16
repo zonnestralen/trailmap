@@ -56,7 +56,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .sheet h2:first-child,.sheetTop + h2{margin-top:4px}
 .sheetTop{position:sticky;top:-14px;z-index:3;height:0}
 .sheetTop i{position:absolute;left:50%;top:-8px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:rgba(255,255,255,.22)}
-.sheetX{position:absolute;right:-2px;top:0;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:15px;line-height:36px;padding:0}
+.sheetX{position:absolute;right:-2px;top:-2px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:15px;line-height:40px;padding:0}
 #cats{margin-right:42px}
 #selBox{background:rgba(255,255,255,.04);border-radius:12px;padding:2px 4px 6px;margin:4px 0 8px}
 #selBox h2{margin-right:44px;font-size:16px;opacity:1}
@@ -158,7 +158,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/><path d="M3.5 12h4l1.5-3 3 6 1.5-3h7" stroke-linecap="round"/></svg>
 </button>
 <div id="hrPill" role="status" aria-live="off"><div class="top"><span class="h">♥</span><b id="hrBpm">--</b><small id="hrSub">bpm</small></div><canvas id="hrGraph" width="400" height="112"></canvas><div class="rng"><span>−60 s</span><span id="hrRng"></span><span>now</span></div></div>
-<div class="sheet" id="hrSheet">
+<div class="sheet" id="hrSheet" role="dialog" aria-label="Heart rate">
   <h2>Heart rate</h2>
   <p class="note" id="hrNote">On the Fenix: hold the light button (or open the controls menu) → <b>Broadcast Heart Rate</b>. Then tap Search.</p>
   <div id="hrList"></div>
@@ -283,7 +283,7 @@ details.help ol{margin:6px 0;padding-left:20px;opacity:.85;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.3';
+const VERSION = 'v1.3.1';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -435,14 +435,24 @@ function renderOpts(){
 
 // ---------- sheets ----------
 const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet')}, scrim = $('scrim');
+const syncPressed = root => root.querySelectorAll('.chip, .opt').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('sel')));
+let pressQueued = false;
+new MutationObserver(() => { if (pressQueued) return; pressQueued = true; queueMicrotask(() => { pressQueued = false; Object.values(sheets).forEach(syncPressed); }); })
+  .observe(document.body, {subtree:true, childList:true});
+for (const s of Object.values(sheets)){ s.setAttribute('aria-hidden', 'true'); s.setAttribute('aria-modal', 'true'); }
 for (const s of Object.values(sheets)) s.insertAdjacentHTML('afterbegin', '<div class="sheetTop"><i></i><button class="sheetX" data-close aria-label="Close">✕</button></div>');
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) openSheet(null); });
 let plan = null; // course being planned on the map (see 'plan a course' below)
 let backArmed = false; // one history entry while a sheet or the planner is open, so Back closes it
 const armBack = () => { if (!backArmed){ backArmed = true; history.pushState({tm:1}, ''); } };
 const disarmBack = () => { if (backArmed){ backArmed = false; if (history.state?.tm) history.back(); } };
+let sheetOpener = null;
 function openSheet(name){
-  for (const [n, s] of Object.entries(sheets)) s.classList.toggle('open', n === name);
+  const wasOpen = Object.values(sheets).find(s => s.classList.contains('open'));
+  for (const [n, s] of Object.entries(sheets)){ s.classList.toggle('open', n === name); s.setAttribute('aria-hidden', n === name ? 'false' : 'true'); }
+  if (name && !wasOpen) sheetOpener = document.activeElement;
+  if (name) requestAnimationFrame(() => sheets[name].querySelector('.sheetX')?.focus({preventScroll:true}));
+  else if (wasOpen && sheetOpener?.isConnected){ sheetOpener.focus({preventScroll:true}); sheetOpener = null; }
   scrim.classList.toggle('open', !!name);
   if (name) armBack(); else if (!plan) disarmBack();
   if (name === 'off'){ updateEstimate(); renderAreas(); }
@@ -483,11 +493,17 @@ $('tfSave').onclick = () => {
   else renderOpts();
 };
 $('tfEdit').onclick = () => { pendingKeyLayer = null; $('tfKey').value = tfKey; $('keyRow').style.display = 'block'; $('keyRow').scrollIntoView({block:'nearest', behavior:'smooth'}); $('tfKey').focus(); };
-map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); updateEstimate(); });
+map.on('moveend', () => { const c = map.getCenter(); store.set('view', {lat:c.lat, lng:c.lng, z:map.getZoom()}); if (sheets.off.classList.contains('open')) updateEstimate(); });
 
 // ---------- area download ----------
-const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
-const lat2y = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+const clampT = (v, z) => Math.max(0, Math.min(2 ** z - 1, v));
+const lon2x = (lon, z) => clampT(Math.floor((Math.max(-180, Math.min(180, lon)) + 180) / 360 * 2 ** z), z);
+const lat2y = (lat, z) => { const r = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180; return clampT(Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z), z); };
+function tileCount(b, zmin, zmax){ // same tiles as tileList, without building the list
+  let n = 0;
+  for (let z = zmin; z <= zmax; z++) n += (lon2x(b.e, z) - lon2x(b.w, z) + 1) * (lat2y(b.s, z) - lat2y(b.n, z) + 1);
+  return n;
+}
 function tileList(b, zmin, zmax){
   const out = [];
   for (let z = zmin; z <= zmax; z++){
@@ -510,7 +526,7 @@ function updateEstimate(){
     $('dlLayerNote').innerHTML = `<span class="warn">${esc(d.name)} doesn't allow downloading areas in advance.</span> Switch to a map that does, or use "keep tiles I look at" below.`;
     $('dlEstimate').textContent = ''; $('dlStart').disabled = true; return;
   }
-  const [zmin, zmax] = zRange(), n = tileList(curBounds(), zmin, zmax).length;
+  const [zmin, zmax] = zRange(), n = tileCount(curBounds(), zmin, zmax);
   $('dlLayerNote').textContent = `Map: ${d.name}. Downloads what's on screen now, zoom ${zmin} to ${zmax}.`;
   $('dlEstimate').innerHTML = n > DL_CAP
     ? `<span class="warn">${n.toLocaleString()} tiles is over the ${DL_CAP.toLocaleString()} limit.</span> Zoom in, or pick less detail.`
@@ -521,8 +537,9 @@ $('dlMax').onchange = updateEstimate;
 $('tfBulk').onchange = e => { tfBulk = e.target.checked; store.set('tfBulk', tfBulk); renderOpts(); updateEstimate(); };
 $('dlSwitchRow').onclick = e => { const id = e.target.closest('button')?.dataset.switch; if (id){ baseId = id; catSel = baseDef().cat; applyLayers(); } };
 $('dlStart').onclick = async () => {
-  const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds(), tiles = tileList(bounds, zmin, zmax);
-  if (!canDl(d) || tiles.length > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
+  const d = baseDef(), layer = baseLayers[d.id], [zmin, zmax] = zRange(), bounds = curBounds();
+  if (!canDl(d) || tileCount(bounds, zmin, zmax) > DL_CAP || !navigator.onLine){ $('dlProgress').textContent = navigator.onLine ? '' : 'No connection.'; return; }
+  const tiles = tileList(bounds, zmin, zmax);
   job = {cancel:false};
   $('dlStart').style.display = 'none'; $('dlCancel').style.display = ''; $('dlBar').style.display = '';
   let done = 0, failed = 0, bytes = 0, i = 0;
@@ -602,9 +619,9 @@ const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const km = m => m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : Math.round(m) + ' m';
 const hm = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const statsHTML = (st, extra = []) => [
-  [km(st.dist), 'distance'], [st.up != null ? st.up + ' m' : '–', 'ascent'], [st.down != null ? st.down + ' m' : '–', 'descent'], [st.max != null ? st.max + ' m' : '–', 'highest'], ...extra
-].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+const cells = rows => rows.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+const statsHTML = (st, extra = []) => cells([
+  [km(st.dist), 'distance'], [st.up != null ? st.up + ' m' : '–', 'ascent'], [st.down != null ? st.down + ' m' : '–', 'descent'], [st.max != null ? st.max + ' m' : '–', 'highest'], ...extra]);
 
 // ---------- GPX core (runs in a background worker; also usable on the main thread) ----------
 // Tracks are stored as packed Float64Arrays (lat, lon, ele[, time]) per segment: compact and fast to store.
@@ -855,7 +872,14 @@ async function loadTracks(){
   tracksLoaded = true; if (sheets.tracks.classList.contains('open')){ renderTrackList(); renderSelected(); }
 }
 
-async function importTexts(files){ // [{name, src|load}] or async iterable; src = File/Blob/text
+let importChain = Promise.resolve(), importsQueued = 0;
+function importTexts(files){ // queued: one import at a time
+  importsQueued++; $('btnImport').disabled = true;
+  const run = importChain.then(() => importNow(files)).catch(e => logProblem('Import: ' + (e?.message || e)))
+    .finally(() => { if (--importsQueued === 0) $('btnImport').disabled = false; });
+  importChain = run; return run;
+}
+async function importNow(files){ // [{name, src|load}] or async iterable; src = File/Blob/text
   const have = new Set(tracks.map(t => t.sig)), added = [], failed = [], kindAtStart = importKind;
   let dup = 0, nf = 0, total = files.length ?? '?', cur = '';
   const say = s => { $('importNote').textContent = $('listNote').textContent = s; };
@@ -897,7 +921,7 @@ async function importTexts(files){ // [{name, src|load}] or async iterable; src 
   renderTrackList();
 }
 $('btnImport').onclick = () => $('fileIn').click();
-$('btnBackup').onclick = backupAll;
+$('btnBackup').onclick = async () => { const b = $('btnBackup'); if (b.disabled) return; b.disabled = true; try { await backupAll(); } finally { b.disabled = false; } };
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
@@ -989,7 +1013,7 @@ function renderStats(){
   const sel = statYear === 'all' ? tr : tr.filter(t => yr(t) === +statYear);
   const sum = f => sel.reduce((a, t) => a + (f(t) || 0), 0);
   const top = sel.reduce((m, t) => (t.max || 0) > (m?.max || 0) ? t : m, null);
-  $('statTotals').innerHTML = [[sel.length, 'hikes'], [km(sum(t => t.dist)), 'distance'], [Math.round(sum(t => t.up)).toLocaleString() + ' m', 'climbed'], [top?.max ? top.max + ' m' : '–', 'highest']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('statTotals').innerHTML = cells([[sel.length, 'hikes'], [km(sum(t => t.dist)), 'distance'], [Math.round(sum(t => t.up)).toLocaleString() + ' m', 'climbed'], [top?.max ? top.max + ' m' : '–', 'highest']]);
   // per month (one year) or per year (all years)
   const buckets = statYear === 'all'
     ? years.slice().reverse().map(y => ({label:String(y), items:tr.filter(t => yr(t) === y)}))
@@ -1021,7 +1045,7 @@ function renderTrackList(){
   $('trackList').innerHTML = (list.length ? '' : `<p class="note">${!tracksLoaded ? 'Loading your tracks…' : q ? 'No match.' : course ? 'No courses yet. Import a GPX as a course to plan a hike.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
     shown.map(t => `<div class="item ${t.id===selId?'on':''} ${t.visible?'':'hid'}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show ${esc(t.name)} on map">
       <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${isCourse(t) ? `${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''} · ~${hm(estTime(t))}` : `${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}`}</small></div>
-      <div class="acts"><button class="btn ghost sm" data-sel="${t.id}">Open</button></div></div>`).join('') +
+      <div class="acts"><button class="btn ghost sm" data-sel="${t.id}" aria-label="Open ${esc(t.name)}">Open</button></div></div>`).join('') +
     (list.length > shown.length ? (q ? `<p class="note">Showing 150 of ${list.length}. Search more precisely.</p>` : `<div class="row"><button class="btn ghost sm" id="moreTracks">Show more (${list.length - shown.length} older)</button></div>`) : '');
 }
 $('trackSearch').oninput = renderTrackList;
@@ -1145,7 +1169,7 @@ function drawHrProfile(){
   const h = selProfile?.hr, box = $('hrBox'), t = tracks.find(x => x.id === selId);
   box.style.display = h && t && selProfile.id === t.id ? '' : 'none'; if (box.style.display) return;
   const top = h.zt.map((v, z) => [v, z]).filter(a => a[1]).sort((a, b) => b[0] - a[0])[0];
-  $('hrStats').innerHTML = [[h.avg, '♥ avg bpm'], [h.max, '♥ max bpm'], [h.load, 'training load'], [top && top[0] ? `<span style="color:${hrCol(top[1])}">Z${top[1]}</span> ${hm(top[0])}` : '–', 'most time in']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('hrStats').innerHTML = cells([[h.avg, '♥ avg bpm'], [h.max, '♥ max bpm'], [h.load, 'training load'], [top && top[0] ? `<span style="color:${hrCol(top[1])}">Z${top[1]}</span> ${hm(top[0])}` : '–', 'most time in']]);
   const cv = $('hrProfile'); if (!cv.clientWidth) return;
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
@@ -1234,6 +1258,7 @@ function updateGpsBox(){
 map.on('zoomend moveend', updateGpsBox);
 // Off-course alarm: two fixes in a row beyond the limit (and beyond GPS accuracy) -> vibrate + notification
 let alarm = store.get('alarm', 50), offState = {off:false, n:0, last:0}, toastT;
+$('toast').onclick = () => { $('toast').style.display = 'none'; };
 function toast(msg, ok){ const el = $('toast'); el.textContent = msg; el.className = ok ? 'ok' : ''; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', ok ? 4000 : 9000); }
 function warn(msg, strong){
   toast(msg, !strong);
@@ -1258,22 +1283,31 @@ function gpsErr(e){ gpsMsg = e.code === 1 ? 'location permission denied. Allow i
 function startGPS(){
   if (!('geolocation' in navigator)) return gpsErr({code:2});
   watchId = navigator.geolocation.watchPosition(p => onPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.altitude, p.timestamp), gpsErr, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
-  btnLoc.className = 'fab on';
+  setLoc('on');
+}
+function setLoc(state){ // '', 'on' (showing position), 'follow' (map follows you)
+  btnLoc.className = 'fab' + (state ? ' ' + state : '');
+  btnLoc.setAttribute('aria-label', state === 'follow' ? 'Following your position. Tap to stop GPS' : state === 'on' ? 'Showing your position. Tap to keep the map centred on you' : 'Show my location');
 }
 function stopGPS(){
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null; follow = false; btnLoc.className = 'fab'; gpsMsg = '';
+  watchId = null; follow = false; setLoc(''); gpsMsg = '';
   if (!rec){ if (me){ map.removeLayer(me); map.removeLayer(acc); me = acc = null; } lastPos = null; updateGpsBox(); }
 }
 btnLoc.onclick = () => {
   if (watchId === null){ startGPS(); follow = false; if (lastPos) map.setView([lastPos.lat, lastPos.lng], Math.max(map.getZoom(), 15)); }
-  else if (!follow){ follow = true; btnLoc.className = 'fab follow'; if (me) map.panTo(me.getLatLng()); }
+  else if (!follow){ follow = true; setLoc('follow'); if (me) map.panTo(me.getLatLng()); }
   else stopGPS();
 };
-map.on('dragstart', () => { if (follow){ follow = false; btnLoc.className = 'fab on'; } });
+map.on('dragstart', () => { if (follow){ follow = false; setLoc('on'); } });
 
 // Recording
-function recStats(){ return trackStats(rec.segs); }
+let recStatCache = null; // {n, st}
+function recStats(){
+  const n = rec.segs.reduce((a, s) => a + s.length, 0);
+  if (recStatCache?.n !== n) recStatCache = {n, st:trackStats(rec.segs)};
+  return recStatCache.st;
+}
 function recElapsed(){ return (rec.state === 'paused' ? rec.pauseAt : Date.now()) - rec.start - (rec.pausedMs || 0); }
 // Barometer (if the phone has one): precise height changes; calibrated to terrain height or GPS at the start
 let baro = null; // {offset, last, listener}
@@ -1348,7 +1382,9 @@ async function recStop(save){
     const t = {id:'rec-' + rec.start, name, src:'rec', visible:true, when:rec.start, date:rec.start, durationMs:recElapsed(), ...core.analyse({name, ...g})};
     await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden(); drawTrack(t); selectTrack(t.id);
   }
-  baroStop(); rec = null; store.del('rec'); syncBG(); drawRec(); renderRec(); renderTrackList();
+  const tooShort = save && !segs.length;
+  baroStop(); rec = null; recStatCache = null; store.del('rec'); syncBG(); drawRec(); renderRec(); renderTrackList();
+  if (tooShort) $('recNote').textContent = 'Nothing saved: the recording had fewer than two GPS points.';
 }
 function renderRecStats(){
   const pill = $('recPill'), on = !!rec;
@@ -1358,7 +1394,7 @@ function renderRecStats(){
   if (!on) return;
   const st = recStats(), el = recElapsed();
   pill.textContent = `${rec.state === 'on' ? '● REC' : '❚❚'} ${km(st.dist)}`;
-  $('recStats').innerHTML = [[km(st.dist), 'distance'], [hms(el), 'time'], [(st.up ?? 0) + ' m', 'ascent'], [(st.down ?? 0) + ' m', 'descent']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('recStats').innerHTML = cells([[km(st.dist), 'distance'], [hms(el), 'time'], [(st.up ?? 0) + ' m', 'ascent'], [(st.down ?? 0) + ' m', 'descent']]);
 }
 function renderRec(){
   renderRecStats();
@@ -1504,7 +1540,7 @@ function renderPlan(){
   }
   const st = segs.length && segs[0].length > 1 ? trackStats(segs) : {dist:0, up:null, down:null, max:null};
   const hasEle = st.up != null;
-  $('planStats').innerHTML = [[km(st.dist), 'distance'], [hasEle ? st.up + ' m' : '–', 'ascent'], [hasEle ? st.down + ' m' : '–', 'descent'], ['~' + hm(estTime(st)), 'walking time']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('planStats').innerHTML = cells([[km(st.dist), 'distance'], [hasEle ? st.up + ' m' : '–', 'ascent'], [hasEle ? st.down + ' m' : '–', 'descent'], ['~' + hm(estTime(st)), 'walking time']]);
   $('planNote').textContent = !plan.pts.length ? 'Tap the map to add points.' : plan.pending ? (planSnap ? 'Finding the path…' : 'Looking up elevation…') : !navigator.onLine ? 'Offline: straight lines and distance only.' : plan.snapFail ? "Couldn't follow paths for some legs; those are straight lines." : planSnap ? 'Tap the next point. The line follows paths (BRouter, OpenStreetMap).' : 'Tap the next point. Straight lines between points.';
   $('planSave').disabled = plan.pts.length < 2 || plan.pending > 0;
   $('planUndo').disabled = !plan.pts.length || plan.pending > 0;
