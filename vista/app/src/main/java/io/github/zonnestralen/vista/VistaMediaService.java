@@ -805,15 +805,49 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private MediaBrowser.MediaItem folder(String id, String title, String subtitle) {
         Bundle ex = new Bundle();
         ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // articles as rows
-        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).setExtras(ex).build();
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle)
+                .setIconBitmap(iconFor(id)).setExtras(ex).build();
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    // ---------- List icons: a white symbol on a coloured rounded square ----------
+
+    private final Map<String, Bitmap> icons = new ConcurrentHashMap<>();
+
+    private Bitmap iconFor(String id) {
+        if (FORYOU.equals(id)) return icon(R.drawable.ic_l_star, 0xFFE0A526);
+        if (SAVED.equals(id)) return icon(R.drawable.ic_l_bookmark, 0xFF4A90E2);
+        if (TOP.equals(id)) return icon(R.drawable.ic_l_trending, 0xFFE0533D);
+        if (id.startsWith(TOPIC)) return icon(R.drawable.ic_l_tag, 0xFF3FA37A);
+        if (id.startsWith(AUTHOR) || AUTHORS.equals(id)) return icon(R.drawable.ic_l_person, 0xFF8E6BD6);
+        if (HIST.equals(id)) return icon(R.drawable.ic_l_history, 0xFF6B7785);
+        return icon(R.drawable.ic_l_news, 0xFF39424D);
+    }
+
+    private Bitmap icon(int res, int color) {
+        String key = res + ":" + color;
+        Bitmap b = icons.get(key);
+        if (b != null) return b;
+        int size = 128;
+        b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(color);
+        c.drawRoundRect(new android.graphics.RectF(0, 0, size, size), 28, 28, p);
+        android.graphics.drawable.Drawable d = getDrawable(res);
+        if (d != null) {
+            d.setBounds(30, 30, size - 30, size - 30);
+            d.draw(c);
+        }
+        icons.put(key, b);
+        return b;
     }
 
     private MediaBrowser.MediaItem authorsFolder(String subtitle) {
         Bundle ex = new Bundle();
         ex.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1); // authors as rows
         MediaDescription d = new MediaDescription.Builder().setMediaId(AUTHORS).setTitle("Authors you follow")
-                .setSubtitle(subtitle).setExtras(ex).build();
+                .setSubtitle(subtitle).setIconBitmap(iconFor(AUTHORS)).setExtras(ex).build();
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
     }
 
