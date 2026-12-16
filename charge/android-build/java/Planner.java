@@ -201,15 +201,26 @@ public final class Planner {
             r.totalGrid += grid[n]; r.totalBatt += r.batt[n];
         }
         if (r.startAfterPreUse < in.reserveKwh - 0.05 && !r.shortfall) { r.shortfall = true; r.shortfallNight = -1; }
-        // Baseline: the same energy, but plugged in every night (an equal share each night).
-        double share = r.totalGrid / N;
+        // Baseline: the same energy, but plugged in every night: an equal share each night,
+        // and where a night can't take its share (a short night in progress), the rest is spread over the others.
+        double[] room = new double[N], take = new double[N];
+        for (int n = 0; n < N; n++) room[n] = hoursAvailable(in.nights[n], in) * in.kw;
+        double left = r.totalGrid;
+        for (int pass = 0; pass < N && left > 1e-6; pass++) {
+            int open = 0;
+            for (int n = 0; n < N; n++) if (room[n] - take[n] > 1e-6) open++;
+            if (open == 0) break;
+            double share = left / open;
+            for (int n = 0; n < N; n++) {
+                double add = Math.min(share, room[n] - take[n]);
+                if (add > 1e-6) { take[n] += add; left -= add; }
+            }
+        }
         for (int n = 0; n < N; n++) {
             Night nt = in.nights[n];
-            r.baseline50 += cost(nt.p50, order(nt.p50), Math.min(share, hoursAvailable(nt, in) * in.kw), in.kw);
+            r.baseline50 += cost(nt.p50, order(nt.p50), take[n], in.kw);
         }
-        double cap = 0;
-        for (int n = 0; n < N; n++) cap += hoursAvailable(in.nights[n], in) * in.kw;
-        if (share * N > cap + 1e-6) r.baseline50 = r.total50; // can't spread it, no comparison
+        if (left > 1e-6) r.baseline50 = r.total50; // can't spread it, no comparison
         return r;
     }
 }

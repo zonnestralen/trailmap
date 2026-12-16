@@ -59,7 +59,11 @@ public class ChargeAlert extends BroadcastReceiver {
             try {
                 JSONObject s = Engine.compute(app, 1);
                 ChargeWidget.update(app, s);
-                notify(app, s);
+                JSONObject a = s.optJSONObject("advice");
+                boolean quiet = "charge".equals(Engine.cfg(app).optString("notifyWhen"))
+                        && a != null && !a.optBoolean("charge") && !s.optBoolean("shortfall");
+                if (!quiet) notify(app, s);
+            } catch (Exception ignored) {
             } finally {
                 pr.finish();
             }
@@ -84,6 +88,7 @@ public class ChargeAlert extends BroadcastReceiver {
         PendingIntent pBat = PendingIntent.getActivity(c, 11, bat, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_charge_notif)
+                .setColor(0xFF1764C4)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))

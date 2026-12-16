@@ -10,6 +10,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ChargePlugin.class);
         remember(getIntent());
         super.onCreate(savedInstanceState);
+        ChargeAlert.schedule(this); // the evening notification also works before settings are ever saved
+
     }
 
     @Override
