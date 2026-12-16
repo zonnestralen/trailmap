@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#161214">
+<meta name="theme-color" content="#0e0a0c">
 <title>Pulse</title>
 <style>
 :root{--bg:#161214;--panel:#231c1f;--red:#e5484d;--red2:#ff6b70;--ink:#fff}
@@ -117,18 +117,87 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .tbl .det{display:block;grid-column:1/-1;font-size:13px;opacity:.9;padding:2px 0 4px;white-space:normal}
 .tbl .det button{min-height:36px;padding:0 12px;font-size:13px;margin-left:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ===== visual design pass ===== */
+:root{--bg:#0e0a0c;--panel:#1a1417;--panel2:#221a1e;--line:rgba(255,255,255,.07);--mut:rgba(255,255,255,.58);--red:#ef4d5a;--red2:#ff7b86;--zc:#ef4d5a;
+  --font:"Inter","Roboto Flex",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{background:var(--bg);font-family:var(--font);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:-20% -20% auto;height:75vh;pointer-events:none;z-index:0;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--zc) 26%,transparent),transparent);opacity:.9;transition:background .8s}
+main{position:relative;z-index:1;gap:14px}
+button{font-family:var(--font);letter-spacing:.01em;transition:background .15s,transform .1s}
+button:active{transform:scale(.97)}
+button.ghost{background:rgba(255,255,255,.07);border:1px solid var(--line)}
+#scan{background:linear-gradient(180deg,#f45b67,#d83a49);box-shadow:0 6px 18px rgba(239,77,90,.28)}
+/* header */
+header{gap:12px}
+.brand{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.15}
+.brand b{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.brand b i{font-style:normal;color:var(--red)}
+.brand .row2{display:flex;align-items:center;gap:7px;min-width:0;margin-top:2px}
+header .dev{font-size:13px;color:var(--mut);opacity:1}
+.dot{width:8px;height:8px;box-shadow:0 0 0 3px rgba(255,255,255,.05)}
+.dot.ok{box-shadow:0 0 0 3px rgba(60,207,110,.18)}
+button.icon{border-radius:16px;width:46px;height:46px;min-height:46px}
+#btnDev:not(.ok):not(.wait):not(.ghost){background:linear-gradient(180deg,#f45b67,#d83a49)}
+/* big readout */
+#bpm{font-weight:750;letter-spacing:-.05em;text-shadow:0 0 60px color-mix(in srgb,var(--zc) 45%,transparent)}
+#big.none #bpm{opacity:.18;letter-spacing:.05em}
+#unit{font-size:min(4.2vw,2.8vh);text-transform:uppercase;letter-spacing:.22em;color:var(--mut);opacity:1;font-weight:600}
+#heart{filter:drop-shadow(0 0 14px color-mix(in srgb,var(--zc) 60%,transparent))}
+#zone{font-weight:700;letter-spacing:.01em;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+#sub{font-size:14px;color:var(--mut);opacity:1;letter-spacing:.01em}
+/* graph card */
+#graphBox{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:22px;padding:10px 12px 8px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+#tabs{gap:2px;background:rgba(0,0,0,.25);border-radius:999px;padding:3px;margin-bottom:8px}
+.tab{background:transparent;border:0;color:var(--mut);font-weight:600;min-height:32px;padding:0 9px}
+.tab.sel{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
+#btnTurn{background:transparent;color:var(--mut);border:0;min-height:32px}
+.rng{font-size:12px;color:var(--mut);opacity:1;font-variant-numeric:tabular-nums}
+/* actions */
+#acts button{border-radius:16px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.05)}
+#acts svg{width:18px;height:18px;opacity:.85}
+#lapInfo,#recInfo{font-size:13px;color:var(--mut);opacity:1}
+#lapInfo:empty,#recInfo:empty{display:none}
+/* zone times + stats */
+#zBar{height:8px;border-radius:4px;gap:3px}
+#zBar i{border-radius:4px}
+.stats{gap:6px}
+.stats div{flex:1;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--mut);opacity:1}
+.stats b{font-size:21px;font-weight:700;letter-spacing:-.01em;color:#fff;text-transform:none;margin-bottom:1px}
+#zTimes b{font-size:15px}
+#zTimes+.stats{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:10px 4px}
+/* sheets */
+.sheet{background:var(--panel);border-top:1px solid rgba(255,255,255,.09);border-radius:24px 24px 0 0;box-shadow:0 -16px 40px rgba(0,0,0,.55)}
+.sheet .hd{background:var(--panel)}
+.sheet .hd h2{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.sec{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:18px}
+.sec h3{font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:var(--mut);font-weight:700;margin-bottom:6px}
+.note{color:rgba(255,255,255,.72);opacity:1}
+.opt{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:16px}
+.opt.sel{border-color:var(--red);background:rgba(239,77,90,.1)}
+select,input[type=number]{background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.14);border-radius:12px;font-family:var(--font)}
+#zTable div{border-color:var(--line)}
+#zTable i{border-radius:50%;width:12px;height:12px}
+.tbl>div{border-color:var(--line)}
+#toast{background:rgba(34,26,30,.96);border:1px solid rgba(255,255,255,.1);border-radius:18px;backdrop-filter:blur(10px)}
+#scrim{background:rgba(0,0,0,.55);backdrop-filter:blur(2px)}
+/* landscape graph */
+body.gfull #graphBox{background:var(--bg);border:0;box-shadow:none}
+body.gfull::before{opacity:.5}
+#gMini{font-weight:750}
 @media (prefers-reduced-motion: reduce){ #big.beat #heart{animation:none} .sheet{transition:none} #alarmFlash,#gBig{transition:none} }
 #scrim.open{display:block}
 </style>
 </head>
 <body>
 <main>
-  <header><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span><button class="icon ghost" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><i class="badge" id="updBadge"></i></button><button class="icon" id="btnDev" aria-label="Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l1 3.5H8z"/><path d="M8 18l1 3.5h6l1-3.5"/><rect x="5.5" y="6" width="13" height="12" rx="3.5"/><path d="M12 9v3l2 1.5"/></svg></button></header>
+  <header><div class="brand"><b>Pulse<i>.</i></b><div class="row2"><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span></div></div><button class="icon ghost" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><i class="badge" id="updBadge"></i></button><button class="icon" id="btnDev" aria-label="Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l1 3.5H8z"/><path d="M8 18l1 3.5h6l1-3.5"/><rect x="5.5" y="6" width="13" height="12" rx="3.5"/><path d="M12 9v3l2 1.5"/></svg></button></header>
   <div id="big" aria-live="off"><span id="bpm" aria-label="heart rate">--</span><div id="lab"><span id="heart" aria-hidden="true">♥</span><span id="unit">bpm</span><span id="zone">--</span></div></div>
   <div id="right">
     <div id="sub" role="status" aria-live="polite">Tap ⌚ to connect your watch</div>
     <div id="graphBox"><div id="gBig" aria-hidden="true">--</div><div id="tabs"></div><canvas id="graph" role="img" aria-label="Heart rate graph"></canvas><div class="rng"><span id="rngL">−1 min</span><span id="rng"></span><span>now</span></div></div>
-    <div id="acts"><button class="ghost" id="btnLap">Lap</button><button class="ghost" id="btnRec">Recovery</button><button class="ghost" id="btnLog">Log</button></div>
+    <div id="acts"><button class="ghost" id="btnLap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg><span>Lap</span></button><button class="ghost" id="btnRec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg><span>Recovery</span></button><button class="ghost" id="btnLog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg><span>Log</span></button></div>
     <div id="lapInfo"></div><div id="recInfo"></div>
     <div id="zBar"></div><div class="stats" id="zTimes"></div>
     <div class="stats"><div><b id="sMin">--</b>min</div><div><b id="sAvg">--</b>avg</div><div><b id="sMax">--</b>max</div><div><b id="sLoad">0</b>load</div><div><b id="sTime">0:00</b>time</div></div>
@@ -341,6 +410,7 @@ function showZone(b){
   el.style.background = zColor(z); el.style.color = z === 1 || z === 3 || z === 4 ? '#111' : '#fff';
   const gz = $('gZone'); if (gz){ gz.textContent = el.textContent; gz.style.cssText = el.style.cssText; }
   $('heart').style.color = zColor(z);
+  document.documentElement.style.setProperty('--zc', z ? zColor(z) : '#8a8a94');  // background glow follows the zone
 }
 let zKey = '';
 function zoneBar(){
@@ -355,7 +425,7 @@ function zoneBar(){
 const WINS = [60000, 120000, 300000, 600000, 1800000, 3600000, 7200000];
 const wLabel = w => w >= 3600000 ? w / 3600000 + 'h' : w / 60000 + 'm';
 let win = store.get('win', 60000); if (!WINS.includes(win)) win = 60000;
-function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" style="${$('zone').style.cssText}">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}" aria-pressed="${w===win}" aria-label="Show last ${w >= 3600000 ? w / 3600000 + ' hour' + (w > 3600000 ? 's' : '') : w / 60000 + ' minute' + (w > 60000 ? 's' : '')}">${wLabel(w)}</button>`).join('') + `<button class="tab gx" id="gLap">Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win >= 3600000 ? win / 3600000 + ' h' : win / 60000 + ' min'); }
+function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" style="${$('zone').style.cssText}">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}" aria-pressed="${w===win}" aria-label="Show last ${w >= 3600000 ? w / 3600000 + ' hour' + (w > 3600000 ? 's' : '') : w / 60000 + ' minute' + (w > 60000 ? 's' : '')}">${wLabel(w)}</button>`).join('') + `<button class="tab gx" id="gLap"${on ? '' : ' style="display:none"'}>Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win >= 3600000 ? win / 3600000 + ' h' : win / 60000 + ' min'); }
 function setG(v){ HR?.orient?.({landscape: v, portrait: !v})?.catch?.(() => {}); if (!HR) { document.body.classList.toggle('gfull', v); tabs(); draw(); } }
 const landMQ = matchMedia('(orientation: landscape)');
 function applyFull(){ document.body.classList.toggle('gfull', landMQ.matches); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
@@ -443,6 +513,7 @@ setInterval(() => {
   const st = on && last && Date.now() - last > 5000; if (st) $('big').classList.add('stale'); document.body.classList.toggle('stale', !!st);
   if (st && /^Live/.test($('sub').textContent)) sub('No data – is Broadcast Heart Rate still on?', 'wait');
   if (on){ const s = Math.floor((Date.now() - since) / 1000); $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  $('big').classList.toggle('none', $('bpm').textContent === '--');
   zoneBar(); lapInfo(); recTick(); $('btnLap').disabled = $('btnRec').disabled = !on;
   const gl = $('gLap'); if (gl) gl.style.display = on ? '' : 'none';
   $('sLoad').textContent = Math.round(load);
@@ -457,10 +528,10 @@ $('scanAll').onclick = () => scan(true);
 scrim.onclick = () => hideS();
 function endSession(){
   if (!on) return;
-  on = false; rec = null; $('btnRec').textContent = 'Recovery'; $('recInfo').textContent = ''; $('lapInfo').textContent = '';
+  on = false; rec = null; $('btnRec').lastChild.textContent = 'Recovery'; $('recInfo').textContent = ''; $('lapInfo').textContent = '';
   $('dev').textContent = saved ? saved.name + ' (disconnected)' : 'No watch connected'; $('bpm').textContent = '--';
   document.body.classList.remove('stale'); $('big').classList.remove('stale');
-  const zp = $('zone'); zp.textContent = '--'; zp.style.cssText = ''; $('heart').style.color = ''; $('gBig').textContent = '';
+  const zp = $('zone'); zp.textContent = '--'; zp.style.cssText = ''; $('heart').style.color = ''; document.documentElement.style.removeProperty('--zc'); $('gBig').textContent = '';
   sub('Disconnected. Tap ⌚ to reconnect', '');
   const dur = Date.now() - since;
   archive(curRec()); store.set('cur', null);
@@ -541,21 +612,21 @@ function recTick(){
     const drop = rec.b0 - end[1];
     recLog.unshift({t: rec.t0, b0: rec.b0, b1: end[1], drop}); recLog.length = Math.min(recLog.length, 30); store.set('rec', recLog);
     $('recInfo').innerHTML = `Recovery: <b>${signed(drop)} bpm</b> in 60 s (${rec.b0} → ${end[1]})` + (recLog[1] ? ` · last time ${signed(recLog[1].drop)}` : '');
-    HR?.buzz?.({ms: 300}); rec = null; $('btnRec').textContent = 'Recovery'; renderLog(); return;
+    HR?.buzz?.({ms: 300}); rec = null; $('btnRec').lastChild.textContent = 'Recovery'; renderLog(); return;
   }
   if (now - rec.t0 > 90000){   // no reading at 60 s (watch out of range, broadcast off)
-    rec = null; $('btnRec').textContent = 'Recovery'; $('recInfo').textContent = 'Recovery test stopped: no heart rate at the 60 s mark.'; return;
+    rec = null; $('btnRec').lastChild.textContent = 'Recovery'; $('recInfo').textContent = 'Recovery test stopped: no heart rate at the 60 s mark.'; return;
   }
   const cur = hist[hist.length - 1];
   $('recInfo').innerHTML = `Recovery test: <b>${Math.max(0, 60 - Math.floor(el))} s</b> · started at ${rec.b0} · now ${cur ? cur[1] : '--'}`;
 }
 $('btnRec').onclick = () => {
-  if (rec){ rec = null; $('recInfo').textContent = 'Recovery test cancelled'; $('btnRec').textContent = 'Recovery'; return; }
+  if (rec){ rec = null; $('recInfo').textContent = 'Recovery test cancelled'; $('btnRec').lastChild.textContent = 'Recovery'; return; }
   const cur = hist[hist.length - 1];
   if (!on || !cur || Date.now() - cur[0] > 5000){ $('recInfo').textContent = 'Needs a live heart rate first'; return; }
   // start value: highest of the last 5 s, so a late tap still catches the peak
   const b0 = Math.max(...hist.slice(firstAfter(Date.now() - 5000)).map(p => p[1]));
-  rec = {t0: Date.now(), b0}; $('btnRec').textContent = 'Cancel'; HR?.buzz?.({ms: 60}); recTick();
+  rec = {t0: Date.now(), b0}; $('btnRec').lastChild.textContent = 'Cancel'; HR?.buzz?.({ms: 60}); recTick();
 };
 function renderLog(){
   const now = Date.now(), list = laps.map((l, i) => ({...l, i: i + 1, t1: l.t1 || now}));
