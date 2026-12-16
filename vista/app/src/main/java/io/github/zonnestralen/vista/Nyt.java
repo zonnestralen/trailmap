@@ -471,6 +471,33 @@ public final class Nyt {
         }
     }
 
+    /**
+     * "Top 10 for you": articles with audio you haven't heard, most read first, then your
+     * favourite topics in their order, then your authors. Nothing new is searched here.
+     */
+    public List<Article> forYou() {
+        List<Article> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<List<Article>> sources = new ArrayList<>();
+        sources.add(top5());
+        for (String[] t : TOPICS) sources.add(topic(t[0]));
+        for (String n : followed()) sources.add(authorList(n));
+        // Take turns: the best of each list first, so one topic can't fill all ten.
+        for (int round = 0; round < 10 && out.size() < 10; round++) {
+            for (List<Article> l : sources) {
+                if (out.size() >= 10) break;
+                int taken = 0;
+                for (Article a : l) {
+                    if (taken >= (sources.indexOf(l) == 0 ? 3 : 1)) break;
+                    if (heard(a.url) || !seen.add(a.url)) continue;
+                    out.add(a);
+                    taken++;
+                }
+            }
+        }
+        return out;
+    }
+
     /** Blocking. All topics, favourites first; stops early if the site starts refusing. */
     public void searchAllTopics() {
         for (String[] t : TOPICS) if (!searchTopic(t[0])) { log("Topics: stopped early, try again later"); return; }
