@@ -22,6 +22,10 @@
         <package android:name="com.nytimes.android" />
         <!-- "Discuss": hand the article to the Claude app -->
         <package android:name="com.anthropic.claude" />
+        <!-- Spoken preview: Android 11+ only shows the text-to-speech engine to apps that ask -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application
