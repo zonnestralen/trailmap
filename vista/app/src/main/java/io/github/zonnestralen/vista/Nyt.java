@@ -478,23 +478,130 @@ public final class Nyt {
     public List<Article> forYou() {
         List<Article> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
-        List<List<Article>> sources = new ArrayList<>();
-        sources.add(top5());
-        for (String[] t : TOPICS) sources.add(topic(t[0]));
-        for (String n : followed()) sources.add(authorList(n));
+        // Sources: Most read first, then topics and authors ranked by what you listen to and skip.
+        List<String> keys = new ArrayList<>();
+        java.util.Map<String, List<Article>> lists = new java.util.HashMap<>();
+        lists.put("p:Most read", top5());
+        List<String> ranked = new ArrayList<>();
+        for (String[] t : TOPICS) { String k = "t:" + t[1]; ranked.add(k); lists.put(k, topic(t[0])); }
+        for (String n : followed()) { String k = "a:" + n; ranked.add(k); lists.put(k, authorList(n)); }
+        final java.util.Map<String, Double> score = new java.util.HashMap<>();
+        for (String k : ranked) score.put(k, tasteScore(k));
+        ranked.sort((x, y) -> Double.compare(score.get(y), score.get(x))); // stable: your order breaks ties
+        keys.add("p:Most read");
+        for (String k : ranked) if (score.get(k) > -30) keys.add(k); // skipped a lot, rarely heard: leave out
         // Take turns: the best of each list first, so one topic can't fill all ten.
         for (int round = 0; round < 10 && out.size() < 10; round++) {
-            for (List<Article> l : sources) {
+            for (String k : keys) {
                 if (out.size() >= 10) break;
                 int taken = 0;
-                for (Article a : l) {
-                    if (taken >= (sources.indexOf(l) == 0 ? 3 : 1)) break;
-                    if (heard(a.url) || !seen.add(a.url)) continue;
-                    out.add(a);
+                for (Article a : lists.get(k)) {
+                    if (taken >= (k.startsWith("p:") ? 3 : 1)) break;
+                    if (heard(a.url) || notForMe(a.url) || !seen.add(a.url)) continue;
+                    out.add(new Article(a.title, a.url, k.substring(2), k.startsWith("a:") ? k.substring(2) : a.author, a.summary));
                     taken++;
                 }
             }
         }
+        return out;
+    }
+
+    // ---------- Taste: what you listen to and what you skip ("Not for me") ----------
+
+    private SharedPreferences taste() { return ctx.getSharedPreferences("taste", Context.MODE_PRIVATE); }
+
+    public boolean notForMe(String url) { return taste().getBoolean("x" + k(url), false); }
+
+    /** Hides an article from Top 10 for you and counts a skip for its topic and author. */
+    public void setNotForMe(String url, String sourceKey, String author) {
+        SharedPreferences t = taste();
+        SharedPreferences.Editor e = t.edit().putBoolean("x" + k(url), true).putInt("hidden", t.getInt("hidden", 0) + 1);
+        if (sourceKey != null) e.putInt("skip_" + sourceKey, t.getInt("skip_" + sourceKey, 0) + 1);
+        if (author != null && !author.isEmpty() && (sourceKey == null || !sourceKey.equals("a:" + author)))
+            e.putInt("skip_a:" + author, t.getInt("skip_a:" + author, 0) + 1);
+        e.apply();
+        log("Not for me: " + url.replaceFirst(".*/", "") + (sourceKey != null ? " (" + sourceKey.substring(2) + ")" : ""));
+    }
+
+    public int hiddenCount() { return taste().getInt("hidden", 0); }
+
+    /** Forget all "Not for me" choices. */
+    public void resetTaste() {
+        SharedPreferences t = taste();
+        SharedPreferences.Editor e = t.edit();
+        for (String key : t.getAll().keySet()) if (key.startsWith("x") || key.startsWith("skip_") || key.equals("hidden")) e.remove(key);
+        e.apply();
+    }
+
+    /** Minutes listened (all time) minus 8 per skip. */
+    double tasteScore(String key) {
+        SharedPreferences t = taste();
+        return t.getLong("sec_" + key, 0) / 60.0 - 8 * t.getInt("skip_" + key, 0);
+    }
+
+    /** Called every 10 s of playback: counts listening time per source, author and week. */
+    public void addListening(String url, String sourceKey, int seconds) {
+        SharedPreferences t = taste();
+        SharedPreferences.Editor e = t.edit();
+        String week = weekId(0);
+        if (sourceKey != null) {
+            e.putLong("sec_" + sourceKey, t.getLong("sec_" + sourceKey, 0) + seconds);
+            e.putLong("w" + week + "_" + sourceKey, t.getLong("w" + week + "_" + sourceKey, 0) + seconds);
+        }
+        String[] ab = about(url);
+        if (ab != null && !ab[0].isEmpty()) {
+            for (String n : names(ab[0])) {
+                if (("a:" + n).equals(sourceKey)) continue;
+                e.putLong("sec_a:" + n, t.getLong("sec_a:" + n, 0) + seconds);
+                e.putLong("w" + week + "_a:" + n, t.getLong("w" + week + "_a:" + n, 0) + seconds);
+            }
+        }
+        e.putLong("w" + week + "_total", t.getLong("w" + week + "_total", 0) + seconds);
+        e.apply();
+    }
+
+    /** "2026-51" for this week (back = 0) or an earlier one. Weeks start on Monday. */
+    static String weekId(int back) {
+        java.util.Calendar c = java.util.Calendar.getInstance(Locale.UK);
+        c.add(java.util.Calendar.WEEK_OF_YEAR, -back);
+        return c.get(java.util.Calendar.YEAR) + "-" + c.get(java.util.Calendar.WEEK_OF_YEAR);
+    }
+
+    public static final class Recap {
+        public long totalSec;
+        public int heard;
+        public final List<String[]> topics = new ArrayList<>();  // name, minutes
+        public final List<String[]> authors = new ArrayList<>(); // name, minutes
+    }
+
+    /** Listening of a week (back = 0: this week). */
+    public Recap recap(int back) {
+        Recap r = new Recap();
+        String prefix = "w" + weekId(back) + "_";
+        List<Object[]> t = new ArrayList<>(), a = new ArrayList<>();
+        for (java.util.Map.Entry<String, ?> en : taste().getAll().entrySet()) {
+            if (!en.getKey().startsWith(prefix) || !(en.getValue() instanceof Long)) continue;
+            String key = en.getKey().substring(prefix.length());
+            long sec = (Long) en.getValue();
+            if (key.equals("total")) r.totalSec = sec;
+            else if (key.startsWith("a:")) a.add(new Object[]{key.substring(2), sec});
+            else if (key.startsWith("t:") || key.startsWith("p:")) t.add(new Object[]{key.substring(2), sec});
+        }
+        t.sort((x, y) -> Long.compare((Long) y[1], (Long) x[1]));
+        a.sort((x, y) -> Long.compare((Long) y[1], (Long) x[1]));
+        for (Object[] o : t) if ((Long) o[1] >= 60) r.topics.add(new String[]{(String) o[0], String.valueOf(Math.round((Long) o[1] / 60.0))});
+        for (Object[] o : a) if ((Long) o[1] >= 60) r.authors.add(new String[]{(String) o[0], String.valueOf(Math.round((Long) o[1] / 60.0))});
+        long from = System.currentTimeMillis() - (back + 1) * 7L * 86_400_000L;
+        for (Played p : history()) if (p.heard && p.when >= from) r.heard++;
+        return r;
+    }
+
+    /** Articles played today (since midnight), newest first. */
+    public List<Played> today() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0);
+        List<Played> out = new ArrayList<>();
+        for (Played p : history()) if (p.when >= c.getTimeInMillis()) out.add(p);
         return out;
     }
 
