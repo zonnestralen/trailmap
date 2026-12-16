@@ -27,7 +27,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-of
 
 <style>
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 2px}
-header h1{font-size:28px;letter-spacing:-.01em}
+header h1{font-size:26px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+header h1 svg{flex:none;width:34px;height:34px;border-radius:10px;background:#0e0e10;box-shadow:0 0 0 1px var(--hair)}
 header .hbtn{display:flex;gap:8px}
 #gear{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 .seg{display:flex;gap:4px;margin:12px 0 0;padding:4px;background:var(--track);border-radius:14px}
@@ -36,7 +37,7 @@ header .hbtn{display:flex;gap:8px}
 #dir{margin-top:8px}
 </style>
 <header>
-  <h1>SpitsTracker</h1>
+  <h1><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#ffb340"/><stop offset="1" stop-color="#ff3b5c"/></linearGradient></defs><path d="M13.4 34.6a14.5 14.5 0 1 1 21.2 0" fill="none" stroke="url(#lg)" stroke-width="5" stroke-linecap="round"/><path d="M22.6 27.2 33 20.6l-8.2 9.2z" fill="#f3f3f1"/><circle cx="24" cy="28.5" r="3.2" fill="#f3f3f1"/><circle cx="24" cy="28.5" r="1.3" fill="#0e0e10"/></svg>SpitsTracker</h1>
   <span class="hbtn"><button id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></span>
 </header>
@@ -50,7 +51,11 @@ header .hbtn{display:flex;gap:8px}
 </div>
 
 <style>
-#hero{margin-top:16px;padding:20px 20px 4px}
+#hero{--st:var(--hair);position:relative;overflow:hidden;margin-top:16px;padding:20px 20px 4px;
+  background:radial-gradient(130% 90% at 0% 0%,color-mix(in srgb,var(--st) 13%,var(--card)) 0%,var(--card) 62%);transition:background .4s}
+#hero::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:4px;border-radius:0 4px 4px 0;background:var(--st);transition:background .4s}
+#hero[data-st=ok]{--st:var(--ok)}#hero[data-st=warn]{--st:var(--amber)}#hero[data-st=bad]{--st:var(--red)}
+#hero.stale{--st:var(--hair)}
 #hero .lab{color:var(--mute);font-size:14px;font-weight:600}
 #delay{font-size:clamp(80px,26vw,140px);letter-spacing:-.03em;margin-top:2px}
 #delay small{font-size:.28em;font-weight:700;margin-left:.12em;letter-spacing:0;color:var(--mute)}
@@ -105,7 +110,7 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 #routes{padding:6px}
 .rr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;text-align:left;border:0;border-radius:14px;background:none;padding:10px 12px;min-height:56px}
 .rr+.rr{margin-top:2px}
-.rr[aria-pressed=true]{background:var(--track)}
+.rr[aria-pressed=true]{background:var(--track);box-shadow:inset 3px 0 0 var(--ink)}
 .rr .n{font-weight:800;font-stretch:112%;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rr .m{grid-column:1;font-size:13px;color:var(--mute);font-weight:500}
 .rr .tt{grid-row:1/3;grid-column:2;font-size:24px;font-weight:800;font-stretch:112%;text-align:right;line-height:1}
@@ -128,6 +133,8 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 .col .bar{width:100%;height:140px;display:flex;align-items:flex-end}
 .col .bar i{display:block;width:100%;border-radius:3px;background:var(--barn)}
 .col .bar i.hi{background:color-mix(in srgb,var(--red) 80%,transparent)}
+.col .bar i.mid{background:color-mix(in srgb,var(--amber) 75%,transparent)}
+.col .bar i{border-radius:4px 4px 2px 2px}
 .col .bar i.best{background:var(--ok)}
 .col .t{height:14px;overflow:visible;font-size:11px;color:var(--mute);font-weight:600;white-space:nowrap}
 .col.now .t,.col.now .v{color:var(--ink)}.col.now .t{font-weight:800}
@@ -238,7 +245,7 @@ function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pres
 // Error box under the hero; act = {label, fn} adds a button (Try again / Open settings).
 function msg(t,act){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none';
   if(t&&act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=act.fn;m.append(document.createElement('br'),b)}}
-function idle(text){$('delay').textContent='–';$('delay').className='big empty';$('verdict').className='idle';$('verdict').textContent=text;$('extra').textContent='';$('tip').textContent='';$('nav').hidden=true}
+function idle(text){$('hero').dataset.st='';$('delay').textContent='–';$('delay').className='big empty';$('verdict').className='idle';$('verdict').textContent=text;$('extra').textContent='';$('tip').textContent='';$('nav').hidden=true}
 
 const Cap=window.Capacitor;
 const plugin=n=>{try{return Cap?.isNativePlatform?.()?(Cap.registerPlugin?Cap.registerPlugin(n):Cap.Plugins?.[n]):null}catch(e){return null}};
@@ -515,7 +522,7 @@ function paintMain(s,now){
   $('extra').textContent=[vu===null?'':vu>0?`+${vu} vs usual`:vu<0?`${vu} vs usual`.replace('-','−'):'same as usual',jm?`${jm} min in jams`:'no jams'].filter(Boolean).join(' · ');
   $('delay').innerHTML=`+${dm}<small>min</small>`;
   const cls=dm<5?'ok':dm<15?'warn':'bad';
-  $('delay').className='big '+cls;
+  $('delay').className='big '+cls;$('hero').dataset.st=cls;
   $('verdict').className=cls;
   $('verdict').textContent=dm<1?'Clear road':dm<5?'Minor delay':dm<15?'Busy':dm<30?'Heavy traffic':'Gridlock';
   $('fTime').textContent=fmtDur(s.travelTimeInSeconds);
@@ -569,7 +576,7 @@ function paintLater(){
     const lab=(x.t?'Leave '+t:'Leave now')+(x.s?`: ${mins(tt(x))} min`+(altFaster?`, ${x.alt.name} ${mins(tt(x.alt))} min`:''):x.wait?': calculating':': no data');
     const open=`<button type="button" class="col${x.t?'':' now'}${i===picked?' pk':''}" data-i="${i}" aria-pressed="${i===picked}" aria-label="${esc(lab)}">`;
     if(!x.s)return `${open}<span class="v">${lbl?'–':''}</span><span class="bar"><i class="${x.wait?'wait':'gone'}" style="height:30%"></i></span><span class="t">${lbl?t:''}</span></button>`;
-    const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+300?'hi':'';
+    const v=tt(x),h=Math.max(6,v/max*100),c=x===best&&max-min>=120?'best':v>min+600?'hi':v>min+240?'mid':'';
     return `${open}<span class="v">${lbl?mins(v):''}</span><span class="bar">${altFaster?'<b class="dot"></b>':''}<i class="${c}" style="height:${h}%"></i></span><span class="t">${lbl?t:''}</span></button>`}).join('');
   const waiting=list.some(x=>x.wait),name=FC.regName||reg.name;
   let note;

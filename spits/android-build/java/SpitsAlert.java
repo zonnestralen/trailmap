@@ -170,6 +170,7 @@ public class SpitsAlert extends BroadcastReceiver {
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_spits_notif)
+                .setColor(title.contains("faster") || title.contains("normal") ? SpitsWidget.GREEN : SpitsWidget.AMBER)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))

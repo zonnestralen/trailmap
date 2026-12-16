@@ -36,7 +36,17 @@ public class SpitsWidget extends AppWidgetProvider {
     static final String PREFS = "spits";
     static final String ACTION_REFRESH = "io.github.zonnestralen.spits.REFRESH";
 
-    static final int GREEN = 0xFF4CD07D, AMBER = 0xFFFFB020, RED = 0xFFE4002B, GREY = 0xFF9A9A9A;
+    // Same palette as the app's dark theme
+    static final int GREEN = 0xFF3DDC84, AMBER = 0xFFFFB340, RED = 0xFFFF3B5C, GREY = 0xFF8E8E93;
+
+    /** "+18 min" with a smaller, muted "min", like the app. */
+    static CharSequence bigDelay(int m) {
+        android.text.SpannableString t = new android.text.SpannableString("+" + m + " min");
+        int i = t.length() - 3;
+        t.setSpan(new android.text.style.RelativeSizeSpan(0.42f), i - 1, t.length(), 0);
+        t.setSpan(new android.text.style.ForegroundColorSpan(GREY), i, t.length(), 0);
+        return t;
+    }
 
     static void requestRefresh(Context c) {
         c.sendBroadcast(new Intent(c, SpitsWidget.class).setAction(ACTION_REFRESH));
@@ -231,12 +241,14 @@ public class SpitsWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.w_label, "SpitsTracker");
             v.setTextViewText(R.id.w_delay, "–");
             v.setTextColor(R.id.w_delay, GREY);
+            v.setInt(R.id.w_accent, "setColorFilter", 0xFF3A3A3F);
             v.setTextViewText(R.id.w_detail, "Open SpitsTracker to set up");
             v.setTextViewText(R.id.w_time, "");
         } else if (at == 0) {
             v.setTextViewText(R.id.w_label, "SpitsTracker");
             v.setTextViewText(R.id.w_delay, "–");
             v.setTextColor(R.id.w_delay, GREY);
+            v.setInt(R.id.w_accent, "setColorFilter", 0xFF3A3A3F);
             v.setTextViewText(R.id.w_detail, busy ? "Loading…" : message(err));
             v.setTextViewText(R.id.w_time, "↻");
         } else {
@@ -246,9 +258,11 @@ public class SpitsWidget extends AppWidgetProvider {
             String name = p.getString("toName", "work");
             String via = p.getString("via", "");
             v.setTextViewText(R.id.w_label, (toWork ? "To " + name : "Home") + (via.isEmpty() ? "" : " via " + via));
-            v.setTextViewText(R.id.w_delay, "+" + dm + " min");
+            v.setTextViewText(R.id.w_delay, bigDelay(dm));
             boolean stale = System.currentTimeMillis() - at > 45 * 60 * 1000L;
-            v.setTextColor(R.id.w_delay, stale ? GREY : dm < 5 ? GREEN : dm < 15 ? AMBER : RED);
+            int col = stale ? GREY : dm < 5 ? GREEN : dm < 15 ? AMBER : RED;
+            v.setTextColor(R.id.w_delay, col);
+            v.setInt(R.id.w_accent, "setColorFilter", col);
             long arrive = System.currentTimeMillis() + p.getInt("travel", 0) * 1000L;
             v.setTextViewText(R.id.w_detail, stale ? tm + " min at " + hm.format(new Date(at)) + " · tap ↻"
                     : tm + " min · arrive " + hm.format(new Date(arrive)));
