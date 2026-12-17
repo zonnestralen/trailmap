@@ -150,7 +150,7 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 <div id="laterBox" class="card"><div id="later" class="cols"></div></div>
 <div id="laterNote" aria-live="polite"></div>
 </div>
-<footer>Traffic data: TomTom · Long-press your home screen to add the SpitsTracker widget</footer>
+<footer>Traffic data: TomTom<span id="wHint"> · Long-press your home screen to add the SpitsTracker widget</span></footer>
 
 <style>
 dialog{border:1px solid var(--hair);border-radius:24px;background:var(--bg);color:var(--ink);padding:22px 18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
@@ -234,9 +234,9 @@ const short=n=>String(n||'').split(',')[0];
 
 function dir(){return S.dir||(new Date().getHours()<12?'work':'home')}
 function setDir(d){if(dir()===d)return;S.dir=d;store.set(S);reset();load()}
-function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);reset();load().then(()=>toWidget(true))}
+function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);reset();load()}
 // Clears the screen for another trip: no old numbers under a new label while it loads.
-function reset(){last=0;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
+function reset(){last=0;shown=null;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
 function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
   $('r1').textContent=S.n1;$('r2').textContent=S.n2;$('r1').setAttribute('aria-pressed',S.route!==2);$('r2').setAttribute('aria-pressed',S.route===2);
   $('toWork').textContent='To '+w;
@@ -358,7 +358,7 @@ function roadsInOrder(r){const ins=(r.guidance&&r.guidance.instructions)||[],km=
 function paintRoutes(){
   if(!R.length){$('routes').innerHTML='';return}
   $('routes').innerHTML=R.map((r,i)=>{const s=r.s,dm=mins(delayOf(s)),jams=(r.r.sections||[]).filter(x=>x.sectionType==='TRAFFIC'&&(x.delayInSeconds||0)>=60).length;
-    return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n"><span class="rk">${i+1}</span>${esc(r.name)}${i===0&&R.length>1?'<span class="chip">Fastest</span>':''}${r.regular?'<span class="chip reg">Regular</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
+    return `<button class="rr" data-i="${i}" aria-pressed="${i===sel}"><span class="n"><span class="rk">${i+1}</span>${esc(r.name)}${i===0&&R.length>1&&mins(R[1].s.travelTimeInSeconds)>mins(s.travelTimeInSeconds)?'<span class="chip">Fastest</span>':''}${r.regular?'<span class="chip reg">Regular</span>':''}</span><span class="m">${(s.lengthInMeters/1000).toFixed(0)} km · ${dm?`+${dm} min`:'no delay'}${jams?` · ${jams} jam${jams>1?'s':''}`:''}${r.roads?`<br>${esc(r.roads)}`:''}</span><span class="tt">${mins(s.travelTimeInSeconds)}<small>min</small></span></button>`}).join('');
   for(const b of $('routes').querySelectorAll('.rr'))b.addEventListener('click',()=>{sel=+b.dataset.i;showSel()});
 }
 // Road list by sampling the route line every 3 km and asking TomTom which numbered road each point is on.
@@ -463,22 +463,25 @@ async function load(){
   if(S.key&&S.route===2&&!S.work2Pos){try{const g=await geocode(S.work2);S.work2Pos=g.pos;S.work2Name=g.name;store.set(S)}catch(e){msg(e.message);return}}
   if(!S.key||!S.homePos||!W().pos){msg('');idle('Add your TomTom key and addresses in Settings.');openSettings();return}
   if(busy){again=true;return}busy=true;$('refresh').disabled=true;if(!last)idle('Loading…');
-  const d=dir(),wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
+  const d=dir(),route=S.route,wp=W().pos,a=d==='work'?S.homePos:wp,b=d==='work'?wp:S.homePos;
+  const live=()=>{if(S.route!==route||dir()!==d)throw new Error('switched')};
   try{
     const now=new Date(),key=S.route+'|'+d;
     dropLow();
     let defs=[];
     let warn='',diag=[];
-    try{defs=await resolveRoutes(S.route===2?S.routes2:S.routes1)}catch(e){warn='Via points: '+e.message+' Showing TomTom alternatives.';defs=[]}
+    try{defs=await resolveRoutes(route===2?S.routes2:S.routes1)}catch(e){warn='Via points: '+e.message+' Showing TomTom alternatives.';defs=[]}
+    live();
     for(const f of defs.filter(f=>f.err))diag.push(`${f.name}: ${f.err}`);
     defs=defs.filter(f=>!f.err);
-    S.resolved=S.resolved||{};S.resolved[S.route]=defs.map(f=>({name:f.name,pts:f.pts}));
+    S.resolved=S.resolved||{};S.resolved[route]=defs.map(f=>({name:f.name,pts:f.pts}));
     const order=f=>d==='work'?[...f.pts].reverse():f.pts;
     let fixedDone=false;
     if(defs.length){
       const one=f=>{const u=routeUrlVia(a,b,order(f),'&departAt=now&sectionType=traffic');
         return getJSON(u+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(u)).then(j=>({f,r:j.routes[0]})).catch(e=>({f,e}))};
       const res=await Promise.all(defs.map(one));
+      live();
       for(const x of res)diag.push(`${x.f.name}: ${x.e?x.e.message:'ok, '+((x.r.summary.lengthInMeters/1000)|0)+' km'}`);
       const ok=res.filter(x=>x.r);
       if(!ok.length){warn='None of your routes worked ('+res[0].e.message+'). Showing TomTom alternatives.';}
@@ -487,7 +490,7 @@ async function load(){
         R=R.filter(x=>!x.auto||!R.some(y=>!y.auto&&Math.abs(y.s.lengthInMeters-x.s.lengthInMeters)<.01*x.s.lengthInMeters));
         R.sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
         const bad=[...res.filter(x=>x.e).map(x=>x.f.name),...diag.filter(d=>!/: ok/.test(d)&&!res.some(x=>d.startsWith(x.f.name+':'))).map(d=>d.split(':')[0])];
-        sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();
+        sel=Math.max(0,R.findIndex(x=>x.regular));await showSel();live();
         msg(bad.length?'No route found for: '+bad.join(', ')+'. Check its via points in Settings.':'');
         const regDef=defs.find(f=>f.isReg)||defs[0];
         forecast({key,now,regName:regDef.name,
@@ -499,9 +502,10 @@ async function load(){
     if(!fixedDone){
       const mainUrl=routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=2');
       const j=await getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
+      live();
       const names=nameRoutes(j.routes);
       R=j.routes.map((r,i)=>({r,s:r.summary,name:names[i],roads:roadsInOrder(r)})).sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
-      sel=0;await showSel();
+      sel=0;await showSel();live();
       msg(warn);
       forecast({key:key+'|auto',now,regName:'',reg:t=>routeUrl(a,b,'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),alts:[]});
       enrichRoads(R,true);
@@ -510,13 +514,14 @@ async function load(){
     S.diag=(diag.length?diag.join('\n'):'TomTom alternatives (no fixed routes)')+'\n'+new Date().toLocaleString('nl-NL');store.set(S);
     toWidget(false);
     last=Date.now();$('more').hidden=false;
-    S.cache={d,r:S.route,s,at:last};store.set(S);
-  }catch(e){msg(e.message,/key/i.test(e.message)?{label:'Open settings',fn:openSettings}:{label:'Try again',fn:load});if(!last)idle('No traffic data yet')}
+    S.cache={d,r:route,s,at:last};store.set(S);
+  }catch(e){if(e.message==='switched')return;msg(e.message,/key/i.test(e.message)?{label:'Open settings',fn:openSettings}:{label:'Try again',fn:load});if(!last)idle('No traffic data yet')}
   finally{busy=false;$('refresh').disabled=false;stamp();store.set(S);paintUse();if(again){again=false;load()}}
 }
 // Delay = travel time now minus travel time on an empty road (free flow)
 const delayOf=s=>Math.max(0,(s.travelTimeInSeconds||0)-(s.noTrafficTravelTimeInSeconds||s.travelTimeInSeconds||0));
-function paintMain(s,now){
+let shown=null;
+function paintMain(s,now){shown=s;
   const dm=mins(delayOf(s));
   const u=s.historicTrafficTravelTimeInSeconds,vu=u?mins(s.travelTimeInSeconds-u):null,jm=mins(s.trafficDelayInSeconds||0);
   $('extra').textContent=[vu===null?'':vu>0?`+${vu} vs usual`:vu<0?`${vu} vs usual`.replace('-','−'):'same as usual',jm?`${jm} min in jams`:'no jams'].filter(Boolean).join(' · ');
@@ -607,9 +612,10 @@ function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork')
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
+  const sub=$('frm').querySelector('[type=submit]');if(sub.disabled)return;
   const old={...S};S.key=key;S.every=every;
   try{
-    $('setMsg').textContent='Checking addresses…';
+    sub.disabled=true;$('setMsg').textContent='Checking addresses…';
     if(home!==old.home||!S.homePos||key!==old.key){const g=await geocode(home);S.homePos=g.pos;S.homeName=g.name}
     if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
     if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
@@ -617,8 +623,10 @@ $('frm').addEventListener('submit',async e=>{
     S.alert={on:$('aOn').checked,from:$('aFrom').value||'15:30',to:$('aTo').value||'18:30',gain:Math.min(30,Math.max(2,+$('aGain').value||5))};
     store.set(S);toWidget(true);paintDir();alertNote(await toAlert());
     $('setMsg').textContent=`Home: ${S.homeName} · ${n1}: ${S.workName} · ${n2}: ${S.work2Name}`;
-    setTimeout(()=>{$('dlg').close();timer();load()},1500);
-  }catch(err){Object.assign(S,old);$('setMsg').textContent=err.message}
+    // New addresses, routes or key: clear the old numbers instead of showing them under the new settings.
+    const trip=['key','home','work','work2','routes1','routes2','ignore'].some(k=>S[k]!==old[k]);
+    setTimeout(()=>{sub.disabled=false;$('dlg').close();timer();if(trip)reset();load()},1200);
+  }catch(err){Object.assign(S,old);sub.disabled=false;$('setMsg').textContent=err.message}
 });
 $('cancel').addEventListener('click',()=>$('dlg').close());
 // Android's back button goes back in the WebView's history: give the open sheet its own entry so back closes it, not the app.
@@ -641,8 +649,9 @@ async function checkUpdate(manual){
   if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
   if(manual)out.textContent='Checking…';
   try{
-    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=30');
-    const n=Math.max(0,...j.map(r=>/^spits-(\d+)$/.exec(r.tag_name||'')).filter(Boolean).map(m=>+m[1]));
+    // All spits-N tags in one call: the shared releases list holds every app's builds, so a page of it can miss ours.
+    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/spits-');
+    const n=Math.max(0,...j.map(r=>/^refs\/tags\/spits-(\d+)$/.exec(r.ref||'')).filter(Boolean).map(m=>+m[1]));
     try{localStorage.setItem('spits.updChecked',String(Date.now()))}catch(e){}
     if(n>BUILD){
       const html=`Build ${n} is available (you have ${BUILD}). <a href="https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk" target="_blank" rel="noopener">Download Spits.apk</a>`;
@@ -678,14 +687,24 @@ function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 *
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto,3000);
 
+// Pull down at the top of the page to refresh; the refresh button turns along as you pull.
+{let y0=null,dy=0;const TH=90,rb=$('refresh');
+  const end=()=>{y0=null;dy=0;rb.style.transform='';rb.style.color='';stamp()};
+  addEventListener('touchstart',e=>{y0=scrollY<=0&&e.touches.length===1&&!$('dlg').open&&!$('updPop')?e.touches[0].clientY:null;dy=0},{passive:true});
+  addEventListener('touchmove',e=>{if(y0===null)return;dy=e.touches[0].clientY-y0;if(dy<=0)return;const k=Math.min(1,dy/TH);
+    rb.style.transform=`rotate(${Math.round(k*300)}deg)`;rb.style.color=k>=1?'var(--ink)':'';if(k>=1)$('when').textContent='Release to refresh'},{passive:true});
+  addEventListener('touchend',()=>{const go=y0!==null&&dy>=TH;end();if(go&&!busy)load()},{passive:true});
+  addEventListener('touchcancel',end,{passive:true});
+}
 let tick=null;
 function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilityState==='visible')load()},S.every*60000)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>60000)load()});
 window.addEventListener('online',()=>{if(Date.now()-last>60000)load()});
-setInterval(()=>{stamp();paintUse()},30000);
+// "Arrive at" = leave now: keep it moving with the clock between refreshes (not when the data is old).
+setInterval(()=>{stamp();paintUse();if(shown&&last&&!$('hero').classList.contains('stale'))$('fArr').textContent=hhmm(new Date(Date.now()+shown.travelTimeInSeconds*1000))},30000);
 
-S.dir=null;toWidget(false);toAlert();
-if(S.cache&&S.cache.s&&S.cache.d===dir()&&(S.cache.r||1)===S.route){paintMain(S.cache.s,new Date(S.cache.at));last=S.cache.at;stamp()}
+S.dir=null;toWidget(false);toAlert();if(!NATIVE)$('wHint').hidden=true;
+if(S.cache&&S.cache.s&&S.cache.d===dir()&&(S.cache.r||1)===S.route&&Date.now()-S.cache.at<3*3600e3){paintMain(S.cache.s,new Date());last=S.cache.at;stamp()}
 timer();load();
 }
 </script>
