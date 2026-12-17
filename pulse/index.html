@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e0a0c">
+<meta name="theme-color" content="#1b5bbd">
 <title>Pulse</title>
 <style>
 :root{--bg:#161214;--panel:#231c1f;--red:#e5484d;--red2:#ff6b70;--ink:#fff}
@@ -186,6 +186,38 @@ select,input[type=number]{background:rgba(0,0,0,.25);border:1px solid rgba(255,2
 body.gfull #graphBox{background:var(--bg);border:0;box-shadow:none}
 body.gfull::before{opacity:.5}
 #gMini{font-weight:750}
+
+/* ===== blue theme ===== */
+:root{--bg:#0f3f8c;--panel:#123f86;--panel2:#1a4fa0;--card:#0b2c63;--line:rgba(255,255,255,.14);--mut:rgba(235,243,255,.72);--red:#ff4d6a;--blue:#4da3ff}
+html,body{background:linear-gradient(180deg,#2273e0 0%,#1655b8 38%,#0d3a85 100%) fixed;background-color:#0f3f8c}
+body::before{background:radial-gradient(closest-side,color-mix(in srgb,var(--zc) 30%,transparent),transparent);opacity:.75}
+.brand b i{color:#ff5c77}
+button.ghost{background:rgba(255,255,255,.12);border:1px solid var(--line)}
+button.icon.ghost,#btnSet{background:rgba(255,255,255,.14)}
+#btnDev:not(.ok):not(.wait):not(.ghost){background:#fff;color:#1655b8;box-shadow:0 6px 18px rgba(0,20,60,.35)}
+#btnDev.ok{background:rgba(60,207,110,.25);color:#9ff5c0}
+#btnDev.wait{background:rgba(245,165,36,.25);color:#ffd27a}
+#scan{background:#fff;color:#1655b8;box-shadow:0 6px 18px rgba(0,20,60,.35)}
+#heart{color:#ff4d6a}
+#bpm{text-shadow:0 4px 30px rgba(0,20,70,.35),0 0 60px color-mix(in srgb,var(--zc) 40%,transparent)}
+#zone{border:2px solid rgba(255,255,255,.85)}
+#graphBox,#zTimes+.stats{background:linear-gradient(180deg,#0e3373,#0a2858);border-color:rgba(255,255,255,.12);box-shadow:0 14px 34px rgba(0,15,50,.4)}
+#tabs{background:rgba(255,255,255,.08)}
+.tab.sel{background:#fff;color:#1655b8}
+#acts button{background:rgba(255,255,255,.12)}
+#zBar{background:transparent}
+.sheet,.sheet .hd{background:#123f86}
+.sheet{border-top-color:rgba(255,255,255,.2);box-shadow:0 -16px 40px rgba(0,15,50,.55)}
+.sec{background:rgba(255,255,255,.07);border-color:var(--line)}
+.opt{background:rgba(255,255,255,.08)}
+.opt.sel{border-color:#fff;background:rgba(255,255,255,.16)}
+select,input[type=number]{background:rgba(0,20,60,.35);border-color:rgba(255,255,255,.2)}
+select{background-color:#0d3a85}
+.chk input{accent-color:#4da3ff}
+#toast{background:rgba(14,52,115,.97);border-color:rgba(255,255,255,.18)}
+#scrim{background:rgba(0,15,45,.55)}
+body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
+.badge{background:#ff4d6a;box-shadow:0 0 0 2px #1a5fc4}
 @media (prefers-reduced-motion: reduce){ #big.beat #heart{animation:none} .sheet{transition:none} #alarmFlash,#gBig{transition:none} }
 #scrim.open{display:block}
 </style>
@@ -391,14 +423,14 @@ if (HR){
 // ---------- zones (heart-rate reserve / Karvonen, like Garmin's %HRR) ----------
 const ZONES = [
   {n:'Z1', name:'Warm-up',   lo:.5, c:'#d4dbe5'},
-  {n:'Z2', name:'Easy',      lo:.6, c:'#3b82f6'},
+  {n:'Z2', name:'Easy',      lo:.6, c:'#5aa7ff'},
   {n:'Z3', name:'Aerobic',   lo:.7, c:'#22c55e'},
   {n:'Z4', name:'Threshold', lo:.8, c:'#f59e0b'},
   {n:'Z5', name:'Maximum',   lo:.9, c:'#ef4444'}];
 let hrMax = store.get('max', 180), hrRest = store.get('rest', 45), zt = [0,0,0,0,0,0], load = 0;
 const bound = k => Math.round(hrRest + ZONES[k].lo * (hrMax - hrRest)); // lower bpm of zone k
 const zoneOf = b => { for (let k = 4; k >= 0; k--) if (b >= bound(k)) return k + 1; return 0; }; // 0 = below Z1
-const zColor = z => z ? ZONES[z - 1].c : '#55555e';
+const zColor = z => z ? ZONES[z - 1].c : '#8fa3c4';
 function zoneTable(){
   $('zTable').innerHTML = ZONES.map((z, k) => `<div><i style="background:${z.c}"></i>${z.n} ${z.name}<span>${bound(k)}–${k < 4 ? bound(k + 1) - 1 : hrMax}</span></div>`).join('');
 }
@@ -474,7 +506,7 @@ function draw(){
     const msg = on ? 'Waiting for heart rate…' : hist.length ? `No data in the last ${wLabel(win).replace('m', ' min').replace('h', ' h')}` : 'Connect your watch to see your heart rate';
     cx.font = `${14 * dpr}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     const tw = cx.measureText(msg).width + 24 * dpr, th = 30 * dpr;
-    cx.fillStyle = 'rgba(22,18,20,.85)'; cx.beginPath(); cx.roundRect ? cx.roundRect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th, th / 2) : cx.rect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th); cx.fill();
+    cx.fillStyle = 'rgba(8,30,70,.88)'; cx.beginPath(); cx.roundRect ? cx.roundRect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th, th / 2) : cx.rect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th); cx.fill();
     cx.fillStyle = 'rgba(255,255,255,.7)'; cx.fillText(msg, L + PW / 2, H / 2);
     cv.setAttribute('aria-label', msg);
     return;
