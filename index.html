@@ -99,7 +99,7 @@ input[type=text],input[type=search]{flex:1;min-width:0}
 .stats div{background:rgba(255,255,255,.06);border-radius:8px;padding:8px}
 .stats b{display:block;font-size:17px}
 .stats small{opacity:.65;font-size:12px}
-#profile{width:100%;height:120px;display:block;margin:6px 0}
+#profile{width:100%;height:120px;display:block;margin:6px 0;touch-action:pan-y}
 #hrProfile{width:100%;height:110px;display:block;margin:2px 0 6px}
 #recBox{background:rgba(229,72,77,.12);border-radius:12px;padding:6px 4px;margin:0 0 6px}
 #recBox.idle{background:none;padding:0}
@@ -336,7 +336,7 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -492,7 +492,7 @@ const syncPressed = root => root.querySelectorAll('.chip, .opt').forEach(b => b.
 let pressQueued = false;
 new MutationObserver(() => { if (pressQueued) return; pressQueued = true; queueMicrotask(() => { pressQueued = false; Object.values(sheets).forEach(syncPressed); }); })
   .observe(document.body, {subtree:true, childList:true});
-for (const s of Object.values(sheets)){ s.setAttribute('aria-hidden', 'true'); s.setAttribute('aria-modal', 'true'); }
+for (const s of Object.values(sheets)){ s.setAttribute('aria-hidden', 'true'); s.setAttribute('aria-modal', 'true'); s.inert = true; }
 for (const s of Object.values(sheets)) s.insertAdjacentHTML('afterbegin', '<div class="sheetTop"><i></i><button class="sheetX" data-close aria-label="Close">✕</button></div>');
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) openSheet(null); });
 let plan = null; // course being planned on the map (see 'plan a course' below)
@@ -502,16 +502,19 @@ const disarmBack = () => { if (backArmed){ backArmed = false; if (history.state?
 let sheetOpener = null;
 function openSheet(name){
   const wasOpen = Object.values(sheets).find(s => s.classList.contains('open'));
-  for (const [n, s] of Object.entries(sheets)){ s.classList.toggle('open', n === name); s.setAttribute('aria-hidden', n === name ? 'false' : 'true'); }
+  for (const [n, s] of Object.entries(sheets)){ s.classList.toggle('open', n === name); s.setAttribute('aria-hidden', n === name ? 'false' : 'true'); s.inert = n !== name; }
   if (name && !wasOpen) sheetOpener = document.activeElement;
   if (name) requestAnimationFrame(() => sheets[name].querySelector('.sheetX')?.focus({preventScroll:true}));
   else if (wasOpen && sheetOpener?.isConnected){ sheetOpener.focus({preventScroll:true}); sheetOpener = null; }
   scrim.classList.toggle('open', !!name);
   if (name) armBack(); else if (!plan) disarmBack();
   if (name === 'off'){ updateEstimate(); renderAreas(); }
-  if (name === 'tracks'){ renderRec(); renderTrackList(); renderSelected(); }
+  if (name === 'tracks'){ if (!wasOpen || wasOpen !== sheets.tracks) profClear(); renderRec(); renderTrackList(); renderSelected(); }
   if (name === 'import') renderRanges();
 }
+// two-tap confirm buttons fall back to normal after 4 s, so a stray tap later can't delete anything
+const arm = (b, label, cls) => { const was = [b.textContent, b.className]; b.dataset.armed = '1'; b.textContent = label; if (cls) b.className = cls;
+  setTimeout(() => { if (b.isConnected && b.dataset.armed === '1'){ b.dataset.armed = ''; [b.textContent, b.className] = was; } }, 4000); };
 const toggle = n => () => openSheet(sheets[n].classList.contains('open') ? null : n);
 const showLog = () => { const l = store.get('log', []); $('logBox').textContent = l.length ? l.slice().reverse().join('\n') : 'No problems recorded.'; };
 $('logDetails').ontoggle = showLog;
@@ -649,7 +652,7 @@ $('areaList').onclick = async e => {
   const areas = await db.areas();
   if (b.dataset.go){ const a = areas.find(x => x.id == b.dataset.go); if (!a) return renderAreas(); map.fitBounds([[a.bounds.s, a.bounds.w], [a.bounds.n, a.bounds.e]]); openSheet(null); }
   if (b.dataset.del){
-    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm'; b.className = 'btn sm'; return; }
+    if (b.dataset.armed !== '1'){ arm(b, 'Confirm', 'btn red sm'); return; }
     const a = areas.find(x => x.id == b.dataset.del); if (!a) return renderAreas();
     const others = areas.filter(x => x.id !== a.id && x.layer === a.layer);
     const inOther = (z, x, y) => others.some(o => z >= o.zmin && z <= o.zmax && x >= lon2x(o.bounds.w, z) && x <= lon2x(o.bounds.e, z) && y >= lat2y(o.bounds.n, z) && y <= lat2y(o.bounds.s, z));
@@ -670,7 +673,7 @@ function trackStats(segs){ // same rules as stored tracks (smoothed climb)
 }
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const km = m => m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km' : Math.round(m) + ' m';
-const hm = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+const hm = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const hms = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const cells = rows => rows.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
 const statsHTML = (st, extra = []) => cells([
@@ -1115,13 +1118,13 @@ $('trackList').onclick = e => {
 
 let selProfile = null; // {id, pts:[[dist, ele]], total}
 function selectTrack(id){
-  const prev = selId; selId = id; store.set('selTrack', id);
+  profClear(); const prev = selId; selId = id; store.set('selTrack', id);
   [prev, id].forEach(x => { const t = tracks.find(y => y.id === x); if (t) drawTrack(t); });
   renderSelected(); renderTrackList();
 }
 async function loadProfile(t){
   const segs = await getSegs(t); const pts = []; let d = 0;
-  segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2]]); }));
+  segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2], p[0], p[1]]); }));
   // keep at most ~1500 points for drawing
   const step = Math.max(1, Math.floor(pts.length / 1500));
   selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d, hr:hrProfileOf(segs)};
@@ -1142,7 +1145,7 @@ function renderSelected(){
     <button class="btn del sm" data-a="del">Delete</button>`;
   if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
 }
-function closeSelected(){ const t = tracks.find(x => x.id === selId); selId = null; store.del('selTrack'); if (t) drawTrack(t); renderSelected(); renderTrackList(); }
+function closeSelected(){ profClear(); const t = tracks.find(x => x.id === selId); selId = null; store.del('selTrack'); if (t) drawTrack(t); renderSelected(); renderTrackList(); }
 $('selClose').onclick = closeSelected;
 $('selBtns').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1168,15 +1171,35 @@ $('selBtns').onclick = async e => {
     drawTrack(t); renderSelected(); renderTrackList(); return;
   }
   if (a === 'del'){
-    if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Tap again to delete'; b.className = 'btn red sm'; return; }
+    if (b.dataset.armed !== '1'){ arm(b, 'Tap again to delete', 'btn red sm'); return; }
     await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); geomCache.delete(t.id);
     tracks = tracks.filter(x => x.id !== t.id); hidden.delete(t.id); saveHidden();
     if (followId === t.id){ followId = null; store.del('followTrack'); await prepFollow(); }
-    selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
+    profClear(); selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
   }
 };
 
-// Elevation profile
+// Elevation profile. Touch or drag on it to see that spot on the map.
+let profCur = null, profMark = null;
+function profAt(ev){
+  const t = tracks.find(x => x.id === selId), cv = $('profile');
+  if (!t || !selProfile || selProfile.id !== t.id || selProfile.pts.length < 2) return;
+  const r = cv.getBoundingClientRect(), L0 = 38, dist = Math.max(0, Math.min(1, (ev.clientX - r.left - L0) / (r.width - L0 - 4))) * selProfile.total;
+  let a = 0, b = selProfile.pts.length - 1; while (b - a > 1){ const m = (a + b) >> 1; if (selProfile.pts[m][0] <= dist) a = m; else b = m; }
+  const p = Math.abs(selProfile.pts[a][0] - dist) <= Math.abs(selProfile.pts[b][0] - dist) ? selProfile.pts[a] : selProfile.pts[b];
+  profCur = {id:t.id, p};
+  if (p[2] != null){
+    if (!profMark) profMark = L.circleMarker([p[2], p[3]], {radius:8, color:'#fff', weight:3, fillColor:'#ff7a1a', fillOpacity:1, interactive:false}).addTo(map);
+    else profMark.setLatLng([p[2], p[3]]);
+    // keep the spot in the part of the map the panel doesn't cover
+    const cover = sheets.tracks.classList.contains('open') ? sheets.tracks.getBoundingClientRect().height : 0;
+    map.panInside([p[2], p[3]], {paddingTopLeft:[40, 70], paddingBottomRight:[70, cover + 30], animate:false});
+  }
+  drawProfile();
+}
+const profClear = () => { profCur = null; profMark?.remove(); profMark = null; };
+$('profile').addEventListener('pointerdown', e => { $('profile').setPointerCapture?.(e.pointerId); profAt(e); });
+$('profile').addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') profAt(e); });
 function drawProfile(){
   const t = tracks.find(x => x.id === selId), cv = $('profile'); if (!t || !cv.clientWidth) return;
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -1193,7 +1216,14 @@ function drawProfile(){
   const grad = g.createLinearGradient(0, 6, 0, H - B); grad.addColorStop(0, 'rgba(255,122,26,.42)'); grad.addColorStop(1, 'rgba(255,122,26,.04)'); g.fillStyle = grad; g.fill();
   g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = '#ff7a1a'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '11px system-ui';
-  g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.fillText(km(d), W - 50, H - 3);
+  g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.textAlign = 'right'; g.fillText(km(d), W - 4, H - 3); g.textAlign = 'left';
+  if (profCur && profCur.id === t.id){ // finger on the profile: line, dot and label
+    const p = profCur.p, x = X(p[0]), y = Y(p[1]);
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
+    const lab = `${km(p[0])} · ${Math.round(p[1])} m`; g.font = '600 12px system-ui'; const w = g.measureText(lab).width + 12;
+    const lx = Math.max(L0, Math.min(W - w - 2, x - w / 2)); g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(lx, 2, w, 18); g.fillStyle = '#fff'; g.fillText(lab, lx + 6, 15);
+  }
   if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke(); }
   drawHrProfile();
 }
@@ -1262,17 +1292,30 @@ async function prepFollow(){
   segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); flat.push([p[0], p[1], d]); }));
   followPts = {pts:flat, total:d, name:t.name};
 }
-function nearest(lat, lon){
-  const P = followPts.pts, k = Math.cos(rad(lat));
-  let best = {off:Infinity, done:0};
+// Out-and-back routes and loops pass the same spot twice: among the legs about as close as the nearest one,
+// take the one that continues from where you were, so "done / to go" doesn't jump between the two passes.
+// rough walking time left: the route's Naismith time, scaled by the share of distance still to go
+function followLeft(){
+  const t = tracks.find(x => x.id === followId); if (!t || !followPts?.total || !progress) return '';
+  const left = Math.max(0, followPts.total - progress.done) / followPts.total * estTime(t);
+  return left >= 60000 ? ` · ~${hm(left)} left` : '';
+}
+function nearest(lat, lon, prev){
+  const P = followPts.pts, k = Math.cos(rad(lat)), cand = [];
+  let bestOff = Infinity;
   for (let i = 1; i < P.length; i++){
     const ax = (P[i-1][1] - lon) * k, ay = P[i-1][0] - lat, bx = (P[i][1] - lon) * k, by = P[i][0] - lat;
     const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
     let u = l2 ? -(ax * dx + ay * dy) / l2 : 0; u = Math.max(0, Math.min(1, u));
     const px = ax + u * dx, py = ay + u * dy, off = Math.sqrt(px * px + py * py) * R * Math.PI / 180;
-    if (off < best.off) best = {off, done:P[i-1][2] + u * (P[i][2] - P[i-1][2])};
+    if (off < bestOff + 30){ cand.push({off, done:P[i-1][2] + u * (P[i][2] - P[i-1][2])}); if (off < bestOff) bestOff = off; }
   }
-  return best;
+  const near = cand.filter(c => c.off <= bestOff + 30);
+  if (!near.length) return {off:Infinity, done:0};
+  if (prev == null) return near.reduce((a, c) => c.off < a.off ? c : a);
+  // closest to the last position along the route, with a small preference for moving forward
+  const cost = c => Math.abs(c.done - prev) + (c.done < prev ? 50 : 0) + c.off * 2;
+  return near.reduce((a, c) => cost(c) < cost(a) ? c : a);
 }
 
 // ---------- GPS & recording ----------
@@ -1290,7 +1333,7 @@ function onPos(lat, lng, accuracy, altitude, time){
     if (watchId !== null) map.setView(ll, Math.max(map.getZoom(), 15));
   } else { me.setLatLng(ll); acc.setLatLng(ll).setRadius(accuracy); }
   if (follow) map.panTo(ll);
-  if (followPts){ progress = nearest(lat, lng); checkOffCourse(accuracy); }
+  if (followPts){ progress = nearest(lat, lng, progress?.done); checkOffCourse(accuracy); }
   if (rec?.state === 'on') addRecPoint(lat, lng, accuracy, altitude, time);
   gpsMsg = ''; updateGpsBox();
   if (followPts && sheets.tracks.classList.contains('open')) drawProfile(); // moves the "you are here" marker
@@ -1301,7 +1344,7 @@ function updateGpsBox(){
   else h += `${lastPos.lat.toFixed(5)}, ${lastPos.lng.toFixed(5)}  ±${Math.round(lastPos.accuracy)} m` + (lastPos.altitude != null ? `  ▲${Math.round(lastPos.altitude)} m` : '') + `  z=${+map.getZoom().toFixed(1)}`;
   if (followPts){
     h += `<div class="fl">${esc(followPts.name)}: ` + (progress
-      ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${progress.off > (alarm || 40) ? ` · <b>${km(progress.off)} off course</b>` : ''}`
+      ? `${km(progress.done)} done · ${km(Math.max(0, followPts.total - progress.done))} to go${followLeft()}${progress.off > (alarm || 40) ? ` · <b>${km(progress.off)} off course</b>` : ''}`
       : 'waiting for GPS…') + '</div>';
   }
   if (gpsMsg) h += `<div class="fl">GPS: ${esc(gpsMsg)}</div>`;
@@ -1464,7 +1507,7 @@ $('recBtns').onclick = e => {
   if (a === 'pause') recPause();
   if (a === 'resume') recResume();
   if (a === 'stop') recStop(true);
-  if (a === 'discard'){ if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Confirm discard'; return; } recStop(false); }
+  if (a === 'discard'){ if (b.dataset.armed !== '1'){ arm(b, 'Confirm discard', 'btn red sm'); return; } recStop(false); }
 };
 setInterval(() => { if (rec?.state === 'on') renderRecStats(); }, 1000);
 
@@ -1602,8 +1645,9 @@ function startPlan(){
   plan = {pts:[], legs:[], start:null, pending:0};
   openSheet(null); armBack(); planGroup.addTo(map); $('planBar').classList.add('on'); gpsBox.style.visibility = 'hidden';
   $('planName').value = ''; map.getContainer().style.cursor = 'crosshair'; renderPlan();
+  btnLoc.style.bottom = `${$('planBar').offsetHeight + 14}px`; // keep the locate button above the planner
 }
-function endPlan(){ plan = null; disarmBack(); planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; }
+function endPlan(){ plan = null; disarmBack(); planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; btnLoc.style.bottom = ''; }
 map.on('click', async e => {
   if (!plan) return;
   const p = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
@@ -1683,8 +1727,8 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   const closeHr = () => openSheet(null);
   function render(){
     $('hrStop').style.display = on ? '' : 'none';
-    $('hrList').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-hr="${d.id}">${d.name.replace(/[<&]/g,'')}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}</small></button>`).join('')
-      || (saved ? `<button class="opt sel" data-hr="${saved.id}">${saved.name.replace(/[<&]/g,'')}<small>last used</small></button>` : '');
+    $('hrList').innerHTML = found.map(d => `<button class="opt ${saved?.id===d.id?'sel':''}" data-hr="${d.id}">${esc(d.name || 'Unnamed device')}<small>${d.connected ? 'already connected to this phone' : 'signal ' + d.rssi + ' dBm'}</small></button>`).join('')
+      || (saved ? `<button class="opt sel" data-hr="${saved.id}">${esc(saved.name || 'Unnamed device')}<small>last used</small></button>` : '');
   }
   async function connect(d){
     try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ toast(e.message || String(e)); return; }
@@ -1714,7 +1758,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   pill.onclick = openHr;
   $('hrScan').onclick = scan;
   $('hrClose').onclick = closeHr;
-  $('hrStop').onclick = async () => { await HR.disconnect(); on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
+  $('hrStop').onclick = async () => { try { await HR.disconnect(); } catch(e){ logProblem('HR disconnect: ' + (e?.message || e)); } on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
   $('hrList').onclick = e => { const b = e.target.closest('[data-hr]'); if (!b) return;
     const d = found.find(x => x.id === b.dataset.hr) || saved; HR.stopScan(); connect(d); };
   // heart rate for recorded tracks: the reading nearest to a point's time (within 5 s)
@@ -1735,7 +1779,8 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
     } catch(e){}
   };
   $('hrMaxIn').value = store.get('hrMax', 180); $('hrRestIn').value = store.get('hrRest', 45);
-  $('hrMaxIn').onchange = $('hrRestIn').onchange = () => { const a = +$('hrMaxIn').value, b = +$('hrRestIn').value; if (a > b + 30 && a <= 240 && b >= 25){ store.set('hrMax', a); store.set('hrRest', b); const t = tracks.find(x => x.id === selId); if (t){ selProfile = null; renderSelected(); drawTrack(t); } } };
+  $('hrMaxIn').onchange = $('hrRestIn').onchange = () => { const a = +$('hrMaxIn').value, b = +$('hrRestIn').value; if (a > b + 30 && a <= 240 && b >= 25){ store.set('hrMax', a); store.set('hrRest', b); const t = tracks.find(x => x.id === selId); if (t){ selProfile = null; renderSelected(); drawTrack(t); } }
+    else { $('hrMaxIn').value = store.get('hrMax', 180); $('hrRestIn').value = store.get('hrRest', 45); toast('Max must be at least 30 above resting (max up to 240, resting from 25). Kept the old values.'); } };
 })();
 
 }

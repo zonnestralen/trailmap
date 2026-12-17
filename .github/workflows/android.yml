@@ -10,6 +10,10 @@ on:
       - '.github/workflows/spits.yml'
       - 'nieuws/**'
       - '.github/workflows/nieuws.yml'
+      - 'vista/**'
+      - '.github/workflows/vista.yml'
+      - 'charge/**'
+      - '.github/workflows/charge.yml'
   workflow_dispatch:
 
 permissions:
