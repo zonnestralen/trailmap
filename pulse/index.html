@@ -100,7 +100,9 @@ body.gfull.stale #gBig{opacity:.06}
 .tbl{font-size:14px;font-variant-numeric:tabular-nums}
 .tbl>div{display:grid;gap:8px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
 .tbl>div.h{opacity:.55;font-size:12px;border-top:0;padding-top:2px}
-.tbl.ses>div{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1fr) minmax(0,.5fr);font-size:13px}
+.tbl.ses>div{grid-template-columns:minmax(0,1.75fr) minmax(0,.85fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,.45fr);font-size:13px;gap:6px}
+.tbl.ses>div.now{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 6px;margin:0 -6px}
+.tbl .liv{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ccf6e;margin-right:6px;vertical-align:1px}
 .tbl>div>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tbl small{opacity:.6}
 .tbl.laps>div{grid-template-columns:.4fr 1fr 1fr 1fr}
@@ -277,7 +279,7 @@ body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
 <div class="sheet" id="sheet2" role="dialog" aria-modal="true" aria-labelledby="sheet2T" aria-hidden="true">
   <div class="grab"></div><div class="hd"><h2 id="sheet2T">Log</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
   <div class="sec"><h3>Sessions</h3><p class="note" id="loadNote"></p><div class="tbl ses" id="sesLog"></div></div>
-  <div class="sec"><h3>Laps <span style="font-weight:400;opacity:.6;font-size:13px">this session</span></h3><div class="tbl laps" id="lapLog"></div></div>
+  <div class="sec"><h3>Laps <span id="lapWhen" style="font-weight:400;opacity:.6;font-size:13px">this session</span></h3><div class="tbl laps" id="lapLog"></div></div>
   <div class="sec"><h3>Recovery tests</h3>
   <p class="note">Tap <b>Recovery</b> right when you stop a hard effort. Pulse measures how far your heart rate drops in 60 seconds. A bigger drop means faster recovery; compare it with your own earlier tests.</p>
   <div class="tbl rec" id="recLog"></div></div>
@@ -549,6 +551,7 @@ setInterval(() => {
   zoneBar(); lapInfo(); recTick(); $('btnLap').disabled = $('btnRec').disabled = !on;
   const gl = $('gLap'); if (gl) gl.style.display = on ? '' : 'none';
   $('sLoad').textContent = Math.round(load);
+  if (openS?.id === 'sheet2' && on && Math.floor(Date.now() / 1000) % 5 === 0){ renderSessions(); renderLog(); }   // log open: keep the live rows fresh
   $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
   draw();
 }, 1000);
@@ -575,14 +578,16 @@ function endSession(){
 function toast(html, ms){ toast.log = false; const t = $('toast'); t.innerHTML = html; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', ms || 5000); }
 $('toast').onclick = () => { $('toast').style.display = 'none'; if (toast.log) $('btnLog').click(); };
 $('stop').onclick = async () => { try { await HR?.disconnect(); } catch (e) {} endSession(); closeSheet(); };
-$('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan(); connect(d); };
+$('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan();
+  if (on && saved && d?.id === saved.id){ closeSheet(); return; }   // already connected to this one: keep the session going
+  connect(d); };
 
 // ---------- sessions + training load ----------
 // Load = minutes in each zone × zone number (Edwards' TRIMP): 30 min in Z2 = 60, 30 min in Z4 = 120.
 const sessions = store.get('sessions', []);
 const dayStr = t => { const d = new Date(t), now = new Date(), y = new Date(now - 864e5), hm = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
   return d.toDateString() === now.toDateString() ? 'Today ' + hm : d.toDateString() === y.toDateString() ? 'Yesterday ' + hm : d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' + hm; };
-const signed = v => (v >= 0 ? '−' : '+') + Math.abs(v);   // a recovery drop of 30 shows as −30
+const signed = v => v ? (v > 0 ? '−' : '+') + Math.abs(v) : '0';   // a recovery drop of 30 shows as −30
 const curRec = () => n && since ? {t: since, dur: Date.now() - since, avg: Math.round(sum / n), max: mx, min: mn, load: Math.round(load), zt: zt.slice(1).map(x => Math.round(x / 1000)), laps: Math.max(0, laps.length - 1)} : null;
 function saveCur(){ const c = curRec(); if (c) store.set('cur', c); }
 function archive(c){
@@ -611,9 +616,10 @@ $('sesLog').onclick = e => {
 };
 $('sesLog').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-t]')){ e.preventDefault(); e.target.click(); } };
 function renderSessions(){
-  $('loadNote').innerHTML = `Training load: <b>${loadSum(7)}</b> last 7 days · <b>${loadSum(28)}</b> last 28 days. Load = minutes in each zone × zone number (Z1 ×1 … Z5 ×5), so 30 min in Z2 = 60 and 30 min in Z4 = 120.`;
+  $('loadNote').innerHTML = `Training load <b>${loadSum(7)}</b> last 7 days · <b>${loadSum(28)}</b> last 28 days<br><small style="opacity:.75">Load = minutes in each zone × zone number, so 30 min in Z2 = 60 and 30 min in Z4 = 120.</small>`;
   const zb = s => `<span class="zb">${(s.zt || []).map((v, i) => v ? `<i style="flex:${v};background:${zColor(i + 1)}"></i>` : '').join('')}</span>`;
-  $('sesLog').innerHTML = sessions.length ? '<div class="h"><span>when</span><span>duration</span><span>bpm</span><span>zones</span><span class="r">load</span></div>' + sessions.slice(0, 60).map(s => `<div data-t="${s.t}" role="button" tabindex="0" aria-expanded="${openSes === s.t}"><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b>${openSes === s.t ? sesDetail(s) : ''}</div>`).join('') + (sessions.length > 60 ? `<p class="empty">Showing the newest 60 of ${sessions.length}.</p>` : '') : '<p class="empty">No sessions yet. A session is saved when you disconnect, if it lasted over a minute.</p>';
+  const c = on ? curRec() : null, rows = (c ? [{...c, live: true}] : []).concat(sessions.slice(0, 60));
+  $('sesLog').innerHTML = rows.length ? '<div class="h"><span>when</span><span>duration</span><span>bpm</span><span>zones</span><span class="r">load</span></div>' + rows.map(s => s.live ? `<div class="now"><span><i class="liv"></i>Now</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b></div>` : `<div data-t="${s.t}" role="button" tabindex="0" aria-expanded="${openSes === s.t}"><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b>${openSes === s.t ? sesDetail(s) : ''}</div>`).join('') + (sessions.length > 60 ? `<p class="empty">Showing the newest 60 of ${sessions.length}.</p>` : '') : `<p class="empty">${on ? 'This session shows here once it has heart rate data.' : 'No sessions yet.'} A session is saved when you disconnect, if it lasted over a minute.</p>`;
 }
 
 // ---------- laps ----------
@@ -653,14 +659,16 @@ function recTick(){
   $('recInfo').innerHTML = `Recovery test: <b>${Math.max(0, 60 - Math.floor(el))} s</b> · started at ${rec.b0} · now ${cur ? cur[1] : '--'}`;
 }
 $('btnRec').onclick = () => {
-  if (rec){ rec = null; $('recInfo').textContent = 'Recovery test cancelled'; $('btnRec').lastChild.textContent = 'Recovery'; return; }
+  if (rec){ rec = null; recMsg('Recovery test cancelled'); $('btnRec').lastChild.textContent = 'Recovery'; return; }
   const cur = hist[hist.length - 1];
-  if (!on || !cur || Date.now() - cur[0] > 5000){ $('recInfo').textContent = 'Needs a live heart rate first'; return; }
+  if (!on || !cur || Date.now() - cur[0] > 5000){ recMsg('Needs a live heart rate first'); return; }
   // start value: highest of the last 5 s, so a late tap still catches the peak
   const b0 = Math.max(...hist.slice(firstAfter(Date.now() - 5000)).map(p => p[1]));
   rec = {t0: Date.now(), b0}; $('btnRec').lastChild.textContent = 'Cancel'; HR?.buzz?.({ms: 60}); recTick();
 };
+function recMsg(t){ $('recInfo').textContent = t; clearTimeout(recMsg.t); recMsg.t = setTimeout(() => { if ($('recInfo').textContent === t) $('recInfo').textContent = ''; }, 4000); }
 function renderLog(){
+  $('lapWhen').textContent = on ? 'this session' : 'last session';
   const now = Date.now(), list = laps.map((l, i) => ({...l, i: i + 1, t1: l.t1 || now}));
   $('lapLog').innerHTML = list.length > 1 ? '<div class="h"><span>#</span><span>duration</span><span>avg</span><span class="r">max</span></div>' + list.reverse().map(l => `<div><span>${l.i}</span><span>${fmtD(l.t1 - l.t0)}</span><span>${l.n ? Math.round(l.sum / l.n) : '--'}</span><b>${l.n ? l.max : '--'}</b></div>`).join('') : '<p class="empty">No laps yet. Tap Lap during a session to start a new one.</p>';
   $('recLog').innerHTML = recLog.length ? '<div class="h"><span>when</span><span>start → 60 s</span><span class="r">drop</span></div>' + recLog.map(r => `<div><span>${dayStr(r.t)}</span><span>${r.b0} → ${r.b1}</span><b>${signed(r.drop)}</b></div>`).join('') : '<p class="empty">No tests yet.</p>';
@@ -702,9 +710,10 @@ $('vTest').onclick = () => {
 $('ver').textContent = BUILD ? 'Pulse build ' + BUILD : 'Pulse (dev)';
 async function checkUpdate(quiet){
   try{
-    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=50', {cache:'no-store'});
+    // all pulse-N tags in one call (the shared releases list fills up with the other apps' builds)
+    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/pulse-', {cache:'no-store'});
     if (!r.ok) throw new Error('GitHub answered ' + r.status);
-    const rel = (await r.json()).map(x => ({n: parseInt((x.tag_name.match(/^pulse-(\d+)$/) || [])[1], 10), x})).filter(o => o.n).sort((a, b) => b.n - a.n)[0];
+    const rel = (await r.json()).map(x => ({n: parseInt((String(x.ref).match(/^refs\/tags\/pulse-(\d+)$/) || [])[1], 10)})).filter(o => o.n).sort((a, b) => b.n - a.n)[0];
     if (rel && rel.n > BUILD){
       const url = `https://github.com/zonnestralen/trailmap/releases/download/pulse-${rel.n}/Pulse.apk`;
       $('updRes').innerHTML = `Build ${rel.n} is available. <a href="${url}" target="_blank" rel="noopener">Download</a>`;
