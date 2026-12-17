@@ -50,8 +50,15 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 #batPct{font-size:56px;font-weight:800;letter-spacing:-.03em;line-height:1}
 #batPct small{font-size:.4em;color:var(--mute);font-weight:700}
 #batInfo{flex:1}
+#batSub{flex-basis:100%;order:5;margin-top:-4px}
+#lastCharge{display:none;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--ok);font-size:14px}
+#lastCharge .row{margin-top:10px;justify-content:flex-start}
+#lastCharge button{min-height:38px}
+details.how summary{cursor:pointer;color:var(--ink);font-weight:600;padding:6px 0}
+details.how p{margin:6px 0}
 #batKm{font-size:18px;font-weight:700}
 #batSub{font-size:13px;color:var(--mute)}
+
 #batBtn{flex:none}
 
 /* tonight */
@@ -113,7 +120,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ok)}
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
 .row{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
-.fields label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.fields label{display:flex;flex-direction:column;justify-content:space-between;font-size:13px;color:var(--mute);gap:4px}
+.fields input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.fields input::-webkit-outer-spin-button,.fields input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .fields input,.fields select{min-height:42px;border:1px solid var(--hair);border-radius:10px;background:var(--bg);padding:0 10px;color:var(--ink);font-size:16px}
 .fields .full{grid-column:1 / 3}
 fieldset{border:0;padding:0;margin:14px 0 0}
@@ -138,11 +147,14 @@ legend{font-weight:700;margin-bottom:8px}
 
 <section class="card" id="bat" role="button" tabindex="0" aria-label="Update battery level">
   <div id="batPct">–<small>%</small></div>
-  <div id="batInfo"><div id="batKm">&nbsp;</div><div id="batSub">Tap to enter your battery level</div></div>
+  <div id="batInfo"><div id="batKm">&nbsp;</div></div>
   <button id="batBtn" type="button">Update</button>
+  <div id="batSub">Tap to enter your battery level</div>
   <div class="gauge" aria-hidden="true"><div class="fill" id="gFill" style="width:0"></div><div class="mark res" id="gRes"></div><div class="mark" id="gLim"></div></div>
   <div class="gscale" aria-hidden="true"><span>0</span><span id="gResL"></span><span id="gLimL"></span></div>
 </section>
+
+<div id="lastCharge" role="status"><div id="lcText"></div><div class="row"><button type="button" class="primary" id="lcYes">Yes, I charged</button><button type="button" id="lcNo">No, I didn't</button></div></div>
 
 <section class="card" id="tonight">
   <div class="kicker">Tonight</div>
@@ -168,8 +180,10 @@ legend{font-weight:700;margin-bottom:8px}
 
 <footer>
   <p id="src"></p>
-  <p>Zonneplan picks the cheapest hours inside the night by itself, so the times shown are the hours it's expected to use. Just plug in on the nights marked Charge.</p>
-  <p>The BYD app can't be read by other apps (no public API, and Android keeps app data private), so enter the battery % yourself. Between entries the app estimates it from your drives and the planned charges.</p>
+  <details class="how"><summary>How it works</summary>
+  <p>Zonneplan picks the cheapest hours inside the night by itself, so the times shown are the hours it's expected to use. Just plug in on the nights marked Charge. A ~ before the times means the cheapest hours aren't one block.</p>
+  <p>The BYD app can't be read by other apps (no public API, and Android keeps app data private), so enter the battery % yourself. Between entries the app estimates it from your drives (counted at noon) and the planned charges. Tap a day's drive button to mark a holiday or a day at home.</p>
+  </details>
   <p><span id="ver">Charge Planner build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></p>
 </footer>
 </main>
@@ -200,8 +214,8 @@ legend{font-weight:700;margin-bottom:8px}
     <fieldset><legend>Charging at home</legend><div class="fields">
       <label>Charger power (kW)<input name="kw" type="number" inputmode="decimal" step="0.1" min="1"></label>
       <label>Max hours per night<input name="maxHours" type="number" inputmode="numeric" step="1" min="1" max="14"></label>
-      <label>Plugged in from (hour)<input name="from" type="number" inputmode="numeric" step="1" min="0" max="23"></label>
-      <label>Until (hour)<input name="to" type="number" inputmode="numeric" step="1" min="0" max="23"></label>
+      <label>Plugged in from<select name="from" class="hrs"></select></label>
+      <label>Until<select name="to" class="hrs"></select></label>
       <label>Charging efficiency (%)<input name="eff" type="number" inputmode="numeric" step="1" min="60" max="100"></label>
       <label>Skip top-ups saving less than (€)<input name="plug" type="number" inputmode="decimal" step="0.1" min="0"></label>
     </div></fieldset>
@@ -257,9 +271,11 @@ const tfmt=ms=>{const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString
 const load=mode=>call('state',{mode});
 
 function nightName(n,i){
-  if(i===0)return n.inProgress?'Now':'Tonight';
+  if(i===0&&n.inProgress)return 'Now';
+  if(n.first!==false&&i===0)return 'Tonight';
   return wd(n.date);
 }
+const dm=s=>d12(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 
 function render(){
   const s=S;
@@ -275,12 +291,14 @@ function render(){
   $('batBtn').textContent=b.unset?'Enter %':'Update';
   if(b.unset){$('batPct').innerHTML='–<small>%</small>';$('batKm').textContent='Battery level not set';$('batSub').textContent='Check the % in your car or the BYD app and enter it here. Until then the plan assumes 50%.'}
   else{
-    $('batPct').innerHTML=Math.round(b.pct)+'<small>%</small>';
     $('batKm').textContent='≈ '+Math.round(b.km)+' km range';
     const when=tfmt(b.entryAt);
     $('batPct').innerHTML=(b.estimated?'~':'')+Math.round(b.pct)+'<small>%</small>';
     $('batSub').textContent=(b.estimated?`Estimated from ${Math.round(b.entryPct)}% (${when}), after drives and planned charges.`:`Entered ${when}.`)+(b.ageH>72?' That is a while ago: update it for a sharper plan.':'');
   }
+  const lc=s.lastCharge;
+  $('lastCharge').style.display=lc?'block':'none';
+  if(lc)$('lcText').innerHTML=`<b>Did you charge ${wd(lc.date)} night?</b> The battery estimate counts +${Math.round(lc.kwh)} kWh from the plan.`;
   const err=s.error;
   let note='';
   if(!err&&s.source&&(s.stale||!navigator.onLine))note=(navigator.onLine?`Couldn't refresh the prices${s.priceErr?' ('+s.priceErr+')':''}.`:`You're offline.`)+` Using prices from ${tfmt(s.source.fetched)}.`;
@@ -295,12 +313,12 @@ function render(){
   else t.querySelector('.title').textContent=a?a.title:'Working out the plan…';
   t.querySelector('.title').className='title'+(a&&a.charge?' go':'');
   t.classList.toggle('go',!!(a&&a.charge&&!err));
-  t.querySelector('.kicker').textContent=ns[0]&&ns[0].inProgress?'Right now':'Tonight';
+  t.querySelector('.kicker').textContent=ns[0]&&ns[0].inProgress?'Right now':ns[0]&&ns[0].first===false?'Next night':'Tonight';
   if(!err)t.querySelector('.text').textContent=a?a.text.replace(/ Close call:.*$| Range is tight:.*$| Your battery % is from.*$/,'').replace(/^Enter your battery % first \(plan assumes 50%\)\. /,''):'';
   const chip=t.querySelector('.chip');
   if(a){
     chip.hidden=false;
-    if(s.shortfall){chip.className='chip low';chip.textContent='Range is tight: even charging when possible dips below your '+cfg.reserve+'% reserve'}
+    if(s.shortfall){chip.className='chip low';chip.textContent=s.shortfallNight<0?'Your battery is below your '+cfg.reserve+'% reserve already':'Range is tight: even charging when possible dips below your '+cfg.reserve+'% reserve'}
     else if(s.confidence==='sure'){chip.className='chip sure';chip.textContent='Same advice across the whole forecast band'}
     else{chip.className='chip close';chip.textContent='Close call: if prices end up '+(ns[0]&&ns[0].grid>0.05?'low':'high')+' later this week, the advice flips'}
   }else chip.hidden=true;
@@ -320,7 +338,7 @@ function render(){
     const known=n.known===n.hours?'known price':n.known>0?'partly known':'forecast';
     const col=n.avg50<=med*0.95?'var(--ok)':n.avg50>=med*1.05?'var(--red)':'var(--amber)';
     const wide=n.avg90-n.avg10>0.005;
-    el.innerHTML=`<div class="when">${nightName(n,i)}<small>${wd(n.date)} → ${wd(n.next)}</small></div>
+    el.innerHTML=`<div class="when">${nightName(n,i)}<small>${i===0&&n.first!==false?wd(n.date)+' → '+wd(n.next):dm(n.date)}</small></div>
       <div class="band" title="${known}">${wide?`<div class="rng" style="left:${x(n.avg10)};width:calc(${x(n.avg90)} - ${x(n.avg10)})"></div>`:''}
         <div class="mid" style="left:${x(n.avg50)};background:${col}"></div>
         <div class="lbl" style="left:${x(n.avg50)}">${ct(n.avg50)} ct${wide?` <span class="mute small" style="font-weight:500">${ct(n.avg10)}–${ct(n.avg90)}</span>`:''}</div></div>
@@ -339,7 +357,7 @@ function render(){
     <p><b>${T.batt.toFixed(0)} kWh</b> into the car for <b>${eur(T.cost50)}</b> (${ct(T.cost50/T.grid)} ct/kWh from the grid).</p>
     <p class="mute">If prices land at the low or high end of the forecast band: ${eur(T.cost10)} – ${eur(T.cost90)}.</p>
     <p>Plugging in every night for the same energy: ${eur(T.baseline)}. ${save>0.05?`<span class="save">You save about ${eur(save)} (${Math.round(save/T.baseline*100)}%).</span>`:'About the same.'}</p>
-    ${s.shortfall?`<p style="color:var(--red)">Even with this plan the battery dips below your ${cfg.reserve}% reserve: ${Math.round(cfg.kw*cfg.maxHours*cfg.eff/100)} kWh a night doesn't cover the driving. Charge longer, at work, or at a fast charger.</p>`:''}
+    ${s.shortfall?`<p style="color:var(--red)">${s.shortfallNight<0?`The battery starts below your ${cfg.reserve}% reserve, so the plan charges as soon as it can.`:`Even with this plan the battery dips below your ${cfg.reserve}% reserve: ${Math.round(cfg.kw*cfg.maxHours*cfg.eff/100)} kWh a night doesn't cover the driving. Charge longer, at work, or at a fast charger.`}</p>`:''}
     <p class="small mute">The last night with a full forecast is ${wd(ns[ns.length-1].date)}. Energy left at the end counts at a typical night price (${ct(med)} ct), so the plan doesn't empty the car to look cheap.</p>`
     :`<h2>Cost of this plan</h2><p>No charging needed in the coming ${ns.length} nights.</p>`;
   $('src').innerHTML=srcText(s);
@@ -393,6 +411,11 @@ $('bat').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preve
 $('batCancel').addEventListener('click',()=>$('batDlg').close());
 $('batForm').addEventListener('submit',async e=>{e.preventDefault();$('batDlg').close();await call('setBattery',{pct:+$('batRange').value})});
 
+for(const [id,done] of [['lcYes',true],['lcNo',false]])$(id).addEventListener('click',()=>{
+  const lc=S&&S.lastCharge;if(!lc)return;$('lastCharge').style.display='none';
+  if(N.chargeAnswer)call('chargeAnswer',{date:lc.date,done});
+});
+
 // ---------- driving days ----------
 $('nights').addEventListener('click',e=>{
   const b=e.target.closest('.drive');if(!b)return;
@@ -403,10 +426,11 @@ $('nights').addEventListener('click',e=>{
 });
 
 // ---------- settings ----------
+document.querySelectorAll('select.hrs').forEach(s=>{for(let h=0;h<24;h++)s.add(new Option(hh(h),h))});
 const NUM=['km','cons','capacity','reserve','limit','kw','maxHours','from','to','eff','plug','fee','tax','vat'];
 function openSettings(){
   const f=$('setForm'),c=S&&S.cfg||{};
-  for(const k of NUM)f.elements[k].value=c[k]??'';
+  for(const k of NUM)f.elements[k].value=c[k]==null?'':String(Math.round(c[k]*1e5)/1e5);
   f.elements.days.value=c.days||'weekdays';
   f.elements.notify.checked=c.notify!==false;
   f.elements.notifyAt.value=c.notifyAt||'20:00';
@@ -447,8 +471,9 @@ async function checkUpdate(manual){
   if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
   if(manual)out.textContent='Checking…';
   try{
-    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=30');
-    const n=Math.max(0,...j.map(r=>/^charge-(\d+)$/.exec(r.tag_name||'')).filter(Boolean).map(m=>+m[1]));
+    // All charge-N tags in one call (a releases page can fill up with the other apps' builds).
+    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/charge-');
+    const n=Math.max(0,...j.map(r=>/^refs\/tags\/charge-(\d+)$/.exec(r.ref||'')).filter(Boolean).map(m=>+m[1]));
     if(n>BUILD){
       const url=`https://github.com/zonnestralen/trailmap/releases/download/charge-${n}/ChargePlanner.apk`;
       const html=`Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download ChargePlanner.apk</a>`;
@@ -468,11 +493,11 @@ function updPopup(o){ // o: {title, text, url, install, later}
   updPopShown = true;
   const d = document.createElement('div'); d.id = 'updPop';
   d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#20242b;color:#f2f4f7;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#c9ced6"></div>'
+  d.innerHTML = '<div style="background:#0f2140;color:#eef4ff;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
+    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#8fa3c4"></div>'
     + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #5a616c;color:#f2f4f7;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#2e7d32;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
+    + '<button data-l type="button" style="background:none;border:1px solid #1e3560;color:#eef4ff;border-radius:9px;padding:9px 16px;font:inherit"></button>'
+    + '<a data-i target="_blank" rel="noopener" style="background:#1764c4;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
   d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
   d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
   const close = () => d.remove();

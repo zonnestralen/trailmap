@@ -206,6 +206,21 @@ public final class Engine {
                     else soc = Math.max(0, soc + e[1]);
                 }
             }
+            // The last finished night the estimate counts as charged: ask once whether that really happened.
+            if (entry.has("pct")) {
+                String ack = p.getString("ack", "");
+                Calendar d = at(now, -2, 12);
+                JSONObject lc = null;
+                for (int i = 0; i < 3; i++, d.add(Calendar.DAY_OF_YEAR, 1)) {
+                    Calendar[] win = window(cfg, d);
+                    double planned = log.optDouble(day(d), 0);
+                    long end = win[1].getTimeInMillis();
+                    if (planned > 0.05 && end > entryAt && !win[1].after(now) && now.getTimeInMillis() - end < 20 * 3600000L
+                            && !ack.equals(day(d)))
+                        lc = new JSONObject().put("date", day(d)).put("kwh", planned);
+                }
+                if (lc != null) out.put("lastCharge", lc);
+            }
             JSONObject bat = new JSONObject();
             bat.put("kwh", soc).put("pct", soc / cap * 100).put("estimated", estimated).put("unset", unset)
                     .put("entryPct", entry.optDouble("pct", Double.NaN)).put("entryAt", entryAt)
@@ -305,7 +320,7 @@ public final class Engine {
                         .put("from", r.from[i]).put("to", r.to[i]).put("contiguous", r.contiguous[i])
                         .put("morningPct", r.afterCharge[i] / cap * 100).put("eveningPct", r.afterDrive[i] / cap * 100)
                         .put("known", knownCount.get(i)[0]).put("hours", knownCount.get(i)[1])
-                        .put("inProgress", !now.before(win[0]));
+                        .put("inProgress", !now.before(win[0])).put("first", nt.date.equals(day(n0)));
                 arr.put(o);
                 // Remember what the plan charges each night, to estimate the battery later.
                 if (now.before(win[0])) newLog.put(nt.date, r.batt[i]);
@@ -354,11 +369,12 @@ public final class Engine {
         JSONObject bat = s.getJSONObject("battery");
         if (ns == null || ns.length() == 0) { a.put("title", "No plan yet").put("text", "Open Charge Planner").put("charge", false); return a; }
         JSONObject n0 = ns.getJSONObject(0);
-        String when = n0.optBoolean("inProgress") ? "now" : "tonight";
+        // Night 0 can be missing from the price data; then the first night is a later one.
+        String when = n0.optBoolean("inProgress") ? "now" : n0.optBoolean("first", true) ? "tonight" : weekday(n0.optString("date")) + " night";
         String pct = (bat.optBoolean("estimated") ? "~" : "") + Math.round(bat.optDouble("pct")) + "%";
         if (n0.optDouble("grid") > 0.05) {
             String span = n0.optInt("from") >= 0 ? hhmm(n0.optInt("from")) + "–" + hhmm(n0.optInt("to")) : "";
-            a.put("title", "Charge " + when + (span.isEmpty() ? "" : " · " + span));
+            a.put("title", ("now".equals(when) ? "Plug in now" : "Charge " + when) + (span.isEmpty() ? "" : " · " + span));
             a.put("text", String.format(Locale.US, "Battery %s → %d%% by morning. %.0f kWh for about €%.2f (%.0f ct/kWh).",
                     pct, Math.round(n0.optDouble("morningPct")), n0.optDouble("grid"), n0.optDouble("cost50"),
                     n0.optDouble("cost50") / n0.optDouble("grid") * 100));
@@ -376,7 +392,8 @@ public final class Engine {
             a.put("charge", false);
         }
         if ("close".equals(s.optString("confidence"))) a.put("text", a.getString("text") + " Close call: depends on the forecast.");
-        if (s.optBoolean("shortfall")) a.put("text", a.getString("text") + " Range is tight: even this plan dips below your reserve.");
+        if (s.optBoolean("shortfall")) a.put("text", a.getString("text") + (s.optInt("shortfallNight", -1) < 0
+                ? " Your battery is below your reserve already." : " Range is tight: even this plan dips below your reserve."));
         if (bat.optBoolean("unset")) a.put("text", "Enter your battery % first (plan assumes 50%). " + a.getString("text"));
         else if (bat.optDouble("ageH") > 72) a.put("text", a.getString("text") + " Your battery % is from " + Math.round(bat.optDouble("ageH") / 24) + " days ago: update it for a sharper plan.");
         return a;
