@@ -443,7 +443,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
         }
-        if (controller == null) { nyt.log("The player is still starting; tap again in a moment"); return; }
+        if (controller == null) {
+            android.widget.Toast.makeText(this, "The player is still starting. Tap again in a moment.", android.widget.Toast.LENGTH_SHORT).show();
+            nyt.log("The player is still starting; tap again in a moment");
+            return;
+        }
         Bundle ex = new Bundle();
         ex.putString("title", a.title);
         ex.putString("list", list);
@@ -642,7 +646,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 hc.addView(articleRow(p.title, df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st), false,
                         discussButton(p.title, p.url),
                         small("Read", false, v -> openLink(p.url)),
-                        playButton(new Nyt.Article(p.title, p.url, null), null)));
+                        playButton(new Nyt.Article(p.title, p.url, null), VistaMediaService.LIST_HIST)));
             }
         }
         box.addView(hc);

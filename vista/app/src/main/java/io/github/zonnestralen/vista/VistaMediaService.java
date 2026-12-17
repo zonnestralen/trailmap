@@ -55,7 +55,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     static final String OPEN = "open:";
 
     // Lists as the phone names them in the "list" extra
-    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:", LIST_AUTHOR = "author:", LIST_FORYOU = "foryou";
+    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:", LIST_AUTHOR = "author:", LIST_FORYOU = "foryou", LIST_HIST = "history";
     private static final String FORYOU = "nyt:foryou";
     private static final String SHOW_TOP10 = "top10", NOT_FOR_ME = "notforme";
     /** The list the queue shows (also when nothing plays: then Top 10 for you). */
@@ -414,7 +414,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     /** Only for articles you haven't started, picked from a list (not Listen later: you chose those already). */
     private boolean wantsPreview(String url, String list) {
         if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("preview", true)) return false;
-        if (LIST_SAVED.equals(list) || list == null) return false;
+        if (LIST_SAVED.equals(list) || LIST_HIST.equals(list) || list == null) return false;
         return nyt.position(url) < 5000 && !nyt.heard(url);
     }
 
@@ -603,6 +603,11 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     /** The articles of the current list, as the session queue (shown in the car player). */
     private List<Nyt.Article> listArticles(String list) {
         if (LIST_FORYOU.equals(list)) return nyt.forYou();
+        if (LIST_HIST.equals(list)) {
+            List<Nyt.Article> h = new ArrayList<>();
+            for (Nyt.Played p : nyt.history()) h.add(new Nyt.Article(p.title, p.url, null));
+            return h;
+        }
         if (list == null || LIST_SAVED.equals(list)) return nyt.saved();
         if (LIST_TOP.equals(list)) return nyt.top5();
         if (list.startsWith(LIST_TOPIC)) return nyt.topic(list.substring(LIST_TOPIC.length()));
@@ -612,6 +617,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     private String listName(String list) {
         if (LIST_FORYOU.equals(list)) return "Top 10 for you";
+        if (LIST_HIST.equals(list)) return "Played this week";
         if (list == null || LIST_SAVED.equals(list)) return "Listen later";
         if (LIST_TOP.equals(list)) return "Most read";
         if (list.startsWith(LIST_TOPIC)) return Nyt.topicName(list.substring(LIST_TOPIC.length()));
@@ -628,7 +634,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     private void updateQueue() {
         if (currentId == null) { idleQueue(); return; }
-        List<Nyt.Article> l = listArticles(queueList);
+        List<Nyt.Article> l = new ArrayList<>(listArticles(queueList));
         boolean has = false;
         for (Nyt.Article a : l) if (a.url.equals(currentUrl)) has = true;
         if (!has) l.add(0, new Nyt.Article(currentTitle, currentUrl, null)); // e.g. from search or history
@@ -703,6 +709,12 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     }
 
     private void onFocusChange(int change) {
+        if (previewing && (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)) {
+            stopPreview(); // a call or another app: stop talking; Play starts the article itself
+            wantPlay = false;
+            state(PlaybackState.STATE_PAUSED);
+            return;
+        }
         if (player == null || !prepared) return;
         switch (change) {
             case AudioManager.AUDIOFOCUS_LOSS: // another app started playing: stay paused
@@ -980,7 +992,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         SimpleDateFormat df = new SimpleDateFormat("EEE HH:mm", Locale.US);
         for (Nyt.Played p : nyt.history()) {
             String st = nyt.status(p.url);
-            items.add(article(new Nyt.Article(p.title, p.url, null), null,
+            items.add(article(new Nyt.Article(p.title, p.url, null), LIST_HIST,
                     df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st)));
         }
         return items;
