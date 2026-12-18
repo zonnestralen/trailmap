@@ -861,8 +861,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
         box.addView(o);
 
-        LinearLayout d = card("Daily refresh", "Every day from 5:00, on wifi", null);
-        d.addView(note("Most read, all topics and your authors are searched again, and Listen later audio is saved on the phone, so everything is ready for the morning drive."));
+        LinearLayout d = card("Morning refresh", TopJob.statusLine(this), null);
+        d.addView(note("Every day from " + TopJob.START_HOUR + ":00, on wifi or mobile data: Most read, all topics and your authors are searched again, one step at a time. A step that doesn't get through is tried again every 50 minutes until 6:30. Listen later audio is then saved on the phone over wifi, so everything is ready for the morning drive."));
         box.addView(d);
 
         LinearLayout sd = card("Sunday digest", "Sundays at 7:00", null);

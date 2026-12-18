@@ -648,6 +648,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         for (int i = 0; i < l.size(); i++) {
             Nyt.Article a = l.get(i);
             String st = nyt.status(a.url);
+            if (LIST_FORYOU.equals(queueList)) st = withSummary(a, st);
             items.add(new MediaSession.QueueItem(new MediaDescription.Builder().setMediaId(OPEN + a.url)
                     .setTitle(a.title).setSubtitle(st.isEmpty() ? "New York Times" : st).build(), i));
         }
@@ -977,10 +978,28 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE);
     }
 
+    /** Top 10 for you (test): a short summary under each headline, so you can pick in the car. */
+    private String withSummary(Nyt.Article a, String st) {
+        String sum = shortSummary(a);
+        if (sum.isEmpty()) return st;
+        return st.isEmpty() ? sum : st + " · " + sum;
+    }
+
+    private String shortSummary(Nyt.Article a) {
+        String s = a.summary;
+        if (s == null || s.trim().isEmpty()) { String[] ab = nyt.about(a.url); s = ab != null ? ab[1] : null; }
+        if (s == null) return "";
+        s = firstSentence(s).replaceAll("\\s+", " ").trim();
+        if (s.length() <= 110) return s;
+        int cut = s.lastIndexOf(' ', 107);
+        return s.substring(0, cut > 60 ? cut : 107) + "…";
+    }
+
     private List<MediaBrowser.MediaItem> articles(List<Nyt.Article> list, String from) {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         for (Nyt.Article a : list) {
             String st = nyt.status(a.url);
+            if (LIST_FORYOU.equals(from)) { String sub = withSummary(a, st); items.add(article(a, from, sub.isEmpty() ? "New York Times" : sub)); continue; }
             if (LIST_SAVED.equals(from) && Offline.local(this, a.url) != null) st = st.isEmpty() ? "On your phone" : st + " · on phone";
             items.add(article(a, from, st.isEmpty() ? "New York Times" : st));
         }
