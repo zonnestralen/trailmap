@@ -108,11 +108,11 @@ public final class Nyt {
                 log(t[1] + ": searching…");
                 List<Article> out = new ArrayList<>();
                 java.util.Set<String> seen = new java.util.HashSet<>();
-                int checked = 0, refusedInARow = 0;
+                int checked = 0, refusedInARow = 0, feedsRead = 0;
                 Pattern filter = FILTERS.get(key);
                 for (int f = 2; f < t.length && out.size() < PER_TOPIC; f++) {
                     List<Article> items;
-                    try { items = parseRss(Vista.download(RSS + t[f] + ".xml", 3_000_000)); noteAuthors(items); }
+                    try { items = parseRss(Vista.download(RSS + t[f] + ".xml", 3_000_000)); noteAuthors(items); feedsRead++; }
                     catch (Exception e) { log("  feed failed: " + t[f] + " " + e.getMessage()); continue; }
                     for (Article a : items) {
                         if (out.size() >= PER_TOPIC || checked >= 10 || refusedInARow >= 3) break;
@@ -141,7 +141,7 @@ public final class Nyt {
                     prefs.edit().putString("topic_" + key, a.toString()).putLong("topicTime_" + key, System.currentTimeMillis()).apply();
                 }
                 for (Article x : out) measure(x.url);
-                return refusedInARow < 3;
+                return refusedInARow < 3 && feedsRead > 0; // false: refused, or no connection at all
             } finally { searching = false; searchingTopic = null; }
         }
     }
@@ -326,9 +326,10 @@ public final class Nyt {
      * Blocking. Reads all section feeds (plain RSS, quick), picks the pieces by followed authors and
      * checks them for audio: up to 5 per author, newest first, one page every 4 s.
      */
-    public void searchAuthors() {
+    /** False if the NYT site refused pages or no feed could be read (worth trying again later). */
+    public boolean searchAuthors() {
         List<String> follow = followed();
-        if (follow.isEmpty()) return;
+        if (follow.isEmpty()) return true;
         synchronized (searchLock) {
             searching = true;
             searchingAuthors = true;
@@ -338,9 +339,10 @@ public final class Nyt {
                 java.util.Map<String, List<Article>> by = new java.util.LinkedHashMap<>();
                 for (String n : follow) by.put(n, new ArrayList<>());
                 java.util.Set<String> seenUrls = new java.util.HashSet<>();
+                int feedsRead = 0;
                 for (String feed : feeds) {
                     List<Article> items;
-                    try { items = parseRss(Vista.download(feed, 3_000_000)); } catch (Exception e) { continue; }
+                    try { items = parseRss(Vista.download(feed, 3_000_000)); feedsRead++; } catch (Exception e) { continue; }
                     noteAuthors(items);
                     for (Article a : items) {
                         if (a.author == null || !seenUrls.add(a.url)) continue;
@@ -373,7 +375,9 @@ public final class Nyt {
                     for (Article x : out) measure(x.url);
                 }
                 if (refusedInARow >= 3) log("Authors: stopped, the NYT site refused 3 pages in a row");
+                if (feedsRead == 0) { log("Authors: no connection"); return false; }
                 prefs.edit().putLong("authorsTime", System.currentTimeMillis()).apply();
+                return refusedInARow < 3;
             } finally { searching = false; searchingAuthors = false; }
         }
     }
@@ -845,6 +849,9 @@ public final class Nyt {
      * Blocking, call off the main thread. Searches the most read NYT articles for ones with
      * read-aloud audio and keeps the first five. Pages are checked slowly, one at a time.
      */
+    /** Whether the last Most read search got through (feeds read, not refused by the site). */
+    public volatile boolean lastPopularOk = true;
+
     public List<Article> searchPopular() {
         synchronized (searchLock) {
             searching = true;
@@ -881,6 +888,7 @@ public final class Nyt {
             }
             if (out.size() >= 10) break;
         }
+        lastPopularOk = checked > 0 && refusedInARow < 3;
         log("Most read: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
                 + (blocked > 0 ? ", " + blocked + " refused by the NYT site" + (refusedInARow >= 3 ? " (stopped after 3 refusals in a row)" : "") : "")
                 + (failed > 0 ? ", " + failed + " no connection" : "")
