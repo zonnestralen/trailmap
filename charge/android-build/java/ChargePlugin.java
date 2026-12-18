@@ -74,6 +74,26 @@ public class ChargePlugin extends Plugin {
         answer(call, 0);
     }
 
+    /** Answer to "Did you charge last night?": no drops that night's planned charge from the battery estimate. */
+    @PluginMethod
+    public void chargeAnswer(PluginCall call) {
+        String date = call.getString("date");
+        Boolean done = call.getBoolean("done");
+        if (date == null || done == null) { call.reject("date missing"); return; }
+        Context c = getContext();
+        try {
+            android.content.SharedPreferences p = Engine.prefs(c);
+            android.content.SharedPreferences.Editor e = p.edit().putString("ack", date);
+            if (!done) {
+                JSONObject log = Engine.obj(p, "log");
+                log.put(date, 0);
+                e.putString("log", log.toString());
+            }
+            e.apply();
+        } catch (Exception ex) { call.reject(ex.toString()); return; }
+        answer(call, 0);
+    }
+
     @PluginMethod
     public void testNotify(PluginCall call) {
         askNotifications();
