@@ -118,6 +118,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .tbl.ses>div[data-t]{cursor:pointer}
 .tbl .det{display:block;grid-column:1/-1;font-size:13px;opacity:.9;padding:2px 0 4px;white-space:normal}
 .tbl .det button{min-height:36px;padding:0 12px;font-size:13px;margin-left:8px}
+.tbl .det .icu{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.tbl .det .icu button{margin-left:0}
+.tbl .det .icu a{color:inherit}
+input.txt{width:100%;min-height:40px;margin-left:6px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.25);color:#fff;font:15px system-ui;padding:0 10px;flex:1}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* ===== visual design pass ===== */
@@ -269,6 +273,14 @@ body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
     <p class="note" id="vNote">Speaks through your earbuds or speaker, also with the screen off. Music dips while it talks. With voice on, the zone alarm speaks instead of beeping.</p>
   </div>
   <div class="sec">
+    <h3>intervals.icu</h3>
+    <div class="row"><label class="lbl" style="flex:1 1 100%">API key&nbsp;<input type="password" id="icuKey" class="txt" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste your key"></label></div>
+    <div class="row"><label class="lbl">Athlete ID&nbsp;<input type="text" id="icuAth" class="txt" style="width:110px" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="optional"></label>
+    <label class="lbl">Type <select id="icuType"><option>Workout</option><option>Run</option><option>Ride</option><option>Walk</option><option>Hike</option><option>Other</option></select></label></div>
+    <div class="row"><button class="ghost" id="icuTest">Test connection</button><span class="note" id="icuRes" style="margin:0"></span></div>
+    <p class="note">Find the key at intervals.icu → Settings → Developer Settings. Stored only on this phone. Nothing is sent until you tap <b>Upload to intervals.icu</b> on a session in the Log. Leave Athlete ID empty to use the athlete the key belongs to.</p>
+  </div>
+  <div class="sec">
     <h3>App</h3>
     <div class="upd" style="margin-top:6px;padding-top:0;border-top:0"><span class="note" id="ver" style="margin:0"></span><button class="ghost" id="updCheck">Check for updates</button><span class="note" id="updRes" style="margin:0"></span></div>
   </div>
@@ -335,12 +347,12 @@ function render(){
 }
 async function connect(d, auto){
   if (!HR || !d) return;
-  if (on){ archive(curRec()); store.set('cur', null); }  // switching watch: keep the session so far
+  if (on){ archive(curRec(), trk); store.set('cur', null); }  // switching watch: keep the session so far
   try{ await HR.connect({id: d.id, name: d.name}); }
   catch(e){ const m = e?.message || String(e);   // on start (auto) just say it; a tap shows the error bar too
     sub(auto ? m.replace(/\.? *Switch it on and try again\.?/, '') + '. Tap ⌚ to connect.' : m, ''); if (!auto) showErr(m); return; }
   $('toast').style.display = 'none';
-  saved = d; store.set('dev', d); on = true; since = Date.now(); zt = [0,0,0,0,0,0]; load = 0; laps = [{t0: since, sum: 0, n: 0, max: 0}]; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
+  saved = d; store.set('dev', d); on = true; since = Date.now(); zt = [0,0,0,0,0,0]; load = 0; laps = [{t0: since, sum: 0, n: 0, max: 0}]; trk = []; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
 async function scan(all){
@@ -361,6 +373,8 @@ function addSample(t, bpm, contact){
   if (since && t >= since){                        // session stats: this connection only
     if (prev && prev[0] >= since && t - prev[0] < 5000){ const z = zoneOf(prev[1]); zt[z] += t - prev[0]; load += (t - prev[0]) / 60000 * z; }
     lapAdd(t, bpm); sum += bpm; n++; mn = Math.min(mn, bpm); mx = Math.max(mx, bpm);
+    const o = Math.round((t - since) / 1000), lt = trk[trk.length - 1];   // full session track (1 per second) for uploads
+    if (!lt || o > lt[0]) trk.push([o, bpm]);
   }
   return true;
 }
@@ -569,7 +583,7 @@ function endSession(){
   const zp = $('zone'); zp.textContent = '--'; zp.style.cssText = ''; $('heart').style.color = ''; document.documentElement.style.removeProperty('--zc'); $('gBig').textContent = '';
   sub('Disconnected. Tap ⌚ to reconnect', '');
   const dur = Date.now() - since;
-  archive(curRec()); store.set('cur', null);
+  archive(curRec(), trk); store.set('cur', null);
   if (n && dur > 60000){
     const zs = [1,2,3,4,5].filter(z => zt[z] > 0).map(z => `<span style="color:${zColor(z)}">${ZONES[z-1].n} ${fmtD(zt[z])}</span>`).join(' · ');
     toast(`Session <b>${fmtD(dur)}</b> · load <b>${Math.round(load)}</b> · avg <b>${Math.round(sum / n)}</b> · max <b>${mx}</b> · min <b>${mn}</b>` + (laps.length > 1 ? ` · ${laps.length} laps` : '') + (zs ? '<br>' + zs : '') + '<br><span style="opacity:.65">Tap to open the log</span>', 15000); toast.log = true;
@@ -589,27 +603,49 @@ const dayStr = t => { const d = new Date(t), now = new Date(), y = new Date(now 
   return d.toDateString() === now.toDateString() ? 'Today ' + hm : d.toDateString() === y.toDateString() ? 'Yesterday ' + hm : d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' + hm; };
 const signed = v => v ? (v > 0 ? '−' : '+') + Math.abs(v) : '0';   // a recovery drop of 30 shows as −30
 const curRec = () => n && since ? {t: since, dur: Date.now() - since, avg: Math.round(sum / n), max: mx, min: mn, load: Math.round(load), zt: zt.slice(1).map(x => Math.round(x / 1000)), laps: Math.max(0, laps.length - 1)} : null;
-function saveCur(){ const c = curRec(); if (c) store.set('cur', c); }
-function archive(c){
+function saveCur(){ const c = curRec(); if (c){ store.set('cur', c); store.set('curTrk', trk); } }
+// Each session's heart rate (1 per second) is kept under its own key for the newest TRK_KEEP sessions,
+// so it can be uploaded later; older sessions keep only their summary.
+const TRK_KEEP = 40, trkKey = t => 'pulse.trk.' + t;
+function saveTrk(t, tk){
+  if (!Array.isArray(tk) || !tk.length) return;
+  const v = JSON.stringify(tk);
+  for (let tries = 0; tries < 10; tries++){
+    try { localStorage.setItem(trkKey(t), v); return; }
+    catch (e){ // storage full: drop the oldest kept track and try again
+      const old = sessions.slice().reverse().find(s => s.t !== t && localStorage.getItem(trkKey(s.t)) != null);
+      if (!old) return; localStorage.removeItem(trkKey(old.t)); }
+  }
+}
+const getTrk = t => { try { const v = JSON.parse(localStorage.getItem(trkKey(t))); return Array.isArray(v) && v.length ? v : null; } catch (e) { return null; } };
+function archive(c, tk){
   if (!c || c.dur < 60000) return;
-  if (sessions[0]?.t === c.t) sessions[0] = c; else sessions.unshift(c);
-  sessions.length = Math.min(sessions.length, 200); store.set('sessions', sessions);
+  const old = sessions[0]?.t === c.t ? sessions[0] : null;
+  if (old?.icu) c.icu = old.icu;
+  if (old) sessions[0] = c; else sessions.unshift(c);
+  sessions.splice(200).forEach(s => localStorage.removeItem(trkKey(s.t)));
+  store.set('sessions', sessions);
+  saveTrk(c.t, tk);
+  sessions.slice(TRK_KEEP).forEach(s => localStorage.removeItem(trkKey(s.t)));
 }
 // a session that was cut off (app closed by Android) is still kept, from its last save
-(function(){ const c = store.get('cur', null); if (c){ archive(c); store.set('cur', null); } })();
+(function(){ const c = store.get('cur', null); if (c){ archive(c, store.get('curTrk', null)); store.set('cur', null); store.set('curTrk', null); } })();
 document.addEventListener('visibilitychange', () => { if (document.hidden && on) saveCur(); });
 setInterval(() => { if (on) saveCur(); }, 30000);
 function loadSum(days){ const from = Date.now() - days * 864e5; return sessions.filter(s => s.t >= from).reduce((a, s) => a + s.load, 0) + (on ? Math.round(load) : 0); }
 let openSes = null, delArm = null;
 function sesDetail(s){
   const zs = (s.zt || []).map((v, i) => v ? `<span style="color:${zColor(i + 1)}">${ZONES[i].n} ${fmtD(v * 1000)}</span>` : '').filter(Boolean).join(' · ') || 'no zone time';
-  return `<span class="det">${zs}<br>min ${s.min} · avg ${s.avg} · max ${s.max}${s.laps ? ` · ${s.laps + 1} laps` : ''}<button class="ghost" data-del="${s.t}">${delArm === s.t ? 'Tap again to delete' : 'Delete'}</button></span>`;
+  return `<span class="det">${zs}<br>min ${s.min} · avg ${s.avg} · max ${s.max}${s.laps ? ` · ${s.laps + 1} laps` : ''}<button class="ghost" data-del="${s.t}">${delArm === s.t ? 'Tap again to delete' : 'Delete'}</button>${icuRow(s)}</span>`;
 }
 $('sesLog').onclick = e => {
+  const u = e.target.closest('[data-up]');
+  if (u){ e.stopPropagation(); icuUpload(+u.dataset.up); return; }
+  if (e.target.closest('.icu a')){ e.stopPropagation(); return; }
   const d = e.target.closest('[data-del]');
   if (d){ e.stopPropagation(); const t = +d.dataset.del;
     if (delArm !== t){ delArm = t; renderSessions(); return; }
-    const i = sessions.findIndex(x => x.t === t); if (i >= 0){ sessions.splice(i, 1); store.set('sessions', sessions); }
+    const i = sessions.findIndex(x => x.t === t); if (i >= 0){ sessions.splice(i, 1); store.set('sessions', sessions); localStorage.removeItem(trkKey(t)); }
     delArm = openSes = null; renderSessions(); return; }
   const r = e.target.closest('[data-t]'); if (!r) return;
   openSes = openSes === +r.dataset.t ? null : +r.dataset.t; delArm = null; renderSessions();
@@ -624,6 +660,7 @@ function renderSessions(){
 
 // ---------- laps ----------
 let laps = [];   // {t0, t1, sum, n, max}
+let trk = [];    // this session: [seconds since start, bpm]
 const fmtD = ms => { const s = Math.round(ms / 1000); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 const lapAdd = (t, b) => { const l = laps[laps.length - 1]; if (l && t >= l.t0){ l.sum += b; l.n++; l.max = Math.max(l.max, b); } };
 function lapInfo(){
@@ -704,6 +741,94 @@ $('vTest').onclick = () => {
   const t = `${b}, ${z ? 'zone ' + z : 'below zone 1'}`;
   if (HR?.speak) HR.speak({text: t}).catch(e => showErr(e.message || e));
   else if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(t));
+};
+
+// ---------- intervals.icu upload (only when the user taps Upload; key stays on this phone) ----------
+const ICU = 'https://intervals.icu';
+let icu = Object.assign({key: '', ath: '', type: 'Workout'}, store.get('icu', {}));
+const icuBusy = new Set(), icuErr = {};
+const icuAth = () => (icu.ath || '').trim() || '0';   // 0 = the athlete the key belongs to
+const icuAuth = () => 'Basic ' + btoa('API_KEY:' + icu.key.trim());
+const xmlT = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const SPORT = {Run: 'Running', Ride: 'Biking'};
+function tcx(s, tk){
+  const pts = tk.map(([o, b]) => `<Trackpoint><Time>${xmlT(s.t + o * 1000)}</Time><HeartRateBpm><Value>${b}</Value></HeartRateBpm></Trackpoint>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="${SPORT[icu.type] || 'Other'}"><Id>${xmlT(s.t)}</Id>`
+    + `<Lap StartTime="${xmlT(s.t)}"><TotalTimeSeconds>${Math.round(s.dur / 1000)}</TotalTimeSeconds><DistanceMeters>0</DistanceMeters><Calories>0</Calories>`
+    + `<AverageHeartRateBpm><Value>${s.avg}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${s.max}</Value></MaximumHeartRateBpm>`
+    + `<Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${pts}</Track></Lap>`
+    + `<Creator xsi:type="Device_t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Name>Pulse</Name></Creator></Activity></Activities></TrainingCenterDatabase>\n`;
+}
+// one HTTP call: natively on the phone (no CORS limits), fetch in a browser
+async function icuReq(method, path, {json, file} = {}){
+  const url = ICU + path, headers = {Authorization: icuAuth(), Accept: 'application/json'};
+  const Http = Cap?.isNativePlatform?.() ? (Cap.Plugins?.CapacitorHttp || Cap.registerPlugin?.('CapacitorHttp')) : null;
+  let status, data;
+  if (Http){
+    const o = {url, method, headers, responseType: 'json'};
+    if (json){ headers['Content-Type'] = 'application/json'; o.data = json; }
+    if (file){ // build the multipart body ourselves and send its bytes
+      const bd = 'pulse' + Date.now().toString(36);
+      const body = `--${bd}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: application/octet-stream\r\n\r\n${file.text}\r\n--${bd}--\r\n`;
+      headers['Content-Type'] = 'multipart/form-data; boundary=' + bd;
+      o.data = btoa(unescape(encodeURIComponent(body))); o.dataType = 'file';
+    }
+    const r = await Http.request(o); status = r.status; data = r.data;
+    if (typeof data === 'string'){ try { data = JSON.parse(data); } catch (e) {} }
+  } else {
+    const o = {method, headers};
+    if (json){ headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(json); }
+    if (file){ const f = new FormData(); f.append('file', new Blob([file.text], {type: 'application/octet-stream'}), file.name); o.body = f; }
+    const r = await fetch(url, o); status = r.status; const t = await r.text(); try { data = JSON.parse(t); } catch (e) { data = t; }
+  }
+  if (status < 200 || status >= 300){
+    const m = typeof data === 'object' && data ? (data.error || data.message || data.status) : String(data || '').slice(0, 120);
+    throw new Error(status === 401 || status === 403 ? 'intervals.icu refused the API key (' + status + ')' : 'intervals.icu answered ' + status + (m ? ': ' + m : ''));
+  }
+  return data;
+}
+const icuName = s => 'Pulse ' + new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}) + (s.load ? ' · load ' + s.load : '');
+function icuRow(s){
+  let h;
+  if (s.icu) h = `✓ Uploaded to intervals.icu${s.icu.id ? ` · <a href="${ICU}/activities/${encodeURIComponent(s.icu.id)}" target="_blank" rel="noopener">open</a>` : ''}`;
+  else if (icuBusy.has(s.t)) h = '<button class="ghost" disabled>Uploading…</button>';
+  else h = `<button class="ghost" data-up="${s.t}">Upload to intervals.icu</button>` + (getTrk(s.t) ? '' : '<small style="opacity:.7">summary only (no per-second heart rate kept)</small>');
+  return `<span class="icu">${h}${icuErr[s.t] ? `<small class="warn">${esc(icuErr[s.t])}</small>` : ''}</span>`;
+}
+async function icuUpload(t){
+  const s = sessions.find(x => x.t === t); if (!s || s.icu || icuBusy.has(t)) return;
+  delete icuErr[t];
+  if (!icu.key.trim()){ icuErr[t] = 'Add your intervals.icu API key in Settings first.'; renderSessions(); return; }
+  icuBusy.add(t); renderSessions();
+  try{
+    const tk = getTrk(t), name = icuName(s), ext = 'pulse-' + t;
+    let id = null;
+    if (tk){
+      const q = new URLSearchParams({name, external_id: ext});
+      const r = await icuReq('POST', `/api/v1/athlete/${encodeURIComponent(icuAth())}/activities?${q}`, {file: {name: `pulse-${t}.tcx`, text: tcx(s, tk)}});
+      id = r?.id || r?.activities?.[0]?.id || null;
+      // set the type picked in Settings (TCX only knows running / biking / other); not fatal if it fails
+      if (id && !SPORT[icu.type]) try { await icuReq('PUT', `/api/v1/activity/${encodeURIComponent(id)}`, {json: {type: icu.type}}); } catch (e) {}
+    } else {
+      const r = await icuReq('POST', `/api/v1/athlete/${encodeURIComponent(icuAth())}/activities/manual`, {json: {
+        name, type: icu.type, start_date_local: new Date(s.t - new Date(s.t).getTimezoneOffset() * 60000).toISOString().slice(0, 19),
+        moving_time: Math.round(s.dur / 1000), elapsed_time: Math.round(s.dur / 1000), average_heartrate: s.avg, max_heartrate: s.max, external_id: ext}});
+      id = r?.id || null;
+    }
+    s.icu = {id, at: Date.now()}; store.set('sessions', sessions);
+    toast('Uploaded to intervals.icu', 3000);
+  }catch(e){ icuErr[t] = e.message || String(e); }
+  icuBusy.delete(t); renderSessions();
+}
+$('icuKey').value = icu.key; $('icuAth').value = icu.ath; $('icuType').value = icu.type;
+const icuSave = () => { icu = {key: $('icuKey').value.trim(), ath: $('icuAth').value.trim(), type: $('icuType').value}; store.set('icu', icu); $('icuRes').textContent = ''; };
+$('icuKey').onchange = $('icuAth').onchange = $('icuType').onchange = icuSave;
+$('icuTest').onclick = async () => {
+  icuSave();
+  if (!icu.key){ $('icuRes').textContent = 'Enter your API key first.'; return; }
+  $('icuRes').textContent = 'Checking…';
+  try { const a = await icuReq('GET', `/api/v1/athlete/${encodeURIComponent(icuAth())}`); $('icuRes').textContent = '✓ Connected' + (a?.name ? ' as ' + a.name : ''); }
+  catch (e) { $('icuRes').textContent = e.message || String(e); }
 };
 
 // ---------- updates (Pulse releases are tagged pulse-N in the TrailMap repo) ----------
