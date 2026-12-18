@@ -564,7 +564,18 @@ public final class Nyt {
     static String weekId(int back) {
         java.util.Calendar c = java.util.Calendar.getInstance(Locale.UK);
         c.add(java.util.Calendar.WEEK_OF_YEAR, -back);
-        return c.get(java.util.Calendar.YEAR) + "-" + c.get(java.util.Calendar.WEEK_OF_YEAR);
+        // The week's own year: 28 Dec 2026 to 3 Jan 2027 is all week 2026-53, not split over two years.
+        return c.getWeekYear() + "-" + c.get(java.util.Calendar.WEEK_OF_YEAR);
+    }
+
+    /** Start of this week (back = 0) or an earlier one: Monday 0:00. */
+    static long weekStart(int back) {
+        java.util.Calendar c = java.util.Calendar.getInstance(Locale.UK);
+        c.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY);
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        c.add(java.util.Calendar.WEEK_OF_YEAR, -back);
+        return c.getTimeInMillis();
     }
 
     public static final class Recap {
@@ -591,8 +602,8 @@ public final class Nyt {
         a.sort((x, y) -> Long.compare((Long) y[1], (Long) x[1]));
         for (Object[] o : t) if ((Long) o[1] >= 60) r.topics.add(new String[]{(String) o[0], String.valueOf(Math.round((Long) o[1] / 60.0))});
         for (Object[] o : a) if ((Long) o[1] >= 60) r.authors.add(new String[]{(String) o[0], String.valueOf(Math.round((Long) o[1] / 60.0))});
-        long from = System.currentTimeMillis() - (back + 1) * 7L * 86_400_000L;
-        for (Played p : history()) if (p.heard && p.when >= from) r.heard++;
+        long from = weekStart(back), to = weekStart(back - 1); // this calendar week, like the minutes above
+        for (Played p : history(30)) if (p.heard && p.when >= from && p.when < to) r.heard++;
         return r;
     }
 
@@ -762,9 +773,12 @@ public final class Nyt {
     }
 
     /** What was played in the last 7 days, newest first. */
-    public synchronized List<Played> history() {
+    public List<Played> history() { return history(7); }
+
+    /** What was played in the last few days (kept for 30), newest first. */
+    public synchronized List<Played> history(int days) {
         List<Played> out = new ArrayList<>();
-        long since = System.currentTimeMillis() - 7L * 86_400_000L;
+        long since = System.currentTimeMillis() - days * 86_400_000L;
         try {
             JSONArray a = new JSONArray(progress().getString("history", "[]"));
             for (int i = 0; i < a.length(); i++) {
@@ -822,7 +836,7 @@ public final class Nyt {
             } catch (Exception ignored) {}
             top5Time = prefs.getLong("top5Time", 0);
         }
-        return top5;
+        return new ArrayList<>(top5); // a copy: callers may add to it (the car queue does)
     }
 
     public long top5Time() { top5(); return top5Time; }

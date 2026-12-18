@@ -46,7 +46,8 @@ import java.util.regex.Pattern;
  * (open on launch). Settings and the diagnostic log live in a second panel.
  */
 public class MainActivity extends Activity implements Vista.Listener {
-    private static final String RELEASES = "https://api.github.com/repos/zonnestralen/trailmap/releases?per_page=40";
+    private static final String RELEASES = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/vista-"
+            + "?per_page=100"; // only this app's tags, so other apps' releases can't push ours off the page
     private static final int CARD = Color.rgb(28, 29, 33);
     private static final int CARD_EDGE = Color.argb(26, 255, 255, 255);
     private static final Typeface SERIF_BOLD = Typeface.create(Typeface.SERIF, Typeface.BOLD);
@@ -443,7 +444,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
         }
-        if (controller == null) { nyt.log("The player is still starting; tap again in a moment"); return; }
+        if (controller == null) {
+            android.widget.Toast.makeText(this, "The player is still starting. Tap again in a moment.", android.widget.Toast.LENGTH_SHORT).show();
+            nyt.log("The player is still starting; tap again in a moment");
+            return;
+        }
         Bundle ex = new Bundle();
         ex.putString("title", a.title);
         ex.putString("list", list);
@@ -642,7 +647,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 hc.addView(articleRow(p.title, df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st), false,
                         discussButton(p.title, p.url),
                         small("Read", false, v -> openLink(p.url)),
-                        playButton(new Nyt.Article(p.title, p.url, null), null)));
+                        playButton(new Nyt.Article(p.title, p.url, null), VistaMediaService.LIST_HIST)));
             }
         }
         box.addView(hc);
@@ -993,9 +998,9 @@ public class MainActivity extends Activity implements Vista.Listener {
             int best = 0;
             try {
                 JSONArray a = new JSONArray(new String(Vista.download(RELEASES, 3_000_000), "UTF-8"));
-                Pattern p = Pattern.compile("^vista-(\\d+)$");
+                Pattern p = Pattern.compile("^refs/tags/vista-(\\d+)$");
                 for (int i = 0; i < a.length(); i++) {
-                    Matcher m = p.matcher(a.getJSONObject(i).optString("tag_name"));
+                    Matcher m = p.matcher(a.getJSONObject(i).optString("ref"));
                     if (m.find()) best = Math.max(best, Integer.parseInt(m.group(1)));
                 }
                 if (best > BuildConfig.BUILD_NUMBER) {
