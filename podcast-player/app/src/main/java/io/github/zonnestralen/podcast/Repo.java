@@ -130,6 +130,7 @@ final class Repo {
                 }
             }
             db.clean();
+            Jobs.autoDownload(c);
             if (failed == 0) prefs(c).edit().putLong("refreshed", System.currentTimeMillis()).apply();
             changed();
             return failed;
@@ -140,10 +141,30 @@ final class Repo {
         return System.currentTimeMillis() - prefs(c).getLong("refreshed", 0) > 30 * 60000L;
     }
 
-    /** First start: begin with Pivot. Tried again next time if there was no network. */
+    /** Standard podcasts, each added once (also to an app that was installed before it joined the list). */
+    static final String[] DEFAULTS = {FIRST};
+
+    /** First start: begin with the standard podcasts. Tried again next time if there was no network. */
     static void firstRun(Context c) throws Exception {
-        if (prefs(c).getBoolean("started", false)) return;
-        if (Db.get(c).shows().isEmpty()) subscribe(c, FIRST);
-        prefs(c).edit().putBoolean("started", true).apply();
+        SharedPreferences p = prefs(c);
+        boolean old = p.getBoolean("started", false);
+        Exception failed = null;
+        for (int i = 0; i < DEFAULTS.length; i++) {
+            String key = "default:" + i;
+            if (p.getBoolean(key, false)) continue;
+            // Pivot was the only standard podcast in the first builds
+            if (i == 0 && old) { p.edit().putBoolean(key, true).apply(); continue; }
+            try {
+                subscribe(c, DEFAULTS[i]);
+                p.edit().putBoolean(key, true).apply();
+            } catch (Exception e) {
+                failed = e;
+            }
+        }
+        if (failed != null) {
+            if (Db.get(c).shows().isEmpty()) throw failed;
+            return; // the others work; try the missing one next time
+        }
+        p.edit().putBoolean("started", true).apply();
     }
 }
