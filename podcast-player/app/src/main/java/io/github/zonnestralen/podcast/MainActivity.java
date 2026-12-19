@@ -506,10 +506,15 @@ public class MainActivity extends Activity {
             if (o instanceof Suggest.Item) {
                 Suggest.Item it = (Suggest.Item) o;
                 r.fill(it.title, (it.claude ? "✦ " : "") + it.reason + (it.author.isEmpty() ? "" : " · " + it.author), it.image, "Follow " + it.title, 0, false);
+                if (!it.about.isEmpty()) {
+                    r.about.setText(it.about);
+                    r.about.setVisibility(View.VISIBLE);
+                    r.view.setGravity(Gravity.TOP);
+                }
                 r.play.setImageResource(R.drawable.ic_add);
                 r.play.setOnClickListener(v -> subscribe(it.url));
                 r.view.setOnClickListener(v -> new AlertDialog.Builder(MainActivity.this).setTitle(it.title)
-                        .setMessage((it.author.isEmpty() ? "" : it.author + "\n\n") + it.reason)
+                        .setMessage((it.author.isEmpty() ? "" : it.author + "\n\n") + it.reason + (it.about.isEmpty() ? "" : "\n\n" + it.about))
                         .setPositiveButton("Follow", (d, w) -> subscribe(it.url))
                         .setNegativeButton("Not for me", (d, w) -> dismissed(it))
                         .setNeutralButton("Cancel", null).show());
@@ -679,6 +684,7 @@ public class MainActivity extends Activity {
         final Swipe view = new Swipe();
         final ImageView art = cover(8);
         final TextView title = text("", 16, R.color.text, true), sub = text("", 13, R.color.dim, false);
+        final TextView about = text("", 14, R.color.text, false); // a suggested podcast's description
         final ImageButton play = icon(R.drawable.ic_play, "Play", 48, 11, null);
         final ProgressBar bar = thin();
 
@@ -696,6 +702,12 @@ public class MainActivity extends Activity {
             sub.setPadding(0, dp(3), 0, 0);
             t.addView(title);
             t.addView(sub);
+            about.setMaxLines(8);
+            about.setEllipsize(TextUtils.TruncateAt.END);
+            about.setLineSpacing(0, 1.15f);
+            about.setPadding(0, dp(6), 0, dp(2));
+            about.setVisibility(View.GONE);
+            t.addView(about);
             LinearLayout.LayoutParams p = lp(MATCH, dp(3), 0);
             p.topMargin = dp(7);
             t.addView(bar, p);
@@ -705,6 +717,8 @@ public class MainActivity extends Activity {
         }
 
         void fill(String a, String b, String url, String action, int permille, boolean faded) {
+            about.setVisibility(View.GONE);
+            view.setGravity(Gravity.CENTER_VERTICAL);
             title.setText(a);
             sub.setText(b);
             Art.into(art, url, false);

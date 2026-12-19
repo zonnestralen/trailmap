@@ -82,6 +82,7 @@ final class Repo {
 
     /** Subscribes to a feed address, an Apple Podcasts link, or a web page that points to a feed. */
     static long subscribe(Context c, String input) throws Exception {
+        if (input.startsWith("find:")) input = find(input.substring(5));
         String url = urlIn(input);
         if (url == null) throw new IOException("That is not a link");
         Matcher m = APPLE.matcher(url);
@@ -158,7 +159,37 @@ final class Repo {
     }
 
     /** Standard podcasts, each added once (also to an app that was installed before it joined the list). */
-    static final String[] DEFAULTS = {FIRST, ATLANTIC};
+    static final String[] DEFAULTS = {FIRST, ATLANTIC,
+            // ChrisE's Castbox library, found by name in Apple's directory ("find:name|maker")
+            "find:The Daily|New York Times",
+            "find:Zomergasten|VPRO",
+            "find:Het Uur|NRC",
+            "find:The Opinions|New York Times",
+            "find:Radio Atlantic|Atlantic",
+            "find:The Atlantic Out Loud|Atlantic",
+            "find:Modern Love|New York Times",
+            "find:The Ezra Klein Show|New York Times",
+            "find:Club Random|Bill Maher",
+            "find:The Audio Long Read|Guardian"};
+
+    /** The feed of a podcast found by name, and by maker when given ("name|maker"), in Apple's directory. */
+    static String find(String spec) throws Exception {
+        String[] p = spec.split("\\|", 2);
+        String want = norm(p[0]), maker = p.length > 1 ? norm(p[1]) : "";
+        List<Found> l = search(p[0] + (p.length > 1 ? " " + p[1] : ""));
+        if (l.isEmpty()) l = search(p[0]);
+        Found close = null;
+        for (Found f : l) {
+            String t = norm(f.title), a = norm(f.author);
+            boolean byMaker = maker.isEmpty() || a.contains(maker) || t.contains(maker);
+            if (t.equals(want) && byMaker) return f.url;
+            if (close == null && byMaker && (t.contains(want) || want.contains(t))) close = f;
+        }
+        if (close == null) throw new IOException("Could not find " + p[0]);
+        return close.url;
+    }
+
+    private static String norm(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", ""); }
 
     /** First start: begin with the standard podcasts. Tried again next time if there was no network. */
     static void firstRun(Context c) throws Exception {

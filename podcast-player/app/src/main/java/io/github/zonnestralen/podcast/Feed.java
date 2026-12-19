@@ -28,10 +28,21 @@ final class Feed {
         long pub, durMs;
     }
 
-    String title = "", author = "", image = "";
+    String title = "", author = "", image = "", desc = "";
     final List<Item> items = new ArrayList<>();
 
     private static final class Done extends SAXException { }
+
+    /** The podcast's own title and description from the start of its feed (it may be cut off). Null when there is none. */
+    static Feed about(byte[] head) {
+        Feed f = new Feed();
+        try {
+            SAXParserFactory.newInstance().newSAXParser().parse(new InputSource(new java.io.ByteArrayInputStream(head)), f.new Handler());
+        } catch (Exception e) {
+            // cut off, or enough items: what came before is enough
+        }
+        return f.desc.isEmpty() ? null : f;
+    }
 
     static Feed parse(InputStream in) throws IOException {
         Feed f = new Feed();
@@ -117,6 +128,7 @@ final class Feed {
             } else if (parent.equals("channel")) {
                 if (n.equals("title")) title = plain(t).replace('\n', ' ');
                 else if (n.equals("itunes:author")) author = plain(t);
+                else if (n.equals("description") || n.equals("itunes:summary") && desc.isEmpty()) desc = cut(plain(t));
             } else if (parent.equals("image") && n.equals("url") && image.isEmpty()) {
                 image = t;
             }
