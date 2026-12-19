@@ -514,11 +514,13 @@ public class MainActivity extends Activity {
                         .setNegativeButton("Not for me", (d, w) -> dismissed(it))
                         .setNeutralButton("Cancel", null).show());
                 r.view.onSwipe = dir -> dismissed(it);
+                r.view.labels("Not for me", "Not for me", false);
             } else if (o instanceof Db.Show) {
                 Db.Show s = (Db.Show) o;
                 r.fill(s.title, s.author, s.image, null, 0, false);
                 r.view.setOnClickListener(v -> go("show:" + s.id));
                 r.view.onSwipe = dir -> unsubscribe(s);
+                r.view.labels("Unsubscribe", "Unsubscribe", false);
             } else {
                 Db.Ep e = (Db.Ep) o;
                 boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
@@ -530,22 +532,63 @@ public class MainActivity extends Activity {
                 r.view.setOnClickListener(v -> go("ep:" + e.id + ":" + page));
                 // in New: left removes, right adds to the Play queue; elsewhere both remove
                 r.view.onSwipe = page.startsWith("show:") ? null : dir -> { if (dir > 0 && page.equals("new")) queued(e); else swipedAway(e); };
+                if (page.equals("new")) r.view.labels("Remove", "Add to Play queue", true); else r.view.labels("Remove", "Remove", false);
             }
             return r.view;
         }
     }
 
-    /** A list row that can be swiped sideways to remove it. */
+    /** A list row that can be swiped sideways. While it moves, a coloured label behind it says what letting go will do. */
     private final class Swipe extends LinearLayout {
         /** Called with -1 for a swipe to the left, 1 for one to the right. */
         java.util.function.IntConsumer onSwipe;
-        private float x0, y0;
+        /** What a swipe to the left and to the right does, shown behind the row. */
+        String leftLabel = "Remove", rightLabel = "Remove";
+        boolean rightAdds; // the right swipe adds (accent colour) instead of removing (red)
+        private float x0, y0, shift;
         private boolean sliding;
+        private final android.graphics.Paint fill = new android.graphics.Paint(), ink = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
         Swipe() {
             super(MainActivity.this);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
+            ink.setColor(0xFFFFFFFF);
+            ink.setTextSize(dp(15));
+            ink.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+
+        void labels(String left, String right, boolean adds) { leftLabel = left; rightLabel = right; rightAdds = adds; }
+
+        private void shift(float dx) {
+            shift = dx;
+            for (int i = 0; i < getChildCount(); i++) getChildAt(i).setTranslationX(dx);
+            invalidate();
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas c) {
+            if (shift != 0) {
+                boolean right = shift > 0;
+                fill.setColor(right && rightAdds ? col(R.color.accent) : 0xFFD64545);
+                float w = getWidth(), h = getHeight();
+                if (right) c.drawRect(0, 0, shift, h, fill); else c.drawRect(w + shift, 0, w, h, fill);
+                String t = right ? rightLabel : leftLabel;
+                float tw = ink.measureText(t), y = h / 2f - (ink.descent() + ink.ascent()) / 2f;
+                c.save();
+                if (right) { c.clipRect(0, 0, shift, h); c.drawText(t, dp(20), y, ink); }
+                else { c.clipRect(w + shift, 0, w, h); c.drawText(t, w - dp(20) - tw, y, ink); }
+                c.restore();
+            }
+            super.dispatchDraw(c);
+        }
+
+        private void settle(float to, Runnable then) {
+            android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(shift, to).setDuration(160);
+            a.addUpdateListener(v -> shift((float) v.getAnimatedValue()));
+            a.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator x) { if (then != null) then.run(); }
+            });
+            a.start();
         }
 
         @Override public boolean onInterceptTouchEvent(MotionEvent e) {
@@ -571,8 +614,7 @@ public class MainActivity extends Activity {
             float dx = e.getRawX() - x0;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_MOVE:
-                    setTranslationX(dx);
-                    setAlpha(Math.max(0.2f, 1 - Math.abs(dx) / getWidth()));
+                    shift(dx);
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -580,13 +622,9 @@ public class MainActivity extends Activity {
                     if (Math.abs(dx) > getWidth() / 3f && e.getActionMasked() == MotionEvent.ACTION_UP) {
                         java.util.function.IntConsumer r = onSwipe;
                         int dir = dx < 0 ? -1 : 1;
-                        animate().translationX(dir * getWidth()).alpha(0).setDuration(150).withEndAction(() -> {
-                            setTranslationX(0);
-                            setAlpha(1);
-                            r.accept(dir);
-                        }).start();
+                        settle(dir * getWidth(), () -> { shift(0); r.accept(dir); });
                     } else {
-                        animate().translationX(0).alpha(1).setDuration(150).start();
+                        settle(0, null);
                     }
                     break;
                 default:
