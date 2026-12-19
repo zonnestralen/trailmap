@@ -712,15 +712,15 @@ public class MainActivity extends Activity {
         if (ai != null && !ai.marks.isEmpty()) {
             section(l, "Bookmarks");
             for (long[] m2 : ai.marks) {
-                TextView t = text("▶  " + Text.clock(m2[1]), 15, R.color.accent, true);
-                t.setPadding(0, dp(8), 0, dp(8));
-                t.setOnClickListener(v -> playAt(e, list, m2[1]));
-                t.setOnLongClickListener(v -> {
+                TextView bm = text("▶  " + Text.clock(m2[1]), 15, R.color.accent, true);
+                bm.setPadding(0, dp(8), 0, dp(8));
+                bm.setOnClickListener(v -> playAt(e, list, m2[1]));
+                bm.setOnLongClickListener(v -> {
                     Repo.io.execute(() -> { Db.get(this).unbookmark(m2[0]); Repo.changed(); });
                     toast("Bookmark removed");
                     return true;
                 });
-                l.addView(t);
+                l.addView(bm);
             }
         }
         if (ai != null && ai.chapters != null && !ai.chapters.isEmpty()) {
@@ -736,10 +736,10 @@ public class MainActivity extends Activity {
                             org.json.JSONObject o = a.optJSONObject(i);
                             if (o == null || o.optBoolean("toc", true) == false) continue;
                             long at = Math.round(o.optDouble("startTime", 0) * 1000);
-                            TextView t = text(Text.clock(at) + "   " + o.optString("title"), 15, R.color.text, false);
-                            t.setPadding(0, dp(8), 0, dp(8));
-                            t.setOnClickListener(v -> playAt(e, list, at));
-                            ch.addView(t);
+                            TextView cht = text(Text.clock(at) + "   " + o.optString("title"), 15, R.color.text, false);
+                            cht.setPadding(0, dp(8), 0, dp(8));
+                            cht.setOnClickListener(v -> playAt(e, list, at));
+                            ch.addView(cht);
                         }
                     });
                 } catch (Exception ignored) {
