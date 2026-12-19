@@ -9,7 +9,7 @@ from faster_whisper import WhisperModel
 W=WhisperModel('base.en',compute_type='int8')
 def words(p,at,n=14):
     subprocess.run(['ffmpeg','-v','error','-y','-ss',str(at),'-t',str(n),'-i',p,'-ac','1','-ar','16000','/tmp/x.wav'],check=True)
-    t=' '.join(s.text for s in W.transcribe('/tmp/x.wav',language='en')[0]).split()
+    t=' '.join(s.text for s in W.transcribe(__import__('numpy').frombuffer(open('/tmp/x.wav','rb').read()[44:],dtype='int16').astype('float32')/32768,language='en')[0]).split()
     return ' '.join(t[:11])
 def feed(q):
     r=json.loads(get('https://itunes.apple.com/search?media=podcast&limit=1&country=US&term='+urllib.parse.quote(q))[0])['results'][0]
