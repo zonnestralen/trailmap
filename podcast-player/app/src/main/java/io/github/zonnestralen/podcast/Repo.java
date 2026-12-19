@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
 /** Subscribing, searching and refreshing. */
 final class Repo {
     static final String FIRST = "https://podcasts.apple.com/podcast/pivot/id1073226719";
+    /** The Atlantic's narrated articles (its Megaphone feed; Apple's search doesn't list it). */
+    static final String ATLANTIC = "https://feeds.megaphone.fm/audioarticles";
 
     /** Database work, one thing at a time so reads see earlier writes. */
     static final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -142,7 +144,7 @@ final class Repo {
     }
 
     /** Standard podcasts, each added once (also to an app that was installed before it joined the list). */
-    static final String[] DEFAULTS = {FIRST};
+    static final String[] DEFAULTS = {FIRST, ATLANTIC};
 
     /** First start: begin with the standard podcasts. Tried again next time if there was no network. */
     static void firstRun(Context c) throws Exception {
