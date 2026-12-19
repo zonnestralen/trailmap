@@ -393,8 +393,13 @@ public class MainActivity extends Activity {
                 AdInfo ai = e == null ? null : adInfo(db, e);
                 Repo.main.post(() -> { if (mine == version) if (e == null) onBackPressed(); else episodePage(e, x[2], ai); });
             } else if (p.equals("shows")) {
-                List<Db.Show> l = db.shows();
-                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(new ArrayList<>(l), null); });
+                List<Object> l = new ArrayList<>(db.shows());
+                List<Suggest.Item> sg = Suggest.get(this);
+                if (!sg.isEmpty() && !l.isEmpty()) {
+                    l.add("Suggested");
+                    l.addAll(sg.subList(0, Math.min(15, sg.size())));
+                }
+                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(l, null); });
             } else {
                 Db.Show s = p.startsWith("show:") ? db.show(Long.parseLong(p.substring(5))) : null;
                 List<Db.Ep> l = db.list(p, Feed.MAX_ITEMS);
@@ -478,10 +483,38 @@ public class MainActivity extends Activity {
         @Override public Object getItem(int i) { return data.get(i); }
         @Override public long getItemId(int i) { return i; }
 
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int i) { return data.get(i) instanceof String ? 1 : 0; }
+
         @Override public View getView(int i, View old, ViewGroup parent) {
-            Row r = old == null ? new Row() : (Row) old.getTag();
             Object o = data.get(i);
-            if (o instanceof Db.Show) {
+            if (o instanceof String) {
+                LinearLayout h = old != null ? (LinearLayout) old : box(true);
+                if (old == null) {
+                    h.setPadding(dp(20), dp(24), dp(20), dp(6));
+                    TextView t = text((String) o, 13, R.color.accent, true);
+                    t.setAllCaps(true);
+                    h.addView(t);
+                    TextView d = text("Tap + to follow, swipe away what you don't want"
+                            + (Claude.key(MainActivity.this).isEmpty() ? ". Add a Claude API key in Settings for picks based on what you listen to." : "."), 13, R.color.dim, false);
+                    d.setPadding(0, dp(4), 0, 0);
+                    h.addView(d);
+                }
+                return h;
+            }
+            Row r = old == null ? new Row() : (Row) old.getTag();
+            if (o instanceof Suggest.Item) {
+                Suggest.Item it = (Suggest.Item) o;
+                r.fill(it.title, (it.claude ? "✦ " : "") + it.reason + (it.author.isEmpty() ? "" : " · " + it.author), it.image, "Follow " + it.title, 0, false);
+                r.play.setImageResource(R.drawable.ic_add);
+                r.play.setOnClickListener(v -> subscribe(it.url));
+                r.view.setOnClickListener(v -> new AlertDialog.Builder(MainActivity.this).setTitle(it.title)
+                        .setMessage((it.author.isEmpty() ? "" : it.author + "\n\n") + it.reason)
+                        .setPositiveButton("Follow", (d, w) -> subscribe(it.url))
+                        .setNegativeButton("Not for me", (d, w) -> dismissed(it))
+                        .setNeutralButton("Cancel", null).show());
+                r.view.onSwipe = dir -> dismissed(it);
+            } else if (o instanceof Db.Show) {
                 Db.Show s = (Db.Show) o;
                 r.fill(s.title, s.author, s.image, null, 0, false);
                 r.view.setOnClickListener(v -> go("show:" + s.id));
@@ -575,6 +608,11 @@ public class MainActivity extends Activity {
                 Repo.changed();
             })));
         });
+    }
+
+    private void dismissed(Suggest.Item it) {
+        Repo.io.execute(() -> Suggest.dismiss(this, it));
+        undo("Won't suggest “" + it.title + "” again", () -> Repo.io.execute(() -> Suggest.undismiss(this, it)));
     }
 
     private void queued(Db.Ep e) {
