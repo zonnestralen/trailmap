@@ -113,7 +113,7 @@ public class SmokeTest {
         shot("2-player");
 
         List<MediaBrowser.MediaItem> tabs = browse(browser.getRoot());
-        assertEquals(3, tabs.size());
+        assertEquals(4, tabs.size()); // Up next, Continue, New, Podcasts
         List<MediaBrowser.MediaItem> shows = browse("shows");
         assertTrue(shows.get(0).isBrowsable());
         assertEquals(Repo.DEFAULTS.length, shows.size());
@@ -128,7 +128,7 @@ public class SmokeTest {
         // Car: buttons
         PlaybackState s = car.getPlaybackState();
         Log.i("Smoke", "custom actions " + s.getCustomActions());
-        assertEquals(2, s.getCustomActions().size());
+        assertEquals(3, s.getCustomActions().size()); // back 15, forward 30, skip ad
         assertTrue("next", (s.getActions() & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
         long p = now();
         main(() -> car.getTransportControls().sendCustomAction(s.getCustomActions().get(1), null));

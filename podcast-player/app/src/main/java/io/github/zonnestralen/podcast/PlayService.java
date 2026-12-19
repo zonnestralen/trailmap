@@ -42,6 +42,7 @@ import java.util.concurrent.Callable;
 public class PlayService extends MediaLibraryService {
     private static final SessionCommand BACK = new SessionCommand("back15", Bundle.EMPTY);
     private static final SessionCommand FWD = new SessionCommand("fwd30", Bundle.EMPTY);
+    static final SessionCommand SKIP_AD = new SessionCommand("skipad", Bundle.EMPTY);
     private static final String ROOT = "root";
     private static final int CAR_LIMIT = 100;
 
@@ -96,7 +97,7 @@ public class PlayService extends MediaLibraryService {
                 .setSeekBackIncrementMs(15000).setSeekForwardIncrementMs(30000)
                 .build();
         // Episodes are picked by hand: stop after each one; Next goes on
-        player.setPauseAtEndOfMediaItems(true);
+        player.setPauseAtEndOfMediaItems(!autoplay());
         player.addListener(events);
 
         DefaultMediaNotificationProvider note = new DefaultMediaNotificationProvider.Builder(this).build();
@@ -121,7 +122,8 @@ public class PlayService extends MediaLibraryService {
     private static ImmutableList<CommandButton> buttons() {
         return ImmutableList.of(
                 new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15).setDisplayName("Back 15 seconds").setSessionCommand(BACK).build(),
-                new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30).setDisplayName("Forward 30 seconds").setSessionCommand(FWD).build());
+                new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30).setDisplayName("Forward 30 seconds").setSessionCommand(FWD).build(),
+                new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD).setDisplayName("Skip ad").setSessionCommand(SKIP_AD).build());
     }
 
     @Override public MediaLibrarySession onGetSession(MediaSession.ControllerInfo c) { return session; }
@@ -137,7 +139,8 @@ public class PlayService extends MediaLibraryService {
     }
 
     private final Runnable listsChanged = () -> {
-        for (String l : new String[]{"cont", "new", "shows"}) session.notifyChildrenChanged(l, CAR_LIMIT, null);
+        for (String l : new String[]{"next", "cont", "new", "shows"}) session.notifyChildrenChanged(l, CAR_LIMIT, null);
+        player.setPauseAtEndOfMediaItems(!autoplay());
         loadAds();
     };
 
@@ -176,6 +179,24 @@ public class PlayService extends MediaLibraryService {
             if (player.isPlaying()) Repo.main.postDelayed(this, 500);
         }
     };
+
+    private boolean autoplay() { return prefs.getBoolean("autoplay", true); }
+
+    /** The Skip ad button: to the end of the ad playing now, else 30 s on, remembering that part as an ad. */
+    private void skipAd() {
+        long ep = epOf(player.getCurrentMediaItem()), p = player.getCurrentPosition();
+        if (ep == 0) return;
+        if (ep == adsEp) for (long[] a : ads) if (p >= a[0] - 1000 && p < a[1]) {
+            heard.remove(ep + ":" + a[0]);
+            player.seekTo(a[1]);
+            skipped = new long[]{ep, a[0], a[1], System.currentTimeMillis()};
+            return;
+        }
+        long end = p + 30000;
+        player.seekTo(end);
+        boolean local = player.getCurrentMediaItem().localConfiguration != null && "file".equals(player.getCurrentMediaItem().localConfiguration.uri.getScheme());
+        if (local) Repo.io.execute(() -> db.addAd(ep, 5, p, end)); // only the downloaded file has fixed ad places
+    }
 
     /** Whether a position is inside a known ad, so a seek there by hand means: let me hear it. */
     private void seekedTo(long ep, long pos) {
@@ -278,6 +299,7 @@ public class PlayService extends MediaLibraryService {
         List<MediaItem> l = new ArrayList<>();
         if (parent.equals(ROOT)) {
             // Android Auto shows these as tabs, and has room for about four
+            l.add(folder("next", "Up next", null, icon("ic_list_next"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
             l.add(folder("cont", "Continue", null, icon("ic_list_continue"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
             l.add(folder("new", "New", null, icon("ic_list_new"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
             l.add(folder("shows", "Podcasts", null, icon("ic_list_shows"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
@@ -315,7 +337,7 @@ public class PlayService extends MediaLibraryService {
         String cur = prefs.getString("current", "");
         Db.Ep e = db.ep(epOf(cur));
         if (e != null && !e.played) return queue(cur);
-        for (String l : new String[]{"cont", "new"}) {
+        for (String l : new String[]{"next", "cont", "new"}) {
             List<Db.Ep> x = db.list(l, 1);
             if (!x.isEmpty()) return queue(id(x.get(0).id, l));
         }
@@ -340,13 +362,14 @@ public class PlayService extends MediaLibraryService {
     private final class Library implements MediaLibrarySession.Callback {
         @Override public MediaSession.ConnectionResult onConnect(MediaSession s, MediaSession.ControllerInfo c) {
             return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
-                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(BACK).add(FWD).build())
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(BACK).add(FWD).add(SKIP_AD).build())
                     .setCustomLayout(buttons()).build();
         }
 
         @Override public ListenableFuture<SessionResult> onCustomCommand(MediaSession s, MediaSession.ControllerInfo c, SessionCommand cmd, Bundle args) {
             if (cmd.customAction.equals(BACK.customAction)) player.seekBack();
             else if (cmd.customAction.equals(FWD.customAction)) player.seekForward();
+            else if (cmd.customAction.equals(SKIP_AD.customAction)) skipAd();
             else return Futures.immediateFuture(new SessionResult(SessionError.ERROR_NOT_SUPPORTED));
             return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
         }

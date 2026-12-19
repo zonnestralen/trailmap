@@ -110,6 +110,20 @@ final class Repo {
         throw new IOException("No podcast feed at that link. Try searching by name.");
     }
 
+    /** Feed addresses in an OPML export (Castbox: Settings, Import/Export, Export OPML). */
+    static List<String> opml(java.io.InputStream in) throws Exception {
+        org.xmlpull.v1.XmlPullParser x = android.util.Xml.newPullParser();
+        x.setInput(in, null);
+        List<String> l = new ArrayList<>();
+        for (int t = x.getEventType(); t != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; t = x.next()) {
+            if (t != org.xmlpull.v1.XmlPullParser.START_TAG || !"outline".equalsIgnoreCase(x.getName())) continue;
+            for (int i = 0; i < x.getAttributeCount(); i++)
+                if ("xmlUrl".equalsIgnoreCase(x.getAttributeName(i)) && !x.getAttributeValue(i).isEmpty() && !l.contains(x.getAttributeValue(i)))
+                    l.add(x.getAttributeValue(i));
+        }
+        return l;
+    }
+
     private static final Object refreshing = new Object();
 
     /** Checks every podcast for new episodes. Returns how many could not be reached. Not for the main thread. */
