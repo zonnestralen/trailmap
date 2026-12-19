@@ -1132,6 +1132,15 @@ public class MainActivity extends Activity {
 
         section(l, "App");
         l.addView(text("Podcast Player, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
+        int latest = p.getInt("latest", 0);
+        long at = p.getLong("latest_at", 0);
+        TextView lv = text(latest == 0 ? "Latest version: not checked yet"
+                : "Latest version: build " + latest + (latest > BuildConfig.BUILD_NUMBER ? " (tap Check for updates to get it)" : latest == BuildConfig.BUILD_NUMBER ? " (you have it)" : "")
+                + " · checked " + Text.when(at) + " " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(at)),
+                14, latest > BuildConfig.BUILD_NUMBER ? R.color.accent : R.color.dim, latest > BuildConfig.BUILD_NUMBER);
+        lv.setPadding(0, dp(4), 0, 0);
+        l.addView(lv);
+        if (System.currentTimeMillis() - at > 10 * 60000L) checkUpdate(false); // quietly, at most every ten minutes
         TextView u = button("Check for updates", false, v -> checkUpdate(true));
         LinearLayout.LayoutParams up = lp(MATCH, WRAP, 0);
         up.topMargin = dp(12);
@@ -1659,6 +1668,10 @@ public class MainActivity extends Activity {
                     if (m.matches()) best = Math.max(best, Integer.parseInt(m.group(1)));
                 }
                 int n = best;
+                if (n > 0) {
+                    Repo.prefs(this).edit().putInt("latest", n).putLong("latest_at", System.currentTimeMillis()).apply();
+                    Repo.changed(); // Settings shows it
+                }
                 if (n <= BuildConfig.BUILD_NUMBER && asked) Repo.main.post(() -> toast("You have the newest build"));
                 if (n > BuildConfig.BUILD_NUMBER) Repo.main.post(() -> {
                     if (isFinishing() || isDestroyed() || offered == n && !asked) return;
