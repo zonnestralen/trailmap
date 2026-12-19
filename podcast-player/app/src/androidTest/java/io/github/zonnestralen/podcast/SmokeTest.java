@@ -205,6 +205,9 @@ public class SmokeTest {
         d.pressBack();
         Thread.sleep(500);
         find(By.desc("Settings")).click();
+        Thread.sleep(800);
+        // the settings page is longer than the screen: scroll to the ad switches
+        find(By.clazz("android.widget.ScrollView")).scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text("Compare two downloads")));
         find(By.text("Compare two downloads"));
         Thread.sleep(1500);
         shot("7-settings");
