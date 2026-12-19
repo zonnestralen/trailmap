@@ -27,6 +27,7 @@ import java.util.Set;
 final class Suggest {
     static final class Item {
         String title, author, image, url, reason;
+        String about = ""; // the podcast's own description, from its feed
         boolean claude;
     }
 
@@ -34,7 +35,7 @@ final class Suggest {
     private static volatile boolean busy;
     private static volatile long tried; // not more than one round per ten minutes, also when offline
 
-    private static File file(Context c) { return new File(c.getFilesDir(), "suggested.json"); }
+    private static File file(Context c) { return new File(c.getFilesDir(), "suggested2.json"); }
 
     /** The suggestions made earlier, without the podcasts followed or swiped away since. Starts a new round once a day. Not for the main thread. */
     static List<Item> get(Context c) {
@@ -52,6 +53,7 @@ final class Suggest {
                     it.url = o.optString("url");
                     it.reason = o.optString("reason");
                     it.claude = o.optBoolean("claude");
+                    it.about = o.optString("about");
                     l.add(it);
                 }
             }
@@ -124,11 +126,13 @@ final class Suggest {
         all.addAll(charts(c, shows));
         List<Item> keep = without(c, all);
         if (keep.isEmpty()) return;
+        if (keep.size() > 30) keep = new ArrayList<>(keep.subList(0, 30));
+        describe(keep);
         try {
             JSONArray a = new JSONArray();
-            for (Item it : keep.subList(0, Math.min(30, keep.size())))
+            for (Item it : keep)
                 a.put(new JSONObject().put("title", it.title).put("author", it.author).put("image", it.image).put("url", it.url)
-                        .put("reason", it.reason).put("claude", it.claude));
+                        .put("reason", it.reason).put("claude", it.claude).put("about", it.about));
             Files.write(file(c).toPath(), a.toString().getBytes(StandardCharsets.UTF_8));
             Repo.prefs(c).edit().putLong("suggested", claudeOk ? System.currentTimeMillis() : System.currentTimeMillis() - DAY + 3600000L)
                     .putString("suggested_key", key.isEmpty() ? "" : "yes").apply();
@@ -136,6 +140,36 @@ final class Suggest {
         } catch (Exception ignored) {
             // try again next time
         }
+    }
+
+    /** Each podcast's own description, read from the start of its feed (a few at a time). */
+    private static void describe(List<Item> l) {
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        List<java.util.concurrent.Future<?>> jobs = new ArrayList<>();
+        for (Item it : l) jobs.add(pool.submit(() -> {
+            try {
+                java.net.HttpURLConnection h = Net.open(it.url);
+                if (h.getResponseCode() != 200) { h.disconnect(); return; }
+                byte[] head = new byte[0];
+                try (java.io.InputStream in = h.getInputStream()) {
+                    java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                    byte[] b = new byte[16384];
+                    int n;
+                    while (o.size() < 200000 && (n = in.read(b)) > 0) o.write(b, 0, n);
+                    head = o.toByteArray();
+                } finally {
+                    h.disconnect();
+                }
+                Feed f = Feed.about(head);
+                if (f != null) it.about = f.desc.length() > 700 ? f.desc.substring(0, 700).replaceAll("\\s+\\S*$", "") + "…" : f.desc;
+            } catch (Exception ignored) {
+                // no description for this one
+            }
+        }));
+        for (java.util.concurrent.Future<?> j : jobs) {
+            try { j.get(30, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { j.cancel(true); }
+        }
+        pool.shutdownNow();
     }
 
     // ---------- Apple's charts in the categories you follow

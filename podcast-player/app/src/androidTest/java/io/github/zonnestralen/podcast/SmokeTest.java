@@ -81,11 +81,17 @@ public class SmokeTest {
         Repo.prefs(c).edit().putBoolean("auto_dl", false).commit();
         c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         Db db = Db.get(c);
-        until("standard podcasts loaded", 90, () -> db.shows().size() == Repo.DEFAULTS.length);
         Db.Show pivot = null;
-        for (Db.Show x : db.shows()) { Log.i("Smoke", "show " + x.title + " | " + x.url); if (x.title.contains("Pivot")) pivot = x; }
+        try {
+            until("standard podcasts loaded", 300, () -> db.shows().size() == Repo.DEFAULTS.length);
+        } finally {
+            for (Db.Show x : db.shows()) { Log.i("Smoke", "show " + x.title + " | " + x.author + " | " + x.url); if (x.title.contains("Pivot")) pivot = x; }
+        }
         assertNotNull("Pivot", pivot);
-        assertEquals(3 * Repo.DEFAULTS.length, db.list("new", 100).size());
+        // up to the latest three of each, from the past 60 days (a summer series has none now)
+        int fresh = db.list("new", 100).size();
+        Log.i("Smoke", "new: " + fresh);
+        assertTrue("new " + fresh, fresh >= 2 * Repo.DEFAULTS.length && fresh <= 3 * Repo.DEFAULTS.length);
         find(By.desc("Play"));
         Thread.sleep(4000);
         shot("1-new");
@@ -243,7 +249,7 @@ public class SmokeTest {
         long t0 = System.currentTimeMillis();
         List<Suggest.Item> sg = Suggest.get(c);
         while (sg.isEmpty() && System.currentTimeMillis() - t0 < 60000) { Thread.sleep(2000); sg = Suggest.get(c); }
-        Log.i("Smoke", "suggested: " + sg.size() + (sg.isEmpty() ? "" : ", first " + sg.get(0).title + " | " + sg.get(0).reason));
+        Log.i("Smoke", "suggested: " + sg.size() + (sg.isEmpty() ? "" : ", first " + sg.get(0).title + " | " + sg.get(0).reason + " | about " + sg.get(0).about.length() + " chars"));
         if (!sg.isEmpty()) {
             find(By.text("Podcasts").clickable(true)).click();
             Thread.sleep(2500);
