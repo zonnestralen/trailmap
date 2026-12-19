@@ -259,22 +259,7 @@ final class Suggest {
     // ---------- Claude's picks
 
     private static List<Item> claude(Context c, String key, List<Db.Show> shows) throws Exception {
-        Db db = Db.get(c);
-        StringBuilder p = new StringBuilder("I listen to podcasts in a simple app. The podcasts I follow:\n");
-        for (Db.Show s : shows) p.append("- ").append(s.title).append(s.author == null || s.author.isEmpty() ? "" : " (" + s.author + ")").append('\n');
-        List<Db.Ep> heard = db.list("done", 25);
-        heard.addAll(db.list("cont", 10));
-        if (!heard.isEmpty()) {
-            p.append("\nEpisodes I finished or started lately:\n");
-            for (Db.Ep e : heard) p.append("- ").append(e.title).append(" (").append(e.showTitle).append(")\n");
-        }
-        Set<String> no = Repo.prefs(c).getStringSet("no_suggest", new HashSet<>());
-        if (!no.isEmpty()) {
-            p.append("\nSuggestions I already turned down (by name, letters only): ");
-            int n = 0;
-            for (String x : no) if (!x.contains("/") && n++ < 40) p.append(x).append(", ");
-            p.append('\n');
-        }
+        StringBuilder p = new StringBuilder(listening(c, shows));
         p.append("\nSuggest 8 other podcasts I would probably like, that are still publishing new episodes and are in Apple Podcasts. "
                 + "Not ones I already follow. Give each one's exact name as listed in Apple Podcasts, who makes it, "
                 + "and a reason of at most 12 words that refers to what I listen to.");
@@ -300,6 +285,35 @@ final class Suggest {
             l.add(it);
         }
         return l;
+    }
+
+    /** What I follow, finished lately and turned down, as text for Claude. Not for the main thread. */
+    static String listening(Context c, List<Db.Show> shows) {
+        Db db = Db.get(c);
+        StringBuilder p = new StringBuilder("I listen to podcasts in a simple app. The podcasts I follow:\n");
+        for (Db.Show s : shows) p.append("- ").append(s.title).append(s.author == null || s.author.isEmpty() ? "" : " (" + s.author + ")").append('\n');
+        List<Db.Ep> heard = db.list("done", 25);
+        heard.addAll(db.list("cont", 10));
+        if (!heard.isEmpty()) {
+            p.append("\nEpisodes I finished or started lately:\n");
+            for (Db.Ep e : heard) p.append("- ").append(e.title).append(" (").append(e.showTitle).append(")\n");
+        }
+        Set<String> no = Repo.prefs(c).getStringSet("no_suggest", new HashSet<>());
+        if (!no.isEmpty()) {
+            p.append("\nSuggestions I already turned down (by name, letters only): ");
+            int n = 0;
+            for (String x : no) if (!x.contains("/") && n++ < 40) p.append(x).append(", ");
+            p.append('\n');
+        }
+        return p.toString();
+    }
+
+    /** A question to paste into the Claude app: suggestions on the listener's own Claude plan, no API key needed. */
+    static String askText(Context c) {
+        return listening(c, Db.get(c).shows())
+                + "\nSuggest 8 other podcasts I would probably like, that are still publishing new episodes. Not ones I already follow. "
+                + "For each: its exact name as listed in Apple Podcasts, who makes it, a short description of 3 to 5 sentences, "
+                + "and one line on why it fits what I listen to. I can then search for them by name in my app.";
     }
 
     /** The podcast with this name in Apple's directory, or null. */
