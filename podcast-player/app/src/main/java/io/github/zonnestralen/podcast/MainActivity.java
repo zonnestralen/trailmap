@@ -709,6 +709,7 @@ public class MainActivity extends Activity {
         q.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
         l.addView(q);
         adBlock(l, e, ai);
+        summaryBlock(l, e);
         if (ai != null && !ai.marks.isEmpty()) {
             section(l, "Bookmarks");
             for (long[] m2 : ai.marks) {
@@ -791,6 +792,55 @@ public class MainActivity extends Activity {
             player.prepare();
         }
         player.play();
+    }
+
+    // ---------- summary by Claude
+
+    private static final java.util.Set<Long> summarizing = new HashSet<>();
+
+    private void summaryBlock(LinearLayout l, Db.Ep e) {
+        if (Claude.key(this).isEmpty()) return;
+        section(l, "Summary");
+        String have = Claude.saved(this, e.id);
+        if (have != null) {
+            TextView t = text(have, 15, R.color.text, false);
+            t.setLineSpacing(0, 1.25f);
+            t.setTextIsSelectable(true);
+            l.addView(t);
+            if (!have.endsWith("transcript (ads taken out).") && Claude.heard(Db.get(this), e.id)) {
+                TextView again = text("Summarize again from the transcript", 15, R.color.accent, true);
+                again.setPadding(0, dp(12), 0, dp(4));
+                again.setOnClickListener(v -> { if (!summarizing.contains(e.id)) summarize(e); });
+                l.addView(again);
+            }
+            return;
+        }
+        boolean busy = summarizing.contains(e.id);
+        TextView b = button(busy ? "Summarizing…" : "Summarize with Claude", false, v -> { if (!summarizing.contains(e.id)) summarize(e); });
+        l.addView(b, lp(MATCH, WRAP, 0));
+        TextView n = text(Claude.heard(Db.get(this), e.id) ? "From the transcript the phone made, without the ads."
+                : "From the show notes. With “Listen for sponsor phrases” on, downloaded episodes get summaries of what is actually said.", 13, R.color.dim, false);
+        n.setPadding(0, dp(6), 0, 0);
+        l.addView(n);
+    }
+
+    private void summarize(Db.Ep e) {
+        summarizing.add(e.id);
+        Repo.changed();
+        Repo.net.execute(() -> {
+            String err = null;
+            try {
+                Claude.summarize(this, Db.get(this), e);
+            } catch (Exception x) {
+                err = x.getMessage();
+            }
+            String m = err;
+            Repo.main.post(() -> {
+                summarizing.remove(e.id);
+                if (m != null) toast(m);
+                Repo.changed();
+            });
+        });
     }
 
     // ---------- ads in one episode
@@ -942,6 +992,27 @@ public class MainActivity extends Activity {
         toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone while the phone charges on wifi (or right away with Check now), and skips from “support for this show comes from” "
                 + "until the show is back. Also finds host-read ads, but can miss or cut. Gets a 40 MB English speech model once"
                 + (Ads.haveModel(this) ? " (already on the phone)." : "."), Ads.speech(this), on -> switched("ads_speech", Ads.SPEECH, on));
+
+        section(l, "Summaries");
+        TextView sn = text("With your own Claude API key, each episode page gets a Summarize button. A summary costs a few cents on your API account. "
+                + "Make a key at console.anthropic.com under API keys. The key stays on this phone.", 14, R.color.dim, false);
+        sn.setPadding(0, 0, 0, dp(8));
+        l.addView(sn);
+        EditText k = new EditText(this);
+        k.setHint("Claude API key (sk-ant-…)");
+        k.setSingleLine(true);
+        k.setTextSize(15);
+        k.setTextColor(col(R.color.text));
+        k.setHintTextColor(col(R.color.dim));
+        k.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        k.setText(Claude.key(this));
+        k.setContentDescription("Claude API key");
+        k.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void onTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void afterTextChanged(android.text.Editable a) { p.edit().putString("claude_key", a.toString().trim()).apply(); }
+        });
+        l.addView(k, lp(MATCH, WRAP, 0));
 
         section(l, "App");
         l.addView(text("Podcast Player, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
