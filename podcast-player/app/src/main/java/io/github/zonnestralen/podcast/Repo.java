@@ -3,6 +3,7 @@ package io.github.zonnestralen.podcast;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.util.Log;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -176,17 +177,21 @@ final class Repo {
     static String find(String spec) throws Exception {
         String[] p = spec.split("\\|", 2);
         String want = norm(p[0]), maker = p.length > 1 ? norm(p[1]) : "";
-        List<Found> l = search(p[0] + (p.length > 1 ? " " + p[1] : ""));
-        if (l.isEmpty()) l = search(p[0]);
+        // the phone's own country first, then the Dutch and US directories (Dutch podcasts aren't in every country's)
         Found close = null;
-        for (Found f : l) {
-            String t = norm(f.title), a = norm(f.author);
-            boolean byMaker = maker.isEmpty() || a.contains(maker) || t.contains(maker);
-            if (t.equals(want) && byMaker) return f.url;
-            if (close == null && byMaker && (t.contains(want) || want.contains(t))) close = f;
+        for (String cc : new String[]{Locale.getDefault().getCountry(), "NL", "US"}) {
+            if (cc.length() != 2) continue;
+            for (String q : new String[]{p[0] + (p.length > 1 ? " " + p[1] : ""), p[0]}) {
+                for (Found f : itunes("https://itunes.apple.com/search?media=podcast&entity=podcast&limit=15&country=" + cc + "&term=" + Uri.encode(q))) {
+                    String t = norm(f.title), a = norm(f.author);
+                    boolean byMaker = maker.isEmpty() || a.contains(maker) || t.contains(maker);
+                    if (t.equals(want) && byMaker) return f.url;
+                    if (close == null && byMaker && (t.contains(want) || want.contains(t))) close = f;
+                }
+            }
+            if (close != null) return close.url;
         }
-        if (close == null) throw new IOException("Could not find " + p[0]);
-        return close.url;
+        throw new IOException("Could not find " + p[0]);
     }
 
     private static String norm(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", ""); }
@@ -195,6 +200,20 @@ final class Repo {
     static void firstRun(Context c) throws Exception {
         SharedPreferences p = prefs(c);
         boolean old = p.getBoolean("started", false);
+        Exception failed = addDefaults(c, p, old);
+        if (failed != null) {
+            Thread.sleep(10000); // one more try for those that failed: Apple's search limits quick lookups
+            failed = addDefaults(c, p, old);
+        }
+        if (failed != null) {
+            if (Db.get(c).shows().isEmpty()) throw failed;
+            return; // the others work; try the missing ones next time
+        }
+        p.edit().putBoolean("started", true).apply();
+    }
+
+    /** Adds the standard podcasts not added before; returns the last failure, or null. */
+    private static Exception addDefaults(Context c, SharedPreferences p, boolean old) {
         Exception failed = null;
         for (int i = 0; i < DEFAULTS.length; i++) {
             String key = "default:" + i;
@@ -205,13 +224,10 @@ final class Repo {
                 subscribe(c, DEFAULTS[i]);
                 p.edit().putBoolean(key, true).apply();
             } catch (Exception e) {
+                Log.w("Podcast", "standard podcast " + DEFAULTS[i] + ": " + e);
                 failed = e;
             }
         }
-        if (failed != null) {
-            if (Db.get(c).shows().isEmpty()) throw failed;
-            return; // the others work; try the missing one next time
-        }
-        p.edit().putBoolean("started", true).apply();
+        return failed;
     }
 }
