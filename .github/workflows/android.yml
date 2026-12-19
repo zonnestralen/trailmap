@@ -17,6 +17,8 @@ on:
       - 'podcast-player/**'
       - '.github/workflows/podcast.yml'
       - '.github/workflows/podcast-adlab.yml'
+      - 'keuringsdienst/**'
+      - '.github/workflows/keuringsdienst.yml'
   workflow_dispatch:
 
 permissions:
