@@ -87,6 +87,70 @@ final class AdWords {
 
     static boolean endsAt(List<Word> w, int i) { return match(w, i, ENDS) > 0; }
 
+    // ---------- opening ads: everything before the podcast's own opening line
+
+    /** How far into an episode the opening line is looked for. */
+    static final long OPENING_WITHIN_MS = 240000;
+
+    /**
+     * Finds where the show itself starts in each episode of one podcast, from their transcripts: the earliest stretch of four words
+     * that every episode has (one may miss it when there are four or more, as the recognizer garbles words), that isn't inside a
+     * sponsor ad and isn't followed by a web address within 40 s (that would be an ad that runs in every episode).
+     * Returns the start in ms per episode, or -1 when unknown.
+     */
+    static long[] openings(List<List<Word>> eps) {
+        int e = eps.size();
+        long[] out = new long[e];
+        java.util.Arrays.fill(out, -1);
+        if (e < 2) return out;
+        List<java.util.Map<String, Long>> grams = new ArrayList<>();
+        java.util.Map<String, Integer> count = new java.util.HashMap<>();
+        for (List<Word> w : eps) {
+            List<long[]> ads = find(w);
+            java.util.Map<String, Long> g = new java.util.HashMap<>();
+            for (int i = 0; i + 3 < w.size() && w.get(i).start < OPENING_WITHIN_MS; i++) {
+                if (inside(ads, w.get(i).start)) continue;
+                String k = w.get(i).w + " " + w.get(i + 1).w + " " + w.get(i + 2).w + " " + w.get(i + 3).w;
+                if (!g.containsKey(k)) g.put(k, w.get(i).start);
+            }
+            grams.add(g);
+            for (String k : g.keySet()) count.merge(k, 1, Integer::sum);
+        }
+        int need = e >= 4 ? e - 1 : e;
+        for (int x = 0; x < e; x++) {
+            List<Word> w = eps.get(x);
+            long best = -1;
+            for (java.util.Map.Entry<String, Long> g : grams.get(x).entrySet()) {
+                if (count.get(g.getKey()) < need) continue;
+                long t = g.getValue();
+                if (best >= 0 && t >= best) continue;
+                if (!addressSoon(w, t, 40000)) best = t;
+            }
+            out[x] = best;
+        }
+        return out;
+    }
+
+    private static boolean inside(List<long[]> ads, long t) {
+        for (long[] a : ads) if (t >= a[0] && t < a[1]) return true;
+        return false;
+    }
+
+    private static boolean addressSoon(List<Word> w, long from, long within) {
+        for (int i = 0; i < w.size(); i++) {
+            long t = w.get(i).start;
+            if (t < from) continue;
+            if (t > from + within) break;
+            if (match(w, i, CLOSERS) > 0) return true;
+        }
+        return false;
+    }
+
+    /** The opening ad of an episode, if the show starts late enough for there to be one. */
+    static long[] openingAd(long opening) {
+        return opening >= 8000 && opening <= OPENING_WITHIN_MS ? new long[]{0, Math.max(0, opening - 2000)} // the line starts a moment before the first shared words : null;
+    }
+
     /** Reads Vosk's result JSON objects ("result": [{"word","start","end"}]) without a JSON library. */
     static void addVosk(String json, List<Word> into, long offsetMs) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
@@ -96,8 +160,23 @@ final class AdWords {
                     offsetMs + Math.round(Double.parseDouble(m.group(1)) * 1000)));
     }
 
-    /** For trying it on a computer: java AdWords.java words.jsonl (one Vosk result per line) */
+    /** For trying it on a computer: java AdWords words.jsonl, or java AdWords --openings a.jsonl b.jsonl ... */
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("--openings")) {
+            List<List<Word>> eps = new ArrayList<>();
+            for (int i = 1; i < args.length; i++) {
+                List<Word> w = new ArrayList<>();
+                for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(args[i]))) addVosk(line, w, 0);
+                eps.add(w);
+            }
+            long[] o = openings(eps);
+            for (int i = 0; i < o.length; i++) {
+                StringBuilder s = new StringBuilder();
+                for (Word x : eps.get(i)) if (x.start >= o[i] - 8000 && x.start < o[i] + 8000) s.append(x.start == o[i] ? "|> " : "").append(x.w).append(' ');
+                System.out.println("OPENING " + args[i + 1] + " at " + o[i] / 1000 + " s: " + s);
+            }
+            return;
+        }
         List<Word> w = new ArrayList<>();
         for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(args[0]))) addVosk(line, w, 0);
         System.out.println("words " + w.size());
