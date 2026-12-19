@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     private android.widget.HorizontalScrollView tabsScroll;
     private TextView heading;
     private ImageButton back, refresh, settings;
-    private TextView skipBar;
+    private TextView skipBar, undoBar;
     private Mini mini;
     private Sheet sheet;
     private ListenableFuture<MediaController> connecting;
@@ -195,6 +195,19 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         sp.bottomMargin = dp(96);
         root.addView(skipBar, sp);
+        undoBar = text("", 15, R.color.on_accent, true);
+        undoBar.setGravity(Gravity.CENTER_VERTICAL);
+        undoBar.setSingleLine();
+        undoBar.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        undoBar.setPadding(dp(18), 0, dp(18), 0);
+        undoBar.setMinHeight(dp(48));
+        undoBar.setBackground(round(0xEE16211F, 24));
+        undoBar.setVisibility(View.GONE);
+        undoBar.setOnClickListener(v -> { Runnable a = undoAction; undoHide.run(); if (a != null) a.run(); });
+        FrameLayout.LayoutParams up2 = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        up2.bottomMargin = dp(156);
+        up2.leftMargin = up2.rightMargin = dp(16);
+        root.addView(undoBar, up2);
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, in) -> { insets(in); return in; });
 
@@ -472,21 +485,108 @@ public class MainActivity extends Activity {
                 Db.Show s = (Db.Show) o;
                 r.fill(s.title, s.author, s.image, null, 0, false);
                 r.view.setOnClickListener(v -> go("show:" + s.id));
+                r.view.onSwipe = () -> unsubscribe(s);
             } else {
                 Db.Ep e = (Db.Ep) o;
                 boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
-                String sub = (page.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e) + status(e);
+                String sub = (page.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e) + status(e)
+                        + (e.dl == 0 && !page.startsWith("show:") && !e.played ? " · Not downloaded" : "");
                 r.fill(e.title, sub, e.art, on ? "Pause" : "Play", e.dur > 0 && e.pos > 0 ? (int) (e.pos * 1000 / e.dur) : 0, e.played);
                 r.play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
                 r.play.setOnClickListener(v -> play(e, page));
                 r.view.setOnClickListener(v -> go("ep:" + e.id + ":" + page));
+                r.view.onSwipe = page.startsWith("show:") ? null : () -> swipedAway(e);
             }
             return r.view;
         }
     }
 
+    /** A list row that can be swiped sideways to remove it. */
+    private final class Swipe extends LinearLayout {
+        Runnable onSwipe;
+        private float x0, y0;
+        private boolean sliding;
+
+        Swipe() {
+            super(MainActivity.this);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (onSwipe == null) return false;
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); sliding = false; return false; }
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.abs(e.getRawX() - x0) > dp(16) && Math.abs(e.getRawX() - x0) > 2 * Math.abs(e.getRawY() - y0)) {
+                sliding = true;
+                getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (!sliding) {
+                if (onSwipe != null && e.getActionMasked() == MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); }
+                if (onSwipe != null && e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.abs(e.getRawX() - x0) > dp(16)
+                        && Math.abs(e.getRawX() - x0) > 2 * Math.abs(e.getRawY() - y0)) {
+                    sliding = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                } else return super.onTouchEvent(e);
+            }
+            float dx = e.getRawX() - x0;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    setTranslationX(dx);
+                    setAlpha(Math.max(0.2f, 1 - Math.abs(dx) / getWidth()));
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    sliding = false;
+                    if (Math.abs(dx) > getWidth() / 3f && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        Runnable r = onSwipe;
+                        animate().translationX(Math.signum(dx) * getWidth()).alpha(0).setDuration(150).withEndAction(() -> {
+                            setTranslationX(0);
+                            setAlpha(1);
+                            r.run();
+                        }).start();
+                    } else {
+                        animate().translationX(0).alpha(1).setDuration(150).start();
+                    }
+                    break;
+                default:
+            }
+            return true;
+        }
+    }
+
+    /** Swiped away from New, Up next, Continue or Listened: hidden there for good (with Undo), and its download goes. */
+    private void swipedAway(Db.Ep e) {
+        Db db = Db.get(this);
+        Repo.io.execute(() -> {
+            boolean next = db.inUpNext(e.id);
+            db.hide(e.id, true);
+            Repo.changed();
+            Repo.main.post(() -> undo("Removed “" + e.title + "”", () -> Repo.io.execute(() -> {
+                db.hide(e.id, false);
+                if (next) db.upNext(e.id, true);
+                Repo.changed();
+            })));
+        });
+    }
+
+    private Runnable undoAction;
+    private final Runnable undoHide = () -> { undoAction = null; if (undoBar != null) undoBar.setVisibility(View.GONE); };
+
+    private void undo(String what, Runnable action) {
+        undoAction = action;
+        undoBar.setText(what + "  ·  Undo");
+        undoBar.setVisibility(View.VISIBLE);
+        Repo.main.removeCallbacks(undoHide);
+        Repo.main.postDelayed(undoHide, 6000);
+    }
+
     private final class Row {
-        final LinearLayout view = box(false);
+        final Swipe view = new Swipe();
         final ImageView art = cover(8);
         final TextView title = text("", 16, R.color.text, true), sub = text("", 13, R.color.dim, false);
         final ImageButton play = icon(R.drawable.ic_play, "Play", 48, 11, null);
@@ -856,6 +956,7 @@ public class MainActivity extends Activity {
             View.OnClickListener c = got ? null : v -> subscribe(f.url);
             r.play.setOnClickListener(c);
             r.view.setOnClickListener(c);
+            r.view.onSwipe = null;
             return r.view;
         }
     }
