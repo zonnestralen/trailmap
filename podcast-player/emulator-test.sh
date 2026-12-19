@@ -1,17 +1,24 @@
 #!/bin/bash
-# Installs the app on the running emulator, walks through it and collects screenshots and the log.
+# Walks through the freshly installed app three times on the running emulator; collects screenshots and logs.
 cd "$(dirname "$0")" && mkdir -p results
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb logcat -c
-adb shell am instrument -w io.github.zonnestralen.podcast.test/androidx.test.runner.AndroidJUnitRunner | tee results/test.txt
-adb shell screencap -p /sdcard/end.png && adb pull /sdcard/end.png results/end.png
-adb pull /sdcard/Android/data/io.github.zonnestralen.podcast/files/. results/ || true
-adb logcat -d > results/logcat.txt
-grep "Smoke *:" results/logcat.txt | cut -c1-220 | head -40
-grep -A12 -E "FATAL EXCEPTION|ANR in io.github" results/logcat.txt | head -40
+APP=io.github.zonnestralen.podcast
+bad=0
+for n in 1 2 3; do
+  echo "===== round $n"
+  adb uninstall $APP >/dev/null 2>&1
+  adb install -r app/build/outputs/apk/debug/app-debug.apk
+  adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb logcat -c
+  adb shell am instrument -w $APP.test/androidx.test.runner.AndroidJUnitRunner | tee results/test$n.txt | grep -vE "^\s+at (java|android|androidx|org|com)"
+  adb shell screencap -p /sdcard/end.png && adb pull /sdcard/end.png results/9-end$n.png >/dev/null
+  adb pull /sdcard/Android/data/$APP/files/. results/ >/dev/null 2>&1
+  adb logcat -d > results/logcat$n.txt
+  grep -E "Displayed |ANR in|FATAL EXCEPTION|Smoke *: (root|shows|new|custom)|e:[123]:show" results/logcat$n.txt | cut -c1-230 | head -25
+  grep -A12 "FATAL EXCEPTION" results/logcat$n.txt | head -40
+  grep -q "^OK (" results/test$n.txt || { bad=1; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; }
+done
 # Small copies in the build log, for reviewers who can't open artifacts
-for f in results/[1-5]-*.png; do
+for f in results/[1-9]-*.png; do
   convert "$f" -resize 420x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"
 done
-grep -q "^OK (" results/test.txt
+exit $bad
