@@ -38,7 +38,7 @@ final class Db extends SQLiteOpenHelper {
     private final File audio;
 
     private Db(Context c) {
-        super(c, "podcasts.db", null, 3);
+        super(c, "podcasts.db", null, 4);
         setWriteAheadLoggingEnabled(true);
         audio = new File(c.getFilesDir(), "audio");
         audio.mkdirs();
@@ -50,7 +50,7 @@ final class Db extends SQLiteOpenHelper {
                 + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
                 + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
         d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
-        onUpgrade(d, 1, 3);
+        onUpgrade(d, 1, 4);
     }
 
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
@@ -67,6 +67,18 @@ final class Db extends SQLiteOpenHelper {
             // the automatic download now keeps more episodes: look again at those not downloaded
             d.execSQL("UPDATE ep SET auto=0 WHERE dl=0 AND played=0");
         }
+        if (a < 4) d.execSQL("CREATE TABLE upnext(ep INTEGER PRIMARY KEY, added INTEGER)");
+    }
+
+    // ---------- Up next: episodes picked by hand, played one after another
+
+    void upNext(long ep, boolean in) {
+        if (in) getWritableDatabase().execSQL("INSERT OR IGNORE INTO upnext(ep, added) VALUES(" + ep + "," + System.currentTimeMillis() + ")");
+        else getWritableDatabase().delete("upnext", "ep=" + ep, null);
+    }
+
+    boolean inUpNext(long ep) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM upnext WHERE ep=" + ep, null)) { return c.moveToNext(); }
     }
 
     void opening(long ep, long show, String words) {
@@ -131,11 +143,17 @@ final class Db extends SQLiteOpenHelper {
         }
     }
 
+    void addAd(long ep, int method, long start, long stop) {
+        ContentValues v = new ContentValues();
+        v.put("ep", ep); v.put("method", method); v.put("start", start); v.put("stop", stop);
+        getWritableDatabase().insert("ad", null, v);
+    }
+
     /** Ad parts of an episode by the given methods, joined where they overlap, in time order. */
     List<long[]> ads(long ep, boolean two, boolean speech) {
         List<long[]> l = new ArrayList<>();
-        if (!two && !speech) return l;
-        String m = two && speech ? "" : two ? " AND method=2" : " AND method IN (3,4)"; // 4: opening ad, found with speech
+        // 2: two copies, 3: sponsor phrases, 4: opening ad (found with speech), 5: marked by hand with Skip ad
+        String m = " AND method IN (5" + (two ? ",2" : "") + (speech ? ",3,4" : "") + ")";
         try (Cursor c = getReadableDatabase().rawQuery("SELECT start,stop FROM ad WHERE ep=" + ep + m + " ORDER BY start", null)) {
             while (c.moveToNext()) {
                 long s = c.getLong(0), e = c.getLong(1);
@@ -245,6 +263,7 @@ final class Db extends SQLiteOpenHelper {
         d.execSQL("DELETE FROM scan WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.execSQL("DELETE FROM ad WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.delete("opening", "show=" + show, null);
+        d.execSQL("DELETE FROM upnext WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.delete("ep", "show=" + show, null);
         d.delete("show", "id=" + show, null);
     }
@@ -269,6 +288,8 @@ final class Db extends SQLiteOpenHelper {
 
     /** "cont", "new" or "show:ID": the lists on the phone and in the car. */
     List<Ep> list(String list, int limit) {
+        if (list.equals("next")) return query("e.id IN (SELECT ep FROM upnext)", "(SELECT added FROM upnext WHERE ep=e.id)", Math.min(limit, 100));
+        if (list.equals("done")) return query("e.played=1", "e.last DESC", Math.min(limit, 100));
         if (list.equals("cont")) return query("e.pos>0 AND e.played=0", "e.last DESC", Math.min(limit, 50));
         if (list.equals("new"))
             return query("e.fresh=1 AND e.played=0 AND e.pos=0 AND e.pub>" + (System.currentTimeMillis() - 60L * 86400000), "e.pub DESC", Math.min(limit, 100));
@@ -303,6 +324,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     void played(long id, boolean yes) {
+        if (yes) upNext(id, false);
         ContentValues v = new ContentValues();
         v.put("played", yes ? 1 : 0); v.put("pos", 0); v.put("last", System.currentTimeMillis());
         getWritableDatabase().update("ep", v, "id=" + id, null);
@@ -321,7 +343,8 @@ final class Db extends SQLiteOpenHelper {
 
     /** Downloads of episodes finished more than a day ago are cleaned up. */
     void clean() {
-        for (Ep e : query("e.dl=2 AND e.played=1 AND e.last<" + (System.currentTimeMillis() - 86400000L), "e.id", 1000)) dl(e.id, 0);
+        // played downloads stay three days (the Listened tab)
+        for (Ep e : query("e.dl=2 AND e.played=1 AND e.last<" + (System.currentTimeMillis() - 3 * 86400000L), "e.id", 1000)) dl(e.id, 0);
         // and anything published more than a month ago
         for (Ep e : query("e.dl>0 AND e.pub>0 AND e.pub<" + (System.currentTimeMillis() - 30 * 86400000L), "e.id", 1000)) dl(e.id, 0);
     }

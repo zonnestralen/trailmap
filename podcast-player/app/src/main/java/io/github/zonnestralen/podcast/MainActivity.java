@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
     private final Deque<String> stack = new ArrayDeque<>(); // "cont", "new", "shows", "show:ID", "ep:ID:LIST", "add"
     private FrameLayout root, content;
     private LinearLayout column, header, tabs;
+    private android.widget.HorizontalScrollView tabsScroll;
     private TextView heading;
     private ImageButton back, refresh, settings;
     private TextView skipBar;
@@ -174,7 +175,10 @@ public class MainActivity extends Activity {
 
         tabs = box(false);
         tabs.setPadding(dp(12), dp(2), dp(12), dp(8));
-        column.addView(tabs, MATCH, WRAP);
+        tabsScroll = new android.widget.HorizontalScrollView(this);
+        tabsScroll.setHorizontalScrollBarEnabled(false);
+        tabsScroll.addView(tabs, WRAP, WRAP);
+        column.addView(tabsScroll, MATCH, WRAP);
         content = new FrameLayout(this);
         column.addView(content, lp(MATCH, 0, 1));
         mini = new Mini();
@@ -328,13 +332,15 @@ public class MainActivity extends Activity {
         back.setVisibility(home() ? View.GONE : View.VISIBLE);
         refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
         settings.setVisibility(home() ? View.VISIBLE : View.GONE);
-        tabs.setVisibility(home() ? View.VISIBLE : View.GONE);
+        tabsScroll.setVisibility(home() ? View.VISIBLE : View.GONE);
         heading.setText(home() ? "Podcasts" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
         tabs.removeAllViews();
         if (home()) {
             tab("New", "new", p);
+            tab("Up next", "next", p);
             tab("Continue", "cont", p);
             tab("Podcasts", "shows", p);
+            tab("Listened", "done", p);
         }
         content.removeAllViews();
         rows = null;
@@ -413,6 +419,8 @@ public class MainActivity extends Activity {
             empty.setVisibility(l.isEmpty() ? View.VISIBLE : View.GONE);
             empty.setText(loading ? "Loading…" : !problem.isEmpty() ? problem
                     : page.equals("cont") ? "Episodes you have started appear here"
+                    : page.equals("next") ? "Tap “Add to Up next” on an episode, and they play one after another"
+                    : page.equals("done") ? "Episodes you have finished appear here for three days"
                     : page.equals("new") ? "You're all caught up" : "");
             if (page.equals("shows") && top.getChildCount() == 0) {
                 top.setPadding(dp(20), dp(4), dp(12), dp(4));
@@ -582,6 +590,11 @@ public class MainActivity extends Activity {
         m.setPadding(0, dp(16), 0, dp(16));
         m.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
         l.addView(m);
+        TextView q = text(ai != null && ai.upNext ? "Remove from Up next" : "Add to Up next", 15, R.color.accent, true);
+        q.setPadding(0, 0, 0, dp(16));
+        boolean in = ai != null && ai.upNext;
+        q.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
+        l.addView(q);
         adBlock(l, e, ai);
         TextView x = text(e.desc, 15, R.color.text, false);
         x.setLineSpacing(0, 1.25f);
@@ -594,13 +607,14 @@ public class MainActivity extends Activity {
     // ---------- ads in one episode
 
     private static final class AdInfo {
-        boolean two, speech;
+        boolean two, speech, upNext;
         Db.Scan twoScan, speechScan;
         List<long[]> twoAds, speechAds;
     }
 
     private AdInfo adInfo(Db db, Db.Ep e) {
         AdInfo a = new AdInfo();
+        a.upNext = db.inUpNext(e.id);
         a.two = Ads.two(this);
         a.speech = Ads.speech(this);
         a.twoScan = db.scan(e.id, Ads.TWO);
@@ -705,6 +719,10 @@ public class MainActivity extends Activity {
                     Repo.changed();
                 });
 
+        section(l, "Playing");
+        toggle(l, "Play the next episode by itself", "When an episode ends, the next one in the list it came from (or in Up next) starts.",
+                p.getBoolean("autoplay", true), on -> { p.edit().putBoolean("autoplay", on).apply(); Repo.changed(); });
+
         section(l, "Skip ads (test)");
         TextView note = text("Ads are found in downloaded episodes and skipped while you listen. Tap “Skipped ad · Undo” to hear one after all. "
                 + "Each episode page shows what was found.", 14, R.color.dim, false);
@@ -782,6 +800,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p = lp(MATCH, dp(54), 0);
         p.setMargins(dp(20), dp(4), dp(20), dp(8));
         l.addView(q, p);
+        TextView imp = text("Import from Castbox (OPML file)", 15, R.color.accent, true);
+        imp.setPadding(dp(20), dp(8), dp(20), dp(8));
+        imp.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*"), OPML));
+        l.addView(imp);
         TextView note = text("", 15, R.color.dim, false);
         note.setPadding(dp(20), dp(8), dp(20), dp(8));
         l.addView(note);
@@ -835,6 +858,35 @@ public class MainActivity extends Activity {
             r.view.setOnClickListener(c);
             return r.view;
         }
+    }
+
+    private static final int OPML = 7;
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != OPML || res != RESULT_OK || data == null || data.getData() == null) return;
+        Uri u = data.getData();
+        toast("Importing podcasts…");
+        Repo.net.execute(() -> {
+            String msg;
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+                List<String> feeds = Repo.opml(in);
+                Set<String> have = new HashSet<>();
+                for (Db.Show h : Db.get(this).shows()) have.add(h.url);
+                int added = 0, failed = 0;
+                for (String f : feeds) {
+                    if (have.contains(f)) continue;
+                    try { Repo.subscribe(this, f); added++; } catch (Exception e) { failed++; }
+                }
+                msg = feeds.isEmpty() ? "No podcasts in that file" : "Added " + added + (added == 1 ? " podcast" : " podcasts")
+                        + (failed > 0 ? ", " + failed + " could not be reached" : "");
+                Repo.refresh(this);
+            } catch (Exception e) {
+                msg = "Could not read that file";
+            }
+            String m = msg;
+            Repo.main.post(() -> { toast(m); if (!isDestroyed()) tab("shows"); });
+        });
     }
 
     private void subscribe(String link) {
@@ -1087,7 +1139,7 @@ public class MainActivity extends Activity {
 
             LinearLayout b = box(false);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(16), dp(12), dp(16), dp(28));
+            b.setPadding(dp(16), dp(12), dp(16), dp(12));
             b.addView(new View(MainActivity.this), lp(dp(52), 1, 0)); // balances Next, so Play is centred
             b.addView(space());
             b.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_back_15, "Back 15 seconds", 64, 12, v -> { if (player != null) player.seekBack(); }));
@@ -1106,6 +1158,14 @@ public class MainActivity extends Activity {
             next = icon(R.drawable.ic_next, "Next episode", 52, 11, v -> { if (player != null) { player.seekToNextMediaItem(); player.play(); } });
             b.addView(next);
             view.addView(b, MATCH, WRAP);
+            // to the end of the ad playing now, or 30 s on; a part skipped by hand is remembered as an ad
+            TextView skip = button("Skip ad", false, v -> {
+                if (player != null) player.sendCustomCommand(PlayService.SKIP_AD, Bundle.EMPTY);
+            });
+            LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            kp.gravity = Gravity.CENTER_HORIZONTAL;
+            kp.bottomMargin = dp(20);
+            view.addView(skip, kp);
         }
 
         private View space() {
