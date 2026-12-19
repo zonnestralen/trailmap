@@ -34,6 +34,17 @@ final class Text {
         return m < 60 ? m + " min" : m / 60 + " h" + (m % 60 > 0 ? " " + m % 60 + " min" : "");
     }
 
+    /** A row's subtitle ("Pivot · Yesterday · 1 h 8 min · Not downloaded") that wraps only between its parts, never inside "1 h 8 min". */
+    static String unbroken(String sub, boolean keepFirst) {
+        String[] p = sub.split(" · ");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < p.length; i++) {
+            if (i > 0) b.append("\u00A0· ");
+            b.append(i == 0 && keepFirst ? p[i] : p[i].replace(' ', '\u00A0'));
+        }
+        return b.toString();
+    }
+
     static String clock(long ms) {
         long s = Math.max(0, ms / 1000);
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)

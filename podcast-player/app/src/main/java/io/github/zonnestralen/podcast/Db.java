@@ -377,7 +377,7 @@ final class Db extends SQLiteOpenHelper {
         }
     }
 
-    /** Downloads of episodes finished more than a day ago are cleaned up. */
+    /** Removes downloads that are no longer needed. */
     void clean() {
         // played downloads stay three days (the Listened tab)
         for (Ep e : query("e.dl=2 AND e.played=1 AND e.last<" + (System.currentTimeMillis() - 3 * 86400000L), "e.id", 1000)) dl(e.id, 0);

@@ -188,7 +188,8 @@ final class Suggest {
         }
         // take turns between the categories, best ranked first
         List<Item> l = new ArrayList<>();
-        for (int i = 0; i < 25; i++) for (List<Item> p : per) if (i < p.size()) l.add(p.get(i));
+        int each = per.isEmpty() ? 0 : Math.max(4, 12 / per.size()); // a few per category, so no one category fills the list
+        for (int i = 0; i < each; i++) for (List<Item> p : per) if (i < p.size()) l.add(p.get(i));
         return l;
     }
 
