@@ -1,4 +1,4 @@
-"""Ad-skip experiment, run on GitHub. Round 4: opening ads, from the first 4 minutes of several episodes per podcast."""
+"""Ad-skip experiment, run on GitHub. Round 4b: opening ads, from the first 4 minutes of several episodes per podcast."""
 import json, os, subprocess, urllib.request, xml.etree.ElementTree as ET
 
 OUT = "results"
