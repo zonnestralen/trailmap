@@ -24,7 +24,7 @@ final class Feed {
     static final int MAX_ITEMS = 1000;
 
     static final class Item {
-        String guid = "", title = "", url = "", image = "", desc = "";
+        String guid = "", title = "", url = "", image = "", desc = "", chapters = "";
         long pub, durMs;
     }
 
@@ -69,6 +69,8 @@ final class Feed {
             } else if (n.equals("enclosure") && item != null) {
                 String type = val(a, "type"), url = val(a, "url");
                 if (item.url.isEmpty() && !url.isEmpty() && !type.startsWith("image") && !type.startsWith("video")) item.url = url;
+            } else if (n.equals("podcast:chapters") && item != null) {
+                item.chapters = val(a, "url");
             } else if (n.equals("itunes:image")) {
                 String href = val(a, "href");
                 if (item != null) item.image = href;

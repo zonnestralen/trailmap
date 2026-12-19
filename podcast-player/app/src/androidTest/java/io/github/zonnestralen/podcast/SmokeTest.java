@@ -128,7 +128,7 @@ public class SmokeTest {
         // Car: buttons
         PlaybackState s = car.getPlaybackState();
         Log.i("Smoke", "custom actions " + s.getCustomActions());
-        assertEquals(3, s.getCustomActions().size()); // back 15, forward 30, skip ad
+        assertEquals(4, s.getCustomActions().size()); // back 15, forward 30, skip ad, bookmark
         assertTrue("next", (s.getActions() & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
         long p = now();
         main(() -> car.getTransportControls().sendCustomAction(s.getCustomActions().get(1), null));
@@ -205,6 +205,9 @@ public class SmokeTest {
         d.pressBack();
         Thread.sleep(500);
         find(By.desc("Settings")).click();
+        Thread.sleep(800);
+        // the settings page is longer than the screen: scroll to the ad switches
+        find(By.clazz("android.widget.ScrollView")).scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text("Compare two downloads")));
         find(By.text("Compare two downloads"));
         Thread.sleep(1500);
         shot("7-settings");

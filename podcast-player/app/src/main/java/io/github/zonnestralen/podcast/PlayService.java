@@ -43,6 +43,7 @@ public class PlayService extends MediaLibraryService {
     private static final SessionCommand BACK = new SessionCommand("back15", Bundle.EMPTY);
     private static final SessionCommand FWD = new SessionCommand("fwd30", Bundle.EMPTY);
     static final SessionCommand SKIP_AD = new SessionCommand("skipad", Bundle.EMPTY);
+    static final SessionCommand BOOKMARK = new SessionCommand("bookmark", Bundle.EMPTY);
     private static final String ROOT = "root";
     private static final int CAR_LIMIT = 100;
 
@@ -123,7 +124,8 @@ public class PlayService extends MediaLibraryService {
         return ImmutableList.of(
                 new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15).setDisplayName("Back 15 seconds").setSessionCommand(BACK).build(),
                 new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30).setDisplayName("Forward 30 seconds").setSessionCommand(FWD).build(),
-                new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD).setDisplayName("Skip ad").setSessionCommand(SKIP_AD).build());
+                new CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD).setDisplayName("Skip ad").setSessionCommand(SKIP_AD).build(),
+                new CommandButton.Builder(CommandButton.ICON_BOOKMARK_UNFILLED).setDisplayName("Bookmark").setSessionCommand(BOOKMARK).build());
     }
 
     @Override public MediaLibrarySession onGetSession(MediaSession.ControllerInfo c) { return session; }
@@ -133,6 +135,7 @@ public class PlayService extends MediaLibraryService {
         Repo.listeners.remove(listsChanged);
         Repo.main.removeCallbacks(ticker);
         Repo.main.removeCallbacks(adCheck);
+        release();
         session.release();
         player.release();
         super.onDestroy();
@@ -141,6 +144,7 @@ public class PlayService extends MediaLibraryService {
     private final Runnable listsChanged = () -> {
         for (String l : new String[]{"next", "cont", "new", "shows"}) session.notifyChildrenChanged(l, CAR_LIMIT, null);
         player.setPauseAtEndOfMediaItems(!autoplay());
+        sound();
         loadAds();
     };
 
@@ -231,7 +235,61 @@ public class PlayService extends MediaLibraryService {
         Repo.io.execute(() -> { db.played(ep, true); Repo.changed(); });
     }
 
+    // ---------- smart rewind, volume boost and voice clarity
+
+    private long pausedAt;
+
+    /** After a pause, go back a little, so you pick up the thread: longer away, further back. */
+    private void resumed() {
+        if (pausedAt == 0 || !prefs.getBoolean("smart_rewind", true)) { pausedAt = 0; return; }
+        long away = System.currentTimeMillis() - pausedAt, back = away > 3600000 ? 30000 : away > 300000 ? 10000 : away > 30000 ? 5000 : 0;
+        pausedAt = 0;
+        if (back > 0 && player.getCurrentPosition() > back) player.seekTo(player.getCurrentPosition() - back);
+    }
+
+    private android.media.audiofx.LoudnessEnhancer louder;
+    private android.media.audiofx.Equalizer eq;
+    private int effectsSession;
+
+    /** Applies the sound settings to the player's audio session. */
+    private void sound() {
+        int id = player.getAudioSessionId();
+        boolean boost = prefs.getBoolean("boost", false), clear = prefs.getBoolean("clarity", false);
+        try {
+            if (id != effectsSession) { release(); effectsSession = id; }
+            if (id == C.AUDIO_SESSION_ID_UNSET) return;
+            if (boost && louder == null) louder = new android.media.audiofx.LoudnessEnhancer(id);
+            if (louder != null) { louder.setTargetGain(800); louder.setEnabled(boost); } // +8 dB, for a noisy car
+            if (clear && eq == null) {
+                eq = new android.media.audiofx.Equalizer(0, id);
+                for (short b = 0; b < eq.getNumberOfBands(); b++) {
+                    int hz = eq.getCenterFreq(b) / 1000;
+                    short[] r = eq.getBandLevelRange();
+                    // less rumble, more of the range where speech is clear
+                    int lvl = hz < 150 ? -600 : hz < 400 ? -200 : hz >= 1500 && hz <= 5000 ? 500 : 0;
+                    eq.setBandLevel(b, (short) Math.max(r[0], Math.min(r[1], lvl)));
+                }
+            }
+            if (eq != null) eq.setEnabled(clear);
+        } catch (RuntimeException e) {
+            // some phones don't offer these effects
+        }
+    }
+
+    private void release() {
+        if (louder != null) { louder.release(); louder = null; }
+        if (eq != null) { eq.release(); eq = null; }
+    }
+
     private final Player.Listener events = new Player.Listener() {
+        @Override public void onPlayWhenReadyChanged(boolean go, int reason) {
+            if (go) resumed();
+            else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+                    || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) pausedAt = System.currentTimeMillis();
+        }
+
+        @Override public void onAudioSessionIdChanged(int id) { sound(); }
+
         @Override public void onIsPlayingChanged(boolean playing) {
             Repo.main.removeCallbacks(ticker);
             Repo.main.removeCallbacks(adCheck);
@@ -362,7 +420,7 @@ public class PlayService extends MediaLibraryService {
     private final class Library implements MediaLibrarySession.Callback {
         @Override public MediaSession.ConnectionResult onConnect(MediaSession s, MediaSession.ControllerInfo c) {
             return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
-                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(BACK).add(FWD).add(SKIP_AD).build())
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(BACK).add(FWD).add(SKIP_AD).add(BOOKMARK).build())
                     .setCustomLayout(buttons()).build();
         }
 
@@ -370,6 +428,10 @@ public class PlayService extends MediaLibraryService {
             if (cmd.customAction.equals(BACK.customAction)) player.seekBack();
             else if (cmd.customAction.equals(FWD.customAction)) player.seekForward();
             else if (cmd.customAction.equals(SKIP_AD.customAction)) skipAd();
+            else if (cmd.customAction.equals(BOOKMARK.customAction)) {
+                long ep = epOf(player.getCurrentMediaItem()), at = player.getCurrentPosition();
+                if (ep != 0) Repo.io.execute(() -> { db.bookmark(ep, at); Repo.changed(); });
+            }
             else return Futures.immediateFuture(new SessionResult(SessionError.ERROR_NOT_SUPPORTED));
             return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
         }
@@ -420,7 +482,11 @@ public class PlayService extends MediaLibraryService {
             save(); // keep the place in what was playing
             return async(() -> {
                 MediaItem i = items.get(Math.max(0, Math.min(index, items.size() - 1)));
-                if (epOf(i) != 0) return queue(i.mediaId);
+                if (epOf(i) != 0) {
+                    MediaSession.MediaItemsWithStartPosition q = queue(i.mediaId);
+                    // a chosen time (a chapter, a bookmark, a time in the show notes)
+                    return pos != C.TIME_UNSET && pos > 0 ? new MediaSession.MediaItemsWithStartPosition(q.mediaItems, q.startIndex, pos) : q;
+                }
                 String q = i.requestMetadata.searchQuery; // "play Pivot" by voice
                 List<Db.Ep> hit = q == null ? new ArrayList<>() : db.search(q);
                 for (Db.Ep e : hit) if (!e.played) return queue(id(e.id, "show:" + e.show));

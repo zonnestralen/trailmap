@@ -38,7 +38,7 @@ final class Db extends SQLiteOpenHelper {
     private final File audio;
 
     private Db(Context c) {
-        super(c, "podcasts.db", null, 5);
+        super(c, "podcasts.db", null, 6);
         setWriteAheadLoggingEnabled(true);
         audio = new File(c.getFilesDir(), "audio");
         audio.mkdirs();
@@ -50,7 +50,7 @@ final class Db extends SQLiteOpenHelper {
                 + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
                 + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
         d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
-        onUpgrade(d, 1, 5);
+        onUpgrade(d, 1, 6);
     }
 
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
@@ -70,6 +70,35 @@ final class Db extends SQLiteOpenHelper {
         if (a < 4) d.execSQL("CREATE TABLE upnext(ep INTEGER PRIMARY KEY, added INTEGER)");
         // hidden: swiped away; no longer in New, Play queue, Continue or Listened, and its download goes
         if (a < 5) d.execSQL("ALTER TABLE ep ADD COLUMN hidden INTEGER DEFAULT 0");
+        if (a < 6) {
+            d.execSQL("ALTER TABLE ep ADD COLUMN chapters TEXT"); // address of a Podcasting 2.0 chapters file
+            d.execSQL("CREATE TABLE bookmark(id INTEGER PRIMARY KEY AUTOINCREMENT, ep INTEGER, pos INTEGER, made INTEGER)");
+        }
+    }
+
+    // ---------- bookmarks
+
+    void bookmark(long ep, long pos) {
+        ContentValues v = new ContentValues();
+        v.put("ep", ep); v.put("pos", pos); v.put("made", System.currentTimeMillis());
+        getWritableDatabase().insert("bookmark", null, v);
+    }
+
+    void unbookmark(long id) { getWritableDatabase().delete("bookmark", "id=" + id, null); }
+
+    /** {id, position} of an episode's bookmarks, in time order. */
+    List<long[]> bookmarks(long ep) {
+        List<long[]> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,pos FROM bookmark WHERE ep=" + ep + " ORDER BY pos", null)) {
+            while (c.moveToNext()) l.add(new long[]{c.getLong(0), c.getLong(1)});
+        }
+        return l;
+    }
+
+    String chapters(long ep) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT chapters FROM ep WHERE id=" + ep, null)) {
+            return c.moveToNext() ? c.getString(0) : null;
+        }
     }
 
     void hide(long ep, boolean yes) {
@@ -247,7 +276,7 @@ final class Db extends SQLiteOpenHelper {
             int n = 0;
             for (Feed.Item i : f.items) {
                 ContentValues e = new ContentValues();
-                e.put("title", i.title); e.put("url", i.url); e.put("image", i.image); e.put("descr", i.desc); e.put("pub", i.pub);
+                e.put("title", i.title); e.put("url", i.url); e.put("image", i.image); e.put("descr", i.desc); e.put("pub", i.pub); e.put("chapters", i.chapters);
                 if (d.update("ep", e, "show=? AND guid=?", new String[]{"" + id, i.guid}) == 0) {
                     e.put("show", id); e.put("guid", i.guid); e.put("dur", i.durMs);
                     // a new subscription puts its 3 latest episodes in New, not the whole archive
@@ -270,6 +299,7 @@ final class Db extends SQLiteOpenHelper {
         d.execSQL("DELETE FROM ad WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.delete("opening", "show=" + show, null);
         d.execSQL("DELETE FROM upnext WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
+        d.execSQL("DELETE FROM bookmark WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.delete("ep", "show=" + show, null);
         d.delete("show", "id=" + show, null);
     }
