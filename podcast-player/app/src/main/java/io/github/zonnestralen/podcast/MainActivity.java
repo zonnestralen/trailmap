@@ -709,18 +709,96 @@ public class MainActivity extends Activity {
         q.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
         l.addView(q);
         adBlock(l, e, ai);
+        if (ai != null && !ai.marks.isEmpty()) {
+            section(l, "Bookmarks");
+            for (long[] m2 : ai.marks) {
+                TextView t = text("▶  " + Text.clock(m2[1]), 15, R.color.accent, true);
+                t.setPadding(0, dp(8), 0, dp(8));
+                t.setOnClickListener(v -> playAt(e, list, m2[1]));
+                t.setOnLongClickListener(v -> {
+                    Repo.io.execute(() -> { Db.get(this).unbookmark(m2[0]); Repo.changed(); });
+                    toast("Bookmark removed");
+                    return true;
+                });
+                l.addView(t);
+            }
+        }
+        if (ai != null && ai.chapters != null && !ai.chapters.isEmpty()) {
+            LinearLayout ch = box(true);
+            l.addView(ch);
+            Repo.net.execute(() -> {
+                try {
+                    org.json.JSONArray a = new org.json.JSONObject(new String(Net.get(ai.chapters, 2 << 20), StandardCharsets.UTF_8)).getJSONArray("chapters");
+                    Repo.main.post(() -> {
+                        if (a.length() == 0) return;
+                        section(ch, "Chapters");
+                        for (int i = 0; i < a.length(); i++) {
+                            org.json.JSONObject o = a.optJSONObject(i);
+                            if (o == null || o.optBoolean("toc", true) == false) continue;
+                            long at = Math.round(o.optDouble("startTime", 0) * 1000);
+                            TextView t = text(Text.clock(at) + "   " + o.optString("title"), 15, R.color.text, false);
+                            t.setPadding(0, dp(8), 0, dp(8));
+                            t.setOnClickListener(v -> playAt(e, list, at));
+                            ch.addView(t);
+                        }
+                    });
+                } catch (Exception ignored) {
+                    // no chapters after all
+                }
+            });
+        }
+        if (e.desc != null && !e.desc.isEmpty()) section(l, "Show notes");
         TextView x = text(e.desc, 15, R.color.text, false);
         x.setLineSpacing(0, 1.25f);
-        x.setTextIsSelectable(true);
+        x.setText(notes(e, list));
+        x.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         l.addView(x);
         content.addView(s, MATCH, MATCH);
         s.post(() -> s.scrollTo(0, y));
+    }
+
+    private static final Pattern TIME = Pattern.compile("\\b(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})\\b");
+    private static final Pattern WEB = Pattern.compile("(?i)\\b(?:https?://|www\\.)[^\\s<>\"]+[^\\s<>\".,;:!?)]");
+
+    /** Show notes with tappable web links, and times ("12:34") that play from there. */
+    private CharSequence notes(Db.Ep e, String list) {
+        android.text.SpannableString s = new android.text.SpannableString(e.desc == null ? "" : e.desc);
+        Matcher m = WEB.matcher(s);
+        while (m.find()) {
+            String u = m.group().toLowerCase(java.util.Locale.ROOT).startsWith("www.") ? "https://" + m.group() : m.group();
+            s.setSpan(new android.text.style.URLSpan(u), m.start(), m.end(), 0);
+        }
+        m = TIME.matcher(s);
+        while (m.find()) {
+            if (s.getSpans(m.start(), m.end(), android.text.style.URLSpan.class).length > 0) continue;
+            long ms = ((m.group(1) == null ? 0 : Long.parseLong(m.group(1)) * 3600) + Long.parseLong(m.group(2)) * 60 + Long.parseLong(m.group(3))) * 1000;
+            if (e.dur > 0 && ms > e.dur) continue;
+            s.setSpan(new android.text.style.ClickableSpan() {
+                @Override public void onClick(View v) { playAt(e, list, ms); }
+            }, m.start(), m.end(), 0);
+        }
+        return s;
+    }
+
+    /** Plays an episode from a chosen time. */
+    private void playAt(Db.Ep e, String list, long ms) {
+        if (player == null) return;
+        if (PlayService.epOf(player.getCurrentMediaItem()) == e.id) {
+            player.seekTo(ms);
+        } else {
+            player.setMediaItem(new MediaItem.Builder().setMediaId(PlayService.id(e.id, list))
+                    .setMediaMetadata(new MediaMetadata.Builder().setTitle(e.title).setArtist(e.showTitle).setArtworkUri(ArtProvider.ep(e)).build()).build(), ms);
+            player.prepare();
+        }
+        player.play();
     }
 
     // ---------- ads in one episode
 
     private static final class AdInfo {
         boolean two, speech, upNext;
+        List<long[]> marks;
+        String chapters;
         Db.Scan twoScan, speechScan;
         List<long[]> twoAds, speechAds;
     }
@@ -728,6 +806,8 @@ public class MainActivity extends Activity {
     private AdInfo adInfo(Db db, Db.Ep e) {
         AdInfo a = new AdInfo();
         a.upNext = db.inUpNext(e.id);
+        a.marks = db.bookmarks(e.id);
+        a.chapters = db.chapters(e.id);
         a.two = Ads.two(this);
         a.speech = Ads.speech(this);
         a.twoScan = db.scan(e.id, Ads.TWO);
@@ -1292,10 +1372,20 @@ public class MainActivity extends Activity {
             TextView skip = button("Skip ad", false, v -> {
                 if (player != null) player.sendCustomCommand(PlayService.SKIP_AD, Bundle.EMPTY);
             });
-            LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(WRAP, WRAP);
-            kp.gravity = Gravity.CENTER_HORIZONTAL;
+            TextView mark = button("Bookmark", false, v -> {
+                if (player == null) return;
+                player.sendCustomCommand(PlayService.BOOKMARK, Bundle.EMPTY);
+                toast("Bookmarked at " + Text.clock(player.getCurrentPosition()));
+            });
+            LinearLayout extra = box(false);
+            extra.setGravity(Gravity.CENTER);
+            extra.addView(skip);
+            LinearLayout.LayoutParams mp = lp(WRAP, WRAP, 0);
+            mp.leftMargin = dp(12);
+            extra.addView(mark, mp);
+            LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(MATCH, WRAP);
             kp.bottomMargin = dp(20);
-            view.addView(skip, kp);
+            view.addView(extra, kp);
         }
 
         private View space() {

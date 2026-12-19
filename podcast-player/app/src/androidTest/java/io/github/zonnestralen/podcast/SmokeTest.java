@@ -128,7 +128,7 @@ public class SmokeTest {
         // Car: buttons
         PlaybackState s = car.getPlaybackState();
         Log.i("Smoke", "custom actions " + s.getCustomActions());
-        assertEquals(3, s.getCustomActions().size()); // back 15, forward 30, skip ad
+        assertEquals(4, s.getCustomActions().size()); // back 15, forward 30, skip ad, bookmark
         assertTrue("next", (s.getActions() & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
         long p = now();
         main(() -> car.getTransportControls().sendCustomAction(s.getCustomActions().get(1), null));
