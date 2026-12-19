@@ -14,6 +14,8 @@ on:
       - '.github/workflows/vista.yml'
       - 'charge/**'
       - '.github/workflows/charge.yml'
+      - 'podcast-player/**'
+      - '.github/workflows/podcast.yml'
   workflow_dispatch:
 
 permissions:
