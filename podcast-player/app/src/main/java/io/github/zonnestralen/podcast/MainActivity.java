@@ -884,6 +884,7 @@ public class MainActivity extends Activity {
             LinearLayout b = box(false);
             b.setGravity(Gravity.CENTER);
             b.setPadding(dp(16), dp(12), dp(16), dp(28));
+            b.addView(new View(MainActivity.this), lp(dp(52), 1, 0)); // balances Next, so Play is centred
             b.addView(space());
             b.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_back_15, "Back 15 seconds", 64, 12, v -> { if (player != null) player.seekBack(); }));
             b.addView(space());

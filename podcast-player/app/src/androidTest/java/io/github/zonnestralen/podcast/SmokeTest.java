@@ -117,6 +117,7 @@ public class SmokeTest {
         List<MediaBrowser.MediaItem> eps = browse(shows.get(0).getMediaId());
         assertTrue(eps.size() > 20);
         assertTrue(eps.get(5).isPlayable());
+        assertTrue("length in the car list", String.valueOf(eps.get(5).getDescription().getSubtitle()).matches(".* (h|min).*"));
         try (InputStream in = c.getContentResolver().openInputStream(eps.get(5).getDescription().getIconUri())) {
             assertTrue(BitmapFactory.decodeStream(in).getWidth() >= 300);
         }

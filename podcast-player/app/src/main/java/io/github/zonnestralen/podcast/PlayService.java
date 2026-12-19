@@ -200,6 +200,7 @@ public class PlayService extends MediaLibraryService {
         if (e.dur > 0 && e.pos > 0) x.putDouble("androidx.media.MediaItem.Extras.COMPLETION_PERCENTAGE", Math.min(1, e.pos / (double) e.dur));
         if (e.dl == 2) x.putLong("android.media.extra.DOWNLOAD_STATUS", 2);
         MediaMetadata m = new MediaMetadata.Builder().setTitle(e.title).setArtist(e.showTitle)
+                .setDisplayTitle(e.title) // makes the car show our subtitle (date, length) instead of the artist
                 .setSubtitle((list.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e))
                 .setArtworkUri(ArtProvider.ep(e)).setIsPlayable(true).setIsBrowsable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE).setExtras(x).build();
