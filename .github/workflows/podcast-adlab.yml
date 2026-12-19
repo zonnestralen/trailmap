@@ -1,0 +1,42 @@
+name: Podcast Player ad-skip experiment
+
+# Test-branch only: downloads Pivot episodes a few times and tries the app's ad detection on them. Publishes nothing.
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'podcast-player/adlab/**'
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: podcast-player/adlab
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
+          python -m pip install -q vosk
+      - name: Experiment
+        run: python -u lab.py
+      - name: Keep results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adlab-results
+          path: |
+            podcast-player/adlab/results
+            !podcast-player/adlab/results/*.mp3

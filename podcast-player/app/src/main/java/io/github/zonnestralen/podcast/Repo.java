@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
 /** Subscribing, searching and refreshing. */
 final class Repo {
     static final String FIRST = "https://podcasts.apple.com/podcast/pivot/id1073226719";
+    /** The Atlantic's narrated articles (its Megaphone feed; Apple's search doesn't list it). */
+    static final String ATLANTIC = "https://feeds.megaphone.fm/audioarticles";
 
     /** Database work, one thing at a time so reads see earlier writes. */
     static final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -108,6 +110,20 @@ final class Repo {
         throw new IOException("No podcast feed at that link. Try searching by name.");
     }
 
+    /** Feed addresses in an OPML export (Castbox: Settings, Import/Export, Export OPML). */
+    static List<String> opml(java.io.InputStream in) throws Exception {
+        org.xmlpull.v1.XmlPullParser x = android.util.Xml.newPullParser();
+        x.setInput(in, null);
+        List<String> l = new ArrayList<>();
+        for (int t = x.getEventType(); t != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; t = x.next()) {
+            if (t != org.xmlpull.v1.XmlPullParser.START_TAG || !"outline".equalsIgnoreCase(x.getName())) continue;
+            for (int i = 0; i < x.getAttributeCount(); i++)
+                if ("xmlUrl".equalsIgnoreCase(x.getAttributeName(i)) && !x.getAttributeValue(i).isEmpty() && !l.contains(x.getAttributeValue(i)))
+                    l.add(x.getAttributeValue(i));
+        }
+        return l;
+    }
+
     private static final Object refreshing = new Object();
 
     /** Checks every podcast for new episodes. Returns how many could not be reached. Not for the main thread. */
@@ -130,6 +146,7 @@ final class Repo {
                 }
             }
             db.clean();
+            Jobs.autoDownload(c);
             if (failed == 0) prefs(c).edit().putLong("refreshed", System.currentTimeMillis()).apply();
             changed();
             return failed;
@@ -140,10 +157,30 @@ final class Repo {
         return System.currentTimeMillis() - prefs(c).getLong("refreshed", 0) > 30 * 60000L;
     }
 
-    /** First start: begin with Pivot. Tried again next time if there was no network. */
+    /** Standard podcasts, each added once (also to an app that was installed before it joined the list). */
+    static final String[] DEFAULTS = {FIRST, ATLANTIC};
+
+    /** First start: begin with the standard podcasts. Tried again next time if there was no network. */
     static void firstRun(Context c) throws Exception {
-        if (prefs(c).getBoolean("started", false)) return;
-        if (Db.get(c).shows().isEmpty()) subscribe(c, FIRST);
-        prefs(c).edit().putBoolean("started", true).apply();
+        SharedPreferences p = prefs(c);
+        boolean old = p.getBoolean("started", false);
+        Exception failed = null;
+        for (int i = 0; i < DEFAULTS.length; i++) {
+            String key = "default:" + i;
+            if (p.getBoolean(key, false)) continue;
+            // Pivot was the only standard podcast in the first builds
+            if (i == 0 && old) { p.edit().putBoolean(key, true).apply(); continue; }
+            try {
+                subscribe(c, DEFAULTS[i]);
+                p.edit().putBoolean(key, true).apply();
+            } catch (Exception e) {
+                failed = e;
+            }
+        }
+        if (failed != null) {
+            if (Db.get(c).shows().isEmpty()) throw failed;
+            return; // the others work; try the missing one next time
+        }
+        p.edit().putBoolean("started", true).apply();
     }
 }

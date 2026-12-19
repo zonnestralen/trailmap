@@ -1,12 +1,14 @@
 name: Build Podcast Player APK
 
 # Podcast Player: simple podcast app for the phone and Android Auto.
-# Push to main -> signed APK released as tag podcast-N. Push to a claude/** branch -> build and emulator test only.
+# Push to main -> signed APK released as tag podcast-N.
+# Push to a claude/** branch -> test build, emulator test, and a pre-release podcast-test-N that test builds offer as an update.
 on:
   push:
     branches: [main, 'claude/**']
     paths:
       - 'podcast-player/**'
+      - '!podcast-player/adlab/**'
       - '.github/workflows/podcast.yml'
   workflow_dispatch:
 
@@ -43,7 +45,7 @@ jobs:
           if [ -z "$KEYSTORE_PASSPHRASE" ]; then echo "::error::Secret KEYSTORE_PASSPHRASE is missing - refusing to build"; exit 1; fi
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in ../android-build/release.keystore.enc -out "$RUNNER_TEMP/k.keystore" -pass env:KEYSTORE_PASSPHRASE
           export TM_KEYSTORE="$RUNNER_TEMP/k.keystore"
-          gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
+          gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }} ${{ github.ref != 'refs/heads/main' && '-Pchannel=test' || '' }}
           cp app/build/outputs/apk/release/app-release.apk PodcastPlayer.apk
           keytool -printcert -jarfile PodcastPlayer.apk | grep SHA256: | head -1 | tr -d ' \t' | grep -q "SHA256:7E:F2:30:2D:92:B8:57:E9:2D:6E:B5:3B:7D:69:96:BF:33:71:9B:39:35:00:FB:73:E4:DF:D9:F1:E0:C9:04:67" || { echo "::error::APK is not signed with the private key"; exit 1; }
           rm -f "$RUNNER_TEMP/k.keystore"
@@ -54,6 +56,29 @@ jobs:
         with:
           name: PodcastPlayer-apk
           path: podcast-player/PodcastPlayer.apk
+
+      - name: Publish a test build as pre-release (for the update pop-up in test builds)
+        if: github.ref != 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: podcast-test-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Podcast Player test build ${{ github.run_number }}
+          body: "Test build from ${{ github.ref_name }}, not yet in main. Install PodcastPlayer.apk on your Android phone."
+          files: podcast-player/PodcastPlayer.apk
+          prerelease: true
+          make_latest: false
+
+      - name: Also publish a main build as podcast-test-N, so test builds offer it as an update
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: podcast-test-${{ github.run_number }}
+          name: Podcast Player build ${{ github.run_number }} (main)
+          body: "Main build ${{ github.run_number }}, offered to test builds as an update."
+          files: podcast-player/PodcastPlayer.apk
+          prerelease: true
+          make_latest: false
 
       - name: Publish as release (not 'latest', so TrailMap's update check is unaffected)
         if: github.ref == 'refs/heads/main'

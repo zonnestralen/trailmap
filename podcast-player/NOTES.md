@@ -30,6 +30,26 @@ The handover itself is `podcast-player/HANDOVER.md` on the `podcast-player` bran
 `SmokeTest` runs on an Android 15 emulator for every branch push and drives the app like Android Auto does (framework `MediaBrowser`).
 It has not been tested on a real car screen by us.
 
+## Round 2 (test branch): settings, predownloads, ad skipping, update pop-up
+
+- **Settings** (sliders icon on the home screen): automatic wifi downloads (latest two per podcast from the past week, on by default),
+  two ad-skip methods (off by default), build number and Check for updates.
+- **Update pop-up:** test builds (`-Pchannel=test`, from `claude/**`) publish a pre-release `podcast-test-N` and look for newer `podcast-test-` tags;
+  main builds keep using `podcast-N`. Debug builds never check (the pop-up covered the emulator test).
+- **Standard podcasts:** Pivot and Atlantic Audio Articles (`feeds.megaphone.fm/audioarticles`; Apple's search doesn't list it). Each is added once (`default:N` prefs).
+- **Ad skipping** only uses times of the downloaded file (a stream can carry other ads). `PlayService` checks every 0.5 s and seeks past an ad;
+  the phone shows "Skipped ad · Undo"; seeking into an ad by hand means "let me hear it".
+
+### What the experiments on real Pivot episodes showed (`adlab/`, run on GitHub)
+
+- Pivot is MP3, constant 160 kbps, so seeking to a time is exact. Megaphone serves the same bytes for the show itself; ads are stitched in.
+- **Comparing downloads** (`AdDiff`): of about 8 ads per episode, only 1 or 2 differ between copies from one address; the rest are identical,
+  as are host-read ads. Never cut real content in the tests. The app compares with two extra copies (other user agents).
+- **Speech** (`Ads` + `AdWords`, Vosk small English model): transcribes an hour in about 4 minutes on a GitHub runner; slower on a phone, so
+  it runs while charging on wifi, in steps of 8 minutes. Nearly every Pivot ad starts with "support for the show comes from" (often garbled)
+  and ends with a web address ("dot com slash pivot"); ends were within 1 to 2 s. Ads after it with no sponsor phrase are joined when the next
+  sponsor phrase comes within 90 s. Missed: stitched ads with no sponsor phrase at the end of a break.
+
 ## Left for later
 
-OPML import, automatic downloads, playback speed, sleep timer.
+OPML import, playback speed, sleep timer.

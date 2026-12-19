@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Background work: checks feeds every few hours, and downloads chosen episodes over wifi. */
 public class Jobs extends JobService {
-    private static final int REFRESH = 1, DOWNLOAD = 2;
+    private static final int REFRESH = 1, DOWNLOAD = 2, SCAN = 3, SCAN_CHARGING = 4;
     /** Percentage per episode that is downloading now. */
     static final Map<Long, Integer> progress = new ConcurrentHashMap<>();
 
@@ -31,23 +31,49 @@ public class Jobs extends JobService {
                     .setPeriodic(3 * 3600000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
     }
 
+    static boolean mobile(Context c) { return Repo.prefs(c).getBoolean("mobile_dl", false); }
+
+    /** After the mobile data setting changes: wait for the right kind of network. */
+    static void downloadAgain(Context c) {
+        c.getSystemService(JobScheduler.class).cancel(DOWNLOAD);
+        download(c);
+    }
+
     static void download(Context c) {
         JobScheduler s = c.getSystemService(JobScheduler.class);
         if (s.getPendingJob(DOWNLOAD) == null)
             s.schedule(new JobInfo.Builder(DOWNLOAD, new ComponentName(c, Jobs.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true)
+                    .setRequiredNetworkType(mobile(c) ? JobInfo.NETWORK_TYPE_ANY : JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true)
                     .setBackoffCriteria(30000, JobInfo.BACKOFF_POLICY_LINEAR).build());
+    }
+
+    /** Ad checks over wifi; with charging, for the slow speech check. */
+    static void scan(Context c, boolean charging) {
+        int id = charging ? SCAN_CHARGING : SCAN;
+        JobScheduler s = c.getSystemService(JobScheduler.class);
+        if (s.getPendingJob(id) == null)
+            s.schedule(new JobInfo.Builder(id, new ComponentName(c, Jobs.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setRequiresCharging(charging).setPersisted(true)
+                    .setBackoffCriteria(30000, JobInfo.BACKOFF_POLICY_LINEAR).build());
+    }
+
+    /** New episodes over wifi, if switched on in Settings. */
+    static void autoDownload(Context c) {
+        if (!Repo.prefs(c).getBoolean("auto_dl", true)) return;
+        if (Db.get(c).autoDownload() > 0) { Repo.changed(); download(c); }
     }
 
     @Override public boolean onStartJob(JobParameters p) {
         stopDownload = false;
+        int id = p.getJobId();
         new Thread(() -> {
             boolean again = false;
             try {
-                if (p.getJobId() == REFRESH) Repo.refresh(this);
-                else again = downloadAll();
-            } catch (Exception e) {
-                again = p.getJobId() == DOWNLOAD;
+                if (id == REFRESH) Repo.refresh(this);
+                else if (id == DOWNLOAD) again = downloadAll();
+                else again = scanAll();
+            } catch (Throwable e) {
+                again = id != REFRESH;
             }
             jobFinished(p, again);
         }).start();
@@ -55,8 +81,22 @@ public class Jobs extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters p) {
-        if (p.getJobId() == DOWNLOAD) stopDownload = true;
-        return p.getJobId() == DOWNLOAD;
+        stopDownload = true;
+        return p.getJobId() != REFRESH;
+    }
+
+    private boolean scanAll() {
+        long end = System.currentTimeMillis() + 8 * 60000L;
+        android.os.BatteryManager b = getSystemService(android.os.BatteryManager.class);
+        boolean left;
+        try {
+            left = Ads.work(this, () -> stopDownload || System.currentTimeMillis() > end, b != null && b.isCharging());
+        } finally {
+            Ads.release();
+        }
+        if (System.currentTimeMillis() > end || stopDownload) return true;
+        if (left) scan(this, true); // the speech check waits for the charger
+        return false;
     }
 
     /** True when something is left to do later. Android allows about 10 minutes, so stop after 8. */
@@ -120,6 +160,8 @@ public class Jobs extends JobService {
         if (now == null || now.dl != 1) { part.delete(); return true; }
         if (!part.renameTo(db.file(e.id))) throw new java.io.IOException("Could not save");
         db.dl(e.id, 2);
+        Ads.downloaded(this, e.id);
+        if (Ads.two(this) || Ads.speech(this)) scan(this, false);
         return true;
     }
 }
