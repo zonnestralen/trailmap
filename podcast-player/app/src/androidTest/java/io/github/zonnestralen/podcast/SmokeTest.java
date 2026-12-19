@@ -254,6 +254,9 @@ public class SmokeTest {
             find(By.text("Podcasts").clickable(true)).click();
             Thread.sleep(2500);
             find(By.clazz("android.widget.ListView")).scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)suggested"))));
+            find(By.clazz("android.widget.ListView")).scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text("Send my podcast list to Claude")));
+            find(By.text("Send my podcast list to Claude"));
+            find(By.clazz("android.widget.ListView")).scroll(androidx.test.uiautomator.Direction.DOWN, 0.4f);
             Thread.sleep(1500);
             shot("8-suggested");
         }

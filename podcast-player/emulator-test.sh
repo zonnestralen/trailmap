@@ -13,7 +13,7 @@ for n in 1 2 3; do
   adb shell screencap -p /sdcard/end.png && adb pull /sdcard/end.png results/9-end$n.png >/dev/null
   adb pull /sdcard/Android/data/$APP/files/. results/ >/dev/null 2>&1
   adb logcat -d > results/logcat$n.txt
-  grep -E "Displayed |ANR in|FATAL EXCEPTION|Smoke *:|W Podcast" results/logcat$n.txt | cut -c1-230 | head -60
+  grep -E "Displayed |ANR in|FATAL EXCEPTION|Smoke *:|W Podcast" results/logcat$n.txt | cut -c1-230 | head -120
   grep -A12 "FATAL EXCEPTION" results/logcat$n.txt | head -40
   grep -q "^OK (" results/test$n.txt || { bad=1; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; }
 done

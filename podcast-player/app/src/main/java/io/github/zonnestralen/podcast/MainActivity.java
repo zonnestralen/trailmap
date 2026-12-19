@@ -395,7 +395,7 @@ public class MainActivity extends Activity {
             } else if (p.equals("shows")) {
                 List<Object> l = new ArrayList<>(db.shows());
                 List<Suggest.Item> sg = Suggest.get(this);
-                if (!sg.isEmpty() && !l.isEmpty()) {
+                if (!l.isEmpty()) {
                     l.add("Suggested");
                     l.addAll(sg.subList(0, Math.min(15, sg.size())));
                 }
@@ -496,9 +496,14 @@ public class MainActivity extends Activity {
                     t.setAllCaps(true);
                     h.addView(t);
                     TextView d = text("Tap + to follow, swipe away what you don't want"
-                            + (Claude.key(MainActivity.this).isEmpty() ? ". Add a Claude API key in Settings for picks based on what you listen to." : "."), 13, R.color.dim, false);
+                            + (Claude.key(MainActivity.this).isEmpty() ? ". For picks based on what you listen to, send your list to the Claude app, or add a Claude API key in Settings." : "."), 13, R.color.dim, false);
                     d.setPadding(0, dp(4), 0, 0);
                     h.addView(d);
+                    // the list of podcasts to the Claude app, for suggestions on the Claude plan (no API credits)
+                    TextView ask = button("Send my podcast list to Claude", false, v -> askClaude());
+                    LinearLayout.LayoutParams ap = lp(MATCH, WRAP, 0);
+                    ap.topMargin = dp(12);
+                    h.addView(ask, ap);
                 }
                 return h;
             }
@@ -651,6 +656,21 @@ public class MainActivity extends Activity {
                 if (next) db.upNext(e.id, true);
                 Repo.changed();
             })));
+        });
+    }
+
+    /** Opens the Claude app (or the share sheet) with the podcast list and a question for suggestions. */
+    private void askClaude() {
+        Repo.io.execute(() -> {
+            String q = Suggest.askText(this);
+            Repo.main.post(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, q);
+                try {
+                    startActivity(new Intent(i).setPackage("com.anthropic.claude"));
+                } catch (android.content.ActivityNotFoundException e) {
+                    startActivity(Intent.createChooser(i, "Send podcast list to"));
+                }
+            });
         });
     }
 
