@@ -56,7 +56,7 @@ final class Repo {
                 + (cc.length() == 2 ? "&country=" + cc : ""));
     }
 
-    private static List<Found> itunes(String url) throws Exception {
+    static List<Found> itunes(String url) throws Exception {
         JSONArray a = new JSONObject(new String(Net.get(url, 4 << 20), StandardCharsets.UTF_8)).getJSONArray("results");
         List<Found> l = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
