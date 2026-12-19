@@ -77,13 +77,15 @@ public class SmokeTest {
     private boolean playing() { PlaybackState s = car.getPlaybackState(); return s != null && s.getState() == PlaybackState.STATE_PLAYING; }
 
     @Test public void everything() throws Exception {
-        // Phone: first start shows Pivot by itself
+        // Phone: first start shows the standard podcasts by themselves (no automatic downloads during the test)
+        Repo.prefs(c).edit().putBoolean("auto_dl", false).commit();
         c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         Db db = Db.get(c);
-        until("Pivot loaded", 90, () -> !db.shows().isEmpty());
-        Db.Show pivot = db.shows().get(0);
-        assertTrue(pivot.title, pivot.title.contains("Pivot"));
-        assertEquals(3, db.list("new", 100).size());
+        until("standard podcasts loaded", 90, () -> db.shows().size() == Repo.DEFAULTS.length);
+        Db.Show pivot = null;
+        for (Db.Show x : db.shows()) { Log.i("Smoke", "show " + x.title + " | " + x.url); if (x.title.contains("Pivot")) pivot = x; }
+        assertNotNull("Pivot", pivot);
+        assertEquals(3 * Repo.DEFAULTS.length, db.list("new", 100).size());
         find(By.desc("Play"));
         Thread.sleep(4000);
         shot("1-new");
@@ -114,7 +116,8 @@ public class SmokeTest {
         assertEquals(3, tabs.size());
         List<MediaBrowser.MediaItem> shows = browse("shows");
         assertTrue(shows.get(0).isBrowsable());
-        List<MediaBrowser.MediaItem> eps = browse(shows.get(0).getMediaId());
+        assertEquals(Repo.DEFAULTS.length, shows.size());
+        List<MediaBrowser.MediaItem> eps = browse("show:" + pivot.id);
         assertTrue(eps.size() > 20);
         assertTrue(eps.get(5).isPlayable());
         assertTrue("length in the car list", String.valueOf(eps.get(5).getDescription().getSubtitle()).matches(".* (h|min).*"));
@@ -163,7 +166,7 @@ public class SmokeTest {
         shot("3-continue");
         find(By.text("Podcasts").clickable(true)).click();
         Thread.sleep(1000);
-        find(By.textContains("Pivot")).click();
+        find(By.text(pivot.title)).click();
         Thread.sleep(2500);
         shot("4-podcast");
 
@@ -175,6 +178,48 @@ public class SmokeTest {
         Jobs.download(c);
         until("download", 150, () -> db.ep(id).dl == 2);
         assertTrue(db.file(id).length() > 1000000);
+
+        // Ad check by comparing downloads, on that episode
+        Repo.prefs(c).edit().putBoolean("ads_two", true).commit();
+        db.scan(id, Ads.TWO, Db.WAIT, "Waiting", 0);
+        Jobs.scan(c, false);
+        until("compared", 240, () -> db.scan(id, Ads.TWO).state >= Db.DONE);
+        Db.Scan two = db.scan(id, Ads.TWO);
+        Log.i("Smoke", "two copies: " + two.state + " " + two.note + " ads " + db.ads(id, true, false).size());
+        assertEquals(two.note, Db.DONE, two.state);
+
+        // Episode page with the ad block, and the settings page
+        d.pressBack();
+        Thread.sleep(800);
+        find(By.text("Podcasts").clickable(true)).click();
+        Thread.sleep(800);
+        find(By.text(pivot.title)).click();
+        Thread.sleep(1500);
+        UiObject2 list = find(By.clazz("android.widget.ListView"));
+        list.scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text(small.title)));
+        find(By.text(small.title)).click();
+        Thread.sleep(2500);
+        shot("6-episode");
+        d.pressBack();
+        Thread.sleep(500);
+        d.pressBack();
+        Thread.sleep(500);
+        find(By.desc("Settings")).click();
+        find(By.text("Compare two downloads"));
+        Thread.sleep(1500);
+        shot("7-settings");
+
+        // Speech check: the speech engine must load and start; a whole episode takes longer than the test allows
+        Repo.prefs(c).edit().putBoolean("ads_speech", true).putBoolean("now:" + id, true).commit();
+        db.scan(id, Ads.SPEECH, Db.WAIT, "Waiting", 0);
+        Jobs.scan(c, false);
+        try {
+            until("listening", 300, () -> { Db.Scan sp = db.scan(id, Ads.SPEECH); return sp.state >= Db.DONE || sp.done > 0 || String.valueOf(sp.note).matches("Listening… [1-9].*"); });
+        } finally {
+            Db.Scan sp = db.scan(id, Ads.SPEECH);
+            Log.i("Smoke", "speech: " + sp.state + " " + sp.note + " at " + sp.done);
+        }
+        assertTrue(db.scan(id, Ads.SPEECH).note, db.scan(id, Ads.SPEECH).state != Db.FAILED);
 
         // Search
         d.pressBack();

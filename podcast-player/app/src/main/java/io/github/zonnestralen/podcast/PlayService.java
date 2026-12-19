@@ -49,6 +49,13 @@ public class PlayService extends MediaLibraryService {
     private MediaLibrarySession session;
     private Db db;
     private SharedPreferences prefs;
+    /** The last ad skip, for the phone screen: episode, ad start, ad end, when. Null when none. */
+    static volatile long[] skipped;
+    /** Ads the listener chose to hear (by episode and start), so they aren't skipped again. */
+    static final java.util.Set<String> heard = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private List<long[]> ads = new ArrayList<>();
+    private long adsEp;
+
     /** Positions saved since the queue was made, so stepping back and forth resumes correctly. */
     private final Map<Long, Long> live = new HashMap<>();
 
@@ -123,6 +130,7 @@ public class PlayService extends MediaLibraryService {
         save();
         Repo.listeners.remove(listsChanged);
         Repo.main.removeCallbacks(ticker);
+        Repo.main.removeCallbacks(adCheck);
         session.release();
         player.release();
         super.onDestroy();
@@ -130,7 +138,50 @@ public class PlayService extends MediaLibraryService {
 
     private final Runnable listsChanged = () -> {
         for (String l : new String[]{"cont", "new", "shows"}) session.notifyChildrenChanged(l, CAR_LIMIT, null);
+        loadAds();
     };
+
+    // ---------- skipping ads found by the methods switched on in Settings
+
+    private void loadAds() {
+        MediaItem i = player.getCurrentMediaItem();
+        long ep = epOf(i);
+        // ad times belong to the downloaded file; a stream can have other ads in other places
+        boolean local = i != null && i.localConfiguration != null && "file".equals(i.localConfiguration.uri.getScheme());
+        boolean two = Ads.two(this), speech = Ads.speech(this);
+        Repo.io.execute(() -> {
+            List<long[]> l = local ? db.ads(ep, two, speech) : new ArrayList<>();
+            Repo.main.post(() -> {
+                if (epOf(player.getCurrentMediaItem()) != ep) return;
+                adsEp = ep;
+                ads = l;
+                Repo.main.removeCallbacks(adCheck);
+                if (!ads.isEmpty() && player.isPlaying()) Repo.main.post(adCheck);
+            });
+        });
+    }
+
+    private final Runnable adCheck = new Runnable() {
+        @Override public void run() {
+            long ep = epOf(player.getCurrentMediaItem());
+            if (ep != adsEp || ads.isEmpty()) return;
+            long p = player.getCurrentPosition();
+            for (long[] a : ads) {
+                if (p >= a[0] && p < a[1] - 1500 && !heard.contains(ep + ":" + a[0])) {
+                    player.seekTo(Math.min(a[1], player.getDuration() > 0 ? player.getDuration() - 500 : a[1]));
+                    skipped = new long[]{ep, a[0], a[1], System.currentTimeMillis()};
+                    break;
+                }
+            }
+            if (player.isPlaying()) Repo.main.postDelayed(this, 500);
+        }
+    };
+
+    /** Whether a position is inside a known ad, so a seek there by hand means: let me hear it. */
+    private void seekedTo(long ep, long pos) {
+        if (ep != adsEp) return;
+        for (long[] a : ads) if (pos >= a[0] && pos < a[1] - 1500) heard.add(ep + ":" + a[0]);
+    }
 
     // ---------- remembering positions
 
@@ -162,8 +213,10 @@ public class PlayService extends MediaLibraryService {
     private final Player.Listener events = new Player.Listener() {
         @Override public void onIsPlayingChanged(boolean playing) {
             Repo.main.removeCallbacks(ticker);
+            Repo.main.removeCallbacks(adCheck);
             if (playing) {
                 Repo.main.postDelayed(ticker, 5000);
+                if (!ads.isEmpty()) Repo.main.post(adCheck);
             } else {
                 save();
                 Repo.io.execute(Repo::changed);
@@ -171,6 +224,7 @@ public class PlayService extends MediaLibraryService {
         }
 
         @Override public void onPositionDiscontinuity(Player.PositionInfo a, Player.PositionInfo b, int reason) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && epOf(a.mediaItem) == epOf(b.mediaItem)) seekedTo(epOf(b.mediaItem), b.positionMs);
             if (a.mediaItem == null || epOf(a.mediaItem) == epOf(b.mediaItem)) return;
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) finished(a.mediaItem);
             else save(a.mediaItem, a.positionMs, C.TIME_UNSET);
@@ -178,6 +232,8 @@ public class PlayService extends MediaLibraryService {
 
         @Override public void onMediaItemTransition(MediaItem item, int reason) {
             long ep = epOf(item);
+            ads = new ArrayList<>();
+            loadAds();
             if (ep == 0) return;
             prefs.edit().putString("current", item.mediaId).apply();
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return; // start position already given

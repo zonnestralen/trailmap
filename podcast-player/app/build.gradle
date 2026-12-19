@@ -16,6 +16,10 @@ android {
         versionCode buildNum
         versionName "build ${buildNum}"
         buildConfigField 'int', 'BUILD_NUMBER', "${buildNum}"
+        // Test builds (from a claude/ branch) look for newer test builds; others for releases
+        buildConfigField 'boolean', 'TEST', "${project.findProperty('channel') == 'test'}"
+        // The speech recognizer's native code: phones (arm64) and the test emulator (x86_64)
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
@@ -52,6 +56,9 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.6.1'
     implementation 'androidx.media3:media3-session:1.6.1'
     implementation 'com.google.guava:guava:33.3.1-android'
+    // Offline speech recognition for the "listen for sponsor phrases" ad check
+    implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'

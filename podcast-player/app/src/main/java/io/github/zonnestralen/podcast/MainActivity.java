@@ -61,14 +61,15 @@ import java.util.regex.Pattern;
 
 /** The phone screens: Continue / New / Podcasts, one podcast, one episode, adding, and the full player. */
 public class MainActivity extends Activity {
-    private static final String TAGS = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/podcast-";
+    private static final String TAGS = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/";
     private static int offered; // the pop-up appears once per build
 
     private final Deque<String> stack = new ArrayDeque<>(); // "cont", "new", "shows", "show:ID", "ep:ID:LIST", "add"
     private FrameLayout root, content;
     private LinearLayout column, header, tabs;
     private TextView heading;
-    private ImageButton back, refresh, add;
+    private ImageButton back, refresh, add, settings;
+    private TextView skipBar;
     private Mini mini;
     private Sheet sheet;
     private ListenableFuture<MediaController> connecting;
@@ -165,10 +166,12 @@ public class MainActivity extends Activity {
         heading.setPadding(dp(8), 0, dp(8), 0);
         refresh = icon(R.drawable.ic_refresh, "Check for new episodes", 48, 12, v -> refresh(true));
         add = icon(R.drawable.ic_add, "Add podcast", 48, 10, v -> go("add"));
+        settings = icon(R.drawable.ic_settings, "Settings", 48, 12, v -> go("settings"));
         header.addView(back);
         header.addView(heading, lp(0, WRAP, 1));
         header.addView(refresh);
         header.addView(add);
+        header.addView(settings);
         column.addView(header, MATCH, dp(60));
 
         tabs = box(false);
@@ -180,6 +183,16 @@ public class MainActivity extends Activity {
         column.addView(mini.view, MATCH, WRAP);
         sheet = new Sheet();
         root.addView(sheet.view, MATCH, MATCH);
+        skipBar = text("", 15, R.color.on_accent, true);
+        skipBar.setGravity(Gravity.CENTER_VERTICAL);
+        skipBar.setPadding(dp(18), 0, dp(18), 0);
+        skipBar.setMinHeight(dp(48));
+        skipBar.setBackground(round(0xEE16211F, 24));
+        skipBar.setVisibility(View.GONE);
+        skipBar.setOnClickListener(v -> undoSkip());
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        sp.bottomMargin = dp(96);
+        root.addView(skipBar, sp);
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, in) -> { insets(in); return in; });
 
@@ -188,7 +201,6 @@ public class MainActivity extends Activity {
         show();
         handle(getIntent(), b != null);
         Jobs.schedule(this);
-        checkUpdate();
     }
 
     @SuppressWarnings("deprecation")
@@ -246,6 +258,7 @@ public class MainActivity extends Activity {
         reload();
         refresh(false);
         Repo.main.post(tick);
+        checkUpdate(false);
     }
 
     @Override protected void onStop() {
@@ -266,7 +279,7 @@ public class MainActivity extends Activity {
     }
 
     private void refresh(boolean asked) {
-        if (loading || !asked && !Repo.stale(this) && Repo.prefs(this).getBoolean("started", false)) return;
+        if (loading || !asked && !Repo.stale(this) && Repo.prefs(this).getBoolean("default:" + (Repo.DEFAULTS.length - 1), false)) return;
         loading = true;
         refresh.animate().rotationBy(360 * 20).setDuration(20000).start();
         if (asked) toast("Checking for new episodes");
@@ -317,8 +330,9 @@ public class MainActivity extends Activity {
         back.setVisibility(home() ? View.GONE : View.VISIBLE);
         refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
         add.setVisibility(home() ? View.VISIBLE : View.GONE);
+        settings.setVisibility(home() ? View.VISIBLE : View.GONE);
         tabs.setVisibility(home() ? View.VISIBLE : View.GONE);
-        heading.setText(home() ? "Podcasts" : p.equals("add") ? "Add podcast" : "");
+        heading.setText(home() ? "Podcasts" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
         tabs.removeAllViews();
         if (home()) {
             tab("New", "new", p);
@@ -330,6 +344,7 @@ public class MainActivity extends Activity {
         InputMethodManager im = getSystemService(InputMethodManager.class);
         im.hideSoftInputFromWindow(root.getWindowToken(), 0);
         if (p.equals("add")) { addPage(); return; }
+        if (p.equals("settings")) { settingsPage(); return; }
         if (!p.startsWith("ep:")) {
             rows = new Rows(p);
             content.addView(rows.view, MATCH, MATCH);
@@ -352,13 +367,15 @@ public class MainActivity extends Activity {
     private void reload() {
         String p = stack.peek();
         if (p == null || p.equals("add")) return;
+        if (p.equals("settings")) { settingsPage(); return; }
         int mine = ++version;
         Db db = Db.get(this);
         Repo.io.execute(() -> {
             if (p.startsWith("ep:")) {
                 String[] x = p.split(":", 3);
                 Db.Ep e = db.ep(Long.parseLong(x[1]));
-                Repo.main.post(() -> { if (mine == version) if (e == null) onBackPressed(); else episodePage(e, x[2]); });
+                AdInfo ai = e == null ? null : adInfo(db, e);
+                Repo.main.post(() -> { if (mine == version) if (e == null) onBackPressed(); else episodePage(e, x[2], ai); });
             } else if (p.equals("shows")) {
                 List<Db.Show> l = db.shows();
                 Repo.main.post(() -> { if (mine == version && rows != null) rows.set(new ArrayList<>(l), null); });
@@ -509,7 +526,7 @@ public class MainActivity extends Activity {
 
     // ---------- one episode
 
-    private void episodePage(Db.Ep e, String list) {
+    private void episodePage(Db.Ep e, String list, AdInfo ai) {
         int y = content.getChildCount() > 0 ? content.getChildAt(0).getScrollY() : 0;
         content.removeAllViews();
         ScrollView s = new ScrollView(this);
@@ -552,12 +569,178 @@ public class MainActivity extends Activity {
         m.setPadding(0, dp(16), 0, dp(16));
         m.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
         l.addView(m);
+        adBlock(l, e, ai);
         TextView x = text(e.desc, 15, R.color.text, false);
         x.setLineSpacing(0, 1.25f);
         x.setTextIsSelectable(true);
         l.addView(x);
         content.addView(s, MATCH, MATCH);
         s.post(() -> s.scrollTo(0, y));
+    }
+
+    // ---------- ads in one episode
+
+    private static final class AdInfo {
+        boolean two, speech;
+        Db.Scan twoScan, speechScan;
+        List<long[]> twoAds, speechAds;
+    }
+
+    private AdInfo adInfo(Db db, Db.Ep e) {
+        AdInfo a = new AdInfo();
+        a.two = Ads.two(this);
+        a.speech = Ads.speech(this);
+        a.twoScan = db.scan(e.id, Ads.TWO);
+        a.speechScan = db.scan(e.id, Ads.SPEECH);
+        a.twoAds = db.ads(e.id, true, false);
+        a.speechAds = db.ads(e.id, false, true);
+        return a;
+    }
+
+    private void adBlock(LinearLayout l, Db.Ep e, AdInfo a) {
+        if (a == null || !a.two && !a.speech) return;
+        LinearLayout card = box(true);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable g = round(col(R.color.card), 14);
+        g.setStroke(dp(1), col(R.color.line));
+        card.setBackground(g);
+        card.addView(text("Ad skipping (test)", 15, R.color.text, true));
+        if (e.dl != 2) {
+            TextView t = text("Ads are looked for in downloaded episodes. Download this one first.", 14, R.color.dim, false);
+            t.setPadding(0, dp(6), 0, 0);
+            card.addView(t);
+        } else {
+            if (a.two) method(card, "Comparing downloads", a.twoScan, a.twoAds);
+            if (a.speech) method(card, "Listening for sponsors", a.speechScan, a.speechAds);
+            boolean busy = a.two && a.twoScan.state != 0 && a.twoScan.state < Db.DONE
+                    || a.speech && a.speechScan.state != 0 && a.speechScan.state < Db.DONE;
+            if (!busy) {
+                TextView b = button("Find ads now", false, v -> {
+                    Db db = Db.get(this);
+                    boolean two = a.two, speech = a.speech;
+                    Repo.io.execute(() -> {
+                        if (two) db.scan(e.id, Ads.TWO, Db.WAIT, "Waiting for wifi", 0);
+                        if (speech) db.scan(e.id, Ads.SPEECH, Db.WAIT, "Waiting for wifi", 0);
+                        Repo.prefs(this).edit().putBoolean("now:" + e.id, true).apply();
+                        Jobs.scan(this, false);
+                        Repo.changed();
+                    });
+                });
+                LinearLayout.LayoutParams bp = lp(MATCH, WRAP, 0);
+                bp.topMargin = dp(10);
+                card.addView(b, bp);
+            }
+        }
+        LinearLayout.LayoutParams cp = lp(MATCH, WRAP, 0);
+        cp.bottomMargin = dp(16);
+        l.addView(card, cp);
+    }
+
+    private void method(LinearLayout card, String name, Db.Scan s, List<long[]> ads) {
+        String state = s.state == 0 ? "Not checked yet" : s.note == null ? "" : s.note;
+        TextView t = text(name + ": " + state, 14, R.color.dim, false);
+        t.setPadding(0, dp(8), 0, 0);
+        card.addView(t);
+        if (s.state != Db.DONE) return;
+        for (long[] p : ads) {
+            TextView x = text(Text.clock(p[0]) + " to " + Text.clock(p[1]) + "  ·  " + Math.round((p[1] - p[0]) / 1000.0) + " s", 14, R.color.accent, true);
+            x.setPadding(dp(8), dp(6), 0, dp(2));
+            card.addView(x);
+        }
+    }
+
+    // ---------- skip notice: "Skipped ad · Undo"
+
+    private void skipBar() {
+        long[] k = PlayService.skipped;
+        boolean show = k != null && player != null && PlayService.epOf(player.getCurrentMediaItem()) == k[0]
+                && System.currentTimeMillis() - k[3] < 8000 && !PlayService.heard.contains(k[0] + ":" + k[1]);
+        if (show) skipBar.setText("Skipped ad (" + Math.round((k[2] - k[1]) / 1000.0) + " s)  ·  Undo");
+        skipBar.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void undoSkip() {
+        long[] k = PlayService.skipped;
+        if (k == null || player == null) return;
+        PlayService.heard.add(k[0] + ":" + k[1]);
+        player.seekTo(k[1]);
+        skipBar.setVisibility(View.GONE);
+    }
+
+    // ---------- settings
+
+    private void settingsPage() {
+        int y = content.getChildCount() > 0 ? content.getChildAt(0).getScrollY() : 0;
+        content.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = box(true);
+        l.setPadding(dp(20), dp(4), dp(20), dp(24));
+        sv.addView(l);
+        android.content.SharedPreferences p = Repo.prefs(this);
+
+        section(l, "Downloads");
+        toggle(l, "Download new episodes on wifi", "The latest two episodes of each podcast from the past week, ready for the car. Played downloads are removed after a day.",
+                p.getBoolean("auto_dl", true), on -> {
+                    p.edit().putBoolean("auto_dl", on).apply();
+                    if (on) Repo.io.execute(() -> Jobs.autoDownload(this));
+                });
+
+        section(l, "Skip ads (test)");
+        TextView note = text("Ads are found in downloaded episodes and skipped while you listen. Tap “Skipped ad · Undo” to hear one after all. "
+                + "Each episode page shows what was found.", 14, R.color.dim, false);
+        note.setPadding(0, 0, 0, dp(8));
+        l.addView(note);
+        toggle(l, "Compare two downloads", "Downloads each episode twice more over wifi and skips the parts that differ. Finds ads that change per download, "
+                + "not ones the hosts read themselves.", Ads.two(this), on -> switched("ads_two", Ads.TWO, on));
+        toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone, while it charges on wifi, and skips from “support for this show comes from” "
+                + "until the show is back. Also finds host-read ads, but can miss or cut. Gets a 40 MB English speech model once"
+                + (Ads.haveModel(this) ? " (already on the phone)." : "."), Ads.speech(this), on -> switched("ads_speech", Ads.SPEECH, on));
+
+        section(l, "App");
+        l.addView(text("Podcast Player, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
+        TextView u = button("Check for updates", false, v -> checkUpdate(true));
+        LinearLayout.LayoutParams up = lp(MATCH, WRAP, 0);
+        up.topMargin = dp(12);
+        l.addView(u, up);
+
+        content.addView(sv, MATCH, MATCH);
+        sv.post(() -> sv.scrollTo(0, y));
+    }
+
+    private void switched(String key, int method, boolean on) {
+        Repo.prefs(this).edit().putBoolean(key, on).apply();
+        Repo.io.execute(() -> {
+            if (on) {
+                Db.get(this).wantScans(method);
+                Jobs.scan(this, false);
+            }
+            Repo.changed();
+        });
+    }
+
+    private void section(LinearLayout l, String name) {
+        TextView t = text(name, 13, R.color.accent, true);
+        t.setAllCaps(true);
+        t.setPadding(0, dp(20), 0, dp(8));
+        l.addView(t);
+    }
+
+    private void toggle(LinearLayout l, String name, String sub, boolean on, java.util.function.Consumer<Boolean> change) {
+        LinearLayout r = box(false);
+        r.setPadding(0, dp(8), 0, dp(8));
+        LinearLayout t = box(true);
+        t.addView(text(name, 16, R.color.text, true));
+        TextView d = text(sub, 14, R.color.dim, false);
+        d.setPadding(0, dp(3), dp(12), 0);
+        t.addView(d);
+        r.addView(t, lp(0, WRAP, 1));
+        android.widget.Switch w = new android.widget.Switch(this);
+        w.setChecked(on);
+        w.setContentDescription(name);
+        w.setOnCheckedChangeListener((b, c) -> change.accept(c));
+        r.addView(w);
+        r.setOnClickListener(v -> w.toggle());
+        l.addView(r, MATCH, WRAP);
     }
 
     // ---------- adding and removing podcasts
@@ -715,6 +898,7 @@ public class MainActivity extends Activity {
 
         @Override public void run() {
             mini.progress();
+            skipBar();
             sheet.progress();
             if (!Jobs.progress.isEmpty() && ++n % 8 == 0) reload();
             Repo.main.postDelayed(this, 250);
@@ -961,27 +1145,36 @@ public class MainActivity extends Activity {
 
     // ---------- app updates
 
-    private void checkUpdate() {
+    private static long lastCheck;
+
+    /** Asks GitHub for a newer build; test versions look at test builds, others at releases. */
+    private void checkUpdate(boolean asked) {
+        if (!asked && System.currentTimeMillis() - lastCheck < 3600000L) return;
+        lastCheck = System.currentTimeMillis();
+        if (asked) toast("Checking for updates");
+        String tag = BuildConfig.TEST ? "podcast-test-" : "podcast-";
         Repo.net.execute(() -> {
             try {
-                JSONArray a = new JSONArray(new String(Net.get(TAGS, 4 << 20), StandardCharsets.UTF_8));
-                Pattern p = Pattern.compile("refs/tags/podcast-(\\d+)");
+                JSONArray a = new JSONArray(new String(Net.get(TAGS + tag, 4 << 20), StandardCharsets.UTF_8));
+                Pattern p = Pattern.compile("refs/tags/" + tag + "(\\d+)");
                 int best = 0;
                 for (int i = 0; i < a.length(); i++) {
                     Matcher m = p.matcher(a.getJSONObject(i).getString("ref"));
                     if (m.matches()) best = Math.max(best, Integer.parseInt(m.group(1)));
                 }
                 int n = best;
+                if (n <= BuildConfig.BUILD_NUMBER && asked) Repo.main.post(() -> toast("You have the newest build"));
                 if (n > BuildConfig.BUILD_NUMBER) Repo.main.post(() -> {
-                    if (isFinishing() || isDestroyed() || offered == n) return;
+                    if (isFinishing() || isDestroyed() || offered == n && !asked) return;
                     offered = n;
                     new AlertDialog.Builder(this).setTitle("Update available").setMessage("Build " + n + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".")
                             .setPositiveButton("Download", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/zonnestralen/trailmap/releases/download/podcast-" + n + "/PodcastPlayer.apk"))))
+                                    Uri.parse("https://github.com/zonnestralen/trailmap/releases/download/" + tag + n + "/PodcastPlayer.apk"))))
                             .setNegativeButton("Later", null).show();
                 });
             } catch (Exception e) {
-                // no connection: ask again next start
+                lastCheck = 0; // no connection: ask again next time
+                if (asked) Repo.main.post(() -> toast("Could not check for updates"));
             }
         });
     }
