@@ -14,6 +14,8 @@ import java.io.IOException;
 /** Artwork: fetched once, kept small on disk and in memory. */
 final class Art {
     private static final int SIZE = 640;
+    /** Its own threads, so covers never wait behind feed checks, suggestions or summaries. */
+    private static final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
     private static final LruCache<String, Bitmap> memory = new LruCache<String, Bitmap>(24 << 20) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
@@ -51,7 +53,7 @@ final class Art {
         v.setImageBitmap(hit);
         if (hit != null || url == null || url.isEmpty()) return;
         Context c = v.getContext().getApplicationContext();
-        Repo.net.execute(() -> {
+        pool.execute(() -> {
             try {
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inSampleSize = large ? 1 : 3;
