@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
         column.addView(header, MATCH, dp(60));
 
         tabs = box(false);
-        tabs.setPadding(dp(12), dp(2), dp(12), dp(8));
+        tabs.setPadding(dp(10), dp(2), dp(10), dp(8));
         tabsScroll = new android.widget.HorizontalScrollView(this);
         tabsScroll.setHorizontalScrollBarEnabled(false);
         tabsScroll.addView(tabs, WRAP, WRAP);
@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
         refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
         settings.setVisibility(home() ? View.VISIBLE : View.GONE);
         tabsScroll.setVisibility(home() ? View.VISIBLE : View.GONE);
-        heading.setText(home() ? "Podcasts" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
+        heading.setText(home() ? "Podcast Player" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
         tabs.removeAllViews();
         if (home()) {
             tab("New", "new", p);
@@ -372,7 +372,7 @@ public class MainActivity extends Activity {
         boolean on = id.equals(now);
         TextView t = text(name, 14, on ? R.color.on_accent : R.color.dim, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), 0, dp(16), 0);
+        t.setPadding(dp(13), 0, dp(13), 0);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(on ? col(R.color.accent) : 0, 20), round(0xFFFFFFFF, 20)));
         t.setOnClickListener(v -> tab(id));
         t.setSelected(on);
@@ -526,6 +526,7 @@ public class MainActivity extends Activity {
                 boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
                 String sub = (page.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e) + status(e)
                         + (e.dl == 0 && !page.startsWith("show:") && !e.played ? " · Not downloaded" : "");
+                sub = Text.unbroken(sub, !page.startsWith("show:"));
                 r.fill(e.title, sub, e.art, on ? "Pause" : "Play", e.dur > 0 && e.pos > 0 ? (int) (e.pos * 1000 / e.dur) : 0, e.played);
                 r.play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
                 r.play.setOnClickListener(v -> play(e, page));
@@ -775,15 +776,20 @@ public class MainActivity extends Activity {
         dlp.leftMargin = dp(10);
         b.addView(d, dlp);
         l.addView(b);
-        TextView m = text(e.played ? "Mark as not played" : "Mark as played", 15, R.color.accent, true);
-        m.setPadding(0, dp(16), 0, dp(16));
-        m.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
-        l.addView(m);
-        TextView q = text(ai != null && ai.upNext ? "Remove from Play queue" : "Add to Play queue", 15, R.color.accent, true);
-        q.setPadding(0, 0, 0, dp(16));
+        // second row: played and Play queue, as lighter buttons
+        LinearLayout b2 = box(false);
+        b2.setPadding(0, dp(10), 0, dp(6));
         boolean in = ai != null && ai.upNext;
-        q.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
-        l.addView(q);
+        TextView m = button(e.played ? "Mark as unplayed" : "Mark as played", false,
+                v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
+        b2.addView(m, lp(0, WRAP, 1));
+        TextView q = button(in ? "In Play queue ✓" : "Add to Play queue", false,
+                v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
+        q.setContentDescription(in ? "Remove from Play queue" : "Add to Play queue");
+        LinearLayout.LayoutParams qp = lp(0, WRAP, 1);
+        qp.leftMargin = dp(10);
+        b2.addView(q, qp);
+        l.addView(b2);
         adBlock(l, e, ai);
         summaryBlock(l, e);
         if (ai != null && !ai.marks.isEmpty()) {
@@ -1024,20 +1030,6 @@ public class MainActivity extends Activity {
         sv.addView(l);
         android.content.SharedPreferences p = Repo.prefs(this);
 
-        section(l, "Downloads");
-        toggle(l, "Download new episodes", "Everything from the past 7 days, and at least the latest three of each podcast, ready for the car. "
-                        + "Played downloads are removed after a day, and all downloads after a month.",
-                p.getBoolean("auto_dl", true), on -> {
-                    p.edit().putBoolean("auto_dl", on).apply();
-                    if (on) Repo.io.execute(() -> Jobs.autoDownload(this));
-                });
-        toggle(l, "Also on mobile data", "Off: downloads wait for wifi. Comparing downloads for ads always waits for wifi.",
-                Jobs.mobile(this), on -> {
-                    p.edit().putBoolean("mobile_dl", on).apply();
-                    Jobs.downloadAgain(this);
-                    Repo.changed();
-                });
-
         section(l, "Playing");
         toggle(l, "Play the next episode by itself", "When an episode ends, the next one in the list it came from (or in Play queue) starts.",
                 p.getBoolean("autoplay", true), on -> { p.edit().putBoolean("autoplay", on).apply(); Repo.changed(); });
@@ -1048,6 +1040,20 @@ public class MainActivity extends Activity {
                 p.getBoolean("boost", false), on -> { p.edit().putBoolean("boost", on).apply(); Repo.changed(); });
         toggle(l, "Voice clarity", "Less rumble, clearer speech.",
                 p.getBoolean("clarity", false), on -> { p.edit().putBoolean("clarity", on).apply(); Repo.changed(); });
+
+        section(l, "Downloads");
+        toggle(l, "Download new episodes", "Everything from the past 7 days, and at least the latest three of each podcast, ready for the car. "
+                        + "Played downloads are removed after three days, and all downloads after a month.",
+                p.getBoolean("auto_dl", true), on -> {
+                    p.edit().putBoolean("auto_dl", on).apply();
+                    if (on) Repo.io.execute(() -> Jobs.autoDownload(this));
+                });
+        toggle(l, "Also on mobile data", "Off: downloads wait for wifi. Comparing downloads for ads always waits for wifi.",
+                Jobs.mobile(this), on -> {
+                    p.edit().putBoolean("mobile_dl", on).apply();
+                    Jobs.downloadAgain(this);
+                    Repo.changed();
+                });
 
         if (Build.VERSION.SDK_INT >= 31) {
             section(l, "Look");
@@ -1472,6 +1478,15 @@ public class MainActivity extends Activity {
             show.setSingleLine();
             show.setPadding(0, dp(4), 0, 0);
             t.addView(show);
+            // tap the title for the episode page: show notes, chapters, bookmarks, summary
+            t.setOnClickListener(v -> {
+                MediaItem i = player == null ? null : player.getCurrentMediaItem();
+                if (i == null || PlayService.epOf(i) == 0) return;
+                String[] p = i.mediaId.split(":", 3);
+                close();
+                go("ep:" + p[1] + ":" + p[2]);
+            });
+            t.setContentDescription("Episode details");
             view.addView(t, MATCH, WRAP);
 
             seek.setMax(10000);
