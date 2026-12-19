@@ -239,12 +239,39 @@ final class Ads {
             }
             List<long[]> parts = AdWords.find(all);
             db.ads(e.id, SPEECH, parts);
+            StringBuilder head = new StringBuilder();
+            for (AdWords.Word x : all) if (x.start < AdWords.OPENING_WITHIN_MS) head.append(x.start).append(' ').append(x.end).append(' ').append(x.w).append('\n');
+            db.opening(e.id, e.show, head.toString());
+            openings(db, e.show);
             db.scan(e.id, SPEECH, Db.DONE, parts.isEmpty() ? "No sponsor phrases heard" : describe(parts), 0);
             Repo.prefs(c).edit().remove("now:" + e.id).apply();
             return true;
         } catch (Throwable x) {
             db.scan(e.id, SPEECH, Db.FAILED, "Failed: " + x.getMessage(), 0);
             return true;
+        }
+    }
+
+    static final int OPENING = 4;
+
+    /** Learns where the show itself starts from the podcast's latest transcripts, and marks what comes before as an opening ad. */
+    static void openings(Db db, long show) {
+        List<Object[]> l = db.openings(show, 6);
+        List<List<AdWords.Word>> eps = new ArrayList<>();
+        for (Object[] o : l) {
+            List<AdWords.Word> w = new ArrayList<>();
+            for (String line : ((String) o[1]).split("\n")) {
+                String[] p = line.split(" ", 3);
+                if (p.length == 3) w.add(new AdWords.Word(p[2], Long.parseLong(p[0]), Long.parseLong(p[1])));
+            }
+            eps.add(w);
+        }
+        long[] at = AdWords.openings(eps);
+        for (int i = 0; i < l.size(); i++) {
+            long[] ad = AdWords.openingAd(at[i]);
+            List<long[]> parts = new ArrayList<>();
+            if (ad != null) parts.add(ad);
+            db.ads((Long) l.get(i)[0], OPENING, parts);
         }
     }
 

@@ -31,11 +31,19 @@ public class Jobs extends JobService {
                     .setPeriodic(3 * 3600000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
     }
 
+    static boolean mobile(Context c) { return Repo.prefs(c).getBoolean("mobile_dl", false); }
+
+    /** After the mobile data setting changes: wait for the right kind of network. */
+    static void downloadAgain(Context c) {
+        c.getSystemService(JobScheduler.class).cancel(DOWNLOAD);
+        download(c);
+    }
+
     static void download(Context c) {
         JobScheduler s = c.getSystemService(JobScheduler.class);
         if (s.getPendingJob(DOWNLOAD) == null)
             s.schedule(new JobInfo.Builder(DOWNLOAD, new ComponentName(c, Jobs.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true)
+                    .setRequiredNetworkType(mobile(c) ? JobInfo.NETWORK_TYPE_ANY : JobInfo.NETWORK_TYPE_UNMETERED).setPersisted(true)
                     .setBackoffCriteria(30000, JobInfo.BACKOFF_POLICY_LINEAR).build());
     }
 
