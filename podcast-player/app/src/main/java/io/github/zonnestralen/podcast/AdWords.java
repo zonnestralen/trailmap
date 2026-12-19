@@ -17,50 +17,39 @@ final class AdWords {
         Word(String w, long start, long end) { this.w = w.toLowerCase(Locale.ROOT); this.start = start; this.end = end; }
     }
 
-    /** Phrases that open an ad read. */
+    /** Phrases that open an ad read. "support for ... comes from" is also matched loosely, as the recognizer garbles the middle. */
     static final String[] STARTS = {
-            "support for this show comes from", "support for the show comes from", "support for pivot comes from",
-            "support for this podcast comes from", "support for this episode comes from", "support comes from",
             "this episode is brought to you by", "this show is brought to you by", "this podcast is brought to you by",
-            "brought to you by", "sponsored by", "this episode is sponsored", "this show is sponsored",
-            "a word from our sponsor", "message from our sponsor", "after the break", "we'll be right back", "stay with us"};
-    /** Words typical of ads; their density keeps an ad going. */
+            "brought to you by", "this episode is sponsored by", "this show is sponsored by", "a word from our sponsor"};
+    /** Words typical of ads; near the end of a guessed ad they make it longer. */
     static final String[] AD = {
             "code", "promo", "dot com", "slash", "offer", "free trial", "percent off", "terms apply", "visit", "sign up",
-            "subscription", "subscribe", "discount", "limited time", "download", "app", "customers", "business", "today",
-            "save", "deal", "shipping", "plans", "start your", "learn more", "head to", "go to", "try it", "for free"};
+            "discount", "limited time", "free shipping", "learn more", "head to", "go to", "for free", "today"};
     /** Phrases that end an ad: the show is back. */
-    static final String[] ENDS = {"we're back", "welcome back", "back to the show", "back with", "and we're back", "let's get back"};
+    static final String[] ENDS = {"we're back", "welcome back", "back to the show", "and we're back", "let's get back"};
 
-    static final long MAX_MS = 150000, MIN_MS = 15000, WINDOW_MS = 20000;
+    /** Measured on Pivot: ads are 20 to 60 s, often several in a row. */
+    static final long AD_MS = 30000, LONGEST_AD_MS = 90000, LONGEST_BREAK_MS = 240000, STEP_MS = 15000;
 
     /** Ad parts as {startMs, endMs} pairs. */
     static List<long[]> find(List<Word> words) {
         List<long[]> out = new ArrayList<>();
         int n = words.size();
         for (int i = 0; i < n; i++) {
-            int len = startsAt(words, i);
-            if (len == 0) continue;
-            long start = words.get(i).start;
-            // "after the break" and "stay with us" come before the ad: start at the end of the phrase
-            if (phraseIs(words, i, "after the break") || phraseIs(words, i, "stay with us") || phraseIs(words, i, "we'll be right back"))
-                start = words.get(i + len - 1).end;
-            long end = start + MIN_MS;
-            int j = i + len;
-            while (j < n && words.get(j).start < start + MAX_MS) {
-                if (endsAt(words, j)) { end = words.get(j).start; break; }
-                // keep going while the next window still sounds like an ad
-                long w0 = words.get(j).start;
-                int hits = 0, k = j;
-                while (k < n && words.get(k).start < w0 + WINDOW_MS) { hits += adAt(words, k); k++; }
-                if (hits == 0 && w0 > start + MIN_MS) { end = w0; break; }
-                end = Math.max(end, words.get(Math.min(k, n) - 1).end);
-                j = k;
+            if (startsAt(words, i) == 0) continue;
+            long start = words.get(i).start, adStart = start, end = start + AD_MS;
+            int j = i + 1;
+            for (; j < n && words.get(j).start < end && words.get(j).start < start + LONGEST_BREAK_MS; j++) {
+                Word w = words.get(j);
+                if (w.start > adStart + 5000 && startsAt(words, j) > 0) { adStart = w.start; end = Math.max(end, adStart + AD_MS); continue; }
+                if (w.start > adStart + 5000 && endsAt(words, j)) { end = w.start; break; }
+                // an ad still going: offers and web addresses just before the guessed end
+                if (w.start > end - STEP_MS / 2 && adAt(words, j) > 0 && end - adStart < LONGEST_AD_MS) end = Math.min(end + STEP_MS, adStart + LONGEST_AD_MS);
             }
-            end = Math.min(end, start + MAX_MS);
+            end = Math.min(end, start + LONGEST_BREAK_MS);
             if (!out.isEmpty() && start <= out.get(out.size() - 1)[1] + 3000) out.get(out.size() - 1)[1] = Math.max(end, out.get(out.size() - 1)[1]);
             else out.add(new long[]{start, end});
-            while (i + 1 < n && words.get(i + 1).start < end) i++;
+            i = Math.max(i, j - 1);
         }
         return out;
     }
@@ -77,7 +66,13 @@ final class AdWords {
         return 0;
     }
 
-    static int startsAt(List<Word> w, int i) { return match(w, i, STARTS); }
+    static int startsAt(List<Word> w, int i) {
+        // "support for the show comes from", "support for pivot comes from", "support for they shall comes from"...
+        if (w.get(i).w.equals("support") && i + 1 < w.size() && w.get(i + 1).w.equals("for"))
+            for (int k = i + 2; k < Math.min(w.size() - 1, i + 7); k++)
+                if (w.get(k).w.equals("comes") && w.get(k + 1).w.equals("from")) return k + 2 - i;
+        return match(w, i, STARTS);
+    }
     static boolean endsAt(List<Word> w, int i) { return match(w, i, ENDS) > 0; }
     static int adAt(List<Word> w, int i) { return match(w, i, AD) > 0 ? 1 : 0; }
 
