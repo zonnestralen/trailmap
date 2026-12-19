@@ -88,7 +88,7 @@ public class PlayService extends MediaLibraryService {
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setSeekBackIncrementMs(15000).setSeekForwardIncrementMs(30000)
                 .build();
-        // Chris picks episodes himself: stop after each one; Next goes on
+        // Episodes are picked by hand: stop after each one; Next goes on
         player.setPauseAtEndOfMediaItems(true);
         player.addListener(events);
 
