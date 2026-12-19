@@ -162,12 +162,12 @@ final class Repo {
     /** Standard podcasts, each added once (also to an app that was installed before it joined the list). */
     static final String[] DEFAULTS = {FIRST, ATLANTIC,
             // ChrisE's Castbox library, found by name in Apple's directory ("find:name|maker")
+            // (The Atlantic Out Loud is not in Apple's directory any more; its narrated articles continue in Atlantic Audio Articles)
             "find:The Daily|New York Times",
             "find:Zomergasten|VPRO",
             "find:Het Uur|NRC",
             "find:The Opinions|New York Times",
             "find:Radio Atlantic|Atlantic",
-            "find:The Atlantic Out Loud|Atlantic",
             "find:Modern Love|New York Times",
             "find:The Ezra Klein Show|New York Times",
             "find:Club Random|Bill Maher",
