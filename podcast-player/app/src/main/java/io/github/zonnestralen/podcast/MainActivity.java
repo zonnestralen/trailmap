@@ -1229,7 +1229,7 @@ public class MainActivity extends Activity {
 
     /** Asks GitHub for a newer build; test versions look at test builds, others at releases. */
     private void checkUpdate(boolean asked) {
-        if (!asked && (BuildConfig.DEBUG || System.currentTimeMillis() - lastCheck < 3600000L)) return; // debug: the emulator test
+        if (!asked && (BuildConfig.DEBUG || System.currentTimeMillis() - lastCheck < 10 * 60000L)) return; // debug: the emulator test
         lastCheck = System.currentTimeMillis();
         if (asked) toast("Checking for updates");
         String tag = BuildConfig.TEST ? "podcast-test-" : "podcast-";

@@ -38,7 +38,7 @@ final class Db extends SQLiteOpenHelper {
     private final File audio;
 
     private Db(Context c) {
-        super(c, "podcasts.db", null, 4);
+        super(c, "podcasts.db", null, 5);
         setWriteAheadLoggingEnabled(true);
         audio = new File(c.getFilesDir(), "audio");
         audio.mkdirs();
@@ -50,7 +50,7 @@ final class Db extends SQLiteOpenHelper {
                 + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
                 + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
         d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
-        onUpgrade(d, 1, 4);
+        onUpgrade(d, 1, 5);
     }
 
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
@@ -68,6 +68,12 @@ final class Db extends SQLiteOpenHelper {
             d.execSQL("UPDATE ep SET auto=0 WHERE dl=0 AND played=0");
         }
         if (a < 4) d.execSQL("CREATE TABLE upnext(ep INTEGER PRIMARY KEY, added INTEGER)");
+        // hidden: swiped away; no longer in New, Up next, Continue or Listened, and its download goes
+        if (a < 5) d.execSQL("ALTER TABLE ep ADD COLUMN hidden INTEGER DEFAULT 0");
+    }
+
+    void hide(long ep, boolean yes) {
+        getWritableDatabase().execSQL("UPDATE ep SET hidden=" + (yes ? 1 : 0) + " WHERE id=" + ep);
     }
 
     // ---------- Up next: episodes picked by hand, played one after another
@@ -171,7 +177,7 @@ final class Db extends SQLiteOpenHelper {
         int n = 0;
         for (Show s : shows()) {
             List<Long> want = new ArrayList<>();
-            try (Cursor c = d.rawQuery("SELECT id,pub,auto,dl,played FROM ep WHERE show=" + s.id + " ORDER BY pub DESC LIMIT 200", null)) {
+            try (Cursor c = d.rawQuery("SELECT id,pub,auto,dl,played+hidden FROM ep WHERE show=" + s.id + " ORDER BY pub DESC LIMIT 200", null)) {
                 int k = 0;
                 while (c.moveToNext()) {
                     if (k++ >= 3 && c.getLong(1) <= week || c.getLong(1) > 0 && c.getLong(1) < month) break;
@@ -288,11 +294,11 @@ final class Db extends SQLiteOpenHelper {
 
     /** "cont", "new" or "show:ID": the lists on the phone and in the car. */
     List<Ep> list(String list, int limit) {
-        if (list.equals("next")) return query("e.id IN (SELECT ep FROM upnext)", "(SELECT added FROM upnext WHERE ep=e.id)", Math.min(limit, 100));
-        if (list.equals("done")) return query("e.played=1", "e.last DESC", Math.min(limit, 100));
-        if (list.equals("cont")) return query("e.pos>0 AND e.played=0", "e.last DESC", Math.min(limit, 50));
+        if (list.equals("next")) return query("e.hidden=0 AND e.id IN (SELECT ep FROM upnext)", "(SELECT added FROM upnext WHERE ep=e.id)", Math.min(limit, 100));
+        if (list.equals("done")) return query("e.hidden=0 AND e.played=1", "e.last DESC", Math.min(limit, 100));
+        if (list.equals("cont")) return query("e.hidden=0 AND e.pos>0 AND e.played=0", "e.last DESC", Math.min(limit, 50));
         if (list.equals("new"))
-            return query("e.fresh=1 AND e.played=0 AND e.pos=0 AND e.pub>" + (System.currentTimeMillis() - 60L * 86400000), "e.pub DESC", Math.min(limit, 100));
+            return query("e.hidden=0 AND e.fresh=1 AND e.played=0 AND e.pos=0 AND e.pub>" + (System.currentTimeMillis() - 60L * 86400000), "e.pub DESC", Math.min(limit, 100));
         if (list.startsWith("show:")) return query("e.show=" + Long.parseLong(list.substring(5)), "e.pub DESC, e.id", limit);
         return new ArrayList<>();
     }
@@ -345,6 +351,8 @@ final class Db extends SQLiteOpenHelper {
     void clean() {
         // played downloads stay three days (the Listened tab)
         for (Ep e : query("e.dl=2 AND e.played=1 AND e.last<" + (System.currentTimeMillis() - 3 * 86400000L), "e.id", 1000)) dl(e.id, 0);
+        // swiped away
+        for (Ep e : query("e.dl>0 AND e.hidden=1", "e.id", 1000)) dl(e.id, 0);
         // and anything published more than a month ago
         for (Ep e : query("e.dl>0 AND e.pub>0 AND e.pub<" + (System.currentTimeMillis() - 30 * 86400000L), "e.id", 1000)) dl(e.id, 0);
     }

@@ -126,10 +126,19 @@ final class AdWords {
                 if (best >= 0 && t >= best) continue;
                 if (!addressSoon(w, t, 40000)) best = t;
             }
+            // the shared words can come a little after the line's start: "you're listening to <title> by <writer>, published on…"
+            if (best > 0) for (int i = 0; i < w.size(); i++) {
+                long t = w.get(i).start;
+                if (t >= best) break;
+                if (t >= best - 20000 && match(w, i, INTROS) > 0) { best = t; break; }
+            }
             out[x] = best;
         }
         return out;
     }
+
+    /** Usual first words of a show; used to find the start of its opening line. */
+    static final String[] INTROS = {"you're listening to", "welcome to", "hi everyone", "hey everyone", "hello and welcome"};
 
     private static boolean inside(List<long[]> ads, long t) {
         for (long[] a : ads) if (t >= a[0] && t < a[1]) return true;
@@ -148,8 +157,7 @@ final class AdWords {
 
     /** The opening ad of an episode, if the show starts late enough for there to be one. */
     static long[] openingAd(long opening) {
-        // the line starts a moment before the first shared words
-        return opening >= 8000 && opening <= OPENING_WITHIN_MS ? new long[]{0, Math.max(0, opening - 2000)} : null;
+        return opening >= 8000 && opening <= OPENING_WITHIN_MS ? new long[]{0, Math.max(0, opening - 500)} : null;
     }
 
     /** Reads Vosk's result JSON objects ("result": [{"word","start","end"}]) without a JSON library. */
