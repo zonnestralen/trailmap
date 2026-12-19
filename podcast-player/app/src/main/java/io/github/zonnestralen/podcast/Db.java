@@ -38,7 +38,7 @@ final class Db extends SQLiteOpenHelper {
     private final File audio;
 
     private Db(Context c) {
-        super(c, "podcasts.db", null, 1);
+        super(c, "podcasts.db", null, 2);
         setWriteAheadLoggingEnabled(true);
         audio = new File(c.getFilesDir(), "audio");
         audio.mkdirs();
@@ -50,9 +50,100 @@ final class Db extends SQLiteOpenHelper {
                 + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
                 + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
         d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
+        onUpgrade(d, 1, 2);
     }
 
-    @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
+    @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
+        if (a < 2) {
+            // auto: 1 once the automatic download has dealt with this episode, so a deleted download doesn't come back
+            d.execSQL("ALTER TABLE ep ADD COLUMN auto INTEGER DEFAULT 0");
+            // ad checks per episode and method (2 = two copies, 3 = speech): state, a short note, and progress for speech
+            d.execSQL("CREATE TABLE scan(ep INTEGER, method INTEGER, state INTEGER, note TEXT, done INTEGER DEFAULT 0, PRIMARY KEY(ep, method))");
+            d.execSQL("CREATE TABLE ad(ep INTEGER, method INTEGER, start INTEGER, stop INTEGER)");
+        }
+    }
+
+    // ---------- ad checks
+
+    static final int WAIT = 1, BUSY = 2, DONE = 3, FAILED = 4;
+
+    static final class Scan {
+        long ep;
+        int method, state;
+        String note;
+        long done;
+    }
+
+    Scan scan(long ep, int method) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT state,note,done FROM scan WHERE ep=" + ep + " AND method=" + method, null)) {
+            Scan s = new Scan();
+            s.ep = ep; s.method = method;
+            if (c.moveToNext()) { s.state = c.getInt(0); s.note = c.getString(1); s.done = c.getLong(2); }
+            return s;
+        }
+    }
+
+    void scan(long ep, int method, int state, String note, long done) {
+        ContentValues v = new ContentValues();
+        v.put("ep", ep); v.put("method", method); v.put("state", state); v.put("note", note); v.put("done", done);
+        getWritableDatabase().insertWithOnConflict("scan", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Downloaded episodes whose check by this method is waiting, newest first. */
+    List<Ep> toScan(int method) {
+        return query("e.dl=2 AND e.id IN (SELECT ep FROM scan WHERE method=" + method + " AND state IN (1,2))", "e.pub DESC", 50);
+    }
+
+    /** Asks for an ad check of every downloaded, unplayed episode that hasn't had one by this method. */
+    void wantScans(int method) {
+        getWritableDatabase().execSQL("INSERT OR IGNORE INTO scan(ep,method,state,note) SELECT id," + method + ",1,'Waiting' FROM ep WHERE dl=2 AND played=0");
+    }
+
+    void ads(long ep, int method, List<long[]> parts) {
+        SQLiteDatabase d = getWritableDatabase();
+        d.delete("ad", "ep=" + ep + " AND method=" + method, null);
+        for (long[] p : parts) {
+            ContentValues v = new ContentValues();
+            v.put("ep", ep); v.put("method", method); v.put("start", p[0]); v.put("stop", p[1]);
+            d.insert("ad", null, v);
+        }
+    }
+
+    /** Ad parts of an episode by the given methods, joined where they overlap, in time order. */
+    List<long[]> ads(long ep, boolean two, boolean speech) {
+        List<long[]> l = new ArrayList<>();
+        if (!two && !speech) return l;
+        String m = two && speech ? "" : " AND method=" + (two ? 2 : 3);
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT start,stop FROM ad WHERE ep=" + ep + m + " ORDER BY start", null)) {
+            while (c.moveToNext()) {
+                long s = c.getLong(0), e = c.getLong(1);
+                if (!l.isEmpty() && s <= l.get(l.size() - 1)[1]) l.get(l.size() - 1)[1] = Math.max(e, l.get(l.size() - 1)[1]);
+                else l.add(new long[]{s, e});
+            }
+        }
+        return l;
+    }
+
+    /** New episodes to download by themselves: the latest two per podcast, from the past week, not started. */
+    int autoDownload() {
+        SQLiteDatabase d = getWritableDatabase();
+        long week = System.currentTimeMillis() - 7 * 86400000L;
+        int n = 0;
+        for (Show s : shows()) {
+            int k = 0;
+            for (Ep e : query("e.show=" + s.id, "e.pub DESC", 2)) {
+                if (k++ >= 2) break;
+                try (Cursor c = d.rawQuery("SELECT auto FROM ep WHERE id=" + e.id, null)) {
+                    if (c.moveToNext() && c.getInt(0) == 1) continue;
+                }
+                ContentValues v = new ContentValues();
+                v.put("auto", 1);
+                if (e.dl == 0 && !e.played && e.pos == 0 && e.pub > week) { v.put("dl", 1); n++; }
+                d.update("ep", v, "id=" + e.id, null);
+            }
+        }
+        return n;
+    }
 
     File file(long ep) { return new File(audio, ep + ".audio"); }
     File part(long ep) { return new File(audio, ep + ".part"); }
@@ -126,6 +217,8 @@ final class Db extends SQLiteOpenHelper {
     void remove(long show) {
         for (Ep e : query("e.show=" + show + " AND e.dl>0", "e.id", 10000)) { file(e.id).delete(); part(e.id).delete(); }
         SQLiteDatabase d = getWritableDatabase();
+        d.execSQL("DELETE FROM scan WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
+        d.execSQL("DELETE FROM ad WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.delete("ep", "show=" + show, null);
         d.delete("show", "id=" + show, null);
     }
@@ -193,7 +286,11 @@ final class Db extends SQLiteOpenHelper {
         ContentValues v = new ContentValues();
         v.put("dl", state);
         getWritableDatabase().update("ep", v, "id=" + id, null);
-        if (state == 0) { file(id).delete(); part(id).delete(); }
+        if (state == 0) {
+            file(id).delete(); part(id).delete();
+            getWritableDatabase().delete("scan", "ep=" + id, null);
+            getWritableDatabase().delete("ad", "ep=" + id, null);
+        }
     }
 
     /** Downloads of episodes finished more than a day ago are cleaned up. */
