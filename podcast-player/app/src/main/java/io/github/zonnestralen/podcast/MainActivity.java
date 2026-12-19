@@ -350,7 +350,7 @@ public class MainActivity extends Activity {
         tabs.removeAllViews();
         if (home()) {
             tab("New", "new", p);
-            tab("Up next", "next", p);
+            tab("Play queue", "next", p);
             tab("Continue", "cont", p);
             tab("Podcasts", "shows", p);
             tab("Listened", "done", p);
@@ -432,7 +432,7 @@ public class MainActivity extends Activity {
             empty.setVisibility(l.isEmpty() ? View.VISIBLE : View.GONE);
             empty.setText(loading ? "Loading…" : !problem.isEmpty() ? problem
                     : page.equals("cont") ? "Episodes you have started appear here"
-                    : page.equals("next") ? "Tap “Add to Up next” on an episode, and they play one after another"
+                    : page.equals("next") ? "Swipe an episode in New to the right, or tap “Add to Play queue” on its page"
                     : page.equals("done") ? "Episodes you have finished appear here for three days"
                     : page.equals("new") ? "You're all caught up" : "");
             if (page.equals("shows") && top.getChildCount() == 0) {
@@ -485,7 +485,7 @@ public class MainActivity extends Activity {
                 Db.Show s = (Db.Show) o;
                 r.fill(s.title, s.author, s.image, null, 0, false);
                 r.view.setOnClickListener(v -> go("show:" + s.id));
-                r.view.onSwipe = () -> unsubscribe(s);
+                r.view.onSwipe = dir -> unsubscribe(s);
             } else {
                 Db.Ep e = (Db.Ep) o;
                 boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
@@ -495,7 +495,8 @@ public class MainActivity extends Activity {
                 r.play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
                 r.play.setOnClickListener(v -> play(e, page));
                 r.view.setOnClickListener(v -> go("ep:" + e.id + ":" + page));
-                r.view.onSwipe = page.startsWith("show:") ? null : () -> swipedAway(e);
+                // in New: left removes, right adds to the Play queue; elsewhere both remove
+                r.view.onSwipe = page.startsWith("show:") ? null : dir -> { if (dir > 0 && page.equals("new")) queued(e); else swipedAway(e); };
             }
             return r.view;
         }
@@ -503,7 +504,8 @@ public class MainActivity extends Activity {
 
     /** A list row that can be swiped sideways to remove it. */
     private final class Swipe extends LinearLayout {
-        Runnable onSwipe;
+        /** Called with -1 for a swipe to the left, 1 for one to the right. */
+        java.util.function.IntConsumer onSwipe;
         private float x0, y0;
         private boolean sliding;
 
@@ -543,11 +545,12 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_CANCEL:
                     sliding = false;
                     if (Math.abs(dx) > getWidth() / 3f && e.getActionMasked() == MotionEvent.ACTION_UP) {
-                        Runnable r = onSwipe;
-                        animate().translationX(Math.signum(dx) * getWidth()).alpha(0).setDuration(150).withEndAction(() -> {
+                        java.util.function.IntConsumer r = onSwipe;
+                        int dir = dx < 0 ? -1 : 1;
+                        animate().translationX(dir * getWidth()).alpha(0).setDuration(150).withEndAction(() -> {
                             setTranslationX(0);
                             setAlpha(1);
-                            r.run();
+                            r.accept(dir);
                         }).start();
                     } else {
                         animate().translationX(0).alpha(1).setDuration(150).start();
@@ -559,7 +562,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Swiped away from New, Up next, Continue or Listened: hidden there for good (with Undo), and its download goes. */
+    /** Swiped away from New, Play queue, Continue or Listened: hidden there for good (with Undo), and its download goes. */
     private void swipedAway(Db.Ep e) {
         Db db = Db.get(this);
         Repo.io.execute(() -> {
@@ -574,12 +577,22 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void queued(Db.Ep e) {
+        Db db = Db.get(this);
+        Repo.io.execute(() -> {
+            boolean was = db.inUpNext(e.id);
+            db.upNext(e.id, true);
+            Repo.changed();
+            Repo.main.post(() -> undo("Added to Play queue", was ? null : () -> Repo.io.execute(() -> { db.upNext(e.id, false); Repo.changed(); })));
+        });
+    }
+
     private Runnable undoAction;
     private final Runnable undoHide = () -> { undoAction = null; if (undoBar != null) undoBar.setVisibility(View.GONE); };
 
     private void undo(String what, Runnable action) {
         undoAction = action;
-        undoBar.setText(what + "  ·  Undo");
+        undoBar.setText(action == null ? what : what + "  ·  Undo");
         undoBar.setVisibility(View.VISIBLE);
         Repo.main.removeCallbacks(undoHide);
         Repo.main.postDelayed(undoHide, 6000);
@@ -690,7 +703,7 @@ public class MainActivity extends Activity {
         m.setPadding(0, dp(16), 0, dp(16));
         m.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
         l.addView(m);
-        TextView q = text(ai != null && ai.upNext ? "Remove from Up next" : "Add to Up next", 15, R.color.accent, true);
+        TextView q = text(ai != null && ai.upNext ? "Remove from Play queue" : "Add to Play queue", 15, R.color.accent, true);
         q.setPadding(0, 0, 0, dp(16));
         boolean in = ai != null && ai.upNext;
         q.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
@@ -820,7 +833,7 @@ public class MainActivity extends Activity {
                 });
 
         section(l, "Playing");
-        toggle(l, "Play the next episode by itself", "When an episode ends, the next one in the list it came from (or in Up next) starts.",
+        toggle(l, "Play the next episode by itself", "When an episode ends, the next one in the list it came from (or in Play queue) starts.",
                 p.getBoolean("autoplay", true), on -> { p.edit().putBoolean("autoplay", on).apply(); Repo.changed(); });
 
         section(l, "Skip ads (test)");

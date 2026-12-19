@@ -68,7 +68,7 @@ final class Db extends SQLiteOpenHelper {
             d.execSQL("UPDATE ep SET auto=0 WHERE dl=0 AND played=0");
         }
         if (a < 4) d.execSQL("CREATE TABLE upnext(ep INTEGER PRIMARY KEY, added INTEGER)");
-        // hidden: swiped away; no longer in New, Up next, Continue or Listened, and its download goes
+        // hidden: swiped away; no longer in New, Play queue, Continue or Listened, and its download goes
         if (a < 5) d.execSQL("ALTER TABLE ep ADD COLUMN hidden INTEGER DEFAULT 0");
     }
 
@@ -76,7 +76,7 @@ final class Db extends SQLiteOpenHelper {
         getWritableDatabase().execSQL("UPDATE ep SET hidden=" + (yes ? 1 : 0) + " WHERE id=" + ep);
     }
 
-    // ---------- Up next: episodes picked by hand, played one after another
+    // ---------- Play queue: episodes picked by hand, played one after another
 
     void upNext(long ep, boolean in) {
         if (in) getWritableDatabase().execSQL("INSERT OR IGNORE INTO upnext(ep, added) VALUES(" + ep + "," + System.currentTimeMillis() + ")");

@@ -16,6 +16,7 @@ on:
       - '.github/workflows/charge.yml'
       - 'podcast-player/**'
       - '.github/workflows/podcast.yml'
+      - '.github/workflows/podcast-adlab.yml'
   workflow_dispatch:
 
 permissions:

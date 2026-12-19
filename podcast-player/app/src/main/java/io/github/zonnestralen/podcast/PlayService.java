@@ -299,7 +299,7 @@ public class PlayService extends MediaLibraryService {
         List<MediaItem> l = new ArrayList<>();
         if (parent.equals(ROOT)) {
             // Android Auto shows these as tabs, and has room for about four
-            l.add(folder("next", "Up next", null, icon("ic_list_next"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
+            l.add(folder("next", "Play queue", null, icon("ic_list_next"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
             l.add(folder("cont", "Continue", null, icon("ic_list_continue"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
             l.add(folder("new", "New", null, icon("ic_list_new"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
             l.add(folder("shows", "Podcasts", null, icon("ic_list_shows"), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS));
