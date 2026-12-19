@@ -739,10 +739,10 @@ public class MainActivity extends Activity {
         } else {
             if (a.two) method(card, "Comparing downloads", a.twoScan, a.twoAds);
             if (a.speech) method(card, "Listening for sponsors", a.speechScan, a.speechAds);
-            boolean busy = a.two && a.twoScan.state != 0 && a.twoScan.state < Db.DONE
-                    || a.speech && a.speechScan.state != 0 && a.speechScan.state < Db.DONE;
+            // "Check now" while nothing is running: also when a check waits for wifi or the charger
+            boolean busy = a.two && a.twoScan.state == Db.BUSY || a.speech && a.speechScan.state == Db.BUSY;
             if (!busy) {
-                TextView b = button("Find ads now", false, v -> {
+                TextView b = button("Check now", false, v -> {
                     Db db = Db.get(this);
                     boolean two = a.two, speech = a.speech;
                     Repo.io.execute(() -> {
@@ -825,12 +825,12 @@ public class MainActivity extends Activity {
 
         section(l, "Skip ads (test)");
         TextView note = text("Ads are found in downloaded episodes and skipped while you listen. Tap “Skipped ad · Undo” to hear one after all. "
-                + "Each episode page shows what was found.", 14, R.color.dim, false);
+                + "Each episode page shows what was found, with a Check now button.", 14, R.color.dim, false);
         note.setPadding(0, 0, 0, dp(8));
         l.addView(note);
         toggle(l, "Compare two downloads", "Downloads each episode twice more over wifi and skips the parts that differ. Finds ads that change per download, "
                 + "not ones the hosts read themselves.", Ads.two(this), on -> switched("ads_two", Ads.TWO, on));
-        toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone, while it charges on wifi, and skips from “support for this show comes from” "
+        toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone while the phone charges on wifi (or right away with Check now), and skips from “support for this show comes from” "
                 + "until the show is back. Also finds host-read ads, but can miss or cut. Gets a 40 MB English speech model once"
                 + (Ads.haveModel(this) ? " (already on the phone)." : "."), Ads.speech(this), on -> switched("ads_speech", Ads.SPEECH, on));
 

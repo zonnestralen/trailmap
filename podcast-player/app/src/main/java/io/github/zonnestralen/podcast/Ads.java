@@ -39,7 +39,7 @@ final class Ads {
     static void downloaded(Context c, long ep) {
         Db db = Db.get(c);
         if (two(c)) db.scan(ep, TWO, Db.WAIT, "Waiting", 0);
-        if (speech(c)) db.scan(ep, SPEECH, Db.WAIT, "Waiting for charging", 0);
+        if (speech(c)) db.scan(ep, SPEECH, Db.WAIT, "Waiting for the phone to charge", 0);
     }
 
     interface Clock { boolean stop(); }
