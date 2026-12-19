@@ -221,8 +221,10 @@ public class SmokeTest {
         }
         assertTrue(db.scan(id, Ads.SPEECH).note, db.scan(id, Ads.SPEECH).state != Db.FAILED);
 
-        // Search
+        // Search, from the Podcasts tab
         d.pressBack();
+        Thread.sleep(800);
+        find(By.text("Podcasts").clickable(true)).click();
         Thread.sleep(800);
         find(By.desc("Add podcast")).click();
         UiObject2 q = find(By.clazz("android.widget.EditText"));

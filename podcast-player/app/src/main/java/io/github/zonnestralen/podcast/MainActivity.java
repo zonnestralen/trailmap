@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
     private FrameLayout root, content;
     private LinearLayout column, header, tabs;
     private TextView heading;
-    private ImageButton back, refresh, add, settings;
+    private ImageButton back, refresh, settings;
     private TextView skipBar;
     private Mini mini;
     private Sheet sheet;
@@ -165,12 +165,10 @@ public class MainActivity extends Activity {
         heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setPadding(dp(8), 0, dp(8), 0);
         refresh = icon(R.drawable.ic_refresh, "Check for new episodes", 48, 12, v -> refresh(true));
-        add = icon(R.drawable.ic_add, "Add podcast", 48, 10, v -> go("add"));
         settings = icon(R.drawable.ic_settings, "Settings", 48, 12, v -> go("settings"));
         header.addView(back);
         header.addView(heading, lp(0, WRAP, 1));
         header.addView(refresh);
-        header.addView(add);
         header.addView(settings);
         column.addView(header, MATCH, dp(60));
 
@@ -329,7 +327,6 @@ public class MainActivity extends Activity {
         String p = stack.peek();
         back.setVisibility(home() ? View.GONE : View.VISIBLE);
         refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
-        add.setVisibility(home() ? View.VISIBLE : View.GONE);
         settings.setVisibility(home() ? View.VISIBLE : View.GONE);
         tabs.setVisibility(home() ? View.VISIBLE : View.GONE);
         heading.setText(home() ? "Podcasts" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
@@ -416,7 +413,23 @@ public class MainActivity extends Activity {
             empty.setVisibility(l.isEmpty() ? View.VISIBLE : View.GONE);
             empty.setText(loading ? "Loading…" : !problem.isEmpty() ? problem
                     : page.equals("cont") ? "Episodes you have started appear here"
-                    : page.equals("new") ? "You're all caught up" : "Tap + to add a podcast");
+                    : page.equals("new") ? "You're all caught up" : "");
+            if (page.equals("shows") && top.getChildCount() == 0) {
+                top.setPadding(dp(20), dp(4), dp(12), dp(4));
+                ImageView plus = new ImageView(MainActivity.this);
+                plus.setImageResource(R.drawable.ic_add);
+                plus.setImageTintList(ColorStateList.valueOf(col(R.color.on_accent)));
+                plus.setPadding(dp(16), dp(16), dp(16), dp(16));
+                plus.setBackground(round(col(R.color.accent), 12));
+                top.addView(plus, lp(dp(60), dp(60), 0));
+                TextView t = text("Add podcast", 16, R.color.accent, true);
+                t.setPadding(dp(14), 0, 0, 0);
+                top.addView(t, lp(0, WRAP, 1));
+                top.setContentDescription("Add podcast");
+                top.setMinimumHeight(dp(80));
+                top.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 0)));
+                top.setOnClickListener(v -> go("add"));
+            }
             if (s != null && top.getChildCount() == 0) {
                 top.setPadding(dp(20), dp(4), dp(20), dp(16));
                 ImageView c = cover(12);
@@ -480,7 +493,7 @@ public class MainActivity extends Activity {
             t.setPadding(dp(14), 0, dp(6), 0);
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
-            sub.setMaxLines(1);
+            sub.setMaxLines(2); // podcast, date, length and download status, in full
             sub.setEllipsize(TextUtils.TruncateAt.END);
             sub.setPadding(0, dp(3), 0, 0);
             t.addView(title);
@@ -521,7 +534,7 @@ public class MainActivity extends Activity {
         if (e.dl == 2) return " · Downloaded";
         if (e.dl != 1) return "";
         Integer n = Jobs.progress.get(e.id);
-        return n == null ? " · Waiting for wifi" : " · Downloading " + n + "%";
+        return n == null ? " · Waiting to download" : " · Downloading " + n + "%";
     }
 
     // ---------- one episode
@@ -553,7 +566,7 @@ public class MainActivity extends Activity {
         LinearLayout b = box(false);
         b.addView(button(on ? "Pause" : e.pos > 0 ? "Continue" : "Play", true, v -> play(e, list)), lp(0, WRAP, 1));
         Integer pc = Jobs.progress.get(e.id);
-        TextView d = button(e.dl == 2 ? "Delete download" : e.dl == 1 ? (pc == null ? "Waiting for wifi" : pc + "% · Cancel") : "Download", false, v -> {
+        TextView d = button(e.dl == 2 ? "Delete download" : e.dl == 1 ? (pc == null ? "Waiting · Cancel" : pc + "% · Cancel") : "Download", false, v -> {
             Db db = Db.get(this);
             Repo.io.execute(() -> {
                 db.dl(e.id, e.dl == 0 ? 1 : 0);
@@ -679,10 +692,17 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences p = Repo.prefs(this);
 
         section(l, "Downloads");
-        toggle(l, "Download new episodes on wifi", "The latest two episodes of each podcast from the past week, ready for the car. Played downloads are removed after a day.",
+        toggle(l, "Download new episodes", "Everything from the past 7 days, and at least the latest three of each podcast, ready for the car. "
+                        + "Played downloads are removed after a day, and all downloads after a month.",
                 p.getBoolean("auto_dl", true), on -> {
                     p.edit().putBoolean("auto_dl", on).apply();
                     if (on) Repo.io.execute(() -> Jobs.autoDownload(this));
+                });
+        toggle(l, "Also on mobile data", "Off: downloads wait for wifi. Comparing downloads for ads always waits for wifi.",
+                Jobs.mobile(this), on -> {
+                    p.edit().putBoolean("mobile_dl", on).apply();
+                    Jobs.downloadAgain(this);
+                    Repo.changed();
                 });
 
         section(l, "Skip ads (test)");
