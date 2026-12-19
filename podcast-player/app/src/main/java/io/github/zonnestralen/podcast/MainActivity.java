@@ -391,7 +391,13 @@ public class MainActivity extends Activity {
                 String[] x = p.split(":", 3);
                 Db.Ep e = db.ep(Long.parseLong(x[1]));
                 AdInfo ai = e == null ? null : adInfo(db, e);
-                Repo.main.post(() -> { if (mine == version) if (e == null) onBackPressed(); else episodePage(e, x[2], ai); });
+                Repo.main.post(() -> {
+                    if (mine != version) return;
+                    if (e == null) { onBackPressed(); return; }
+                    String sig = pageSig(e, ai);
+                    if (sig.equals(shownSig) && content.getChildCount() > 0) epButtons(e, x[2]); // only the play state or download progress moved
+                    else { shownSig = sig; episodePage(e, x[2], ai); }
+                });
             } else if (p.equals("shows")) {
                 List<Object> l = new ArrayList<>(db.shows());
                 List<Suggest.Item> sg = Suggest.get(this);
@@ -771,6 +777,33 @@ public class MainActivity extends Activity {
 
     // ---------- one episode
 
+    private String shownSig = ""; // what the episode page on screen shows, to rebuild it only when that changes
+    private TextView epPlay, epDl;
+
+    /** Everything the episode page shows, except the play state and download progress (those change in place). */
+    private String pageSig(Db.Ep e, AdInfo a) {
+        StringBuilder b = new StringBuilder().append(e.id).append('|').append(e.dl).append('|').append(e.played).append('|').append(e.title)
+                .append('|').append(e.desc == null ? 0 : e.desc.hashCode()).append('|').append(e.art).append('|').append(Claude.key(this).isEmpty())
+                .append('|').append(summarizing.contains(e.id));
+        if (a != null) {
+            b.append('|').append(a.upNext).append('|').append(a.two).append(a.speech).append('|').append(a.chapters).append('|').append(a.summary == null ? 0 : a.summary.hashCode())
+                    .append('|').append(a.heard);
+            for (long[] m : a.marks) b.append(',').append(m[0]);
+            for (Db.Scan sc : new Db.Scan[]{a.twoScan, a.speechScan}) if (sc != null) b.append('|').append(sc.state).append(sc.note);
+            for (List<long[]> ads : java.util.Arrays.asList(a.twoAds, a.speechAds)) for (long[] x : ads) b.append(';').append(x[0]).append('-').append(x[1]);
+        }
+        return b.toString();
+    }
+
+    /** Play and download buttons, updated without rebuilding the page. */
+    private void epButtons(Db.Ep e, String list) {
+        if (epPlay == null || epDl == null) return;
+        boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
+        epPlay.setText(on ? "Pause" : e.pos > 0 ? "Continue" : "Play");
+        Integer pc = Jobs.progress.get(e.id);
+        epDl.setText(e.dl == 2 ? "Delete download" : e.dl == 1 ? (pc == null ? "Waiting · Cancel" : pc + "% · Cancel") : "Download");
+    }
+
     private void episodePage(Db.Ep e, String list, AdInfo ai) {
         int y = content.getChildCount() > 0 ? content.getChildAt(0).getScrollY() : 0;
         content.removeAllViews();
@@ -796,7 +829,8 @@ public class MainActivity extends Activity {
         l.addView(h);
         boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
         LinearLayout b = box(false);
-        b.addView(button(on ? "Pause" : e.pos > 0 ? "Continue" : "Play", true, v -> play(e, list)), lp(0, WRAP, 1));
+        epPlay = button(on ? "Pause" : e.pos > 0 ? "Continue" : "Play", true, v -> play(e, list));
+        b.addView(epPlay, lp(0, WRAP, 1));
         Integer pc = Jobs.progress.get(e.id);
         TextView d = button(e.dl == 2 ? "Delete download" : e.dl == 1 ? (pc == null ? "Waiting · Cancel" : pc + "% · Cancel") : "Download", false, v -> {
             Db db = Db.get(this);
@@ -806,6 +840,7 @@ public class MainActivity extends Activity {
                 Repo.changed();
             });
         });
+        epDl = d;
         LinearLayout.LayoutParams dlp = lp(0, WRAP, 1);
         dlp.leftMargin = dp(10);
         b.addView(d, dlp);
@@ -825,7 +860,7 @@ public class MainActivity extends Activity {
         b2.addView(q, qp);
         l.addView(b2);
         adBlock(l, e, ai);
-        summaryBlock(l, e);
+        summaryBlock(l, e, ai);
         if (ai != null && !ai.marks.isEmpty()) {
             section(l, "Bookmarks");
             for (long[] m2 : ai.marks) {
@@ -843,22 +878,13 @@ public class MainActivity extends Activity {
         if (ai != null && ai.chapters != null && !ai.chapters.isEmpty()) {
             LinearLayout ch = box(true);
             l.addView(ch);
-            Repo.net.execute(() -> {
+            org.json.JSONArray known = chapterCache.get(ai.chapters);
+            if (known != null) chapters(ch, known, e, list); // fetched before: no waiting, no jump
+            else Repo.net.execute(() -> {
                 try {
                     org.json.JSONArray a = new org.json.JSONObject(new String(Net.get(ai.chapters, 2 << 20), StandardCharsets.UTF_8)).getJSONArray("chapters");
-                    Repo.main.post(() -> {
-                        if (a.length() == 0) return;
-                        section(ch, "Chapters");
-                        for (int i = 0; i < a.length(); i++) {
-                            org.json.JSONObject o = a.optJSONObject(i);
-                            if (o == null || o.optBoolean("toc", true) == false) continue;
-                            long at = Math.round(o.optDouble("startTime", 0) * 1000);
-                            TextView cht = text(Text.clock(at) + "   " + o.optString("title"), 15, R.color.text, false);
-                            cht.setPadding(0, dp(8), 0, dp(8));
-                            cht.setOnClickListener(v -> playAt(e, list, at));
-                            ch.addView(cht);
-                        }
-                    });
+                    chapterCache.put(ai.chapters, a);
+                    Repo.main.post(() -> chapters(ch, a, e, list));
                 } catch (Exception ignored) {
                     // no chapters after all
                 }
@@ -873,6 +899,22 @@ public class MainActivity extends Activity {
         content.addView(s, MATCH, MATCH);
         s.post(() -> s.scrollTo(0, y));
     }
+
+    private void chapters(LinearLayout ch, org.json.JSONArray a, Db.Ep e, String list) {
+        if (a.length() == 0) return;
+        section(ch, "Chapters");
+        for (int i = 0; i < a.length(); i++) {
+            org.json.JSONObject o = a.optJSONObject(i);
+            if (o == null || !o.optBoolean("toc", true)) continue;
+            long at = Math.round(o.optDouble("startTime", 0) * 1000);
+            TextView t = text(Text.clock(at) + "   " + o.optString("title"), 15, R.color.text, false);
+            t.setPadding(0, dp(8), 0, dp(8));
+            t.setOnClickListener(v -> playAt(e, list, at));
+            ch.addView(t);
+        }
+    }
+
+    private static final java.util.Map<String, org.json.JSONArray> chapterCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final Pattern TIME = Pattern.compile("\\b(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})\\b");
     private static final Pattern WEB = Pattern.compile("(?i)\\b(?:https?://|www\\.)[^\\s<>\"]+[^\\s<>\".,;:!?)]");
@@ -914,16 +956,16 @@ public class MainActivity extends Activity {
 
     private static final java.util.Set<Long> summarizing = new HashSet<>();
 
-    private void summaryBlock(LinearLayout l, Db.Ep e) {
-        if (Claude.key(this).isEmpty()) return;
+    private void summaryBlock(LinearLayout l, Db.Ep e, AdInfo ai) {
+        if (Claude.key(this).isEmpty() || ai == null) return;
         section(l, "Summary");
-        String have = Claude.saved(this, e.id);
+        String have = ai.summary;
         if (have != null) {
             TextView t = text(have, 15, R.color.text, false);
             t.setLineSpacing(0, 1.25f);
             t.setTextIsSelectable(true);
             l.addView(t);
-            if (!have.endsWith("transcript (ads taken out).") && Claude.heard(Db.get(this), e.id)) {
+            if (!have.endsWith("transcript (ads taken out).") && ai.heard) {
                 TextView again = text("Summarize again from the transcript", 15, R.color.accent, true);
                 again.setPadding(0, dp(12), 0, dp(4));
                 again.setOnClickListener(v -> { if (!summarizing.contains(e.id)) summarize(e); });
@@ -934,7 +976,7 @@ public class MainActivity extends Activity {
         boolean busy = summarizing.contains(e.id);
         TextView b = button(busy ? "Summarizing…" : "Summarize with Claude", false, v -> { if (!summarizing.contains(e.id)) summarize(e); });
         l.addView(b, lp(MATCH, WRAP, 0));
-        TextView n = text(Claude.heard(Db.get(this), e.id) ? "From the transcript the phone made, without the ads."
+        TextView n = text(ai.heard ? "From the transcript the phone made, without the ads."
                 : "From the show notes. With “Listen for sponsor phrases” on, downloaded episodes get summaries of what is actually said.", 13, R.color.dim, false);
         n.setPadding(0, dp(6), 0, 0);
         l.addView(n);
@@ -964,7 +1006,8 @@ public class MainActivity extends Activity {
     private static final class AdInfo {
         boolean two, speech, upNext;
         List<long[]> marks;
-        String chapters;
+        String chapters, summary;
+        boolean heard;
         Db.Scan twoScan, speechScan;
         List<long[]> twoAds, speechAds;
     }
@@ -974,6 +1017,8 @@ public class MainActivity extends Activity {
         a.upNext = db.inUpNext(e.id);
         a.marks = db.bookmarks(e.id);
         a.chapters = db.chapters(e.id);
+        a.summary = Claude.saved(this, e.id);
+        a.heard = Claude.heard(db, e.id);
         a.two = Ads.two(this);
         a.speech = Ads.speech(this);
         a.twoScan = db.scan(e.id, Ads.TWO);
