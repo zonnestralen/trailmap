@@ -148,7 +148,8 @@ final class AdWords {
 
     /** The opening ad of an episode, if the show starts late enough for there to be one. */
     static long[] openingAd(long opening) {
-        return opening >= 8000 && opening <= OPENING_WITHIN_MS ? new long[]{0, Math.max(0, opening - 2000)} // the line starts a moment before the first shared words : null;
+        // the line starts a moment before the first shared words
+        return opening >= 8000 && opening <= OPENING_WITHIN_MS ? new long[]{0, Math.max(0, opening - 2000)} : null;
     }
 
     /** Reads Vosk's result JSON objects ("result": [{"word","start","end"}]) without a JSON library. */
