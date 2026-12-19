@@ -233,5 +233,20 @@ public class SmokeTest {
         find(By.desc("Add"));
         Thread.sleep(3000);
         shot("5-search");
+
+        // Suggested podcasts in the Podcasts tab (charts only: the test has no Claude key). Logged, not required: Apple's charts may be down.
+        d.pressBack();
+        Thread.sleep(800);
+        long t0 = System.currentTimeMillis();
+        List<Suggest.Item> sg = Suggest.get(c);
+        while (sg.isEmpty() && System.currentTimeMillis() - t0 < 60000) { Thread.sleep(2000); sg = Suggest.get(c); }
+        Log.i("Smoke", "suggested: " + sg.size() + (sg.isEmpty() ? "" : ", first " + sg.get(0).title + " | " + sg.get(0).reason));
+        if (!sg.isEmpty()) {
+            find(By.text("Podcasts").clickable(true)).click();
+            Thread.sleep(2500);
+            find(By.clazz("android.widget.ListView")).scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)suggested"))));
+            Thread.sleep(1500);
+            shot("8-suggested");
+        }
     }
 }
