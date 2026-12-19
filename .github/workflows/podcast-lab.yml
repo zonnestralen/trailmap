@@ -1,0 +1,10 @@
+name: Podcast lab
+on: { push: { branches: [claude/podcast-lab] } }
+permissions: { contents: read }
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 podcast-lab/lab.py
