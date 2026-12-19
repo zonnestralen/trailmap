@@ -1,0 +1,190 @@
+package io.github.zonnestralen.podcast;
+
+import static org.junit.Assert.*;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.BitmapFactory;
+import android.media.browse.MediaBrowser;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
+import android.os.Bundle;
+import android.util.Log;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.io.InputStream;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/** Walks through the app on an emulator with the real Pivot feed, and browses it the way Android Auto does. */
+@RunWith(AndroidJUnit4.class)
+public class SmokeTest {
+    private final Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    private final UiDevice d = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+    private MediaBrowser browser;
+    private MediaController car;
+
+    private void shot(String n) { d.waitForIdle(2000); d.takeScreenshot(new File(c.getExternalFilesDir(null), n + ".png")); }
+
+    private static void main(Runnable r) { InstrumentationRegistry.getInstrumentation().runOnMainSync(r); }
+
+    private static void until(String what, int seconds, Callable<Boolean> ok) throws Exception {
+        for (int i = 0; i < seconds * 4; i++) { if (ok.call()) return; Thread.sleep(250); }
+        fail("Timed out: " + what);
+    }
+
+    private UiObject2 find(androidx.test.uiautomator.BySelector s) {
+        UiObject2 o = d.wait(Until.findObject(s), 20000);
+        assertNotNull("Not on screen: " + s, o);
+        return o;
+    }
+
+    private List<MediaBrowser.MediaItem> browse(String id) throws Exception {
+        CountDownLatch l = new CountDownLatch(1);
+        Object[] r = new Object[1];
+        main(() -> browser.subscribe(id, new MediaBrowser.SubscriptionCallback() {
+            @Override public void onChildrenLoaded(String p, List<MediaBrowser.MediaItem> k) { r[0] = k; l.countDown(); }
+            @Override public void onError(String p) { l.countDown(); }
+        }));
+        assertTrue("No answer for " + id, l.await(20, TimeUnit.SECONDS));
+        assertNotNull("Error for " + id, r[0]);
+        @SuppressWarnings("unchecked") List<MediaBrowser.MediaItem> k = (List<MediaBrowser.MediaItem>) r[0];
+        for (MediaBrowser.MediaItem i : k) Log.i("Smoke", id + " > " + i.getMediaId() + " | " + i.getDescription().getTitle() + " | " + i.getDescription().getSubtitle());
+        main(() -> browser.unsubscribe(id));
+        return k;
+    }
+
+    private long now() {
+        PlaybackState s = car.getPlaybackState();
+        if (s == null) return -1;
+        long p = s.getPosition();
+        return s.getState() == PlaybackState.STATE_PLAYING ? p + android.os.SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime() : p;
+    }
+
+    private boolean playing() { PlaybackState s = car.getPlaybackState(); return s != null && s.getState() == PlaybackState.STATE_PLAYING; }
+
+    @Test public void everything() throws Exception {
+        // Phone: first start shows Pivot by itself
+        c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Db db = Db.get(c);
+        until("Pivot loaded", 90, () -> !db.shows().isEmpty());
+        Db.Show pivot = db.shows().get(0);
+        assertTrue(pivot.title, pivot.title.contains("Pivot"));
+        assertEquals(3, db.list("new", 100).size());
+        find(By.desc("Play"));
+        Thread.sleep(4000);
+        shot("1-new");
+
+        // Phone: play and open the player
+        find(By.desc("Play")).click();
+        find(By.desc("Open player"));
+
+        // Car: the same path Android Auto uses
+        CountDownLatch on = new CountDownLatch(1);
+        main(() -> {
+            browser = new MediaBrowser(c, new ComponentName(c, PlayService.class), new MediaBrowser.ConnectionCallback() {
+                @Override public void onConnected() { on.countDown(); }
+            }, null);
+            browser.connect();
+        });
+        assertTrue(on.await(20, TimeUnit.SECONDS));
+        main(() -> car = new MediaController(c, browser.getSessionToken()));
+        until("playing", 60, this::playing);
+        long a = now();
+        Thread.sleep(6000);
+        assertTrue("moves on", now() > a + 4000);
+        find(By.desc("Open player")).click();
+        Thread.sleep(2500);
+        shot("2-player");
+
+        List<MediaBrowser.MediaItem> tabs = browse(browser.getRoot());
+        assertEquals(3, tabs.size());
+        List<MediaBrowser.MediaItem> shows = browse("shows");
+        assertTrue(shows.get(0).isBrowsable());
+        List<MediaBrowser.MediaItem> eps = browse(shows.get(0).getMediaId());
+        assertTrue(eps.size() > 20);
+        assertTrue(eps.get(5).isPlayable());
+        assertTrue("length in the car list", String.valueOf(eps.get(5).getDescription().getSubtitle()).matches(".* (h|min).*"));
+        try (InputStream in = c.getContentResolver().openInputStream(eps.get(5).getDescription().getIconUri())) {
+            assertTrue(BitmapFactory.decodeStream(in).getWidth() >= 300);
+        }
+
+        // Car: buttons
+        PlaybackState s = car.getPlaybackState();
+        Log.i("Smoke", "custom actions " + s.getCustomActions());
+        assertEquals(2, s.getCustomActions().size());
+        assertTrue("next", (s.getActions() & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
+        long p = now();
+        main(() -> car.getTransportControls().sendCustomAction(s.getCustomActions().get(1), null));
+        until("forward 30", 15, () -> now() > p + 28000);
+
+        // Car: pick another episode, jump in it, go to the next one and return: it resumes
+        String pick = eps.get(5).getMediaId();
+        main(() -> car.getTransportControls().playFromMediaId(pick, null));
+        until("picked episode", 40, () -> playing() && eps.get(5).getDescription().getTitle().toString().contentEquals(String.valueOf(car.getMetadata().getDescription().getTitle())));
+        main(() -> car.getTransportControls().seekTo(300000));
+        until("seek", 40, () -> playing() && now() > 301000);
+        main(() -> car.getTransportControls().pause());
+        until("pause", 10, () -> !playing());
+        until("position saved", 10, () -> db.ep(PlayService.epOf(pick)).pos > 300000);
+        assertEquals(2, db.list("cont", 10).size());
+        main(() -> car.getTransportControls().play());
+        until("play", 20, this::playing);
+        main(() -> car.getTransportControls().skipToNext());
+        until("next episode", 40, () -> playing() && now() < 200000
+                && eps.get(6).getDescription().getTitle().toString().contentEquals(String.valueOf(car.getMetadata().getDescription().getTitle())));
+        main(() -> car.getTransportControls().playFromMediaId(pick, null));
+        until("resumes at 5:00", 40, () -> playing() && now() > 300000 && now() < 330000);
+
+        // Car: voice, "play pivot"
+        main(() -> car.getTransportControls().playFromSearch("pivot", new Bundle()));
+        until("voice", 40, () -> playing() && PlayService.epOf(Repo.prefs(c).getString("current", "")) != PlayService.epOf(pick));
+        main(() -> car.getTransportControls().pause());
+        Thread.sleep(1500);
+
+        // Phone: the other screens
+        find(By.desc("Close player")).click();
+        Thread.sleep(800);
+        find(By.text("Continue")).click();
+        Thread.sleep(2000);
+        shot("3-continue");
+        find(By.text("Podcasts").clickable(true)).click();
+        Thread.sleep(1000);
+        find(By.textContains("Pivot")).click();
+        Thread.sleep(2500);
+        shot("4-podcast");
+
+        // Download the shortest of some episodes
+        Db.Ep small = null;
+        for (Db.Ep e : db.list("show:" + pivot.id, 60)) if (e.dur > 0 && (small == null || e.dur < small.dur)) small = e;
+        long id = small.id;
+        db.dl(id, 1);
+        Jobs.download(c);
+        until("download", 150, () -> db.ep(id).dl == 2);
+        assertTrue(db.file(id).length() > 1000000);
+
+        // Search
+        d.pressBack();
+        Thread.sleep(800);
+        find(By.desc("Add podcast")).click();
+        UiObject2 q = find(By.clazz("android.widget.EditText"));
+        q.setText("hard fork");
+        d.pressEnter();
+        find(By.desc("Add"));
+        Thread.sleep(3000);
+        shot("5-search");
+    }
+}

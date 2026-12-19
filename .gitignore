@@ -6,3 +6,8 @@ vista/.gradle/
 vista/build/
 vista/app/build/
 vista/Vista.apk
+podcast-player/.gradle/
+podcast-player/build/
+podcast-player/app/build/
+podcast-player/*.apk
+podcast-player/results/

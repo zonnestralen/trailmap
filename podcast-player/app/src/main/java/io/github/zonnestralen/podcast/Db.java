@@ -1,0 +1,203 @@
+package io.github.zonnestralen.podcast;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Podcasts, episodes and listening positions. */
+final class Db extends SQLiteOpenHelper {
+    static final class Show {
+        long id;
+        String url, title, author, image;
+    }
+
+    static final class Ep {
+        long id, show, pub, dur, pos;
+        String title, url, image, desc, showTitle;
+        boolean played;
+        int dl; // 0 no, 1 waiting or busy, 2 on the phone
+        /** Episode artwork, else the podcast's. */
+        String art;
+
+        long left() { return dur > 0 ? Math.max(0, dur - pos) : 0; }
+    }
+
+    private static Db db;
+
+    static synchronized Db get(Context c) {
+        if (db == null) db = new Db(c.getApplicationContext());
+        return db;
+    }
+
+    private final File audio;
+
+    private Db(Context c) {
+        super(c, "podcasts.db", null, 1);
+        setWriteAheadLoggingEnabled(true);
+        audio = new File(c.getFilesDir(), "audio");
+        audio.mkdirs();
+    }
+
+    @Override public void onCreate(SQLiteDatabase d) {
+        d.execSQL("CREATE TABLE show(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE, title TEXT, author TEXT, image TEXT, etag TEXT, modified TEXT)");
+        d.execSQL("CREATE TABLE ep(id INTEGER PRIMARY KEY AUTOINCREMENT, show INTEGER, guid TEXT, title TEXT, url TEXT, image TEXT, descr TEXT,"
+                + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
+                + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
+        d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
+    }
+
+    @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
+
+    File file(long ep) { return new File(audio, ep + ".audio"); }
+    File part(long ep) { return new File(audio, ep + ".part"); }
+
+    // ---------- podcasts
+
+    List<Show> shows() {
+        List<Show> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,url,title,author,image FROM show ORDER BY title COLLATE NOCASE", null)) {
+            while (c.moveToNext()) l.add(show(c));
+        }
+        return l;
+    }
+
+    Show show(long id) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,url,title,author,image FROM show WHERE id=" + id, null)) {
+            return c.moveToNext() ? show(c) : null;
+        }
+    }
+
+    private Show show(Cursor c) {
+        Show s = new Show();
+        s.id = c.getLong(0); s.url = c.getString(1); s.title = c.getString(2); s.author = c.getString(3); s.image = c.getString(4);
+        return s;
+    }
+
+    String[] validators(long show) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT etag,modified FROM show WHERE id=" + show, null)) {
+            return c.moveToNext() ? new String[]{c.getString(0), c.getString(1)} : new String[2];
+        }
+    }
+
+    /** Adds or updates a podcast with its episodes. Returns its id. */
+    long store(String url, Feed f, String etag, String modified) {
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransactionNonExclusive();
+        try {
+            ContentValues v = new ContentValues();
+            v.put("title", f.title); v.put("author", f.author); v.put("image", f.image);
+            v.put("etag", etag); v.put("modified", modified);
+            long id;
+            try (Cursor c = d.rawQuery("SELECT id FROM show WHERE url=?", new String[]{url})) {
+                id = c.moveToNext() ? c.getLong(0) : 0;
+            }
+            boolean first = id == 0;
+            if (first) {
+                v.put("url", url);
+                id = d.insertOrThrow("show", null, v);
+            } else {
+                d.update("show", v, "id=" + id, null);
+            }
+            int n = 0;
+            for (Feed.Item i : f.items) {
+                ContentValues e = new ContentValues();
+                e.put("title", i.title); e.put("url", i.url); e.put("image", i.image); e.put("descr", i.desc); e.put("pub", i.pub);
+                if (d.update("ep", e, "show=? AND guid=?", new String[]{"" + id, i.guid}) == 0) {
+                    e.put("show", id); e.put("guid", i.guid); e.put("dur", i.durMs);
+                    // a new subscription puts its 3 latest episodes in New, not the whole archive
+                    e.put("fresh", !first || n < 3 ? 1 : 0);
+                    d.insertWithOnConflict("ep", null, e, SQLiteDatabase.CONFLICT_IGNORE);
+                }
+                n++;
+            }
+            d.setTransactionSuccessful();
+            return id;
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    void remove(long show) {
+        for (Ep e : query("e.show=" + show + " AND e.dl>0", "e.id", 10000)) { file(e.id).delete(); part(e.id).delete(); }
+        SQLiteDatabase d = getWritableDatabase();
+        d.delete("ep", "show=" + show, null);
+        d.delete("show", "id=" + show, null);
+    }
+
+    // ---------- episodes
+
+    private List<Ep> query(String where, String order, int limit) {
+        List<Ep> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT e.id,e.show,e.title,e.url,e.image,e.descr,e.pub,e.dur,e.pos,e.played,e.dl,s.title,s.image"
+                + " FROM ep e JOIN show s ON s.id=e.show WHERE " + where + " ORDER BY " + order + " LIMIT " + limit, null)) {
+            while (c.moveToNext()) {
+                Ep e = new Ep();
+                e.id = c.getLong(0); e.show = c.getLong(1); e.title = c.getString(2); e.url = c.getString(3); e.image = c.getString(4);
+                e.desc = c.getString(5); e.pub = c.getLong(6); e.dur = c.getLong(7); e.pos = c.getLong(8); e.played = c.getInt(9) == 1;
+                e.dl = c.getInt(10); e.showTitle = c.getString(11);
+                e.art = e.image != null && !e.image.isEmpty() ? e.image : c.getString(12);
+                l.add(e);
+            }
+        }
+        return l;
+    }
+
+    /** "cont", "new" or "show:ID": the lists on the phone and in the car. */
+    List<Ep> list(String list, int limit) {
+        if (list.equals("cont")) return query("e.pos>0 AND e.played=0", "e.last DESC", Math.min(limit, 50));
+        if (list.equals("new"))
+            return query("e.fresh=1 AND e.played=0 AND e.pos=0 AND e.pub>" + (System.currentTimeMillis() - 60L * 86400000), "e.pub DESC", Math.min(limit, 100));
+        if (list.startsWith("show:")) return query("e.show=" + Long.parseLong(list.substring(5)), "e.pub DESC, e.id", limit);
+        return new ArrayList<>();
+    }
+
+    Ep ep(long id) {
+        List<Ep> l = query("e.id=" + id, "e.id", 1);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    List<Ep> waiting() { return query("e.dl=1", "e.id", 100); }
+
+    List<Ep> search(String q) {
+        List<Ep> l = new ArrayList<>();
+        String k = q.trim().toLowerCase();
+        if (k.isEmpty()) return l;
+        for (Show s : shows()) {
+            String t = s.title.toLowerCase();
+            if (k.contains(t) || t.contains(k)) return list("show:" + s.id, 50);
+        }
+        for (Ep e : query("1", "e.pub DESC", 2000)) if (e.title.toLowerCase().contains(k) && l.size() < 30) l.add(e);
+        return l;
+    }
+
+    void position(long id, long pos, long dur) {
+        ContentValues v = new ContentValues();
+        v.put("pos", pos); v.put("last", System.currentTimeMillis()); v.put("played", 0);
+        if (dur > 0) v.put("dur", dur);
+        getWritableDatabase().update("ep", v, "id=" + id, null);
+    }
+
+    void played(long id, boolean yes) {
+        ContentValues v = new ContentValues();
+        v.put("played", yes ? 1 : 0); v.put("pos", 0); v.put("last", System.currentTimeMillis());
+        getWritableDatabase().update("ep", v, "id=" + id, null);
+    }
+
+    void dl(long id, int state) {
+        ContentValues v = new ContentValues();
+        v.put("dl", state);
+        getWritableDatabase().update("ep", v, "id=" + id, null);
+        if (state == 0) { file(id).delete(); part(id).delete(); }
+    }
+
+    /** Downloads of episodes finished more than a day ago are cleaned up. */
+    void clean() {
+        for (Ep e : query("e.dl=2 AND e.played=1 AND e.last<" + (System.currentTimeMillis() - 86400000L), "e.id", 1000)) dl(e.id, 0);
+    }
+}

@@ -1,0 +1,988 @@
+package io.github.zonnestralen.podcast;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Outline;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.WindowInsets;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONArray;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** The phone screens: Continue / New / Podcasts, one podcast, one episode, adding, and the full player. */
+public class MainActivity extends Activity {
+    private static final String TAGS = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/podcast-";
+    private static int offered; // the pop-up appears once per build
+
+    private final Deque<String> stack = new ArrayDeque<>(); // "cont", "new", "shows", "show:ID", "ep:ID:LIST", "add"
+    private FrameLayout root, content;
+    private LinearLayout column, header, tabs;
+    private TextView heading;
+    private ImageButton back, refresh, add;
+    private Mini mini;
+    private Sheet sheet;
+    private ListenableFuture<MediaController> connecting;
+    private MediaController player;
+    private int barTop, barBottom;
+    private boolean visible, loading;
+    private String problem = "";
+
+    // ---------- small view helpers
+
+    int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    int col(int id) { return getColor(id); }
+
+    TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(col(color));
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
+    ImageButton icon(int res, String label, int size, int pad, View.OnClickListener click) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(res);
+        b.setContentDescription(label);
+        b.setImageTintList(ColorStateList.valueOf(col(R.color.text)));
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), null, round(0xFFFFFFFF, 100)));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    GradientDrawable round(int color, int r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
+    ImageView cover(int r) {
+        ImageView v = new ImageView(this);
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.setBackgroundColor(col(R.color.line));
+        v.setClipToOutline(true);
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View w, Outline o) { o.setRoundRect(0, 0, w.getWidth(), w.getHeight(), dp(r)); }
+        });
+        return v;
+    }
+
+    TextView button(String s, boolean main, View.OnClickListener click) {
+        TextView b = text(s, 15, main ? R.color.on_accent : R.color.accent, true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(18), 0, dp(18), 0);
+        b.setMinHeight(dp(48));
+        GradientDrawable g = round(main ? col(R.color.accent) : 0, 24);
+        if (!main) g.setStroke(dp(1), col(R.color.line));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), g, round(0xFFFFFFFF, 24)));
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    LinearLayout box(boolean vertical) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (!vertical) l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+
+    static LinearLayout.LayoutParams lp(int w, int h, float weight) { return new LinearLayout.LayoutParams(w, h, weight); }
+    static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+
+    // ---------- life cycle
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(col(R.color.bg));
+        column = box(true);
+        root.addView(column, MATCH, MATCH);
+
+        header = box(false);
+        header.setPadding(dp(8), dp(6), dp(8), 0);
+        back = icon(R.drawable.ic_back, "Back", 48, 12, v -> onBackPressed());
+        heading = text("", 24, R.color.text, true);
+        heading.setSingleLine();
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setPadding(dp(8), 0, dp(8), 0);
+        refresh = icon(R.drawable.ic_refresh, "Check for new episodes", 48, 12, v -> refresh(true));
+        add = icon(R.drawable.ic_add, "Add podcast", 48, 10, v -> go("add"));
+        header.addView(back);
+        header.addView(heading, lp(0, WRAP, 1));
+        header.addView(refresh);
+        header.addView(add);
+        column.addView(header, MATCH, dp(60));
+
+        tabs = box(false);
+        tabs.setPadding(dp(12), dp(2), dp(12), dp(8));
+        column.addView(tabs, MATCH, WRAP);
+        content = new FrameLayout(this);
+        column.addView(content, lp(MATCH, 0, 1));
+        mini = new Mini();
+        column.addView(mini.view, MATCH, WRAP);
+        sheet = new Sheet();
+        root.addView(sheet.view, MATCH, MATCH);
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((v, in) -> { insets(in); return in; });
+
+        if (b != null && b.getStringArray("stack") != null) for (String s : b.getStringArray("stack")) stack.addLast(s);
+        if (stack.isEmpty()) stack.push("new");
+        show();
+        handle(getIntent(), b != null);
+        Jobs.schedule(this);
+        checkUpdate();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void insets(WindowInsets in) {
+        int left, right, bottom;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            barTop = i.top; barBottom = i.bottom; left = i.left; right = i.right;
+            bottom = Math.max(i.bottom, in.getInsets(WindowInsets.Type.ime()).bottom);
+        } else {
+            barTop = in.getSystemWindowInsetTop(); bottom = barBottom = in.getSystemWindowInsetBottom();
+            left = in.getSystemWindowInsetLeft(); right = in.getSystemWindowInsetRight();
+        }
+        column.setPadding(left, barTop, right, bottom);
+        sheet.view.setPadding(left, barTop, right, barBottom);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putStringArray("stack", stack.toArray(new String[0]));
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        handle(i, false);
+    }
+
+    private void handle(Intent i, boolean again) {
+        if (again || i == null) return;
+        if (i.getBooleanExtra("player", false)) sheet.open(false);
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            String t = i.getStringExtra(Intent.EXTRA_TEXT);
+            if (Repo.urlIn(t) != null) subscribe(t);
+            else toast("No podcast link in what you shared");
+        }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+        Repo.listeners.add(reload);
+        connecting = new MediaController.Builder(this, new SessionToken(this, new ComponentName(this, PlayService.class))).buildAsync();
+        ListenableFuture<MediaController> mine = connecting;
+        mine.addListener(() -> {
+            if (mine != connecting || mine.isCancelled()) return;
+            try {
+                player = mine.get();
+                player.addListener(events);
+            } catch (Exception e) {
+                toast("The player could not start");
+            }
+            playerChanged();
+        }, Repo.main::post);
+        reload();
+        refresh(false);
+        Repo.main.post(tick);
+    }
+
+    @Override protected void onStop() {
+        visible = false;
+        Repo.listeners.remove(reload);
+        Repo.main.removeCallbacks(tick);
+        if (player != null) player.removeListener(events);
+        player = null;
+        MediaController.releaseFuture(connecting);
+        connecting = null;
+        super.onStop();
+    }
+
+    @Override public void onBackPressed() {
+        if (sheet.open) { sheet.close(); return; }
+        if (stack.size() > 1) { stack.pop(); show(); return; }
+        super.onBackPressed();
+    }
+
+    private void refresh(boolean asked) {
+        if (loading || !asked && !Repo.stale(this) && Repo.prefs(this).getBoolean("started", false)) return;
+        loading = true;
+        refresh.animate().rotationBy(360 * 20).setDuration(20000).start();
+        if (asked) toast("Checking for new episodes");
+        Repo.net.execute(() -> {
+            String p = "";
+            try {
+                Repo.firstRun(this);
+                int failed = Repo.refresh(this);
+                if (failed > 0) p = failed == 1 ? "Could not reach 1 podcast" : "Could not reach " + failed + " podcasts";
+            } catch (Exception e) {
+                p = "Could not load podcasts. Check your connection.";
+            }
+            String msg = p;
+            Repo.main.post(() -> {
+                loading = false;
+                problem = msg;
+                refresh.animate().cancel();
+                refresh.setRotation(0);
+                if (visible && asked && !msg.isEmpty()) toast(msg);
+                reload();
+            });
+        });
+    }
+
+    // ---------- navigation
+
+    private void go(String page) {
+        if (page.equals(stack.peek())) return;
+        stack.push(page);
+        show();
+    }
+
+    private boolean home() { return stack.size() == 1; }
+
+    private void tab(String t) {
+        stack.clear();
+        stack.push(t);
+        show();
+    }
+
+    private Rows rows; // the list on screen, if any
+    private int version;
+
+    private final Runnable reload = this::reload;
+
+    private void show() {
+        String p = stack.peek();
+        back.setVisibility(home() ? View.GONE : View.VISIBLE);
+        refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
+        add.setVisibility(home() ? View.VISIBLE : View.GONE);
+        tabs.setVisibility(home() ? View.VISIBLE : View.GONE);
+        heading.setText(home() ? "Podcasts" : p.equals("add") ? "Add podcast" : "");
+        tabs.removeAllViews();
+        if (home()) {
+            tab("New", "new", p);
+            tab("Continue", "cont", p);
+            tab("Podcasts", "shows", p);
+        }
+        content.removeAllViews();
+        rows = null;
+        InputMethodManager im = getSystemService(InputMethodManager.class);
+        im.hideSoftInputFromWindow(root.getWindowToken(), 0);
+        if (p.equals("add")) { addPage(); return; }
+        if (!p.startsWith("ep:")) {
+            rows = new Rows(p);
+            content.addView(rows.view, MATCH, MATCH);
+        }
+        reload();
+    }
+
+    private void tab(String name, String id, String now) {
+        boolean on = id.equals(now);
+        TextView t = text(name, 14, on ? R.color.on_accent : R.color.dim, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), 0, dp(16), 0);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(on ? col(R.color.accent) : 0, 20), round(0xFFFFFFFF, 20)));
+        t.setOnClickListener(v -> tab(id));
+        t.setSelected(on);
+        tabs.addView(t, lp(WRAP, dp(40), 0));
+    }
+
+    /** Reads the current page's data again and shows it. */
+    private void reload() {
+        String p = stack.peek();
+        if (p == null || p.equals("add")) return;
+        int mine = ++version;
+        Db db = Db.get(this);
+        Repo.io.execute(() -> {
+            if (p.startsWith("ep:")) {
+                String[] x = p.split(":", 3);
+                Db.Ep e = db.ep(Long.parseLong(x[1]));
+                Repo.main.post(() -> { if (mine == version) if (e == null) onBackPressed(); else episodePage(e, x[2]); });
+            } else if (p.equals("shows")) {
+                List<Db.Show> l = db.shows();
+                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(new ArrayList<>(l), null); });
+            } else {
+                Db.Show s = p.startsWith("show:") ? db.show(Long.parseLong(p.substring(5))) : null;
+                List<Db.Ep> l = db.list(p, Feed.MAX_ITEMS);
+                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(new ArrayList<>(l), s); });
+            }
+        });
+    }
+
+    // ---------- lists
+
+    private final class Rows extends BaseAdapter {
+        final String page;
+        final FrameLayout view = new FrameLayout(MainActivity.this);
+        final ListView list = new ListView(MainActivity.this);
+        final TextView empty = text("", 16, R.color.dim, false);
+        final LinearLayout top = box(false);
+        List<Object> data = new ArrayList<>();
+
+        Rows(String page) {
+            this.page = page;
+            list.setDivider(null);
+            list.setSelector(android.R.color.transparent);
+            list.setClipToPadding(false);
+            list.setPadding(0, 0, 0, dp(12));
+            list.addHeaderView(top, null, false);
+            list.setAdapter(this);
+            view.addView(list, MATCH, MATCH);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(40), 0, dp(40), dp(60));
+            view.addView(empty, MATCH, MATCH);
+        }
+
+        void set(List<Object> l, Db.Show s) {
+            data = l;
+            empty.setVisibility(l.isEmpty() ? View.VISIBLE : View.GONE);
+            empty.setText(loading ? "Loading…" : !problem.isEmpty() ? problem
+                    : page.equals("cont") ? "Episodes you have started appear here"
+                    : page.equals("new") ? "You're all caught up" : "Tap + to add a podcast");
+            if (s != null && top.getChildCount() == 0) {
+                top.setPadding(dp(20), dp(4), dp(20), dp(16));
+                ImageView c = cover(12);
+                Art.into(c, s.image, true);
+                top.addView(c, lp(dp(104), dp(104), 0));
+                LinearLayout t = box(true);
+                t.setPadding(dp(16), 0, 0, 0);
+                TextView n = text(s.title, 21, R.color.text, true);
+                n.setMaxLines(2);
+                t.addView(n);
+                TextView a = text(s.author, 14, R.color.dim, false);
+                a.setMaxLines(1);
+                a.setEllipsize(TextUtils.TruncateAt.END);
+                t.addView(a);
+                TextView u = text("Unsubscribe", 14, R.color.accent, true);
+                u.setPadding(0, dp(12), dp(16), dp(12));
+                u.setOnClickListener(v -> unsubscribe(s));
+                t.addView(u);
+                top.addView(t, lp(0, WRAP, 1));
+            }
+            notifyDataSetChanged();
+        }
+
+        @Override public int getCount() { return data.size(); }
+        @Override public Object getItem(int i) { return data.get(i); }
+        @Override public long getItemId(int i) { return i; }
+
+        @Override public View getView(int i, View old, ViewGroup parent) {
+            Row r = old == null ? new Row() : (Row) old.getTag();
+            Object o = data.get(i);
+            if (o instanceof Db.Show) {
+                Db.Show s = (Db.Show) o;
+                r.fill(s.title, s.author, s.image, null, 0, false);
+                r.view.setOnClickListener(v -> go("show:" + s.id));
+            } else {
+                Db.Ep e = (Db.Ep) o;
+                boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
+                String sub = (page.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e) + status(e);
+                r.fill(e.title, sub, e.art, on ? "Pause" : "Play", e.dur > 0 && e.pos > 0 ? (int) (e.pos * 1000 / e.dur) : 0, e.played);
+                r.play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
+                r.play.setOnClickListener(v -> play(e, page));
+                r.view.setOnClickListener(v -> go("ep:" + e.id + ":" + page));
+            }
+            return r.view;
+        }
+    }
+
+    private final class Row {
+        final LinearLayout view = box(false);
+        final ImageView art = cover(8);
+        final TextView title = text("", 16, R.color.text, true), sub = text("", 13, R.color.dim, false);
+        final ImageButton play = icon(R.drawable.ic_play, "Play", 48, 11, null);
+        final ProgressBar bar = thin();
+
+        Row() {
+            view.setTag(this);
+            view.setPadding(dp(20), dp(10), dp(12), dp(10));
+            view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 0)));
+            view.addView(art, lp(dp(60), dp(60), 0));
+            LinearLayout t = box(true);
+            t.setPadding(dp(14), 0, dp(6), 0);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            sub.setMaxLines(1);
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            sub.setPadding(0, dp(3), 0, 0);
+            t.addView(title);
+            t.addView(sub);
+            LinearLayout.LayoutParams p = lp(MATCH, dp(3), 0);
+            p.topMargin = dp(7);
+            t.addView(bar, p);
+            view.addView(t, lp(0, WRAP, 1));
+            play.setImageTintList(ColorStateList.valueOf(col(R.color.accent)));
+            view.addView(play);
+        }
+
+        void fill(String a, String b, String url, String action, int permille, boolean faded) {
+            title.setText(a);
+            sub.setText(b);
+            Art.into(art, url, false);
+            bar.setVisibility(permille > 0 ? View.VISIBLE : View.GONE);
+            bar.setProgress(permille);
+            play.setVisibility(action == null ? View.GONE : View.VISIBLE);
+            play.setContentDescription(action);
+            view.setAlpha(faded ? 0.6f : 1);
+        }
+    }
+
+    ProgressBar thin() {
+        ProgressBar p = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        p.setMax(1000);
+        GradientDrawable bg = round(col(R.color.line), 2), fg = round(col(R.color.accent), 2);
+        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                bg, new android.graphics.drawable.ClipDrawable(fg, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
+        l.setId(0, android.R.id.background);
+        l.setId(1, android.R.id.progress);
+        p.setProgressDrawable(l);
+        return p;
+    }
+
+    private static String status(Db.Ep e) {
+        if (e.dl == 2) return " · Downloaded";
+        if (e.dl != 1) return "";
+        Integer n = Jobs.progress.get(e.id);
+        return n == null ? " · Waiting for wifi" : " · Downloading " + n + "%";
+    }
+
+    // ---------- one episode
+
+    private void episodePage(Db.Ep e, String list) {
+        int y = content.getChildCount() > 0 ? content.getChildAt(0).getScrollY() : 0;
+        content.removeAllViews();
+        ScrollView s = new ScrollView(this);
+        LinearLayout l = box(true);
+        l.setPadding(dp(20), dp(4), dp(20), dp(24));
+        s.addView(l);
+        LinearLayout t = box(false);
+        ImageView c = cover(12);
+        Art.into(c, e.art, true);
+        t.addView(c, lp(dp(104), dp(104), 0));
+        LinearLayout n = box(true);
+        n.setPadding(dp(16), 0, 0, 0);
+        TextView show = text(e.showTitle, 15, R.color.accent, true);
+        show.setPadding(0, dp(8), 0, dp(8));
+        show.setOnClickListener(v -> go("show:" + e.show));
+        n.addView(show);
+        n.addView(text(Text.when(e.pub) + Text.length(e), 14, R.color.dim, false));
+        t.addView(n, lp(0, WRAP, 1));
+        l.addView(t);
+        TextView h = text(e.title, 22, R.color.text, true);
+        h.setPadding(0, dp(16), 0, dp(16));
+        l.addView(h);
+        boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
+        LinearLayout b = box(false);
+        b.addView(button(on ? "Pause" : e.pos > 0 ? "Continue" : "Play", true, v -> play(e, list)), lp(0, WRAP, 1));
+        Integer pc = Jobs.progress.get(e.id);
+        TextView d = button(e.dl == 2 ? "Delete download" : e.dl == 1 ? (pc == null ? "Waiting for wifi" : pc + "% · Cancel") : "Download", false, v -> {
+            Db db = Db.get(this);
+            Repo.io.execute(() -> {
+                db.dl(e.id, e.dl == 0 ? 1 : 0);
+                if (e.dl == 0) Jobs.download(this);
+                Repo.changed();
+            });
+        });
+        LinearLayout.LayoutParams dlp = lp(0, WRAP, 1);
+        dlp.leftMargin = dp(10);
+        b.addView(d, dlp);
+        l.addView(b);
+        TextView m = text(e.played ? "Mark as not played" : "Mark as played", 15, R.color.accent, true);
+        m.setPadding(0, dp(16), 0, dp(16));
+        m.setOnClickListener(v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
+        l.addView(m);
+        TextView x = text(e.desc, 15, R.color.text, false);
+        x.setLineSpacing(0, 1.25f);
+        x.setTextIsSelectable(true);
+        l.addView(x);
+        content.addView(s, MATCH, MATCH);
+        s.post(() -> s.scrollTo(0, y));
+    }
+
+    // ---------- adding and removing podcasts
+
+    private void addPage() {
+        LinearLayout l = box(true);
+        EditText q = new EditText(this);
+        q.setHint("Podcast name or feed link");
+        q.setTextSize(17);
+        q.setTextColor(col(R.color.text));
+        q.setHintTextColor(col(R.color.dim));
+        q.setSingleLine();
+        q.setInputType(InputType.TYPE_CLASS_TEXT);
+        q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        GradientDrawable g = round(col(R.color.card), 14);
+        g.setStroke(dp(1), col(R.color.line));
+        q.setBackground(g);
+        q.setPadding(dp(16), 0, dp(16), 0);
+        LinearLayout.LayoutParams p = lp(MATCH, dp(54), 0);
+        p.setMargins(dp(20), dp(4), dp(20), dp(8));
+        l.addView(q, p);
+        TextView note = text("", 15, R.color.dim, false);
+        note.setPadding(dp(20), dp(8), dp(20), dp(8));
+        l.addView(note);
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        l.addView(list, lp(MATCH, 0, 1));
+        content.addView(l, MATCH, MATCH);
+        q.requestFocus();
+        q.postDelayed(() -> getSystemService(InputMethodManager.class).showSoftInput(q, 0), 150);
+        q.setOnEditorActionListener((v, a, k) -> {
+            String s = q.getText().toString().trim();
+            if (s.isEmpty()) return true;
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(q.getWindowToken(), 0);
+            if (Repo.urlIn(s) != null) { subscribe(s); return true; }
+            note.setText("Searching…");
+            Repo.net.execute(() -> {
+                try {
+                    List<Repo.Found> r = Repo.search(s);
+                    Set<String> have = new HashSet<>();
+                    for (Db.Show h : Db.get(this).shows()) have.add(h.url);
+                    Repo.main.post(() -> {
+                        note.setText(r.isEmpty() ? "Nothing found for “" + s + "”" : "");
+                        list.setAdapter(new FoundRows(r, have));
+                    });
+                } catch (Exception e) {
+                    Repo.main.post(() -> note.setText("Search failed. Check your connection and try again."));
+                }
+            });
+            return true;
+        });
+    }
+
+    private final class FoundRows extends BaseAdapter {
+        final List<Repo.Found> data;
+        final Set<String> have;
+
+        FoundRows(List<Repo.Found> d, Set<String> h) { data = d; have = h; }
+
+        @Override public int getCount() { return data.size(); }
+        @Override public Object getItem(int i) { return data.get(i); }
+        @Override public long getItemId(int i) { return i; }
+
+        @Override public View getView(int i, View old, ViewGroup parent) {
+            Row r = old == null ? new Row() : (Row) old.getTag();
+            Repo.Found f = data.get(i);
+            boolean got = have.contains(f.url);
+            r.fill(f.title, got ? "Subscribed" : f.author, f.image, got ? null : "Add", 0, got);
+            r.play.setImageResource(R.drawable.ic_add);
+            View.OnClickListener c = got ? null : v -> subscribe(f.url);
+            r.play.setOnClickListener(c);
+            r.view.setOnClickListener(c);
+            return r.view;
+        }
+    }
+
+    private void subscribe(String link) {
+        toast("Adding podcast…");
+        Repo.net.execute(() -> {
+            try {
+                long id = Repo.subscribe(this, link);
+                Repo.main.post(() -> { if (!isDestroyed()) { tab("shows"); go("show:" + id); } });
+            } catch (Exception e) {
+                String m = e instanceof java.net.UnknownHostException ? "No connection" : e.getMessage();
+                Repo.main.post(() -> toast("Could not add it: " + m));
+            }
+        });
+    }
+
+    private void unsubscribe(Db.Show s) {
+        new AlertDialog.Builder(this).setTitle("Unsubscribe from " + s.title + "?")
+                .setMessage("This also removes its downloads and listening positions.")
+                .setPositiveButton("Unsubscribe", (d, w) -> {
+                    MediaItem now = player == null ? null : player.getCurrentMediaItem();
+                    Repo.io.execute(() -> {
+                        Db db = Db.get(this);
+                        Db.Ep e = db.ep(PlayService.epOf(now));
+                        boolean stop = e != null && e.show == s.id;
+                        Repo.main.post(() -> { if (stop && player != null) { player.stop(); player.clearMediaItems(); } });
+                        db.remove(s.id);
+                        Repo.changed();
+                    });
+                    tab("shows");
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    // ---------- playing
+
+    private void play(Db.Ep e, String list) {
+        if (player == null) return;
+        if (PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlaybackState() != Player.STATE_ENDED) {
+            toggle();
+            return;
+        }
+        player.setMediaItem(new MediaItem.Builder().setMediaId(PlayService.id(e.id, list))
+                .setMediaMetadata(new MediaMetadata.Builder().setTitle(e.title).setArtist(e.showTitle).setArtworkUri(ArtProvider.ep(e)).build()).build());
+        player.prepare();
+        player.play();
+    }
+
+    private void toggle() {
+        if (player == null) return;
+        if (player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_IDLE && player.getPlaybackState() != Player.STATE_ENDED) {
+            player.pause();
+            return;
+        }
+        if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
+        if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
+        player.play();
+    }
+
+    private final Player.Listener events = new Player.Listener() {
+        @Override public void onEvents(Player p, Player.Events e) {
+            if (e.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED, Player.EVENT_TIMELINE_CHANGED))
+                playerChanged();
+        }
+
+        @Override public void onPlayerError(PlaybackException e) {
+            boolean net = e.errorCode >= 2000 && e.errorCode < 3000;
+            toast(net ? "Can't reach this episode. Check your connection, then press play." : "This episode can't be played");
+        }
+    };
+
+    private void playerChanged() {
+        mini.update();
+        sheet.update();
+        if (rows != null) rows.notifyDataSetChanged();
+        else if (stack.peek() != null && stack.peek().startsWith("ep:")) reload();
+    }
+
+    private final Runnable tick = new Runnable() {
+        private int n;
+
+        @Override public void run() {
+            mini.progress();
+            sheet.progress();
+            if (!Jobs.progress.isEmpty() && ++n % 8 == 0) reload();
+            Repo.main.postDelayed(this, 250);
+        }
+    };
+
+    private boolean busy() {
+        return player != null && player.getPlayWhenReady() && player.getPlaybackState() == Player.STATE_BUFFERING;
+    }
+
+    /** The bar at the bottom. */
+    private final class Mini {
+        final LinearLayout view = box(true);
+        final ImageView art = cover(6);
+        final TextView title = text("", 15, R.color.text, true), sub = text("", 13, R.color.dim, false);
+        final ImageButton play = icon(R.drawable.ic_play, "Play", 48, 10, v -> toggle());
+        final ProgressBar bar = thin();
+
+        Mini() {
+            view.setBackgroundColor(col(R.color.card));
+            view.addView(bar, MATCH, dp(2));
+            LinearLayout r = box(false);
+            r.setPadding(dp(16), dp(8), dp(8), dp(8));
+            r.addView(art, lp(dp(46), dp(46), 0));
+            LinearLayout t = box(true);
+            t.setPadding(dp(12), 0, dp(4), 0);
+            for (TextView x : new TextView[]{title, sub}) { x.setSingleLine(); x.setEllipsize(TextUtils.TruncateAt.END); t.addView(x); }
+            r.addView(t, lp(0, WRAP, 1));
+            r.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_back_15, "Back 15 seconds", 48, 11, v -> { if (player != null) player.seekBack(); }));
+            r.addView(play);
+            view.addView(r, MATCH, WRAP);
+            view.setContentDescription("Open player");
+            view.setOnClickListener(v -> sheet.open(true));
+            view.setVisibility(View.GONE);
+        }
+
+        void update() {
+            boolean has = player != null && player.getCurrentMediaItem() != null;
+            view.setVisibility(has ? View.VISIBLE : View.GONE);
+            if (!has) return;
+            MediaMetadata m = player.getMediaMetadata();
+            title.setText(m.title);
+            sub.setText(m.artist);
+            artwork(art, m, false);
+            boolean on = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED && player.getPlaybackState() != Player.STATE_IDLE;
+            play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
+            play.setContentDescription(on ? "Pause" : "Play");
+            progress();
+        }
+
+        void progress() {
+            if (player == null || player.getDuration() <= 0) return;
+            bar.setProgress((int) (player.getCurrentPosition() * 1000 / player.getDuration()));
+            bar.setIndeterminate(false);
+        }
+    }
+
+    private void artwork(ImageView v, MediaMetadata m, boolean large) {
+        MediaItem i = player.getCurrentMediaItem();
+        long id = PlayService.epOf(i);
+        Object was = v.getTag(R.id.episode);
+        if (was != null && (Long) was == id) return;
+        v.setTag(R.id.episode, id);
+        Repo.io.execute(() -> {
+            Db.Ep e = Db.get(this).ep(id);
+            if (e != null) Repo.main.post(() -> Art.into(v, e.art, large));
+        });
+    }
+
+    /** The full player. Slides up over the lists; drag down to close. */
+    private final class Sheet {
+        final LinearLayout view;
+        final ImageView art = cover(18);
+        final TextView title = text("", 21, R.color.text, true), show = text("", 16, R.color.dim, false);
+        final TextView at = text("0:00", 13, R.color.dim, false), left = text("", 13, R.color.dim, false);
+        final SeekBar seek = new SeekBar(MainActivity.this);
+        final ImageButton play, next;
+        final ProgressBar wait = new ProgressBar(MainActivity.this);
+        boolean open, dragging;
+
+        Sheet() {
+            view = new LinearLayout(MainActivity.this) {
+                float startX, startY;
+                VelocityTracker speed;
+
+                @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+                    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { startX = e.getRawX(); startY = e.getRawY(); return false; }
+                    float dy = e.getRawY() - startY;
+                    return e.getActionMasked() == MotionEvent.ACTION_MOVE && !dragging && dy > dp(14) && dy > 2 * Math.abs(e.getRawX() - startX);
+                }
+
+                @Override public boolean onTouchEvent(MotionEvent e) {
+                    if (speed == null) speed = VelocityTracker.obtain();
+                    MotionEvent raw = MotionEvent.obtain(e);
+                    raw.setLocation(e.getRawX(), e.getRawY());
+                    speed.addMovement(raw);
+                    raw.recycle();
+                    switch (e.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN: startY = e.getRawY(); break;
+                        case MotionEvent.ACTION_MOVE: setTranslationY(Math.max(0, e.getRawY() - startY)); break;
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL:
+                            speed.computeCurrentVelocity(1000);
+                            if (getTranslationY() > getHeight() / 4f || speed.getYVelocity() > dp(700)) close();
+                            else animate().translationY(0).setDuration(180).start();
+                            speed.recycle();
+                            speed = null;
+                            break;
+                        default:
+                    }
+                    return true;
+                }
+            };
+            view.setOrientation(LinearLayout.VERTICAL);
+            view.setBackgroundColor(col(R.color.bg));
+            view.setVisibility(View.GONE);
+
+            LinearLayout h = box(false);
+            h.setPadding(dp(8), dp(6), dp(8), 0);
+            ImageButton down = icon(R.drawable.ic_back, "Close player", 48, 12, v -> close());
+            down.setRotation(-90);
+            h.addView(down);
+            view.addView(h, MATCH, dp(56));
+
+            FrameLayout mid = new FrameLayout(MainActivity.this) {
+                @Override protected void onMeasure(int w, int hh) { // the largest square that fits
+                    int side = Math.min(MeasureSpec.getSize(w) - dp(64), MeasureSpec.getSize(hh) - dp(16));
+                    art.getLayoutParams().width = art.getLayoutParams().height = Math.max(dp(60), side);
+                    super.onMeasure(w, hh);
+                }
+            };
+            mid.addView(art, new FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER));
+            view.addView(mid, lp(MATCH, 0, 1));
+
+            LinearLayout t = box(true);
+            t.setPadding(dp(32), dp(16), dp(32), dp(8));
+            title.setMaxLines(2);
+            title.setMinLines(2);
+            title.setGravity(Gravity.BOTTOM);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            t.addView(title);
+            show.setSingleLine();
+            show.setPadding(0, dp(4), 0, 0);
+            t.addView(show);
+            view.addView(t, MATCH, WRAP);
+
+            seek.setMax(10000);
+            seek.setProgressTintList(ColorStateList.valueOf(col(R.color.accent)));
+            seek.setThumbTintList(ColorStateList.valueOf(col(R.color.accent)));
+            seek.setPadding(dp(32), dp(14), dp(32), dp(14));
+            seek.setContentDescription("Position");
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar b, int p, boolean user) { if (user) times(target(p)); }
+                @Override public void onStartTrackingTouch(SeekBar b) { dragging = true; }
+                @Override public void onStopTrackingTouch(SeekBar b) {
+                    dragging = false;
+                    if (player != null && player.getDuration() > 0) player.seekTo(target(b.getProgress()));
+                }
+            });
+            view.addView(seek, MATCH, WRAP);
+            LinearLayout c = box(false);
+            c.setPadding(dp(32), 0, dp(32), 0);
+            c.addView(at, lp(0, WRAP, 1));
+            c.addView(left);
+            view.addView(c, MATCH, WRAP);
+
+            LinearLayout b = box(false);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(16), dp(12), dp(16), dp(28));
+            b.addView(new View(MainActivity.this), lp(dp(52), 1, 0)); // balances Next, so Play is centred
+            b.addView(space());
+            b.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_back_15, "Back 15 seconds", 64, 12, v -> { if (player != null) player.seekBack(); }));
+            b.addView(space());
+            FrameLayout f = new FrameLayout(MainActivity.this);
+            play = icon(R.drawable.ic_play, "Play", 80, 20, v -> toggle());
+            play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44888888), round(col(R.color.accent), 40), null));
+            play.setImageTintList(ColorStateList.valueOf(col(R.color.on_accent)));
+            f.addView(play, dp(80), dp(80));
+            wait.setIndeterminateTintList(ColorStateList.valueOf(col(R.color.on_accent)));
+            f.addView(wait, new FrameLayout.LayoutParams(dp(66), dp(66), Gravity.CENTER));
+            b.addView(f, dp(80), dp(80));
+            b.addView(space());
+            b.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_forward_30, "Forward 30 seconds", 64, 12, v -> { if (player != null) player.seekForward(); }));
+            b.addView(space());
+            next = icon(R.drawable.ic_next, "Next episode", 52, 11, v -> { if (player != null) { player.seekToNextMediaItem(); player.play(); } });
+            b.addView(next);
+            view.addView(b, MATCH, WRAP);
+        }
+
+        private View space() {
+            View v = new View(MainActivity.this);
+            v.setLayoutParams(lp(0, 1, 1));
+            return v;
+        }
+
+        private long target(int p) { return player == null ? 0 : Math.max(0, player.getDuration()) * p / seek.getMax(); }
+
+        void open(boolean slide) {
+            open = true;
+            update();
+            view.setVisibility(View.VISIBLE);
+            view.animate().cancel();
+            if (!slide) { view.setTranslationY(0); return; }
+            view.setTranslationY(root.getHeight());
+            view.animate().translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator(2)).start();
+        }
+
+        void close() {
+            open = false;
+            view.animate().translationY(root.getHeight()).setDuration(220).withEndAction(() -> { if (!open) view.setVisibility(View.GONE); }).start();
+        }
+
+        void update() {
+            if (player == null) return;
+            if (player.getCurrentMediaItem() == null) { if (open) close(); return; }
+            MediaMetadata m = player.getMediaMetadata();
+            title.setText(m.title);
+            show.setText(m.artist);
+            artwork(art, m, true);
+            boolean on = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED && player.getPlaybackState() != Player.STATE_IDLE;
+            play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
+            play.setContentDescription(on ? "Pause" : "Play");
+            wait.setVisibility(busy() ? View.VISIBLE : View.INVISIBLE);
+            next.setEnabled(player.hasNextMediaItem());
+            next.setAlpha(player.hasNextMediaItem() ? 1 : 0.3f);
+            progress();
+        }
+
+        void progress() {
+            if (player == null || dragging || !open) return;
+            long d = player.getDuration(), p = player.getCurrentPosition();
+            seek.setEnabled(d > 0);
+            seek.setProgress(d > 0 ? (int) (p * seek.getMax() / d) : 0);
+            seek.setSecondaryProgress(d > 0 ? (int) (player.getBufferedPosition() * seek.getMax() / d) : 0);
+            times(p);
+        }
+
+        private void times(long p) {
+            long d = player == null ? C.TIME_UNSET : player.getDuration();
+            at.setText(Text.clock(p));
+            left.setText(d > 0 ? "-" + Text.clock(d - p) : "");
+        }
+    }
+
+    // ---------- app updates
+
+    private void checkUpdate() {
+        Repo.net.execute(() -> {
+            try {
+                JSONArray a = new JSONArray(new String(Net.get(TAGS, 4 << 20), StandardCharsets.UTF_8));
+                Pattern p = Pattern.compile("refs/tags/podcast-(\\d+)");
+                int best = 0;
+                for (int i = 0; i < a.length(); i++) {
+                    Matcher m = p.matcher(a.getJSONObject(i).getString("ref"));
+                    if (m.matches()) best = Math.max(best, Integer.parseInt(m.group(1)));
+                }
+                int n = best;
+                if (n > BuildConfig.BUILD_NUMBER) Repo.main.post(() -> {
+                    if (isFinishing() || isDestroyed() || offered == n) return;
+                    offered = n;
+                    new AlertDialog.Builder(this).setTitle("Update available").setMessage("Build " + n + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".")
+                            .setPositiveButton("Download", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/zonnestralen/trailmap/releases/download/podcast-" + n + "/PodcastPlayer.apk"))))
+                            .setNegativeButton("Later", null).show();
+                });
+            } catch (Exception e) {
+                // no connection: ask again next start
+            }
+        });
+    }
+}
