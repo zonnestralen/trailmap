@@ -7,4 +7,5 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
-      - run: python3 podcast-lab/lab.py
+      - run: pip install -q faster-whisper vosk && (command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg))
+      - run: python3 -u podcast-lab/lab.py

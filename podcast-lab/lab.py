@@ -1,49 +1,58 @@
-import sys,re,time,urllib.request,subprocess,collections,xml.etree.ElementTree as ET
+import sys,json,re,time,urllib.request,urllib.parse,collections,subprocess,xml.etree.ElementTree as ET,zipfile,io,os
 sys.path.insert(0,'podcast-lab')
 from mp3 import frames
-import os
 UA='PodcastPlayer/4 (Android)'
 def get(u):
-    r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=120);return r.read(),r.geturl(),r.headers
-ET_=ET.fromstring(get(__import__('json').loads(get('https://itunes.apple.com/lookup?id=1073226719&entity=podcast')[0])['results'][0]['feedUrl'])[0])
+    r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=180);return r.read(),r.geturl()
 def hms(s): return '%d:%04.1f'%(s//60,s%60)
-def runs(A,B):
-    ha=[f[0] for f in A];hb=[f[0] for f in B];K=8
-    ib=collections.defaultdict(list)
-    for j in range(len(hb)-K): ib[tuple(hb[j:j+K])].append(j)
-    i=0;res=[];lastj=0
-    while i<len(ha)-K:
-        c=[j for j in ib.get(tuple(ha[i:i+K]),[]) if j>=lastj]
-        if not c: i+=1;continue
-        j=c[0];n=0
-        while i+n<len(ha) and j+n<len(hb) and ha[i+n]==hb[j+n]: n+=1
-        if n>=38: res.append((i,j,n)); lastj=j+n
-        i+=n
-    return res
-for k,it in enumerate(ET_.iter('item')):
-    if k>=4: break
+from faster_whisper import WhisperModel
+W=WhisperModel('base.en',compute_type='int8')
+def words(p,at,n=14):
+    subprocess.run(['ffmpeg','-v','error','-y','-ss',str(at),'-t',str(n),'-i',p,'-ac','1','-ar','16000','/tmp/x.wav'],check=True)
+    t=' '.join(s.text for s in W.transcribe('/tmp/x.wav',language='en')[0]).split()
+    return ' '.join(t[:11])
+def feed(q):
+    r=json.loads(get('https://itunes.apple.com/search?media=podcast&limit=1&country=US&term='+urllib.parse.quote(q))[0])['results'][0]
+    return r['collectionName'],ET.fromstring(get(r['feedUrl'])[0])
+def look(name,it,k,speech):
     u=it.find('enclosure').get('url');d=it.findtext('{http://www.itunes.com/dtds/podcast-1.0.dtd}duration')
-    print('\n=== ',it.findtext('title')[:60],'| feed duration',d,'| enclosure length',it.find('enclosure').get('length'),'|',[c.tag.split('}')[-1] for c in it if 'podcastindex' in c.tag or 'psc' in c.tag])
-    copies=[]
-    for n in range(3):
-        b,url,h=get(u);f=[x for x in frames(b) if x[0]!='ID3'];ids=[x for x in frames(b) if x[0]=='ID3']
-        T=sum(x[1] for x in f);copies.append(f)
-        open(f'/tmp/e{k}_{n}.mp3','wb').write(b)
-        print(f'copy {n}: {len(b)} bytes, {len(f)} frames, {hms(T)}, ID3 {len(ids)}, host {url.split("/")[2]}, etag {h.get("ETag")}')
-        # head types and bit reservoir restarts
-        t=0;last=None;seg=[]
-        for x in f:
-            if x[3][:2]+x[3][3:]!=last or x[4]: seg.append((hms(t),x[3],'TAG' if x[4] else ''));last=x[3][:2]+x[3][3:]
-            t+=x[1]
-        print('  header changes',len(seg),seg[:14])
-        t=0;z=[];pre=-9
-        for q,x in enumerate(f):
-            if x[2]==0 and q-pre>38: z.append(hms(t))
-            if x[2]==0: pre=q
-            t+=x[1]
-        print('  reservoir restarts',len(z),z[:40])
-        time.sleep(4 if n==0 else 40)
-    for a,b in((0,1),(0,2),(1,2)):
-        A,B=copies[a],copies[b];r=runs(A,B);fd=A[100][1]
-        print(f'copies {a}/{b}: same frames {sum(x[2] for x in r)/len(A):.3f}; same runs (start in a, start in b, length):',[(hms(i*fd),hms(j*fd),hms(n*fd)) for i,j,n in r][:30])
+    b,url=get(u);p=f'/tmp/{k}.mp3';open(p,'wb').write(b)
+    f=[x for x in frames(b) if x[0]!='ID3'];ids=sum(x[0]=='ID3' for x in frames(b))
+    if not f: print(name,'not mp3',url.split('/')[2]);return
+    T=sum(x[1] for x in f);t=0;z=[];pre=-99
+    for q,x in enumerate(f):
+        if x[2]==0:
+            if q-pre>38 and q>38: z.append(t)
+            pre=q
+        t+=x[1]
+    b2,_=get(u);same=b2==b
+    print(f'\n=== {name} | {(it.findtext("title") or "")[:50]} | feed {d} | real {T:.0f} | {url.split("/")[2]} | cuts {len(z)} | zero-frames {sum(x[2]==0 for x in f)}/{len(f)} | 2nd copy same {same} {len(b)} {len(b2)}')
+    if len(z)>60: print('   too many cuts');return
+    e=[0]+z+[T]
+    for a,c in zip(e,e[1:]): print('  ',hms(a),'len',round(c-a,1),'|',words(p,a) if speech else '')
     sys.stdout.flush()
+n,r=feed('pivot new york magazine kara swisher')
+P=[x for x in r.iter('item')]
+for k,i in enumerate(P[:3]): look('Pivot',i,k,True)
+for q in ['The Prof G Pod','Hard Fork New York Times','The Daily New York Times','Planet Money','Acquired','Lex Fridman Podcast','Boekestijn en De Wijk','Maarten van Rossem de podcast','De Dag NPO','The Rest Is Politics','Huberman Lab','Darknet Diaries']:
+    try:
+        n,r=feed(q);look(n,next(i for i in r.iter('item') if i.find('enclosure') is not None),'o',q[0] not in 'BMD' or 'Da' in q)
+    except Exception as x: print('\n===',q,'failed',repr(x)[:150])
+# method 3: small on-device model, whole episode
+import vosk,wave
+z,_=get('https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip');zipfile.ZipFile(io.BytesIO(z)).extractall('/tmp');print('model',len(z))
+vosk.SetLogLevel(-1);m=vosk.Model('/tmp/vosk-model-small-en-us-0.15')
+pat=re.compile(r"support for (?:this|the|today's|pivot)[\w ']{0,25}|comes from \w+|brought to you by \w+|sponsored? \w+|dot com(?: slash \w+)?|promo code|terms (?:and conditions )?apply|we'll be right back|quick break|welcome back|we're back|\w+ is back|free trial|sign up (?:for|at)|learn more at|wherever you get|percent off")
+for k in (0,1):
+    subprocess.run(['ffmpeg','-v','error','-y','-i',f'/tmp/{k}.mp3','-ac','1','-ar','16000','/tmp/f.wav'],check=True)
+    w=wave.open('/tmp/f.wav');R=vosk.KaldiRecognizer(m,16000);R.SetWords(True);t0=time.time();ws=[]
+    while True:
+        b=w.readframes(8000)
+        if not b: break
+        if R.AcceptWaveform(b): ws+=json.loads(R.Result()).get('result',[])
+    ws+=json.loads(R.FinalResult()).get('result',[])
+    s='';pos=[]
+    for x in ws: pos.append((len(s),x['start']));s+=x['word']+' '
+    print(f'\nVOSK episode {k}: {len(ws)} words in {time.time()-t0:.0f}s')
+    import bisect
+    for h in pat.finditer(s): print('  ',hms(pos[bisect.bisect_right([p[0] for p in pos],h.start())-1][1]),h.group())
