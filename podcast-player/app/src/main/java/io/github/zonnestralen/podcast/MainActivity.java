@@ -836,6 +836,22 @@ public class MainActivity extends Activity {
         toggle(l, "Play the next episode by itself", "When an episode ends, the next one in the list it came from (or in Play queue) starts.",
                 p.getBoolean("autoplay", true), on -> { p.edit().putBoolean("autoplay", on).apply(); Repo.changed(); });
 
+        toggle(l, "Smart rewind", "After a pause, start a few seconds earlier: 5 s after half a minute, 10 s after 5 minutes, 30 s after an hour.",
+                p.getBoolean("smart_rewind", true), on -> p.edit().putBoolean("smart_rewind", on).apply());
+        toggle(l, "Volume boost", "Louder voices for a noisy car (about +8 dB).",
+                p.getBoolean("boost", false), on -> { p.edit().putBoolean("boost", on).apply(); Repo.changed(); });
+        toggle(l, "Voice clarity", "Less rumble, clearer speech.",
+                p.getBoolean("clarity", false), on -> { p.edit().putBoolean("clarity", on).apply(); Repo.changed(); });
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            section(l, "Look");
+            toggle(l, "Dark mode", "Off: follow the phone's setting.", p.getBoolean("dark", false), on -> {
+                p.edit().putBoolean("dark", on).apply();
+                getSystemService(android.app.UiModeManager.class).setApplicationNightMode(
+                        on ? android.app.UiModeManager.MODE_NIGHT_YES : android.app.UiModeManager.MODE_NIGHT_AUTO);
+            });
+        }
+
         section(l, "Skip ads (test)");
         TextView note = text("Ads are found in downloaded episodes and skipped while you listen. Tap “Skipped ad · Undo” to hear one after all. "
                 + "Each episode page shows what was found, with a Check now button.", 14, R.color.dim, false);

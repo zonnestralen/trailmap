@@ -133,6 +133,7 @@ public class PlayService extends MediaLibraryService {
         Repo.listeners.remove(listsChanged);
         Repo.main.removeCallbacks(ticker);
         Repo.main.removeCallbacks(adCheck);
+        release();
         session.release();
         player.release();
         super.onDestroy();
@@ -141,6 +142,7 @@ public class PlayService extends MediaLibraryService {
     private final Runnable listsChanged = () -> {
         for (String l : new String[]{"next", "cont", "new", "shows"}) session.notifyChildrenChanged(l, CAR_LIMIT, null);
         player.setPauseAtEndOfMediaItems(!autoplay());
+        sound();
         loadAds();
     };
 
@@ -231,7 +233,61 @@ public class PlayService extends MediaLibraryService {
         Repo.io.execute(() -> { db.played(ep, true); Repo.changed(); });
     }
 
+    // ---------- smart rewind, volume boost and voice clarity
+
+    private long pausedAt;
+
+    /** After a pause, go back a little, so you pick up the thread: longer away, further back. */
+    private void resumed() {
+        if (pausedAt == 0 || !prefs.getBoolean("smart_rewind", true)) { pausedAt = 0; return; }
+        long away = System.currentTimeMillis() - pausedAt, back = away > 3600000 ? 30000 : away > 300000 ? 10000 : away > 30000 ? 5000 : 0;
+        pausedAt = 0;
+        if (back > 0 && player.getCurrentPosition() > back) player.seekTo(player.getCurrentPosition() - back);
+    }
+
+    private android.media.audiofx.LoudnessEnhancer louder;
+    private android.media.audiofx.Equalizer eq;
+    private int effectsSession;
+
+    /** Applies the sound settings to the player's audio session. */
+    private void sound() {
+        int id = player.getAudioSessionId();
+        boolean boost = prefs.getBoolean("boost", false), clear = prefs.getBoolean("clarity", false);
+        try {
+            if (id != effectsSession) { release(); effectsSession = id; }
+            if (id == C.AUDIO_SESSION_ID_UNSET) return;
+            if (boost && louder == null) louder = new android.media.audiofx.LoudnessEnhancer(id);
+            if (louder != null) { louder.setTargetGain(800); louder.setEnabled(boost); } // +8 dB, for a noisy car
+            if (clear && eq == null) {
+                eq = new android.media.audiofx.Equalizer(0, id);
+                for (short b = 0; b < eq.getNumberOfBands(); b++) {
+                    int hz = eq.getCenterFreq(b) / 1000;
+                    short[] r = eq.getBandLevelRange();
+                    // less rumble, more of the range where speech is clear
+                    int lvl = hz < 150 ? -600 : hz < 400 ? -200 : hz >= 1500 && hz <= 5000 ? 500 : 0;
+                    eq.setBandLevel(b, (short) Math.max(r[0], Math.min(r[1], lvl)));
+                }
+            }
+            if (eq != null) eq.setEnabled(clear);
+        } catch (RuntimeException e) {
+            // some phones don't offer these effects
+        }
+    }
+
+    private void release() {
+        if (louder != null) { louder.release(); louder = null; }
+        if (eq != null) { eq.release(); eq = null; }
+    }
+
     private final Player.Listener events = new Player.Listener() {
+        @Override public void onPlayWhenReadyChanged(boolean go, int reason) {
+            if (go) resumed();
+            else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+                    || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) pausedAt = System.currentTimeMillis();
+        }
+
+        @Override public void onAudioSessionIdChanged(int id) { sound(); }
+
         @Override public void onIsPlayingChanged(boolean playing) {
             Repo.main.removeCallbacks(ticker);
             Repo.main.removeCallbacks(adCheck);
