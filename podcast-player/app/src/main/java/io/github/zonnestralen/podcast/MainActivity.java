@@ -67,7 +67,6 @@ public class MainActivity extends Activity {
     private final Deque<String> stack = new ArrayDeque<>(); // "cont", "new", "shows", "show:ID", "ep:ID:LIST", "add"
     private FrameLayout root, content;
     private LinearLayout column, header, tabs;
-    private android.widget.HorizontalScrollView tabsScroll;
     private TextView heading;
     private ImageButton back, refresh, settings;
     private TextView skipBar, undoBar;
@@ -124,6 +123,52 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    /** a, moved toward b by the fraction f (fully opaque). */
+    static int mix(int a, int b, float f) {
+        int r = Math.round(((a >> 16) & 255) * (1 - f) + ((b >> 16) & 255) * f);
+        int g = Math.round(((a >> 8) & 255) * (1 - f) + ((b >> 8) & 255) * f);
+        int bl = Math.round((a & 255) * (1 - f) + (b & 255) * f);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    /** A cover as tall as it is wide. */
+    ImageView squareCover(int r) {
+        ImageView v = new ImageView(this) {
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }
+        };
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.setBackgroundColor(col(R.color.line));
+        v.setClipToOutline(true);
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View w, Outline o) { o.setRoundRect(0, 0, w.getWidth(), w.getHeight(), dp(r)); }
+        });
+        return v;
+    }
+
+    /** Three podcasts side by side in the Podcasts grid. */
+    private static final class ShowRow { final List<Db.Show> shows = new ArrayList<>(); }
+
+    /** A day heading in New. */
+    private static final class Day {
+        final String name;
+        Day(String n) { name = n; }
+    }
+
+    /** New, with "Today", "Yesterday", "This week" and "Earlier" headings. */
+    private static List<Object> withDays(List<Db.Ep> l) {
+        List<Object> o = new ArrayList<>();
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        long today = c.getTimeInMillis(), yesterday = today - 86400000L, week = today - 6 * 86400000L;
+        String last = null;
+        for (Db.Ep e : l) {
+            String d = e.pub >= today ? "Today" : e.pub >= yesterday ? "Yesterday" : e.pub >= week ? "This week" : "Earlier";
+            if (!d.equals(last)) { o.add(new Day(d)); last = d; }
+            o.add(e);
+        }
+        return o;
+    }
+
     TextView button(String s, boolean main, View.OnClickListener click) {
         TextView b = text(s, 15, main ? R.color.on_accent : R.color.accent, true);
         b.setGravity(Gravity.CENTER);
@@ -173,16 +218,18 @@ public class MainActivity extends Activity {
         header.addView(settings);
         column.addView(header, MATCH, dp(60));
 
-        tabs = box(false);
-        tabs.setPadding(dp(10), dp(2), dp(10), dp(8));
-        tabsScroll = new android.widget.HorizontalScrollView(this);
-        tabsScroll.setHorizontalScrollBarEnabled(false);
-        tabsScroll.addView(tabs, WRAP, WRAP);
-        column.addView(tabsScroll, MATCH, WRAP);
         content = new FrameLayout(this);
         column.addView(content, lp(MATCH, 0, 1));
         mini = new Mini();
         column.addView(mini.view, MATCH, WRAP);
+        // the tabs, at the bottom where a thumb reaches them
+        tabs = box(false);
+        tabs.setBackgroundColor(col(R.color.card));
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(2));
+        View rule = new View(this);
+        rule.setBackgroundColor(col(R.color.line));
+        column.addView(rule, MATCH, dp(1));
+        column.addView(tabs, MATCH, WRAP);
         sheet = new Sheet();
         root.addView(sheet.view, MATCH, MATCH);
         skipBar = text("", 15, R.color.on_accent, true);
@@ -193,7 +240,7 @@ public class MainActivity extends Activity {
         skipBar.setVisibility(View.GONE);
         skipBar.setOnClickListener(v -> undoSkip());
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        sp.bottomMargin = dp(96);
+        sp.bottomMargin = dp(150);
         root.addView(skipBar, sp);
         undoBar = text("", 15, R.color.on_accent, true);
         undoBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -205,7 +252,7 @@ public class MainActivity extends Activity {
         undoBar.setVisibility(View.GONE);
         undoBar.setOnClickListener(v -> { Runnable a = undoAction; undoHide.run(); if (a != null) a.run(); });
         FrameLayout.LayoutParams up2 = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        up2.bottomMargin = dp(156);
+        up2.bottomMargin = dp(210);
         up2.leftMargin = up2.rightMargin = dp(16);
         root.addView(undoBar, up2);
         setContentView(root);
@@ -345,16 +392,14 @@ public class MainActivity extends Activity {
         back.setVisibility(home() ? View.GONE : View.VISIBLE);
         refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
         settings.setVisibility(home() ? View.VISIBLE : View.GONE);
-        tabsScroll.setVisibility(home() ? View.VISIBLE : View.GONE);
-        heading.setText(home() ? "Podcast Player" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
+        heading.setText(home() ? "ChrisCast" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
         tabs.removeAllViews();
-        if (home()) {
-            tab("New", "new", p);
-            tab("Play queue", "next", p);
-            tab("Continue", "cont", p);
-            tab("Podcasts", "shows", p);
-            tab("Listened", "done", p);
-        }
+        String at = stack.peekLast(); // the tab this page was opened from
+        tab("New", R.drawable.ic_list_new, "new", at);
+        tab("Play queue", R.drawable.ic_list_next, "next", at);
+        tab("Continue", R.drawable.ic_list_continue, "cont", at);
+        tab("Podcasts", R.drawable.ic_list_shows, "shows", at);
+        tab("Listened", R.drawable.ic_list_done, "done", at);
         content.removeAllViews();
         rows = null;
         InputMethodManager im = getSystemService(InputMethodManager.class);
@@ -368,15 +413,30 @@ public class MainActivity extends Activity {
         reload();
     }
 
-    private void tab(String name, String id, String now) {
+    private void tab(String name, int icon, String id, String now) {
         boolean on = id.equals(now);
-        TextView t = text(name, 14, on ? R.color.on_accent : R.color.dim, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(13), 0, dp(13), 0);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(on ? col(R.color.accent) : 0, 20), round(0xFFFFFFFF, 20)));
-        t.setOnClickListener(v -> tab(id));
-        t.setSelected(on);
-        tabs.addView(t, lp(WRAP, dp(40), 0));
+        int c = col(on ? R.color.accent : R.color.dim);
+        LinearLayout cell = box(true);
+        cell.setGravity(Gravity.CENTER);
+        cell.setPadding(0, dp(4), 0, dp(4));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setImageTintList(ColorStateList.valueOf(c));
+        LinearLayout.LayoutParams ip = lp(dp(48), dp(26), 0);
+        i.setPadding(dp(12), dp(1), dp(12), dp(1));
+        i.setBackground(round(on ? (col(R.color.accent) & 0x00FFFFFF) | 0x26000000 : 0, 13));
+        cell.addView(i, ip);
+        TextView t = text(name, 11, on ? R.color.accent : R.color.dim, on);
+        t.setSingleLine();
+        t.setPadding(0, dp(3), 0, 0);
+        cell.addView(t);
+        View.OnClickListener go = v -> tab(id);
+        cell.setOnClickListener(go);
+        t.setOnClickListener(go);
+        cell.setSelected(on);
+        cell.setContentDescription(name);
+        cell.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 12)));
+        tabs.addView(cell, lp(0, WRAP, 1));
     }
 
     /** Reads the current page's data again and shows it. */
@@ -399,17 +459,25 @@ public class MainActivity extends Activity {
                     else { shownSig = sig; episodePage(e, x[2], ai); }
                 });
             } else if (p.equals("shows")) {
-                List<Object> l = new ArrayList<>(db.shows());
+                List<Db.Show> sh = db.shows();
+                java.util.Map<Long, Integer> counts = db.newCounts();
+                List<Object> l = new ArrayList<>();
+                for (int i = 0; i < sh.size(); i += 3) {
+                    ShowRow r = new ShowRow();
+                    r.shows.addAll(sh.subList(i, Math.min(sh.size(), i + 3)));
+                    l.add(r);
+                }
                 List<Suggest.Item> sg = Suggest.get(this);
-                if (!l.isEmpty()) {
+                if (!sh.isEmpty()) {
                     l.add("Suggested");
                     l.addAll(sg.subList(0, Math.min(15, sg.size())));
                 }
-                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(l, null); });
+                Repo.main.post(() -> { if (mine == version && rows != null) { rows.counts = counts; rows.set(l, null); } });
             } else {
                 Db.Show s = p.startsWith("show:") ? db.show(Long.parseLong(p.substring(5))) : null;
-                List<Db.Ep> l = db.list(p, Feed.MAX_ITEMS);
-                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(new ArrayList<>(l), s); });
+                List<Db.Ep> eps = db.list(p, Feed.MAX_ITEMS);
+                List<Object> l = p.equals("new") ? withDays(eps) : new ArrayList<>(eps);
+                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(l, s); });
             }
         });
     }
@@ -423,6 +491,7 @@ public class MainActivity extends Activity {
         final TextView empty = text("", 16, R.color.dim, false);
         final LinearLayout top = box(false);
         List<Object> data = new ArrayList<>();
+        java.util.Map<Long, Integer> counts = new java.util.HashMap<>();
 
         Rows(String page) {
             this.page = page;
@@ -489,11 +558,25 @@ public class MainActivity extends Activity {
         @Override public Object getItem(int i) { return data.get(i); }
         @Override public long getItemId(int i) { return i; }
 
-        @Override public int getViewTypeCount() { return 2; }
-        @Override public int getItemViewType(int i) { return data.get(i) instanceof String ? 1 : 0; }
+        @Override public int getViewTypeCount() { return 4; }
+        @Override public int getItemViewType(int i) {
+            Object o = data.get(i);
+            return o instanceof String ? 1 : o instanceof Day ? 2 : o instanceof ShowRow ? 3 : 0;
+        }
 
         @Override public View getView(int i, View old, ViewGroup parent) {
             Object o = data.get(i);
+            if (o instanceof Day) {
+                TextView t = old != null ? (TextView) old : text("", 13, R.color.accent, true);
+                if (old == null) { t.setAllCaps(true); t.setPadding(dp(20), dp(i == 0 ? 6 : 18), dp(20), dp(4)); }
+                t.setText(((Day) o).name);
+                return t;
+            }
+            if (o instanceof ShowRow) {
+                Grid g = old != null ? (Grid) old.getTag() : new Grid();
+                g.fill((ShowRow) o, counts);
+                return g.view;
+            }
             if (o instanceof String) {
                 LinearLayout h = old != null ? (LinearLayout) old : box(true);
                 if (old == null) {
@@ -540,10 +623,10 @@ public class MainActivity extends Activity {
             } else {
                 Db.Ep e = (Db.Ep) o;
                 boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
-                String sub = (page.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e) + status(e)
-                        + (e.dl == 0 && !page.startsWith("show:") && !e.played ? " · Not downloaded" : "");
+                String sub = (page.startsWith("show:") ? "" : e.showTitle + " · ") + Text.when(e.pub) + Text.length(e) + status(e);
                 sub = Text.unbroken(sub, !page.startsWith("show:"));
                 r.fill(e.title, sub, e.art, on ? "Pause" : "Play", e.dur > 0 && e.pos > 0 ? (int) (e.pos * 1000 / e.dur) : 0, e.played);
+                r.download(e);
                 r.play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
                 r.play.setOnClickListener(v -> play(e, page));
                 r.view.setOnClickListener(v -> go("ep:" + e.id + ":" + page));
@@ -706,12 +789,68 @@ public class MainActivity extends Activity {
         Repo.main.postDelayed(undoHide, 6000);
     }
 
+    /** One line of the Podcasts grid: three covers with their names and a badge for new episodes. */
+    private final class Grid {
+        final LinearLayout view = box(false);
+        final FrameLayout[] cells = new FrameLayout[3];
+        final ImageView[] art = new ImageView[3];
+        final TextView[] name = new TextView[3], badge = new TextView[3];
+        final LinearLayout[] boxes = new LinearLayout[3];
+
+        Grid() {
+            view.setTag(this);
+            view.setPadding(dp(14), dp(6), dp(14), dp(6));
+            for (int k = 0; k < 3; k++) {
+                LinearLayout b = box(true);
+                b.setPadding(dp(6), dp(4), dp(6), dp(4));
+                FrameLayout f = new FrameLayout(MainActivity.this);
+                art[k] = squareCover(12);
+                f.addView(art[k], MATCH, WRAP);
+                badge[k] = text("", 12, R.color.on_accent, true);
+                badge[k].setGravity(Gravity.CENTER);
+                badge[k].setMinWidth(dp(24));
+                badge[k].setPadding(dp(6), dp(2), dp(6), dp(2));
+                badge[k].setBackground(round(col(R.color.accent), 12));
+                FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
+                bp.topMargin = bp.rightMargin = dp(5);
+                f.addView(badge[k], bp);
+                b.addView(f, MATCH, WRAP);
+                name[k] = text("", 13, R.color.text, false);
+                name[k].setMaxLines(2);
+                name[k].setEllipsize(TextUtils.TruncateAt.END);
+                name[k].setPadding(dp(2), dp(6), dp(2), 0);
+                b.addView(name[k]);
+                b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 14)));
+                boxes[k] = b;
+                cells[k] = f;
+                view.addView(b, lp(0, WRAP, 1));
+            }
+        }
+
+        void fill(ShowRow r, java.util.Map<Long, Integer> counts) {
+            for (int k = 0; k < 3; k++) {
+                LinearLayout b = boxes[k];
+                if (k >= r.shows.size()) { b.setVisibility(View.INVISIBLE); b.setOnClickListener(null); b.setOnLongClickListener(null); continue; }
+                Db.Show s = r.shows.get(k);
+                b.setVisibility(View.VISIBLE);
+                Art.into(art[k], s.image, true);
+                name[k].setText(s.title);
+                Integer n = counts.get(s.id);
+                badge[k].setVisibility(n == null || n == 0 ? View.GONE : View.VISIBLE);
+                badge[k].setText(n == null ? "" : String.valueOf(n));
+                b.setOnClickListener(v -> go("show:" + s.id));
+                b.setOnLongClickListener(v -> { unsubscribe(s); return true; });
+            }
+        }
+    }
+
     private final class Row {
         final Swipe view = new Swipe();
         final ImageView art = cover(8);
         final TextView title = text("", 16, R.color.text, true), sub = text("", 13, R.color.dim, false);
         final TextView about = text("", 14, R.color.text, false); // a suggested podcast's description
         final ImageButton play = icon(R.drawable.ic_play, "Play", 48, 11, null);
+        final ImageView state = new ImageView(MainActivity.this); // downloaded, downloading or not
         final ProgressBar bar = thin();
 
         Row() {
@@ -738,12 +877,23 @@ public class MainActivity extends Activity {
             p.topMargin = dp(7);
             t.addView(bar, p);
             view.addView(t, lp(0, WRAP, 1));
+            state.setVisibility(View.GONE);
+            view.addView(state, lp(dp(18), dp(18), 0));
             play.setImageTintList(ColorStateList.valueOf(col(R.color.accent)));
             view.addView(play);
         }
 
+        void download(Db.Ep e) {
+            state.setVisibility(e.played ? View.GONE : View.VISIBLE);
+            state.setImageResource(e.dl == 2 ? R.drawable.ic_dl_done : e.dl == 1 ? R.drawable.ic_dl_busy : R.drawable.ic_dl_none);
+            state.setImageTintList(ColorStateList.valueOf(col(e.dl == 0 ? R.color.dim : R.color.accent)));
+            state.setAlpha(e.dl == 0 ? 0.6f : 1f);
+            state.setContentDescription(e.dl == 2 ? "Downloaded" : e.dl == 1 ? "Downloading" : "Not downloaded");
+        }
+
         void fill(String a, String b, String url, String action, int permille, boolean faded) {
             about.setVisibility(View.GONE);
+            state.setVisibility(View.GONE);
             view.setGravity(Gravity.CENTER_VERTICAL);
             title.setText(a);
             sub.setText(b);
@@ -769,8 +919,7 @@ public class MainActivity extends Activity {
     }
 
     private static String status(Db.Ep e) {
-        if (e.dl == 2) return " · Downloaded";
-        if (e.dl != 1) return "";
+        if (e.dl != 1) return ""; // the icon shows it
         Integer n = Jobs.progress.get(e.id);
         return n == null ? " · Waiting to download" : " · Downloading " + n + "%";
     }
@@ -859,7 +1008,6 @@ public class MainActivity extends Activity {
         qp.leftMargin = dp(10);
         b2.addView(q, qp);
         l.addView(b2);
-        adBlock(l, e, ai);
         summaryBlock(l, e, ai);
         if (ai != null && !ai.marks.isEmpty()) {
             section(l, "Bookmarks");
@@ -896,6 +1044,23 @@ public class MainActivity extends Activity {
         x.setText(notes(e, list));
         x.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         l.addView(x);
+        if (e.desc != null && e.desc.length() > 600) { // long notes fold up
+            x.setMaxLines(10);
+            x.setEllipsize(TextUtils.TruncateAt.END);
+            TextView more = text("More", 15, R.color.accent, true);
+            more.setPadding(0, dp(8), dp(24), dp(8));
+            more.setOnClickListener(v -> {
+                boolean open = x.getMaxLines() > 10;
+                x.setMaxLines(open ? 10 : Integer.MAX_VALUE);
+                more.setText(open ? "More" : "Less");
+            });
+            l.addView(more);
+        }
+        // the ad-skipping test, below the notes
+        LinearLayout ads = box(true);
+        ads.setPadding(0, dp(20), 0, 0);
+        adBlock(ads, e, ai);
+        if (ads.getChildCount() > 0) l.addView(ads);
         content.addView(s, MATCH, MATCH);
         s.post(() -> s.scrollTo(0, y));
     }
@@ -1176,7 +1341,7 @@ public class MainActivity extends Activity {
         l.addView(k, lp(MATCH, WRAP, 0));
 
         section(l, "App");
-        l.addView(text("Podcast Player, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
+        l.addView(text("ChrisCast, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
         int latest = p.getInt("latest", 0);
         long at = p.getLong("latest_at", 0);
         TextView lv = text(latest == 0 ? "Latest version: not checked yet"
@@ -1452,6 +1617,7 @@ public class MainActivity extends Activity {
             r.addView(t, lp(0, WRAP, 1));
             r.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_back_15, "Back 15 seconds", 48, 11, v -> { if (player != null) player.seekBack(); }));
             r.addView(play);
+            r.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_forward_30, "Forward 30 seconds", 48, 11, v -> { if (player != null) player.seekForward(); }));
             view.addView(r, MATCH, WRAP);
             view.setContentDescription("Open player");
             view.setOnClickListener(v -> sheet.open(true));
@@ -1496,6 +1662,9 @@ public class MainActivity extends Activity {
         final LinearLayout view;
         final ImageView art = cover(18);
         final TextView title = text("", 21, R.color.text, true), show = text("", 16, R.color.dim, false);
+        final TextView chapter = text("", 14, R.color.accent, true); // the chapter playing now, when the episode has chapters
+        org.json.JSONArray chaps;
+        long chapEp = -1;
         final TextView at = text("0:00", 13, R.color.dim, false), left = text("", 13, R.color.dim, false);
         final SeekBar seek = new SeekBar(MainActivity.this);
         final ImageButton play, next;
@@ -1566,6 +1735,11 @@ public class MainActivity extends Activity {
             show.setSingleLine();
             show.setPadding(0, dp(4), 0, 0);
             t.addView(show);
+            chapter.setSingleLine();
+            chapter.setEllipsize(TextUtils.TruncateAt.END);
+            chapter.setPadding(0, dp(6), 0, 0);
+            chapter.setVisibility(View.GONE);
+            t.addView(chapter);
             // tap the title for the episode page: show notes, chapters, bookmarks, summary
             t.setOnClickListener(v -> {
                 MediaItem i = player == null ? null : player.getCurrentMediaItem();
@@ -1668,6 +1842,8 @@ public class MainActivity extends Activity {
             title.setText(m.title);
             show.setText(m.artist);
             artwork(art, m, true);
+            long ep = PlayService.epOf(player.getCurrentMediaItem());
+            if (ep != chapEp) episodeChanged(ep);
             boolean on = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED && player.getPlaybackState() != Player.STATE_IDLE;
             play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
             play.setContentDescription(on ? "Pause" : "Play");
@@ -1677,9 +1853,59 @@ public class MainActivity extends Activity {
             progress();
         }
 
+        /** A new episode in the player: its chapters, and a background tinted with its cover's colour. */
+        private void episodeChanged(long ep) {
+            chapEp = ep;
+            chaps = null;
+            chapter.setVisibility(View.GONE);
+            android.content.Context app = getApplicationContext();
+            Repo.io.execute(() -> {
+                Db db = Db.get(app);
+                Db.Ep e = db.ep(ep);
+                String url = db.chapters(ep);
+                Repo.net.execute(() -> {
+                    org.json.JSONArray a = null;
+                    if (url != null && !url.isEmpty()) {
+                        a = chapterCache.get(url);
+                        if (a == null) try {
+                            a = new org.json.JSONObject(new String(Net.get(url, 2 << 20), StandardCharsets.UTF_8)).getJSONArray("chapters");
+                            chapterCache.put(url, a);
+                        } catch (Exception ignored) {
+                            // no chapters
+                        }
+                    }
+                    Integer tint = null;
+                    if (e != null && e.art != null && !e.art.isEmpty()) try {
+                        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                        o.inSampleSize = 16;
+                        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(Art.file(app, e.art).getPath(), o);
+                        if (b != null) tint = android.graphics.Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0);
+                    } catch (Exception ignored) {
+                        // plain background
+                    }
+                    org.json.JSONArray found = a;
+                    Integer c = tint;
+                    Repo.main.post(() -> {
+                        if (chapEp != ep) return;
+                        chaps = found;
+                        view.setBackgroundColor(c == null ? col(R.color.bg) : mix(col(R.color.bg), c, 0.22f));
+                        progress();
+                    });
+                });
+            });
+        }
+
         void progress() {
             if (player == null || dragging || !open) return;
             long d = player.getDuration(), p = player.getCurrentPosition();
+            String now = null;
+            for (int i = 0; chaps != null && i < chaps.length(); i++) {
+                org.json.JSONObject o = chaps.optJSONObject(i);
+                if (o == null || !o.optBoolean("toc", true)) continue;
+                if (o.optDouble("startTime", 0) * 1000 <= p) now = o.optString("title"); else break;
+            }
+            chapter.setVisibility(now == null || now.isEmpty() ? View.GONE : View.VISIBLE);
+            if (now != null && !now.contentEquals(chapter.getText())) chapter.setText(now);
             seek.setEnabled(d > 0);
             seek.setProgress(d > 0 ? (int) (p * seek.getMax() / d) : 0);
             seek.setSecondaryProgress(d > 0 ? (int) (player.getBufferedPosition() * seek.getMax() / d) : 0);

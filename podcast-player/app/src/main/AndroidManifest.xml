@@ -10,7 +10,7 @@
 
     <!-- Cleartext: some podcast feeds and audio files are still plain http -->
     <application
-        android:label="Podcast Player"
+        android:label="ChrisCast"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/App"
         android:usesCleartextTraffic="true"

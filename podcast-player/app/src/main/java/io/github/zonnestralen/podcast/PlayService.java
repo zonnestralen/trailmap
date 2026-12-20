@@ -351,7 +351,7 @@ public class PlayService extends MediaLibraryService {
 
     private Uri icon(String name) { return Uri.parse("android.resource://" + getPackageName() + "/drawable/" + name); }
 
-    private MediaItem rootItem() { return folder(ROOT, "Podcast Player", null, null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED); }
+    private MediaItem rootItem() { return folder(ROOT, "ChrisCast", null, null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED); }
 
     private List<MediaItem> children(String parent) {
         List<MediaItem> l = new ArrayList<>();

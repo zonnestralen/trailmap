@@ -333,6 +333,16 @@ final class Db extends SQLiteOpenHelper {
         return new ArrayList<>();
     }
 
+    /** Per podcast, how many episodes are in New (the badge on its cover). */
+    java.util.Map<Long, Integer> newCounts() {
+        java.util.Map<Long, Integer> m = new java.util.HashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT show, COUNT(*) FROM ep WHERE hidden=0 AND fresh=1 AND played=0 AND pos=0 AND pub>"
+                + (System.currentTimeMillis() - 60L * 86400000) + " GROUP BY show", null)) {
+            while (c.moveToNext()) m.put(c.getLong(0), c.getInt(1));
+        }
+        return m;
+    }
+
     Ep ep(long id) {
         List<Ep> l = query("e.id=" + id, "e.id", 1);
         return l.isEmpty() ? null : l.get(0);
