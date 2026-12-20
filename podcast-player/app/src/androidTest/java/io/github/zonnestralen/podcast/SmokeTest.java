@@ -152,11 +152,20 @@ public class SmokeTest {
         assertEquals(2, db.list("cont", 10).size());
         main(() -> car.getTransportControls().play());
         until("play", 20, this::playing);
+        // Steering wheel Next / Previous: +30 s / -15 s in the same episode, not another episode
+        long w = now();
         main(() -> car.getTransportControls().skipToNext());
-        until("next episode", 40, () -> playing() && now() < 200000
+        until("wheel next = +30 s", 20, () -> playing() && now() > w + 28000 && now() < w + 40000
+                && eps.get(5).getDescription().getTitle().toString().contentEquals(String.valueOf(car.getMetadata().getDescription().getTitle())));
+        long w2 = now();
+        main(() -> car.getTransportControls().skipToPrevious());
+        until("wheel previous = -15 s", 20, () -> playing() && now() < w2 - 10000 && now() > w2 - 20000);
+        String other = eps.get(6).getMediaId();
+        main(() -> car.getTransportControls().playFromMediaId(other, null));
+        until("other episode", 40, () -> playing() && now() < 200000
                 && eps.get(6).getDescription().getTitle().toString().contentEquals(String.valueOf(car.getMetadata().getDescription().getTitle())));
         main(() -> car.getTransportControls().playFromMediaId(pick, null));
-        until("resumes at 5:00", 40, () -> playing() && now() > 300000 && now() < 330000);
+        until("resumes after 5:00", 40, () -> playing() && now() > 300000 && now() < 350000);
 
         // Car: voice, "play pivot"
         main(() -> car.getTransportControls().playFromSearch("pivot", new Bundle()));
