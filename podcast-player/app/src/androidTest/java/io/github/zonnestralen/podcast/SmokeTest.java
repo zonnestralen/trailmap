@@ -172,7 +172,7 @@ public class SmokeTest {
         shot("3-continue");
         find(By.text("Podcasts").clickable(true)).click();
         Thread.sleep(3000);
-        shot("3b-podcasts");
+        shot("3-podcasts");
         find(By.text(pivot.title)).click();
         Thread.sleep(2500);
         shot("4-podcast");
