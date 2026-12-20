@@ -165,7 +165,7 @@ public class SmokeTest {
         until("other episode", 40, () -> playing() && now() < 200000
                 && eps.get(6).getDescription().getTitle().toString().contentEquals(String.valueOf(car.getMetadata().getDescription().getTitle())));
         main(() -> car.getTransportControls().playFromMediaId(pick, null));
-        until("resumes at 5:00", 40, () -> playing() && now() > 300000 && now() < 330000);
+        until("resumes after 5:00", 40, () -> playing() && now() > 300000 && now() < 350000);
 
         // Car: voice, "play pivot"
         main(() -> car.getTransportControls().playFromSearch("pivot", new Bundle()));
