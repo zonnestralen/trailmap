@@ -8,6 +8,7 @@ import android.os.Bundle;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.ForwardingPlayer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
@@ -105,7 +106,7 @@ public class PlayService extends MediaLibraryService {
         note.setSmallIcon(R.drawable.ic_notification);
         setMediaNotificationProvider(note);
 
-        session = new MediaLibrarySession.Builder(this, player, new Library())
+        session = new MediaLibrarySession.Builder(this, wheelSkips(player), new Library())
                 .setSessionActivity(PendingIntent.getActivity(this, 0,
                         new Intent(this, MainActivity.class).putExtra("player", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
@@ -118,6 +119,22 @@ public class PlayService extends MediaLibraryService {
             try { Repo.firstRun(this); } catch (Exception e) { /* no network yet */ }
             Repo.refresh(this);
         });
+    }
+
+    /** The steering wheel, headset and notification Next/Previous buttons skip +30 s / -15 s within the episode
+     *  instead of changing episode. The phone's own Next episode button uses seekToNextMediaItem and still changes episode. */
+    private static Player wheelSkips(Player p) {
+        return new ForwardingPlayer(p) {
+            @Override public void seekToNext() { seekForward(); }
+            @Override public void seekToPrevious() { seekBack(); }
+            @Override public Commands getAvailableCommands() {
+                return super.getAvailableCommands().buildUpon()
+                        .addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_PREVIOUS).build();
+            }
+            @Override public boolean isCommandAvailable(int c) {
+                return c == COMMAND_SEEK_TO_NEXT || c == COMMAND_SEEK_TO_PREVIOUS || super.isCommandAvailable(c);
+            }
+        };
     }
 
     private static ImmutableList<CommandButton> buttons() {
