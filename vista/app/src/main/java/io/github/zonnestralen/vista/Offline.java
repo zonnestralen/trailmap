@@ -46,18 +46,27 @@ final class Offline {
     }
 
     /** Asks Android to run sync() as soon as the phone is on wifi. */
-    static void schedule(Context c) {
+    static void schedule(Context c) { schedule(c, 0); }
+
+    /** The same, but not before delayMs: a retry after a failed download. Wifi only, as before. */
+    static void schedule(Context c, long delayMs) {
         try {
             JobScheduler js = c.getSystemService(JobScheduler.class);
-            js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, TopJob.class))
+            JobInfo.Builder b = new JobInfo.Builder(JOB_ID, new ComponentName(c, TopJob.class))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .build());
+                    .setPersisted(true);
+            if (delayMs > 0) b.setMinimumLatency(delayMs);
+            js.schedule(b.build());
         } catch (Exception ignored) {}
     }
 
     /** Blocking. Downloads missing ListenList audio and removes files no longer needed. */
+    /** Set by sync() when a download failed; the job then plans a retry after it finishes. */
+    static volatile boolean retryLater;
+
     static void sync(Context c) {
         synchronized (lock) {
+            retryLater = false;
             Nyt nyt = Nyt.get(c);
             List<Nyt.Article> saved = nyt.saved();
             Set<String> keep = new HashSet<>();
@@ -73,7 +82,8 @@ final class Offline {
             File[] all = dir(c).listFiles();
             if (all != null) for (File f : all) if (!keep.contains(f.getName())) f.delete();
             if (got > 0 || failed > 0) nyt.log("Offline: saved " + got + " article" + (got == 1 ? "" : "s") + " for ListenList"
-                    + (failed > 0 ? ", " + failed + " failed (will retry on wifi)" : ""));
+                    + (failed > 0 ? ", " + failed + " failed (trying again in 30 min, on wifi)" : ""));
+            if (failed > 0) retryLater = true;
         }
     }
 

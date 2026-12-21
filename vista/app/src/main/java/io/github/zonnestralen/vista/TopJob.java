@@ -172,9 +172,11 @@ public class TopJob extends JobService {
             long at = System.currentTimeMillis() + RETRY_MIN * 60_000L;
             st.edit().putLong("retryAt", at).commit();
             nyt.log("Refresh: done except " + names(failed) + "; trying those again in " + RETRY_MIN + " min");
+            Offline.schedule(this); // ListenList audio doesn't wait for the failed steps
             return RETRY_MIN * 60_000L;
         } else {
             nyt.log("Refresh: done except " + names(failed) + "; next try at the next refresh time");
+            Offline.schedule(this);
             st.edit().remove("retryAt").commit();
             return untilNextSlot();
         }
@@ -225,6 +227,7 @@ public class TopJob extends JobService {
             // The next run (scheduling the same id replaces this finished one).
             if (id == DAILY) scheduleDailyIn(this, nextDaily >= 0 ? nextDaily : untilNextSlot());
             if (id == DIGEST) scheduleDigest(this);
+            if (id == Offline.JOB_ID && Offline.retryLater) Offline.schedule(this, 30 * 60_000L); // a failed download: again later, on wifi
         }).start();
         return true;
     }
