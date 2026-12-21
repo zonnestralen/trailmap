@@ -2,6 +2,11 @@
 # Emulator check of the phone screen: seeds sample lists, opens each page, plays a test file, takes screenshots.
 cd "$(dirname "$0")" && mkdir -p results
 APP=io.github.zonnestralen.vista
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+sleep 20
+# the emulator's launcher often shows "isn't responding" on a slow start, over our screen
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $APP android.permission.$p; done
 python3 seed.py /tmp/seed
@@ -10,7 +15,7 @@ for f in nyt progress; do
   adb shell "run-as $APP sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/$f.xml shared_prefs/$f.xml'"
 done
 adb logcat -c
-shot() { sleep 4; adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$1.png" >/dev/null; }
+shot() { sleep 4; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 1; adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$1.png" >/dev/null; }
 n=1
 for page in later top topics history topic:ai settings; do
   adb shell am start -n $APP/.MainActivity --es page "$page" >/dev/null
