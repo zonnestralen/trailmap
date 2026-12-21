@@ -58,7 +58,9 @@ for i in $(seq 1 30); do adb logcat -d -s VistaNyt | grep -qE "Refresh: (all don
 adb logcat -d -s VistaNyt > results/refresh-offline.txt
 echo "===== REFRESH OFFLINE"; grep -E "Refresh|Most read|: checked|feed failed" results/refresh-offline.txt | cut -c1-220 | head -40
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page settings >/dev/null; shot "$n-refresh-offline"; n=$((n+1))
-adb shell svc wifi enable; adb shell svc data enable; sleep 15
+adb shell svc wifi enable; adb shell svc data enable
+for i in $(seq 1 30); do adb shell ping -c1 -W2 rss.nytimes.com >/dev/null 2>&1 && break; sleep 3; done
+echo "network back after ~$((i*3)) s"; sleep 15
 adb logcat -c
 adb shell cmd jobscheduler run -f $APP 501
 for i in $(seq 1 150); do adb logcat -d -s VistaNyt | grep -qE "Refresh: (all done|done except)" && break; sleep 10; done
