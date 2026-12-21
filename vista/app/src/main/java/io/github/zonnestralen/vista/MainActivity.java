@@ -213,9 +213,17 @@ public class MainActivity extends Activity implements Vista.Listener {
         show();
     }
 
-    /** From the Sunday digest: open Most read. */
+    /** From the Sunday digest: open Most read. A "page" extra opens that page (used by the emulator screenshots). */
     private void handleIntent(Intent i) {
-        if (i != null && "top".equals(i.getStringExtra(TopJob.EXTRA_SECTION))) { stack.clear(); stack.push("top"); }
+        if (i == null) return;
+        if ("top".equals(i.getStringExtra(TopJob.EXTRA_SECTION))) { stack.clear(); stack.push("top"); }
+        String page = i.getStringExtra("page");
+        if (page != null && !page.isEmpty()) {
+            stack.clear();
+            boolean tab = page.equals("later") || page.equals("top") || page.equals("topics") || page.equals("history");
+            stack.push(tab ? page : page.startsWith("topic:") || page.equals("foryou") || page.equals("authors") ? "topics" : "later");
+            if (!tab) stack.push(page);
+        }
     }
 
     @Override protected void onStart() {
@@ -1268,6 +1276,7 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     /** On every app start (and when coming back after 10 minutes): check, and show a pop-up for a newer build. */
     private void autoCheckUpdate() {
+        if (BuildConfig.DEBUG) return; // debug builds (the emulator screenshots) are always "older"
         SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
         long last = p.getLong("updateCheck", 0);
         if (checkedThisLaunch && System.currentTimeMillis() - last < 10 * 60_000L) return;
