@@ -20,6 +20,41 @@ public class HrService extends Service {
     static final String ACTION_STOP = "stop_hr";
     /** Set by the plugin: what to do when the user taps Stop in the notification. */
     static Runnable onStop;
+    // "Session ended, save?" – answers are kept in preferences until the screen has picked them up
+    private static final String CH_ASK = "session_end", PREFS = "hr_sessions";
+    private static final int ID_ASK = 4243;
+    static final String ACTION_SAVE = "save_session", ACTION_DISCARD = "discard_session";
+    static Runnable onAnswer;
+    private boolean fg = false;
+
+    static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE); }
+
+    static void ask(Context c, long id, String detail) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH_ASK, "Session ended", NotificationManager.IMPORTANCE_HIGH));
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH_ASK) : new Notification.Builder(c);
+        Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        int ic = c.getResources().getIdentifier("ic_stat_heart", "drawable", c.getPackageName());
+        b.setSmallIcon(ic != 0 ? ic : c.getApplicationInfo().icon)
+         .setContentTitle("Session ended, save?")
+         .setContentText(detail)
+         .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+         .addAction(new Notification.Action.Builder(null, "Save", answer(c, ACTION_SAVE, id)).build())
+         .addAction(new Notification.Action.Builder(null, "Discard", answer(c, ACTION_DISCARD, id)).build());
+        nm.notify("s" + id, ID_ASK, b.build());
+    }
+
+    private static PendingIntent answer(Context c, String action, long id) {
+        // the data URI makes each session's buttons distinct
+        Intent i = new Intent(c, HrService.class).setAction(action).setData(android.net.Uri.parse("session:" + id)).putExtra("id", id);
+        return PendingIntent.getService(c, 2, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static void cancelAsk(Context c, long id) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel("s" + id, ID_ASK);
+    }
 
     static void start(Context c) {
         Intent i = new Intent(c, HrService.class);
@@ -66,7 +101,17 @@ public class HrService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+        String act = intent == null ? null : intent.getAction();
+        if (ACTION_SAVE.equals(act) || ACTION_DISCARD.equals(act)) {
+            long id = intent.getLongExtra("id", 0);
+            prefs(this).edit().putString("a" + id, System.currentTimeMillis() + "," + (ACTION_SAVE.equals(act) ? 1 : 0)).apply();
+            cancelAsk(this, id);
+            Runnable r = onAnswer;
+            if (r != null) r.run();
+            if (!fg) stopSelf(startId);   // only started for this answer
+            return START_NOT_STICKY;
+        }
+        if (ACTION_STOP.equals(act)) {
             Runnable r = onStop;
             if (r != null) r.run();
             stopForeground(true);
@@ -77,6 +122,7 @@ public class HrService extends Service {
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
             else startForeground(ID, n);
+            fg = true;
         } catch (Exception e) { stopSelf(); }
         return START_NOT_STICKY;
     }

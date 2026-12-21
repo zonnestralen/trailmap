@@ -76,6 +76,12 @@ public class HeartRatePlugin extends Plugin {
     private boolean ttsReady = false;
     private String ttsPending = null;
 
+    // automatic session start / end (decided here so it also works with the screen off)
+    private final AutoLogic auto = new AutoLogic();
+    private final List<JSObject> autoEv = new ArrayList<>();   // guarded by auto; this connection only
+    private long autoSeq = 0;
+    private static final long MIN_SESSION = 60000;             // shorter ones are never saved, so don't ask
+
     private String alias() { return Build.VERSION.SDK_INT >= 31 ? "ble" : "bleOld"; }
 
     private BluetoothAdapter adapter() {
@@ -207,6 +213,83 @@ public class HeartRatePlugin extends Plugin {
         if (voice.enabled()) ttsInit();
         call.resolve();
     }
+
+    /** setAuto({start, stop (bpm, 0 = off), delay (s)}) */
+    @PluginMethod
+    public void setAuto(PluginCall call) {
+        synchronized (auto) { auto.set(call.getInt("start", 0), call.getInt("stop", 0), call.getInt("delay", 60) * 1000L); }
+        call.resolve();
+    }
+
+    /**
+     * autoEvents({after}) -> {events: [...]} newer than after, oldest first:
+     * {seq, type:"start", t}, {seq, type:"end", id, t, ask}, {seq, type:"answer", id, save}.
+     * seq is a clock time, so it keeps rising after a restart. Answers up to `after` are forgotten.
+     */
+    @PluginMethod
+    public void autoEvents(PluginCall call) {
+        long after = call.getLong("after", 0L);
+        List<JSObject> l = new ArrayList<>();
+        synchronized (auto) { for (JSObject e : autoEv) if (e.optLong("seq") > after) l.add(e); }
+        android.content.SharedPreferences p = HrService.prefs(getContext());
+        android.content.SharedPreferences.Editor ed = p.edit();
+        for (java.util.Map.Entry<String, ?> e : p.getAll().entrySet()) {
+            String[] v = String.valueOf(e.getValue()).split(",");
+            long seq = Long.parseLong(v[0]);
+            if (seq <= after) { ed.remove(e.getKey()); continue; }
+            JSObject o = new JSObject();
+            o.put("seq", seq); o.put("type", "answer"); o.put("id", Long.parseLong(e.getKey().substring(1))); o.put("save", v[1].equals("1"));
+            l.add(o);
+        }
+        ed.apply();
+        java.util.Collections.sort(l, (a, b) -> Long.compare(a.optLong("seq"), b.optLong("seq")));
+        JSArray a = new JSArray();
+        for (JSObject e : l) a.put(e);
+        JSObject r = new JSObject();
+        r.put("events", a);
+        call.resolve(r);
+    }
+
+    /** autoDone({id}) – answered on the screen, so the notification can go. */
+    @PluginMethod
+    public void autoDone(PluginCall call) {
+        HrService.cancelAsk(getContext(), call.getLong("id", 0L));
+        call.resolve();
+    }
+
+    /** Call with the outcome of auto.sample() / auto.tick(), while holding auto. */
+    private void autoChanged(int what, long now) {
+        if (what == AutoLogic.NONE) return;
+        autoSeq = Math.max(autoSeq + 1, now);
+        JSObject o = new JSObject();
+        o.put("seq", autoSeq);
+        if (what == AutoLogic.STARTED) { o.put("type", "start"); o.put("t", auto.from); }
+        else {
+            long dur = auto.to - auto.from;
+            o.put("type", "end"); o.put("id", autoSeq); o.put("t", auto.to); o.put("ask", dur >= MIN_SESSION);
+            if (dur >= MIN_SESSION) try { HrService.ask(getContext(), autoSeq, sessionText(auto.from, auto.to)); } catch (Exception ignored) {}
+        }
+        autoEv.add(o);
+        notifyListeners("auto", new JSObject());   // the screen then asks for autoEvents
+    }
+
+    private String sessionText(long from, long to) {
+        long sum = 0, n = 0, max = 0;
+        synchronized (buf) { for (long[] p : buf) if (p[0] >= from && p[0] <= to && p[2] == 1 && p[1] > 0) { sum += p[1]; n++; max = Math.max(max, p[1]); } }
+        long s = Math.round((to - from) / 1000.0);
+        String d = s >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+        // over 2 h the oldest readings are gone from the buffer, so leave the average to the app
+        return n == 0 || to - from > 7000000 ? d : d + " · avg " + Math.round((double) sum / n) + " · max " + max;
+    }
+
+    private final Runnable autoTick = new Runnable() {
+        @Override public void run() {
+            if (userStopped) return;
+            long now = System.currentTimeMillis();
+            synchronized (auto) { autoChanged(auto.tick(now), now); }
+            main.postDelayed(this, 5000);
+        }
+    };
 
     /** speak({text}) – e.g. the "Test" button. */
     @PluginMethod
@@ -349,6 +432,9 @@ public class HeartRatePlugin extends Plugin {
         main.removeCallbacks(retryRun);
         alarm.set(alarm.hi, alarm.lo);                       // a new session starts unarmed
         synchronized (voice) { voice.set(voice.everyMs, voice.onZone, voice.bounds); }
+        synchronized (auto) { auto.reset(); autoEv.clear(); }
+        main.removeCallbacks(autoTick);
+        main.postDelayed(autoTick, 5000);
         if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             try { getActivity().requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 4243); } catch (Exception ignored) {}
         try { HrService.update("Connecting to " + (wantedName.isEmpty() ? "watch" : wantedName) + "…"); HrService.start(getContext()); } catch (Exception ignored) {}
@@ -386,6 +472,7 @@ public class HeartRatePlugin extends Plugin {
 
     @Override
     public void load() {
+        HrService.onAnswer = () -> notifyListeners("auto", new JSObject());
         // "Stop" in the notification: disconnect and tell the screen
         HrService.onStop = () -> main.post(() -> {
             userStopped = true;
@@ -465,11 +552,13 @@ public class HeartRatePlugin extends Plugin {
             checkAlarm(bpm, now);
             final String spoken; synchronized (voice) { spoken = voice.sample(bpm, now); }
             if (spoken != null) main.post(() -> say(spoken));
+            if (bpm > 0) synchronized (auto) { autoChanged(auto.sample(bpm, now), now); }
         }
         if (now - lastNote > 2000) {
             lastNote = now;
             int h = alarm.holding(now);
             String t = (h > 0 ? "▲ " : h < 0 ? "▼ " : "♥ ") + bpm + " bpm" + (h > 0 ? " – " + hiText : h < 0 ? " – " + loText : "") + (contact ? "" : " (no skin contact)");
+            synchronized (auto) { if (auto.enabled && !auto.active && auto.startAbove() > 0) t += " · session starts above " + auto.startAbove(); }
             try { HrService.update(t); } catch (Exception ignored) {}
         }
         JSObject o = new JSObject();
