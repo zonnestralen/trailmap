@@ -197,6 +197,8 @@ public final class Nyt {
         about.put(url, new String[]{by != null && !by.isEmpty() ? by : old != null ? old[0] : "",
                 desc != null && !desc.isEmpty() ? desc : old != null ? old[1] : ""});
         if (title != null && !title.isEmpty()) titles.put(url, title);
+        String img = meta(html, "og:image");
+        if (img != null && img.startsWith("https://")) progress().edit().putString("img" + k(url), img).apply();
         keepAbout(url);
     }
 
@@ -252,6 +254,9 @@ public final class Nyt {
     /** Remembers which authors write in the feeds, so they can be picked to follow. */
     synchronized void noteAuthors(List<Article> items) {
         for (Article a : items) if (a.summary != null || a.author != null) about.put(a.url, new String[]{a.author == null ? "" : a.author, plain(a.summary)});
+        SharedPreferences.Editor pe = progress().edit();
+        for (Article a : items) { Long t = PUB.get(a.url); if (t != null) pe.putLong("pub" + k(a.url), t); }
+        pe.apply();
         try {
             JSONObject seen = new JSONObject(prefs.getString("seenAuthors", "{}"));
             for (Article a : items) for (String n : names(a.author)) seen.put(n, seen.optInt(n) + 1);
@@ -927,25 +932,42 @@ public final class Nyt {
         return new ArrayList<>();
     }
 
+    /** Publication times read from the feeds, by url (kept per article by noteAuthors). */
+    static final java.util.Map<String, Long> PUB = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** When an article was published (from its feed), or 0 if not known yet. */
+    public long published(String url) {
+        Long t = PUB.get(url);
+        return t != null ? t : progress().getLong("pub" + k(url), 0);
+    }
+
+    /** The article's photo (og:image of its page), or null. */
+    public String image(String url) { return progress().getString("img" + k(url), null); }
+
     static List<Article> parseRss(byte[] xml) throws Exception {
         List<Article> out = new ArrayList<>();
         XmlPullParser p = Xml.newPullParser();
         p.setInput(new ByteArrayInputStream(xml), null);
-        String title = null, link = null, tag = null, creator = null, desc = null;
+        String title = null, link = null, tag = null, creator = null, desc = null, pub = null;
         boolean inItem = false;
         for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
             if (ev == XmlPullParser.START_TAG) {
                 tag = p.getName();
-                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; desc = null; }
+                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; desc = null; pub = null; }
             } else if (ev == XmlPullParser.TEXT && inItem && tag != null) {
                 if ("title".equals(tag)) title = (title == null ? "" : title) + p.getText();
                 else if ("link".equals(tag)) link = (link == null ? "" : link) + p.getText();
                 else if ("description".equals(tag)) desc = (desc == null ? "" : desc) + p.getText();
+                else if ("pubDate".equals(tag)) pub = (pub == null ? "" : pub) + p.getText();
                 else if ("dc:creator".equals(tag) || "creator".equals(tag)) creator = (creator == null ? "" : creator) + p.getText();
             } else if (ev == XmlPullParser.END_TAG) {
                 if ("item".equals(p.getName())) {
                     inItem = false;
                     String u = findUrl(link);
+                    if (u != null && pub != null) {
+                        try { PUB.put(u, new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).parse(pub.trim()).getTime()); }
+                        catch (Exception ignored) {}
+                    }
                     if (u != null && title != null && out.size() < 40)
                         out.add(new Article(title.trim(), u, null, creator == null ? null : creator.trim(), desc));
                 }

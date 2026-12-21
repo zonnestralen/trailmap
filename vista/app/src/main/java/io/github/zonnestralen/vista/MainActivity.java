@@ -8,10 +8,15 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.MediaMetadata;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
@@ -25,52 +30,80 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.Calendar;
 import java.util.Date;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Phone screen: the aerial photo full screen with a small top bar, and the article panel over it
- * (open on launch). Settings and the diagnostic log live in a second panel.
+ * Phone screen, laid out like ChrisCast: a header, the page in the middle, a mini player and the tabs
+ * Listen later, Most read, Topics and History at the bottom. Tapping the mini player opens the full
+ * player with the article's photo on a background tinted with its colour. The car screen is not changed.
  */
 public class MainActivity extends Activity implements Vista.Listener {
     private static final String RELEASES = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/vista-"
             + "?per_page=100"; // only this app's tags, so other apps' releases can't push ours off the page
-    private static final int CARD = Color.rgb(28, 29, 33);
-    private static final int CARD_EDGE = Color.argb(26, 255, 255, 255);
-    private static final Typeface SERIF_BOLD = Typeface.create(Typeface.SERIF, Typeface.BOLD);
-    private static final int PANEL = Color.argb(242, 16, 17, 20);
+
+    private static final int BG = Color.rgb(18, 19, 22);
+    private static final int CARD = Color.rgb(30, 31, 36);
+    private static final int BAR = Color.rgb(24, 25, 29);
+    private static final int LINE = Color.argb(30, 255, 255, 255);
+    private static final int TEXT = Color.WHITE;
+    private static final int DIM = Color.rgb(160, 166, 175);
     private static final int ACCENT = Color.rgb(74, 144, 226);
-    private static final int MUTED = Color.rgb(160, 166, 175);
     private static final int OK = Color.rgb(110, 200, 120);
     private static final int WARN = Color.rgb(240, 180, 80);
+    private static final Typeface SERIF_BOLD = Typeface.create(Typeface.SERIF, Typeface.BOLD);
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    /** Tile colours for Topics, in the order of Nyt.TOPICS (repeats if there are more). */
+    private static final int[] TILE = {
+            0xFF3E7CB1, 0xFF3FA37A, 0xFFB4553F, 0xFF7A5BB5, 0xFFC0892F, 0xFF2F8C8C, 0xFFB0476E, 0xFF5D7A3A, 0xFF6B7785};
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService imgIo = Executors.newSingleThreadExecutor();
+    private final android.util.LruCache<String, Bitmap> images = new android.util.LruCache<>(16);
     private Vista vista;
     private Nyt nyt;
-    private PhotoView photo;
-    private TextView info, panelBtn, updateChip;
-    private ScrollView panel;
-    private LinearLayout box;
-    private String panelMode = "nyt"; // "nyt" or "settings"
-    private boolean histOpen, logOpen, chooseAuthors;
-    private String openAuthor;
-    private View topCardView;
-    private boolean scrollToTop;
-    private String openTopic;
+
+    // Screen parts
+    private FrameLayout root;
+    private LinearLayout column, box, tabs;
+    private ScrollView scroll;
+    private ImageButton back, searchBtn, settingsBtn;
+    private TextView heading, updateChip;
+    private Mini mini;
+    private Sheet sheet;
     private TextView logView;
+
+    /** Pages: "later", "top", "topics", "history" (the tabs), "foryou", "topic:KEY", "authors", "author:NAME", "search", "settings". */
+    private final Deque<String> stack = new ArrayDeque<>();
+    private boolean logOpen, chooseAuthors;
 
     // Update check
     private String updateUrl;
@@ -78,235 +111,946 @@ public class MainActivity extends Activity implements Vista.Listener {
     private boolean checking;
     private String updateLabel;
 
-    // Connection to the player service (the same player the car uses)
+    // The player service (the same player the car uses)
     private MediaBrowser browser;
     private MediaController controller;
-    private TextView progressText;
-    private ProgressBar progressBar;
+    private String shownNow = "";
     private final MediaController.Callback playerCallback = new MediaController.Callback() {
-        @Override public void onPlaybackStateChanged(PlaybackState st) { refreshPanel(); }
-        @Override public void onMetadataChanged(MediaMetadata m) { refreshPanel(); }
+        @Override public void onPlaybackStateChanged(PlaybackState st) { playerChanged(); }
+        @Override public void onMetadataChanged(MediaMetadata m) { playerChanged(); }
     };
     private final Runnable logChanged = () -> { if (logView != null) logView.setText(nyt.logText()); };
-    private final Runnable progressTick = new Runnable() {
+    private final Runnable tick = new Runnable() {
+        private int n;
         @Override public void run() {
-            updateProgress();
+            mini.progress();
+            sheet.progress();
+            if (++n % 3 == 0 && nyt.isSearching()) refreshPage(); // follow a search as it goes
             main.postDelayed(this, 1000);
         }
     };
+
+    // ---------- Life cycle ----------
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         vista = Vista.get(this);
         nyt = Nyt.get(this);
-        getWindow().setStatusBarColor(Color.BLACK);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(BAR);
 
-        FrameLayout root = new FrameLayout(this);
-        photo = new PhotoView(this);
-        root.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        column = box(true);
+        root.addView(column, MATCH, MATCH);
 
-        // Top bar: name and build, Update (only when there is one), Zoom and Settings; a location hint when needed.
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.VERTICAL);
-        top.setPadding(dp(16), dp(56), dp(16), dp(10));
-        top.setOnApplyWindowInsetsListener((v, in) -> { // stay clear of the status bar and camera cutout
-            int t = Build.VERSION.SDK_INT >= 30
-                    ? in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).top
-                    : in.getSystemWindowInsetTop();
-            v.setPadding(dp(16), Math.max(t, dp(24)) + dp(16), dp(16), dp(10));
-            return in;
-        });
-        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(210, 0, 0, 0), Color.argb(0, 0, 0, 0)}));
-        LinearLayout bar = row();
-        LinearLayout titleCol = new LinearLayout(this);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView name = text("NYT Player", 24, Color.WHITE);
-        name.setTypeface(SERIF_BOLD);
-        name.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
-        titleCol.addView(name);
-        titleCol.addView(text("build " + BuildConfig.BUILD_NUMBER, 12, MUTED));
-        bar.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
-        updateChip = chip("Update", true, v -> onUpdateButton());
+        LinearLayout header = box(false);
+        header.setPadding(dp(8), dp(6), dp(8), 0);
+        back = icon(R.drawable.ic_back, "Back", 48, 12, v -> onBackPressed());
+        heading = text("", 24, TEXT);
+        heading.setTypeface(SERIF_BOLD);
+        heading.setSingleLine();
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setPadding(dp(8), 0, dp(8), 0);
+        updateChip = pill("Update", true, v -> onUpdateButton());
         updateChip.setVisibility(View.GONE);
-        bar.addView(updateChip);
-        bar.addView(chip("Zoom", false, v -> vista.next()));
-        bar.addView(chip("Settings", false, v -> {
-            if (panel.getVisibility() == View.VISIBLE && "settings".equals(panelMode)) openPanel("nyt"); else openPanel("settings");
-        }));
-        top.addView(bar);
-        LinearLayout locRow = row();
-        locRow.setPadding(0, dp(8), 0, 0);
-        info = text("", 13, Color.WHITE);
-        locRow.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-        locRow.addView(chip("Allow", true, v -> askLocation()));
-        top.addView(locRow);
-        root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        searchBtn = icon(R.drawable.ic_search, "Search", 48, 12, v -> go("search"));
+        settingsBtn = icon(R.drawable.ic_settings, "Settings", 48, 12, v -> go("settings"));
+        header.addView(back);
+        header.addView(heading, lp(0, WRAP, 1));
+        header.addView(updateChip);
+        header.addView(searchBtn);
+        header.addView(settingsBtn);
+        column.addView(header, MATCH, dp(60));
 
-        // The panel over the lower part of the screen; the photo stays visible above it.
-        panel = new ScrollView(this);
-        GradientDrawable pg = new GradientDrawable();
-        pg.setColor(PANEL);
-        pg.setCornerRadii(new float[]{dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
-        panel.setBackground(pg);
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(6), dp(14), dp(96));
-        panel.addView(box);
-        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, -1);
-        np.topMargin = dp(190);
-        root.addView(panel, np);
+        scroll = new ScrollView(this);
+        box = box(true);
+        box.setPadding(dp(16), dp(4), dp(16), dp(24));
+        scroll.addView(box, MATCH, WRAP);
+        column.addView(scroll, lp(MATCH, 0, 1));
 
-        // One floating button: hide the panel to see the photo, or bring the articles back.
-        panelBtn = chip("Photo", true, v -> {
-            if (panel.getVisibility() == View.VISIBLE) closePanel(); else openPanel("nyt");
-        });
-        panelBtn.setTextSize(16);
-        panelBtn.setPadding(dp(22), dp(12), dp(22), dp(12));
-        panelBtn.setElevation(dp(6));
-        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        fp.setMargins(0, 0, dp(18), dp(28));
-        root.addView(panelBtn, fp);
-        panelBtn.setOnApplyWindowInsetsListener((v, in) -> { // above the gesture/navigation bar
-            int bottom = Build.VERSION.SDK_INT >= 30 ? in.getInsets(WindowInsets.Type.systemBars()).bottom : in.getSystemWindowInsetBottom();
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
-            lp.bottomMargin = bottom + dp(20);
-            v.setLayoutParams(lp);
-            return in;
-        });
+        mini = new Mini();
+        column.addView(mini.view, MATCH, WRAP);
+        View rule = new View(this);
+        rule.setBackgroundColor(LINE);
+        column.addView(rule, MATCH, Math.max(1, dp(1) / 2));
+        tabs = box(false);
+        tabs.setBackgroundColor(BAR);
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(2));
+        column.addView(tabs, MATCH, WRAP);
 
+        sheet = new Sheet();
+        root.addView(sheet.view, MATCH, MATCH);
         setContentView(root);
+        root.setOnApplyWindowInsetsListener((v, in) -> { insets(in); return in; });
+
+        stack.push("later");
         handleIntent(getIntent());
+        show();
         TopJob.schedule(this, false);
-        refreshInfo();
         if (!vista.hasLocationPermission()) askLocation();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void insets(WindowInsets in) {
+        int top, bottom, left, right;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            top = i.top; left = i.left; right = i.right;
+            bottom = Math.max(i.bottom, in.getInsets(WindowInsets.Type.ime()).bottom);
+        } else {
+            top = in.getSystemWindowInsetTop(); bottom = in.getSystemWindowInsetBottom();
+            left = in.getSystemWindowInsetLeft(); right = in.getSystemWindowInsetRight();
+        }
+        column.setPadding(left, top, right, bottom);
+        sheet.view.setPadding(left, top, right, bottom);
     }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         handleIntent(i);
+        show();
     }
 
-    /** From the Sunday digest: open the articles at Most read. */
+    /** From the Sunday digest: open Most read. */
     private void handleIntent(Intent i) {
-        if (i != null && "top".equals(i.getStringExtra(TopJob.EXTRA_SECTION))) {
-            scrollToTop = true;
-            openTopic = "top";
-            openPanel("nyt");
+        if (i != null && "top".equals(i.getStringExtra(TopJob.EXTRA_SECTION))) { stack.clear(); stack.push("top"); }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        nyt.addLogListener(logChanged);
+        browser = new MediaBrowser(this, new ComponentName(this, VistaMediaService.class),
+                new MediaBrowser.ConnectionCallback() {
+                    @Override public void onConnected() {
+                        if (browser == null) return;
+                        controller = new MediaController(MainActivity.this, browser.getSessionToken());
+                        controller.registerCallback(playerCallback);
+                        playerChanged();
+                    }
+                }, null);
+        browser.connect();
+        vista.addListener(this);
+        vista.start();
+        vista.permissionsChanged();
+        refreshPage();
+        main.post(tick);
+        autoCheckUpdate();
+    }
+
+    @Override protected void onStop() {
+        main.removeCallbacks(tick);
+        nyt.removeLogListener(logChanged);
+        if (controller != null) controller.unregisterCallback(playerCallback);
+        controller = null;
+        if (browser != null) browser.disconnect();
+        browser = null;
+        vista.removeListener(this);
+        vista.stop();
+        super.onStop();
+    }
+
+    /** A new aerial photo: it stands in for articles without a photo of their own. */
+    @Override public void onVistaChanged() {
+        main.post(() -> {
+            mini.update();
+            sheet.update();
+            if (photoView != null) photoView.invalidate();
+        });
+    }
+
+    @Override public void onBackPressed() {
+        if (sheet.open) { sheet.close(); return; }
+        if (stack.size() > 1) { stack.pop(); show(); return; }
+        super.onBackPressed();
+    }
+
+    // ---------- Navigation ----------
+
+    private boolean home() { return stack.size() == 1; }
+
+    private void go(String page) {
+        if (page.equals(stack.peek())) return;
+        stack.push(page);
+        show();
+    }
+
+    private void tab(String t) {
+        stack.clear();
+        stack.push(t);
+        show();
+    }
+
+    /** Shows the page on top of the stack, from the top. */
+    private void show() {
+        String p = stack.peek();
+        back.setVisibility(home() ? View.GONE : View.VISIBLE);
+        searchBtn.setVisibility(home() ? View.VISIBLE : View.GONE);
+        settingsBtn.setVisibility(home() ? View.VISIBLE : View.GONE);
+        heading.setText(title(p));
+        tabs.removeAllViews();
+        String at = stack.peekLast(); // the tab this page was opened from
+        addTab("Listen later", R.drawable.ic_l_bookmark, "later", at);
+        addTab("Most read", R.drawable.ic_l_trending, "top", at);
+        addTab("Topics", R.drawable.ic_l_tag, "topics", at);
+        addTab("History", R.drawable.ic_l_history, "history", at);
+        build();
+        scroll.scrollTo(0, 0);
+    }
+
+    private String title(String p) {
+        if (p.equals("later")) return home() ? "NYT Player" : "Listen later";
+        if (p.equals("top")) return "Most read";
+        if (p.equals("topics")) return "Topics";
+        if (p.equals("history")) return "History";
+        if (p.equals("foryou")) return "Top 10 for you";
+        if (p.equals("authors")) return "Authors you follow";
+        if (p.equals("search")) return "Search";
+        if (p.equals("settings")) return "Settings";
+        if (p.startsWith("topic:")) return Nyt.topicName(p.substring(6));
+        if (p.startsWith("author:")) return p.substring(7);
+        return "NYT Player";
+    }
+
+    private void addTab(String name, int icon, String id, String now) {
+        boolean on = id.equals(now);
+        int c = on ? ACCENT : DIM;
+        LinearLayout cell = box(true);
+        cell.setGravity(Gravity.CENTER);
+        cell.setPadding(0, dp(4), 0, dp(4));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setImageTintList(ColorStateList.valueOf(c));
+        i.setPadding(dp(12), dp(1), dp(12), dp(1));
+        i.setBackground(round(on ? (ACCENT & 0x00FFFFFF) | 0x2E000000 : 0, 13));
+        cell.addView(i, lp(dp(52), dp(26), 0));
+        TextView t = text(name, 11, c);
+        if (on) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine();
+        t.setPadding(0, dp(3), 0, 0);
+        cell.addView(t);
+        cell.setOnClickListener(v -> tab(id));
+        cell.setSelected(on);
+        cell.setContentDescription(name);
+        cell.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 12)));
+        tabs.addView(cell, lp(0, WRAP, 1));
+    }
+
+    /** Builds the page again, keeping the scroll position (lists change while searches run). */
+    private void refreshPage() {
+        if (box == null) return;
+        if (getCurrentFocus() instanceof EditText) return; // don't wipe what is being typed
+        int y = scroll.getScrollY();
+        build();
+        scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    private void build() {
+        box.removeAllViews();
+        logView = null;
+        photoView = null;
+        String p = stack.peek();
+        if (p.equals("later")) laterPage();
+        else if (p.equals("top")) topPage();
+        else if (p.equals("topics")) topicsPage();
+        else if (p.equals("history")) historyPage();
+        else if (p.equals("foryou")) listPage(nyt.forYou(), VistaMediaService.LIST_FORYOU, "Unheard articles from Most read, your topics and authors. Topics you listen to most come first.");
+        else if (p.startsWith("topic:")) topicPage(p.substring(6));
+        else if (p.equals("authors")) authorsPage();
+        else if (p.startsWith("author:")) { String n = p.substring(7); listPage(nyt.authorList(n), VistaMediaService.LIST_AUTHOR + n, null); }
+        else if (p.equals("search")) searchPage();
+        else if (p.equals("settings")) settingsPage();
+    }
+
+    // ---------- Pages ----------
+
+    private void laterPage() {
+        List<Nyt.Article> saved = nyt.saved();
+        int onPhone = 0;
+        for (Nyt.Article a : saved) if (Offline.local(this, a.url) != null) onPhone++;
+        boolean busy = nyt.isSearching();
+        String sub = nyt.isRefreshing() ? "Refreshing titles and summaries…" : saved.isEmpty() ? null
+                : count(saved.size()) + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one";
+        topLine(sub, saved.isEmpty() ? null : pill(nyt.isRefreshing() ? "Refreshing…" : "Refresh", false, busy ? null : v -> refreshSaved()));
+        if (saved.isEmpty()) {
+            box.addView(note("Nothing saved yet. In the NYT app, tap Share › NYT Player on an article, or use ⋮ › Listen later on any list here."));
+            return;
+        }
+        for (Nyt.Article a : saved) box.addView(articleRow(a, VistaMediaService.LIST_SAVED, false));
+    }
+
+    private void topPage() {
+        List<Nyt.Article> top = nyt.top5();
+        long t = nyt.top5Time();
+        boolean busy = nyt.isSearching(), mine = nyt.isSearchingTop();
+        topLine(mine ? "Searching, about two minutes…" : t == 0 ? "Not searched yet" : top.size() + " with audio · found " + when(t),
+                pill(mine ? "Searching…" : "Search", false, busy ? null : v -> search(null, true)));
+        if (top.isEmpty() && !mine) box.addView(note("Tap Search to find the most read articles that can be read aloud."));
+        // newest first, under Today / Yesterday / This week / Earlier
+        List<Nyt.Article> sorted = new java.util.ArrayList<>(top);
+        sorted.sort((x, y) -> Long.compare(nyt.published(y.url), nyt.published(x.url)));
+        String last = null;
+        for (Nyt.Article a : sorted) {
+            String d = dayName(nyt.published(a.url));
+            if (!d.equals(last)) { box.addView(dayHeader(d)); last = d; }
+            box.addView(articleRow(a, VistaMediaService.LIST_TOP, true));
         }
     }
 
-    // ---------- Small view helpers ----------
-
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
-    private LinearLayout row() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        return r;
+    private void topicsPage() {
+        boolean busy = nyt.isSearching();
+        String now = nyt.searchingTopic();
+        topLine(now != null ? "Searching " + Nyt.topicName(now) + "…" : TopJob.statusLine(this),
+                pill("Search all", false, busy ? null : v -> search(null, false)));
+        List<View> tiles = new java.util.ArrayList<>();
+        List<Nyt.Article> fy = nyt.forYou();
+        tiles.add(tile("Top 10 for you", R.drawable.ic_l_star, 0xFFE0A526, fy.size(), false, v -> go("foryou")));
+        for (int i = 0; i < Nyt.TOPICS.length; i++) {
+            String key = Nyt.TOPICS[i][0];
+            int fresh = 0;
+            for (Nyt.Article a : nyt.topic(key)) if (!nyt.heard(a.url)) fresh++;
+            tiles.add(tile(Nyt.TOPICS[i][1], R.drawable.ic_l_tag, TILE[i % TILE.length], fresh, key.equals(now), v -> go("topic:" + key)));
+        }
+        int authorsNew = 0;
+        for (String n : nyt.followed()) for (Nyt.Article a : nyt.authorList(n)) if (!nyt.heard(a.url)) authorsNew++;
+        tiles.add(tile("Authors", R.drawable.ic_l_person, 0xFF8E6BD6, authorsNew, nyt.isSearchingAuthors(), v -> go("authors")));
+        for (int i = 0; i < tiles.size(); i += 3) { // three across
+            LinearLayout r = box(false);
+            for (int j = i; j < i + 3; j++) {
+                LinearLayout.LayoutParams p = lp(0, dp(104), 1);
+                p.setMargins(dp(4), dp(4), dp(4), dp(4));
+                r.addView(j < tiles.size() ? tiles.get(j) : new View(this), p);
+            }
+            box.addView(r, MATCH, WRAP);
+        }
     }
 
-    private TextView text(String s, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        return t;
+    /** A plain coloured tile: icon, name and how many articles you haven't heard. */
+    private View tile(String name, int icon, int color, int fresh, boolean searching, View.OnClickListener click) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(color, 14), null));
+        f.setOnClickListener(click);
+        f.setContentDescription(name + ", " + (fresh == 0 ? "nothing new" : fresh + " new"));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setImageTintList(ColorStateList.valueOf(Color.argb(220, 255, 255, 255)));
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.START);
+        ip.setMargins(dp(10), dp(10), 0, 0);
+        f.addView(i, ip);
+        TextView badge = text(searching ? "…" : String.valueOf(fresh), 12, searching || fresh > 0 ? color : Color.argb(170, 255, 255, 255));
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setGravity(Gravity.CENTER);
+        badge.setMinWidth(dp(24));
+        badge.setPadding(dp(6), dp(2), dp(6), dp(2));
+        badge.setBackground(round(searching || fresh > 0 ? Color.WHITE : Color.argb(50, 0, 0, 0), 11));
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
+        bp.setMargins(0, dp(9), dp(9), 0);
+        f.addView(badge, bp);
+        TextView t = text(name, 15, Color.WHITE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setMaxLines(2);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setLineSpacing(0, 1.05f);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM);
+        tp.setMargins(dp(10), 0, dp(8), dp(10));
+        f.addView(t, tp);
+        return f;
     }
 
-    /** Rounded button; primary = filled accent colour. A null listener shows it disabled. */
-    private TextView chip(String label, boolean primary, View.OnClickListener l) {
-        TextView t = text(label, 14, Color.WHITE);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(10), dp(16), dp(10));
-        t.setMinWidth(dp(48));
-        t.setMinHeight(dp(44)); // comfortable to hit, also while the car is moving
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(22));
-        if (primary) g.setColor(ACCENT);
-        else { g.setColor(Color.argb(22, 255, 255, 255)); g.setStroke(Math.max(1, dp(1)), Color.argb(70, 255, 255, 255)); }
-        t.setBackground(g);
-        if (primary) t.setTypeface(Typeface.DEFAULT_BOLD);
-        if (l != null) t.setOnClickListener(l); else t.setAlpha(0.45f);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMarginStart(dp(8));
-        t.setLayoutParams(lp);
-        return t;
+    private void topicPage(String key) {
+        List<Nyt.Article> list = nyt.topic(key);
+        long t = nyt.topicTime(key);
+        boolean busy = nyt.isSearching(), mine = key.equals(nyt.searchingTopic());
+        topLine(mine ? "Searching…" : t == 0 ? "Not searched yet" : list.size() + " with audio · found " + when(t),
+                pill(mine ? "Searching…" : "Search", false, busy ? null : v -> search(key, false)));
+        if (list.isEmpty() && !mine) box.addView(note("Nothing yet. Tap Search."));
+        for (Nyt.Article a : list) box.addView(articleRow(a, VistaMediaService.LIST_TOPIC + key, true));
     }
 
-    /** Compact button for article rows, so titles keep their room. */
-    private TextView small(String label, boolean primary, View.OnClickListener l) {
-        TextView t = chip(label, primary, l);
-        t.setTextSize(13);
-        t.setPadding(dp(12), dp(8), dp(12), dp(8));
-        t.setMinHeight(dp(40));
-        return t;
+    private void listPage(List<Nyt.Article> list, String from, String intro) {
+        if (intro != null) box.addView(note(intro));
+        if (list.isEmpty()) box.addView(note("Nothing here yet. The lists fill at 4:00 and 13:00, or tap Search on a topic."));
+        for (Nyt.Article a : list) box.addView(articleRow(a, from, true));
     }
 
-    private LinearLayout card(String title, String subtitle, View right) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(14), dp(12), dp(14), dp(12));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
-        g.setCornerRadius(dp(16));
-        g.setStroke(Math.max(1, dp(1) / 2), CARD_EDGE);
-        c.setBackground(g);
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(12);
-        c.setLayoutParams(lp);
-        LinearLayout h = row();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(title, 19, Color.WHITE);
-        t.setTypeface(SERIF_BOLD); // newspaper-style section heading
-        col.addView(t);
-        if (subtitle != null && !subtitle.isEmpty()) { TextView st = text(subtitle, 12, MUTED); st.setPadding(0, dp(2), 0, 0); col.addView(st); }
-        h.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-        if (right != null) h.addView(right);
-        c.addView(h);
-        return c;
+    private void historyPage() {
+        addRecap();
+        List<Nyt.Played> hist = nyt.history();
+        if (hist.isEmpty()) { box.addView(note("Nothing played this week yet.")); return; }
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US), dhm = new SimpleDateFormat("EEE HH:mm", Locale.US);
+        String last = null;
+        for (Nyt.Played p : hist) {
+            String d = dayName(p.when);
+            if (!d.equals(last)) { box.addView(dayHeader(d)); last = d; }
+            View r = articleRow(new Nyt.Article(p.title, p.url, null), VistaMediaService.LIST_HIST, false,
+                    (d.equals("Today") || d.equals("Yesterday") ? hm : dhm).format(new Date(p.when)));
+            box.addView(r);
+        }
     }
 
-    private TextView note(String s) {
-        TextView t = text(s, 13, MUTED);
-        t.setPadding(0, dp(6), 0, dp(2));
-        t.setLineSpacing(0, 1.1f);
-        return t;
+    /** Your week: listening time per topic and author (this also shapes Top 10 for you). */
+    private void addRecap() {
+        Nyt.Recap r = nyt.recap(0);
+        Nyt.Recap last = nyt.recap(1);
+        LinearLayout c = card("Your week", r.totalSec < 60 ? "Nothing listened yet this week"
+                : duration(r.totalSec) + " · " + count(r.heard) + " finished");
+        if (!r.topics.isEmpty()) c.addView(note("Topics: " + join(r.topics, 4)));
+        if (!r.authors.isEmpty()) c.addView(note("Authors: " + join(r.authors, 3)));
+        if (last.totalSec >= 60) c.addView(note("Last week: " + duration(last.totalSec) + (last.topics.isEmpty() ? "" : ", most " + last.topics.get(0)[0])));
+        box.addView(c);
     }
 
-    private View divider() {
-        View v = new View(this);
-        v.setBackgroundColor(Color.argb(28, 255, 255, 255));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2));
-        lp.topMargin = dp(6);
-        v.setLayoutParams(lp);
-        return v;
+    private void authorsPage() {
+        List<String> follow = nyt.followed();
+        long when = nyt.authorsTime();
+        boolean busy = nyt.isSearching(), mine = nyt.isSearchingAuthors();
+        topLine(mine ? "Searching…" : follow.isEmpty() ? "Pick columnists to get their new pieces"
+                        : follow.size() + (follow.size() == 1 ? " author" : " authors") + (when == 0 ? "" : " · " + when(when)),
+                follow.isEmpty() ? null : pill(mine ? "Searching…" : "Search", false, busy ? null : v -> searchAuthors()));
+        for (String n : follow) {
+            List<Nyt.Article> list = nyt.authorList(n);
+            int fresh = 0;
+            for (Nyt.Article a : list) if (!nyt.heard(a.url)) fresh++;
+            LinearLayout r = box(false);
+            r.setPadding(0, dp(12), 0, dp(12));
+            LinearLayout col = box(true);
+            TextView t = text(n, 16, TEXT);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            col.addView(t);
+            col.addView(text(when == 0 ? "Not searched yet" : list.isEmpty() ? "No recent pieces with audio" : count(list.size()) + (fresh > 0 ? " · " + fresh + " new" : ""), 13, DIM));
+            r.addView(col, lp(0, WRAP, 1));
+            ImageView chev = new ImageView(this);
+            chev.setImageResource(R.drawable.ic_down);
+            chev.setRotation(-90);
+            chev.setImageTintList(ColorStateList.valueOf(DIM));
+            r.addView(chev, dp(24), dp(24));
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 8)));
+            r.setOnClickListener(v -> go("author:" + n));
+            box.addView(r);
+            box.addView(rule());
+        }
+        LinearLayout c = card(chooseAuthors ? "Choose authors" : "Follow someone new", null);
+        c.setOnClickListener(v -> { chooseAuthors = !chooseAuthors; refreshPage(); });
+        if (!chooseAuthors) c.addView(note("Tap to follow or unfollow columnists."));
+        else {
+            LinearLayout in = box(false);
+            in.setPadding(0, dp(6), 0, dp(4));
+            EditText name = field("Name, e.g. Paul Krugman");
+            in.addView(name, lp(0, WRAP, 1));
+            in.addView(pill("Follow", true, v -> {
+                String t = name.getText().toString().trim();
+                if (t.length() < 3) return;
+                hideKeyboard(name);
+                nyt.follow(t, true);
+                nyt.log("Following " + t);
+                refreshPage();
+            }));
+            c.addView(in);
+            List<String> seen = nyt.seenAuthors();
+            c.addView(note(seen.isEmpty() ? "Authors from the feeds appear here after a search." : "Writing in the feeds lately, most active first:"));
+            for (String n : follow) if (!seen.contains(n)) seen.add(0, n);
+            int shown = 0;
+            for (String n : seen) {
+                if (shown++ >= 40) break;
+                boolean on = nyt.follows(n);
+                LinearLayout r = box(false);
+                r.setPadding(0, dp(6), 0, dp(2));
+                r.addView(text(n, 15, TEXT), lp(0, WRAP, 1));
+                r.addView(pill(on ? "Following" : "Follow", on, v -> {
+                    nyt.follow(n, !on);
+                    nyt.log((on ? "Unfollowed " : "Following ") + n);
+                    refreshPage();
+                }));
+                c.addView(r);
+            }
+        }
+        box.addView(c);
     }
 
-    /** One article: full title and a grey line below, with buttons on the right. */
-    private LinearLayout articleRow(String title, String sub, boolean dim, View... buttons) {
-        LinearLayout r = row();
-        r.setPadding(0, dp(10), 0, dp(4));
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        TextView t = text(title, 15, Color.WHITE); // full title, wrapped over as many lines as it needs
+    /** Search by keyword in the recent articles of all sections. */
+    private void searchPage() {
+        boolean running = nyt.isSearchingKeyword();
+        String q = nyt.searchQuery();
+        List<Nyt.Article> res = nyt.searchResults();
+        LinearLayout in = box(false);
+        in.setPadding(0, dp(4), 0, dp(4));
+        EditText f = field("e.g. AI, Netherlands, Krugman");
+        f.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        if (q != null) f.setText(q);
+        Runnable go = () -> {
+            String text = f.getText().toString().trim();
+            if (text.isEmpty() || nyt.isSearching()) return;
+            hideKeyboard(f);
+            new Thread(() -> { nyt.searchKeyword(text, 8); main.post(this::refreshPage); }).start();
+            main.postDelayed(this::refreshPage, 300);
+        };
+        f.setOnEditorActionListener((v, action, ev) -> { go.run(); return true; });
+        in.addView(f, lp(0, WRAP, 1));
+        in.addView(pill(running ? "Searching…" : "Search", true, nyt.isSearching() ? null : v -> go.run()));
+        box.addView(in);
+        if (running) box.addView(note(res.size() + " with audio so far · checking the matches one by one"));
+        else if (q != null) box.addView(note(res.isEmpty() ? "No recent article with audio found for \"" + q + "\". The search covers the last few days of each section."
+                : res.size() + " with audio, of " + nyt.searchMatches() + " recent articles that match"));
+        else box.addView(note("Searches the recent articles of all sections for ones with audio."));
+        for (Nyt.Article a : res) box.addView(articleRow(a, null, true));
+    }
+
+    // ---------- Article rows ----------
+
+    private View articleRow(Nyt.Article a, String list, boolean withSummary) { return articleRow(a, list, withSummary, null); }
+
+    /**
+     * One article: title, a status line with small icons (on the phone, heard, how far you got),
+     * optionally a two-line summary; ⋮ for the other actions and a round play button.
+     */
+    private View articleRow(Nyt.Article a, String list, boolean withSummary, String lead) {
+        boolean heard = nyt.heard(a.url);
+        boolean current = a.url.equals(nowUrl());
+        LinearLayout r = box(false);
+        r.setGravity(Gravity.TOP);
+        r.setPadding(0, dp(12), 0, dp(12));
+        LinearLayout col = box(true);
+        TextView t = text(a.title, 16, current ? ACCENT : TEXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setLineSpacing(0, 1.08f);
         col.addView(t);
-        if (sub != null && !sub.isEmpty()) col.addView(text(sub, 12, MUTED));
-        if (dim) col.setAlpha(0.5f);
-        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-        for (View b : buttons) r.addView(b);
-        return r;
+        LinearLayout line = box(false);
+        line.setPadding(0, dp(4), 0, 0);
+        if (lead != null) line.addView(text(lead + "  ", 13, DIM));
+        statusIcons(line, a.url);
+        if (line.getChildCount() > 0) col.addView(line);
+        if (withSummary) {
+            String s = summary(a);
+            if (!s.isEmpty()) {
+                TextView st = text(s, 13, DIM);
+                st.setMaxLines(2);
+                st.setEllipsize(TextUtils.TruncateAt.END);
+                st.setLineSpacing(0, 1.08f);
+                st.setPadding(0, dp(4), 0, 0);
+                col.addView(st);
+            }
+        }
+        if (heard && !current) col.setAlpha(0.55f);
+        r.addView(col, lp(0, WRAP, 1));
+        ImageButton more = icon(R.drawable.ic_more, "More for " + a.title, 40, 9, v -> menu(v, a, list));
+        more.setImageTintList(ColorStateList.valueOf(DIM));
+        r.addView(more);
+        ImageButton play = icon(current && isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play,
+                (current && isPlaying() ? "Pause " : "Play ") + a.title, 40, 9, v -> playOrToggle(a, list));
+        play.setImageTintList(ColorStateList.valueOf(ACCENT));
+        GradientDrawable ring = round(0, 20);
+        ring.setStroke(Math.max(1, dp(1) + dp(1) / 2), Color.argb(150, 74, 144, 226));
+        play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334A90E2), ring, null));
+        LinearLayout.LayoutParams pp = lp(dp(40), dp(40), 0);
+        pp.leftMargin = dp(4);
+        r.addView(play, pp);
+        r.setOnClickListener(v -> { if (current) sheet.open(true); else play(a, list); });
+        LinearLayout wrap = box(true);
+        wrap.addView(r);
+        wrap.addView(rule());
+        return wrap;
     }
 
-    /** Play, or Resume when the article was started before. */
-    private TextView playButton(Nyt.Article a, String list) {
-        boolean resume = !nyt.heard(a.url) && nyt.position(a.url) > 5000;
-        return small(resume ? "Resume" : "Play", true, v -> play(a, list));
+    /** ⬇ saved on the phone · ✓ heard · ◔ how far you got, then the length. */
+    private void statusIcons(LinearLayout line, String url) {
+        long d = nyt.duration(url), p = nyt.position(url);
+        boolean heard = nyt.heard(url);
+        if (Offline.local(this, url) != null) line.addView(small(R.drawable.ic_on_phone, ACCENT, "On your phone"));
+        if (heard) line.addView(small(R.drawable.ic_heard, OK, "Heard"));
+        else if (p > 5000) {
+            Pie pie = new Pie(this, d > 0 ? Math.min(1f, p / (float) d) : 0.5f);
+            pie.setContentDescription("Started");
+            LinearLayout.LayoutParams lp = lp(dp(14), dp(14), 0);
+            lp.rightMargin = dp(6);
+            line.addView(pie, lp);
+        }
+        String len = d <= 0 ? "" : !heard && p > 5000 ? minutes(d - p) + " left" : minutes(d);
+        if (!len.isEmpty()) line.addView(text(len, 13, DIM));
     }
+
+    private ImageView small(int res, int color, String desc) {
+        ImageView i = new ImageView(this);
+        i.setImageResource(res);
+        i.setImageTintList(ColorStateList.valueOf(color));
+        i.setContentDescription(desc);
+        LinearLayout.LayoutParams lp = lp(dp(15), dp(15), 0);
+        lp.rightMargin = dp(6);
+        i.setLayoutParams(lp);
+        return i;
+    }
+
+    /** A small filled circle sector: how much of the article you heard. */
+    private static final class Pie extends View {
+        private final float part;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Pie(Context c, float part) { super(c); this.part = part; }
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), s = w / 10f;
+            RectF o = new RectF(s, s, w - s, getHeight() - s);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(s);
+            paint.setColor(ACCENT);
+            c.drawOval(o, paint);
+            paint.setStyle(Paint.Style.FILL);
+            c.drawArc(o, -90, 360 * part, true, paint);
+        }
+    }
+
+    private void menu(View anchor, Nyt.Article a, String list) {
+        PopupMenu m = new PopupMenu(this, anchor);
+        boolean saved = nyt.isSaved(a.url);
+        m.getMenu().add(0, 1, 0, saved ? "Remove from Listen later" : "Listen later");
+        m.getMenu().add(0, 2, 0, "Discuss with Claude");
+        m.getMenu().add(0, 3, 0, "Read the article");
+        m.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 1) {
+                if (saved) nyt.remove(a.url); else nyt.add(a.url, a.title);
+                Toast.makeText(this, saved ? "Removed from Listen later" : "Added to Listen later", Toast.LENGTH_SHORT).show();
+                refreshPage();
+            } else if (it.getItemId() == 2) discuss(a.title, a.url);
+            else openLink(a.url);
+            return true;
+        });
+        m.show();
+    }
+
+    private String summary(Nyt.Article a) {
+        String s = a.summary;
+        if (s == null || s.trim().isEmpty()) { String[] ab = nyt.about(a.url); s = ab != null ? ab[1] : null; }
+        return s == null ? "" : s.replaceAll("\\s+", " ").trim();
+    }
+
+    // ---------- Playing (through the same player as the car) ----------
+
+    private String nowUrl() {
+        if (controller == null || controller.getMetadata() == null || controller.getPlaybackState() == null) return null;
+        String id = controller.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
+        int st = controller.getPlaybackState().getState();
+        if (id == null || !id.startsWith(VistaMediaService.OPEN) || st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_NONE) return null;
+        return id.substring(VistaMediaService.OPEN.length());
+    }
+
+    private int state() { return controller == null || controller.getPlaybackState() == null ? PlaybackState.STATE_NONE : controller.getPlaybackState().getState(); }
+    private boolean isPlaying() { return state() == PlaybackState.STATE_PLAYING; }
+    private boolean isLoading() { int s = state(); return s == PlaybackState.STATE_BUFFERING || s == PlaybackState.STATE_CONNECTING; }
+
+    private void playerChanged() {
+        mini.update();
+        sheet.update();
+        String now = nowUrl() + "/" + isPlaying();
+        if (!now.equals(shownNow)) { shownNow = now; refreshPage(); } // the play buttons and the highlighted row
+    }
+
+    private void play(Nyt.Article a, String list) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
+        }
+        if (controller == null) {
+            Toast.makeText(this, "The player is still starting. Tap again in a moment.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Bundle ex = new Bundle();
+        ex.putString("title", a.title);
+        ex.putString("list", list);
+        controller.getTransportControls().playFromMediaId(VistaMediaService.OPEN + a.url, ex);
+    }
+
+    private void playOrToggle(Nyt.Article a, String list) {
+        if (a.url.equals(nowUrl())) toggle(); else play(a, list);
+    }
+
+    private void toggle() {
+        if (controller == null) return;
+        if (isPlaying()) controller.getTransportControls().pause(); else controller.getTransportControls().play();
+    }
+
+    private long position() {
+        if (controller == null || controller.getPlaybackState() == null) return 0;
+        PlaybackState ps = controller.getPlaybackState();
+        long pos = ps.getPosition();
+        if (pos < 0) return 0;
+        if (ps.getState() == PlaybackState.STATE_PLAYING)
+            pos += (long) ((android.os.SystemClock.elapsedRealtime() - ps.getLastPositionUpdateTime()) * ps.getPlaybackSpeed());
+        return pos;
+    }
+
+    private long durationNow() {
+        return controller == null || controller.getMetadata() == null ? 0 : controller.getMetadata().getLong(MediaMetadata.METADATA_KEY_DURATION);
+    }
+
+    /** The article's photo, or else the aerial photo of where you are. Calls back on the main thread. */
+    private void artFor(String url, int maxPx, java.util.function.Consumer<Bitmap> done) {
+        String img = url == null ? null : nyt.image(url);
+        if (img == null) { Vista.Shown s = vista.shown(); done.accept(s == null ? null : s.bitmap); return; }
+        Bitmap hit = images.get(img + "@" + maxPx);
+        if (hit != null) { done.accept(hit); return; }
+        imgIo.execute(() -> {
+            Bitmap b = null;
+            try {
+                File dir = new File(getCacheDir(), "art");
+                dir.mkdirs();
+                File f = new File(dir, Integer.toHexString(img.hashCode()) + ".img");
+                if (!f.exists()) {
+                    byte[] bytes = Vista.download(img, 6_000_000);
+                    java.nio.file.Files.write(f.toPath(), bytes);
+                }
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(f.getPath(), o);
+                int sample = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxPx) sample *= 2;
+                o = new BitmapFactory.Options();
+                o.inSampleSize = sample;
+                b = BitmapFactory.decodeFile(f.getPath(), o);
+            } catch (Exception e) {
+                nyt.log("  article photo not loaded: " + e.getMessage());
+            }
+            Bitmap got = b;
+            main.post(() -> {
+                if (got != null) { images.put(img + "@" + maxPx, got); done.accept(got); }
+                else { Vista.Shown s = vista.shown(); done.accept(s == null ? null : s.bitmap); }
+            });
+        });
+    }
+
+    /** A small play/pause bar above the tabs; tap it for the full player. */
+    private final class Mini {
+        final LinearLayout view = box(true);
+        final ProgressBar bar = new ProgressBar(MainActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+        final ImageView art = new ImageView(MainActivity.this);
+        final TextView title = text("", 15, TEXT), sub = text("", 12, DIM);
+        final ImageButton play;
+        String artFor = "";
+
+        Mini() {
+            view.setBackgroundColor(BAR);
+            bar.setMax(1000);
+            bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
+            bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
+            view.addView(bar, MATCH, dp(3));
+            LinearLayout r = box(false);
+            r.setPadding(dp(12), dp(8), dp(4), dp(8));
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setBackground(round(CARD, 8));
+            art.setClipToOutline(true);
+            r.addView(art, dp(44), dp(44));
+            LinearLayout col = box(true);
+            col.setPadding(dp(12), 0, dp(4), 0);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setSingleLine();
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            sub.setSingleLine();
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(title);
+            col.addView(sub);
+            r.addView(col, lp(0, WRAP, 1));
+            r.addView(skip(R.drawable.ic_rew15, "15", "Back 15 seconds", 44, v -> { if (controller != null) controller.getTransportControls().rewind(); }));
+            play = icon(R.drawable.ic_play, "Play", 48, 10, v -> toggle());
+            r.addView(play);
+            r.addView(skip(R.drawable.ic_ff30, "30", "Forward 30 seconds", 44, v -> { if (controller != null) controller.getTransportControls().fastForward(); }));
+            r.setOnClickListener(v -> sheet.open(true));
+            r.setContentDescription("Open the player");
+            view.addView(r);
+            view.setVisibility(View.GONE);
+        }
+
+        void update() {
+            String url = nowUrl();
+            view.setVisibility(url == null ? View.GONE : View.VISIBLE);
+            if (url == null) return;
+            MediaMetadata m = controller.getMetadata();
+            title.setText(m.getString(MediaMetadata.METADATA_KEY_TITLE));
+            sub.setText(isLoading() ? "Loading…" : state() == PlaybackState.STATE_ERROR && controller.getPlaybackState().getErrorMessage() != null
+                    ? controller.getPlaybackState().getErrorMessage() : m.getString(MediaMetadata.METADATA_KEY_ARTIST));
+            play.setImageResource(isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+            play.setContentDescription(isPlaying() ? "Pause" : "Play");
+            String key = url + (nyt.image(url) != null) + (vista.shown() != null ? vista.shown().version : 0);
+            if (!key.equals(artFor)) { artFor = key; artFor(url, dp(88), b -> { if (url.equals(nowUrl())) art.setImageBitmap(b); }); }
+            progress();
+        }
+
+        void progress() {
+            if (view.getVisibility() != View.VISIBLE) return;
+            long d = durationNow();
+            bar.setProgress(d > 0 ? (int) (Math.min(position(), d) * 1000 / d) : 0);
+        }
+    }
+
+    /** An icon with the number of seconds on it, for -15 s and +30 s. */
+    private View skip(int res, String secs, String desc, int sizeDp, View.OnClickListener click) {
+        FrameLayout f = new FrameLayout(this);
+        ImageButton b = icon(res, desc, sizeDp, sizeDp / 6, click);
+        f.addView(b, dp(sizeDp), dp(sizeDp));
+        TextView n = text(secs, sizeDp >= 60 ? 11 : 8, TEXT);
+        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(MATCH, MATCH);
+        np.topMargin = dp(sizeDp) / 9;
+        n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        f.addView(n, np);
+        return f;
+    }
+
+    /** The full player: the article's photo, title, position and the buttons, on a background tinted with the photo's colour. */
+    private final class Sheet {
+        final LinearLayout view = box(true);
+        final ImageView art = new ImageView(MainActivity.this);
+        final TextView title = text("", 22, TEXT), sub = text("", 14, DIM), at = text("0:00", 13, DIM), left = text("", 13, DIM);
+        final SeekBar seek = new SeekBar(MainActivity.this);
+        final ImageButton play;
+        boolean open, dragging;
+        String artFor = "";
+
+        Sheet() {
+            view.setBackgroundColor(BG);
+            view.setVisibility(View.GONE);
+            view.setClickable(true); // keep taps from reaching the lists below
+            LinearLayout h = box(false);
+            h.setPadding(dp(8), dp(6), dp(8), 0);
+            h.addView(icon(R.drawable.ic_down, "Close player", 48, 10, v -> close()));
+            view.addView(h, MATCH, dp(56));
+
+            FrameLayout mid = new FrameLayout(MainActivity.this) {
+                @Override protected void onMeasure(int w, int hh) { // as wide as fits, 4:3, and never taller than the space
+                    int width = MeasureSpec.getSize(w) - dp(48), height = MeasureSpec.getSize(hh) - dp(16);
+                    int aw = Math.max(dp(80), Math.min(width, height * 4 / 3));
+                    art.getLayoutParams().width = aw;
+                    art.getLayoutParams().height = aw * 3 / 4;
+                    super.onMeasure(w, hh);
+                }
+            };
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setBackground(round(CARD, 18));
+            art.setClipToOutline(true);
+            art.setElevation(dp(8));
+            mid.addView(art, new FrameLayout.LayoutParams(dp(200), dp(150), Gravity.CENTER));
+            view.addView(mid, lp(MATCH, 0, 1));
+
+            LinearLayout t = box(true);
+            t.setPadding(dp(28), dp(16), dp(28), dp(6));
+            title.setTypeface(SERIF_BOLD);
+            title.setMaxLines(3);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setLineSpacing(0, 1.08f);
+            t.addView(title);
+            sub.setMaxLines(2);
+            sub.setPadding(0, dp(6), 0, 0);
+            t.addView(sub);
+            view.addView(t, MATCH, WRAP);
+
+            seek.setMax(10000);
+            seek.setProgressTintList(ColorStateList.valueOf(ACCENT));
+            seek.setThumbTintList(ColorStateList.valueOf(ACCENT));
+            seek.setPadding(dp(28), dp(14), dp(28), dp(14));
+            seek.setContentDescription("Position");
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar b, int p, boolean user) { if (user) times(target(p)); }
+                @Override public void onStartTrackingTouch(SeekBar b) { dragging = true; }
+                @Override public void onStopTrackingTouch(SeekBar b) {
+                    dragging = false;
+                    if (controller != null && durationNow() > 0) controller.getTransportControls().seekTo(target(b.getProgress()));
+                }
+            });
+            view.addView(seek, MATCH, WRAP);
+            LinearLayout c = box(false);
+            c.setPadding(dp(28), 0, dp(28), 0);
+            c.addView(at, lp(0, WRAP, 1));
+            c.addView(left);
+            view.addView(c, MATCH, WRAP);
+
+            LinearLayout b = box(false);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(16), dp(10), dp(16), dp(10));
+            b.addView(skip(R.drawable.ic_rew15, "15", "Back 15 seconds", 64, v -> { if (controller != null) controller.getTransportControls().rewind(); }));
+            View s1 = new View(MainActivity.this);
+            b.addView(s1, dp(28), 1);
+            play = icon(R.drawable.ic_play, "Play", 80, 20, v -> toggle());
+            play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44888888), round(ACCENT, 40), null));
+            play.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            b.addView(play, dp(80), dp(80));
+            View s2 = new View(MainActivity.this);
+            b.addView(s2, dp(28), 1);
+            b.addView(skip(R.drawable.ic_ff30, "30", "Forward 30 seconds", 64, v -> { if (controller != null) controller.getTransportControls().fastForward(); }));
+            view.addView(b, MATCH, WRAP);
+
+            LinearLayout extra = box(false);
+            extra.setGravity(Gravity.CENTER);
+            extra.setPadding(dp(12), dp(4), dp(12), dp(20));
+            extra.addView(pill("💬 Discuss", false, v -> { String u = nowUrl(); if (u != null) discuss(String.valueOf(title.getText()), u); }));
+            extra.addView(pill("Not for me", false, v -> { if (controller != null) controller.getTransportControls().sendCustomAction("notforme", null); }));
+            extra.addView(pill("Stop", false, v -> { if (controller != null) controller.getTransportControls().stop(); close(); }));
+            view.addView(extra, MATCH, WRAP);
+        }
+
+        private long target(int p) { return durationNow() * p / seek.getMax(); }
+
+        void open(boolean slide) {
+            if (nowUrl() == null) return;
+            open = true;
+            update();
+            view.setVisibility(View.VISIBLE);
+            view.animate().cancel();
+            if (!slide) { view.setTranslationY(0); return; }
+            view.setTranslationY(root.getHeight());
+            view.animate().translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator(2)).start();
+        }
+
+        void close() {
+            open = false;
+            view.animate().translationY(root.getHeight()).setDuration(220).withEndAction(() -> { if (!open) view.setVisibility(View.GONE); }).start();
+        }
+
+        void update() {
+            String url = nowUrl();
+            if (url == null) { if (open) close(); return; }
+            MediaMetadata m = controller.getMetadata();
+            title.setText(m.getString(MediaMetadata.METADATA_KEY_TITLE));
+            String[] ab = nyt.about(url);
+            String by = ab != null && !ab[0].isEmpty() ? "By " + ab[0] : "New York Times";
+            String line = isLoading() ? "Loading…" : state() == PlaybackState.STATE_ERROR && controller.getPlaybackState().getErrorMessage() != null
+                    ? String.valueOf(controller.getPlaybackState().getErrorMessage()) : m.getString(MediaMetadata.METADATA_KEY_ARTIST);
+            sub.setText(line == null || line.isEmpty() ? by : by + "\n" + line);
+            play.setImageResource(isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+            play.setContentDescription(isPlaying() ? "Pause" : "Play");
+            String key = url + (nyt.image(url) != null) + (vista.shown() != null ? vista.shown().version : 0);
+            if (!key.equals(artFor)) {
+                artFor = key;
+                artFor(url, dp(480), bm -> {
+                    if (!url.equals(nowUrl())) return;
+                    art.setImageBitmap(bm);
+                    view.setBackgroundColor(bm == null ? BG : mix(BG, average(bm), 0.30f));
+                });
+            }
+            progress();
+        }
+
+        void progress() {
+            if (!open || dragging) return;
+            long d = durationNow(), p = Math.min(position(), Math.max(d, 0));
+            seek.setEnabled(d > 0);
+            seek.setProgress(d > 0 ? (int) (p * seek.getMax() / d) : 0);
+            times(p);
+        }
+
+        private void times(long p) {
+            long d = durationNow();
+            at.setText(clock(p));
+            left.setText(d > 0 ? "-" + clock(d - p) : "");
+        }
+    }
+
+    private static int average(Bitmap b) {
+        try { return Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0); } catch (Exception e) { return BG; }
+    }
+
+    private static int mix(int a, int b, float t) {
+        return Color.rgb(Math.round(Color.red(a) * (1 - t) + Color.red(b) * t),
+                Math.round(Color.green(a) * (1 - t) + Color.green(b) * t),
+                Math.round(Color.blue(a) * (1 - t) + Color.blue(b) * t));
+    }
+
+    // ---------- Discuss with Claude ----------
 
     /** Opens the Claude app (or the share sheet) with the article, to talk about it. */
     private void discuss(String title, String url) {
@@ -345,7 +1089,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void openClaude(String text, String title) {
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.anthropic.claude");
         if (launch != null) {
-            android.widget.Toast.makeText(this, "Copied: " + title + "\nNew chat › Paste", android.widget.Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Copied: " + title + "\nNew chat › Paste", Toast.LENGTH_LONG).show();
             startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } else { // no Claude app: let Android offer the apps that take text
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -354,493 +1098,63 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
     }
 
-    private TextView discussButton(String title, String url) {
-        TextView t = small("💬", false, v -> discuss(title, url));
-        t.setContentDescription("Discuss with Claude");
-        return t;
-    }
-
-    private TextView laterButton(Nyt.Article a) {
-        boolean saved = nyt.isSaved(a.url);
-        return small(saved ? "Saved" : "+ Later", false, saved ? null : v -> { nyt.add(a.url, a.title); refreshPanel(); });
-    }
-
-    // ---------- Lifecycle ----------
-
-    @Override protected void onStart() {
-        super.onStart();
-        nyt.addLogListener(logChanged);
-        browser = new MediaBrowser(this, new ComponentName(this, VistaMediaService.class),
-                new MediaBrowser.ConnectionCallback() {
-                    @Override public void onConnected() {
-                        if (browser == null) return;
-                        controller = new MediaController(MainActivity.this, browser.getSessionToken());
-                        controller.registerCallback(playerCallback);
-                        refreshPanel();
-                    }
-                }, null);
-        browser.connect();
-        vista.addListener(this);
-        vista.start();
-        vista.permissionsChanged();
-        refreshInfo();
-        refreshPanel();
-        main.post(progressTick);
-        autoCheckUpdate();
-    }
-
-    @Override protected void onStop() {
-        main.removeCallbacks(progressTick);
-        nyt.removeLogListener(logChanged);
-        if (controller != null) controller.unregisterCallback(playerCallback);
-        controller = null;
-        if (browser != null) browser.disconnect();
-        browser = null;
-        vista.removeListener(this);
-        vista.stop();
-        super.onStop();
-    }
-
-    @Override public void onVistaChanged() { main.post(photo::invalidate); }
-
-    @Override public void onBackPressed() {
-        if (panel.getVisibility() == View.VISIBLE && "settings".equals(panelMode)) openPanel("nyt");
-        else if (panel.getVisibility() == View.VISIBLE) closePanel();
-        else super.onBackPressed();
-    }
-
-    private void openPanel(String mode) {
-        panelMode = mode;
-        panel.setVisibility(View.VISIBLE);
-        panel.scrollTo(0, 0);
-        panelBtn.setText("Photo");
-        refreshPanel();
-    }
-
-    private void closePanel() {
-        panel.setVisibility(View.GONE);
-        panelBtn.setText("Articles");
-    }
-
-    private void refreshPanel() {
-        if (box == null || panel.getVisibility() != View.VISIBLE) return;
-        if (getCurrentFocus() instanceof android.widget.EditText) return; // don't wipe what is being typed
-        int y = panel.getScrollY();
-        if ("settings".equals(panelMode)) buildSettings(); else buildArticles();
-        if (scrollToTop && topCardView != null && "nyt".equals(panelMode)) {
-            scrollToTop = false;
-            panel.post(() -> {
-                View card = (View) topCardView.getParent();
-                panel.scrollTo(0, Math.max(0, card.getTop() + topCardView.getTop() - dp(8)));
-            });
-        } else {
-            panel.post(() -> panel.scrollTo(0, y)); // keep the place when a list updates
-        }
-    }
-
-    // ---------- Playing (through the same player as the car) ----------
-
-    private void play(Nyt.Article a, String list) {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
-        }
-        if (controller == null) {
-            android.widget.Toast.makeText(this, "The player is still starting. Tap again in a moment.", android.widget.Toast.LENGTH_SHORT).show();
-            nyt.log("The player is still starting; tap again in a moment");
-            return;
-        }
-        Bundle ex = new Bundle();
-        ex.putString("title", a.title);
-        ex.putString("list", list);
-        controller.getTransportControls().playFromMediaId(VistaMediaService.OPEN + a.url, ex);
-    }
-
-    /** "Now playing": title, status, progress bar and the buttons. Hidden when nothing is loaded. */
-    private void addPlayer() {
-        progressText = null;
-        progressBar = null;
-        if (controller == null || controller.getMetadata() == null || controller.getPlaybackState() == null) return;
-        MediaMetadata md = controller.getMetadata();
-        String id = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
-        if (id == null || !id.startsWith(VistaMediaService.OPEN)) return;
-        int st = controller.getPlaybackState().getState();
-        if (st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_NONE) return;
-        boolean playing = st == PlaybackState.STATE_PLAYING;
-        boolean loading = st == PlaybackState.STATE_BUFFERING || st == PlaybackState.STATE_CONNECTING;
-        boolean error = st == PlaybackState.STATE_ERROR;
-
-        LinearLayout c = card("Now playing", null, null);
-        GradientDrawable ng = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(28, 52, 82), Color.rgb(24, 26, 31)});
-        ng.setCornerRadius(dp(16));
-        ng.setStroke(Math.max(1, dp(1) / 2), Color.argb(60, 74, 144, 226));
-        c.setBackground(ng);
-        TextView t = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 18, Color.WHITE);
-        t.setTypeface(Typeface.SERIF);
-        t.setLineSpacing(0, 1.1f);
-        t.setPadding(0, dp(6), 0, 0);
-        c.addView(t);
-        String line = loading ? "Loading…" : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        if (error && controller.getPlaybackState().getErrorMessage() != null) line = controller.getPlaybackState().getErrorMessage().toString();
-        if (line != null) {
-            TextView l = note(line);
-            if (error) l.setTextColor(WARN);
-            c.addView(l);
-        }
-        long dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
-        if (dur > 0 && !error) {
-            progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-            progressBar.setMax(1000);
-            progressBar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-            progressBar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(6));
-            lp.topMargin = dp(8);
-            c.addView(progressBar, lp);
-            progressText = text("", 12, MUTED);
-            c.addView(progressText);
-            updateProgress();
-        }
-        LinearLayout r = row();
-        r.setPadding(0, dp(8), 0, 0);
-        r.setGravity(Gravity.CENTER);
-        r.addView(small("−15 s", false, loading || error ? null : v -> controller.getTransportControls().rewind()));
-        r.addView(small(playing ? "Pause" : error ? "Try again" : "Play", true, loading ? null : v -> {
-            if (playing) controller.getTransportControls().pause(); else controller.getTransportControls().play();
-        }));
-        r.addView(small("+30 s", false, loading || error ? null : v -> controller.getTransportControls().fastForward()));
-        r.addView(small("Stop", false, v -> controller.getTransportControls().stop()));
-        c.addView(r);
-        final String nowUrl = id.substring(VistaMediaService.OPEN.length());
-        final String nowTitle = String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE));
-        LinearLayout r2 = row();
-        r2.setPadding(0, dp(8), 0, 0);
-        r2.setGravity(Gravity.CENTER);
-        r2.addView(small("💬  Discuss with Claude", false, v -> discuss(nowTitle, nowUrl)));
-        r2.addView(small("Not for me", false, v -> controller.getTransportControls().sendCustomAction("notforme", null)));
-        c.addView(r2);
-        box.addView(c);
-    }
-
-    private void updateProgress() {
-        if (progressText == null || controller == null || controller.getPlaybackState() == null || controller.getMetadata() == null) return;
-        PlaybackState ps = controller.getPlaybackState();
-        long dur = controller.getMetadata().getLong(MediaMetadata.METADATA_KEY_DURATION);
-        long pos = ps.getPosition();
-        if (pos < 0 || dur <= 0) return;
-        if (ps.getState() == PlaybackState.STATE_PLAYING) {
-            pos += (long) ((android.os.SystemClock.elapsedRealtime() - ps.getLastPositionUpdateTime()) * ps.getPlaybackSpeed());
-        }
-        pos = Math.min(pos, dur);
-        progressBar.setProgress((int) (pos * 1000 / dur));
-        progressText.setText(clock(pos) + " / " + clock(dur) + "   ·   " + clock(dur - pos) + " left");
-    }
-
-    private static String clock(long ms) {
-        long s = Math.max(0, ms / 1000);
-        return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
-    }
-
-    // ---------- Articles panel ----------
-
-    private void buildArticles() {
-        box.removeAllViews();
-        addPlayer();
-        boolean busy = nyt.isSearching();
-        SimpleDateFormat df = new SimpleDateFormat("EEE HH:mm", Locale.US);
-
-        // Heard today: talk them over in the evening.
-        List<Nyt.Played> today = nyt.today();
-        if (!today.isEmpty()) {
-            LinearLayout td = card("Heard today", "Tap 💬 to talk an article over with Claude", null);
-            SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US);
-            for (Nyt.Played p : today) {
-                String st = nyt.status(p.url);
-                td.addView(articleRow(p.title, hm.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st), false,
-                        discussButton(p.title, p.url), small("Read", false, v -> openLink(p.url))));
-            }
-            box.addView(td);
-        }
-
-        // Listen later: plays on to the next one by itself.
-        List<Nyt.Article> saved = nyt.saved();
-        int onPhone = 0;
-        for (Nyt.Article a : saved) if (Offline.local(this, a.url) != null) onPhone++;
-        LinearLayout later = card("Listen later", nyt.isRefreshing() ? "Refreshing titles and summaries…"
-                : saved.isEmpty() ? null : saved.size() + (saved.size() == 1 ? " article" : " articles")
-                + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one",
-                saved.isEmpty() ? null : small(nyt.isRefreshing() ? "Refreshing…" : "Refresh", false, busy ? null : v -> refreshSaved()));
-        if (saved.isEmpty()) later.addView(note("Empty. In the NYT app, tap Share › NYT Player on an article, or use + Later below."));
-        else if (onPhone < saved.size()) later.addView(note("Audio is saved on your phone over wifi, so tunnels don't interrupt."));
-        for (Nyt.Article a : saved) {
-            String st = nyt.status(a.url);
-            if (Offline.local(this, a.url) != null) st = st.isEmpty() ? "On your phone" : st + " · on phone";
-            later.addView(articleRow(a.title, st, false,
-                    discussButton(a.title, a.url),
-                    small("Remove", false, v -> { nyt.remove(a.url); refreshPanel(); }),
-                    playButton(a, VistaMediaService.LIST_SAVED)));
-        }
-        box.addView(later);
-
-
-        addSearch(busy);
-
-        // Topics, favourites first. Tap a topic to open it.
-        LinearLayout tc = card("Topics", "Most read, plus the newest " + Nyt.PER_TOPIC + " with audio per topic",
-                small("Search all", false, busy ? null : v -> search(null, false)));
-
-        // Most read: the first list under Topics.
-        {
-            List<Nyt.Article> top = nyt.top5();
-            long t = nyt.top5Time();
-            boolean open = "top".equals(openTopic);
-            boolean searchingThis = nyt.isSearchingTop();
-            tc.addView(divider());
-            String sub = searchingThis ? "Searching, about two minutes…" : t == 0 ? "Not searched yet" : top.size() + " with audio · " + df.format(new Date(t));
-            LinearLayout tr = articleRow((open ? "▾  " : "▸  ") + "Most read", sub, false,
-                    small(searchingThis ? "Searching…" : "Search", false, busy ? null : v -> { openTopic = "top"; search(null, true); }));
-            tr.setOnClickListener(v -> { openTopic = open ? null : "top"; refreshPanel(); });
-            tr.setContentDescription((open ? "Close " : "Open ") + "Most read, " + sub);
-            tc.addView(tr);
-            topCardView = tr;
-            if (open) {
-                if (top.isEmpty() && !searchingThis) tc.addView(note("Tap Search to find the most read articles that can be read aloud."));
-                for (Nyt.Article a : top) {
-                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOP));
-                    ar.setPadding(dp(18), dp(8), 0, dp(4));
-                    tc.addView(ar);
-                }
-            }
-        }
-        for (String[] tp : Nyt.TOPICS) {
-            final String key = tp[0];
-            List<Nyt.Article> list = nyt.topic(key);
-            long when = nyt.topicTime(key);
-            boolean open = key.equals(openTopic);
-            boolean searchingThis = key.equals(nyt.searchingTopic());
-            tc.addView(divider());
-            String sub = searchingThis ? "Searching…" : when == 0 ? "Not searched yet" : list.size() + " with audio · " + df.format(new Date(when));
-            LinearLayout tr = articleRow((open ? "▾  " : "▸  ") + tp[1], sub, false,
-                    small(searchingThis ? "Searching…" : "Search", false, busy ? null : v -> search(key, false)));
-            tr.setOnClickListener(v -> { openTopic = open ? null : key; refreshPanel(); });
-            tr.setContentDescription((open ? "Close " : "Open ") + tp[1] + ", " + sub);
-            tc.addView(tr);
-            if (open) {
-                if (list.isEmpty() && !searchingThis) tc.addView(note("Nothing yet. Tap Search."));
-                for (Nyt.Article a : list) {
-                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, VistaMediaService.LIST_TOPIC + key));
-                    ar.setPadding(dp(18), dp(8), 0, dp(4));
-                    tc.addView(ar);
-                }
-            }
-        }
-        box.addView(tc);
-
-        addAuthors(df, busy);
-
-        // Played this week.
-        List<Nyt.Played> hist = nyt.history();
-        LinearLayout hc = card("Played this week", hist.isEmpty() ? "Nothing yet" : hist.size() + (hist.size() == 1 ? " article" : " articles"),
-                hist.isEmpty() ? null : small(histOpen ? "Hide" : "Show", false, v -> { histOpen = !histOpen; refreshPanel(); }));
-        if (histOpen) {
-            for (Nyt.Played p : hist) {
-                String st = nyt.status(p.url);
-                hc.addView(articleRow(p.title, df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st), false,
-                        discussButton(p.title, p.url),
-                        small("Read", false, v -> openLink(p.url)),
-                        playButton(new Nyt.Article(p.title, p.url, null), VistaMediaService.LIST_HIST)));
-            }
-        }
-        box.addView(hc);
-
-        addRecap();
-    }
-
-    /** Authors you follow: their newest pieces with audio, plus a chooser. */
-    private void addAuthors(SimpleDateFormat df, boolean busy) {
-        List<String> follow = nyt.followed();
-        long when = nyt.authorsTime();
-        String sub = nyt.isSearchingAuthors() ? "Searching…" : follow.isEmpty() ? "Pick columnists to get their new pieces"
-                : follow.size() + (follow.size() == 1 ? " author" : " authors") + (when == 0 ? "" : " · " + df.format(new Date(when)));
-        LinearLayout ac = card("Authors you follow", sub,
-                follow.isEmpty() ? null : small(nyt.isSearchingAuthors() ? "Searching…" : "Search", false, busy ? null : v -> searchAuthors()));
-        for (String n : follow) {
-            List<Nyt.Article> list = nyt.authorList(n);
-            boolean open = n.equals(openAuthor);
-            ac.addView(divider());
-            LinearLayout r = articleRow((open ? "▾  " : "▸  ") + n,
-                    when == 0 ? "Not searched yet" : list.isEmpty() ? "No recent pieces with audio" : list.size() + " with audio", false);
-            r.setOnClickListener(v -> { openAuthor = open ? null : n; refreshPanel(); });
-            ac.addView(r);
-            if (open) {
-                for (Nyt.Article a : list) {
-                    LinearLayout ar = articleRow(a.title, nyt.status(a.url), nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, VistaMediaService.LIST_AUTHOR + n));
-                    ar.setPadding(dp(18), dp(8), 0, dp(4));
-                    ac.addView(ar);
-                }
-            }
-        }
-        ac.addView(divider());
-        LinearLayout cr = articleRow(chooseAuthors ? "▾  Choose authors" : "▸  Choose authors", "Follow or unfollow", false);
-        cr.setOnClickListener(v -> { chooseAuthors = !chooseAuthors; refreshPanel(); });
-        ac.addView(cr);
-        if (chooseAuthors) {
-            LinearLayout in = row();
-            in.setPadding(0, dp(6), 0, dp(4));
-            android.widget.EditText name = new android.widget.EditText(this);
-            name.setHint("Name, e.g. Paul Krugman");
-            name.setTextColor(Color.WHITE);
-            name.setHintTextColor(MUTED);
-            name.setSingleLine(true);
-            name.setTextSize(14);
-            in.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-            in.addView(small("Follow", true, v -> {
-                String t = name.getText().toString().trim();
-                if (t.length() < 3) return;
-                name.clearFocus();
-                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(name.getWindowToken(), 0);
-                nyt.follow(t, true);
-                nyt.log("Following " + t);
-                refreshPanel();
-            }));
-            ac.addView(in);
-            List<String> seen = nyt.seenAuthors();
-            if (seen.isEmpty()) ac.addView(note("Authors from the feeds appear here after a search."));
-            else ac.addView(note("Writing in the feeds lately, most active first:"));
-            int shown = 0;
-            for (String n : follow) if (!seen.contains(n)) seen.add(0, n);
-            for (String n : seen) {
-                if (shown++ >= 40) break;
-                boolean on = nyt.follows(n);
-                ac.addView(articleRow(n, null, false, small(on ? "Following" : "Follow", on, v -> {
-                    nyt.follow(n, !on);
-                    nyt.log((on ? "Unfollowed " : "Following ") + n);
-                    refreshPanel();
-                })));
-            }
-        }
-        box.addView(ac);
-    }
-
-    /** Search by keyword in the recent articles of all sections. */
-    private void addSearch(boolean busy) {
-        boolean running = nyt.isSearchingKeyword();
-        String q = nyt.searchQuery();
-        List<Nyt.Article> res = nyt.searchResults();
-        LinearLayout sc = card("Search", "Recent articles of all sections, with audio", null);
-        LinearLayout in = row();
-        in.setPadding(0, dp(6), 0, dp(4));
-        android.widget.EditText field = new android.widget.EditText(this);
-        field.setHint("e.g. AI, Netherlands, Krugman");
-        field.setTextColor(Color.WHITE);
-        field.setHintTextColor(MUTED);
-        field.setSingleLine(true);
-        field.setTextSize(15);
-        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        if (q != null) field.setText(q);
-        Runnable go = () -> {
-            String text = field.getText().toString().trim();
-            if (text.isEmpty() || nyt.isSearching()) return;
-            field.clearFocus();
-            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(), 0);
-            new Thread(() -> { nyt.searchKeyword(text, 8); main.post(this::refreshPanel); }).start();
-            main.postDelayed(new Runnable() { // show results as they come in
-                @Override public void run() {
-                    refreshPanel();
-                    if (nyt.isSearchingKeyword()) main.postDelayed(this, 3000);
-                }
-            }, 300);
-        };
-        field.setOnEditorActionListener((v, action, ev) -> { go.run(); return true; });
-        in.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
-        in.addView(small(running ? "Searching…" : "Search", true, busy ? null : v -> go.run()));
-        sc.addView(in);
-        if (running) sc.addView(note(res.size() + " with audio so far · checking the matches one by one"));
-        else if (q != null) sc.addView(note(res.isEmpty() ? "No recent article with audio found for \"" + q + "\". The search covers the last few days of each section."
-                : res.size() + " with audio, of " + nyt.searchMatches() + " recent articles that match"));
-        for (Nyt.Article a : res) {
-            sc.addView(articleRow(a.title, nyt.status(a.url) + (a.author != null && !a.author.isEmpty() ? (nyt.status(a.url).isEmpty() ? "" : " · ") + a.author : ""),
-                    nyt.heard(a.url), discussButton(a.title, a.url), laterButton(a), playButton(a, null)));
-        }
-        box.addView(sc);
-    }
-
-    private void refreshSaved() {
-        if (nyt.isSearching()) return;
-        new Thread(() -> { nyt.refreshSaved(); main.post(this::refreshPanel); }).start();
-        main.postDelayed(this::refreshPanel, 250);
-    }
-
-    private void searchAuthors() {
-        if (nyt.isSearching()) return;
-        new Thread(() -> { nyt.searchAuthors(); main.post(this::refreshPanel); }).start();
-        main.postDelayed(this::refreshPanel, 250);
-    }
-
-    /** Your week: listening time per topic and author (this also shapes Top 10 for you). */
-    private void addRecap() {
-        Nyt.Recap r = nyt.recap(0);
-        Nyt.Recap last = nyt.recap(1);
-        LinearLayout c = card("Your week", r.totalSec < 60 ? "Nothing listened yet this week"
-                : duration(r.totalSec) + " · " + r.heard + (r.heard == 1 ? " article" : " articles") + " finished", null);
-        if (!r.topics.isEmpty()) c.addView(note("Topics: " + join(r.topics, 4)));
-        if (!r.authors.isEmpty()) c.addView(note("Authors: " + join(r.authors, 3)));
-        if (last.totalSec >= 60) c.addView(note("Last week: " + duration(last.totalSec) + (last.topics.isEmpty() ? "" : ", most " + last.topics.get(0)[0])));
-        c.addView(note("Top 10 for you puts the topics and authors you listen to most first, and those you mark Not for me last."));
-        box.addView(c);
-    }
-
-    private static String duration(long sec) {
-        long m = Math.round(sec / 60.0);
-        return m >= 60 ? (m / 60) + " h " + (m % 60) + " min" : m + " min";
-    }
-
-    private static String join(List<String[]> l, int max) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < Math.min(max, l.size()); i++) {
-            if (b.length() > 0) b.append(" · ");
-            b.append(l.get(i)[0]).append(' ').append(l.get(i)[1]).append(" min");
-        }
-        return b.toString();
-    }
-
     private void openLink(String url) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
         catch (Exception e) { nyt.log("Could not open the link: " + e.getMessage()); }
     }
 
-    /** Searches Most read (top), one topic (key), or all topics, in the background. One search at a time. */
+    // ---------- Searches (in the background, one at a time) ----------
+
+    /** Most read (top), one topic (key), or all topics. */
     private void search(String key, boolean top) {
         if (nyt.isSearching()) return;
-        if (key != null) openTopic = key;
         new Thread(() -> {
             if (top) nyt.searchPopular();
             else if (key == null) nyt.searchAllTopics();
             else nyt.searchTopic(key);
-            main.post(this::refreshPanel);
+            main.post(this::refreshPage);
         }).start();
-        main.postDelayed(this::refreshPanel, 250); // show "Searching…"
-        if (key == null && !top) main.postDelayed(new Runnable() { // follow "Search all" topic by topic
-            @Override public void run() {
-                refreshPanel();
-                if (nyt.isSearching()) main.postDelayed(this, 3000);
-            }
-        }, 3000);
+        main.postDelayed(this::refreshPage, 250); // show "Searching…"
     }
 
-    // ---------- Settings panel ----------
+    private void refreshSaved() {
+        if (nyt.isSearching()) return;
+        new Thread(() -> { nyt.refreshSaved(); main.post(this::refreshPage); }).start();
+        main.postDelayed(this::refreshPage, 250);
+    }
 
-    private void buildSettings() {
-        box.removeAllViews();
-        TextView h = text("Settings", 24, Color.WHITE);
-        h.setTypeface(SERIF_BOLD);
-        h.setPadding(0, dp(8), 0, 0);
-        box.addView(h);
+    private void searchAuthors() {
+        if (nyt.isSearching()) return;
+        new Thread(() -> { nyt.searchAuthors(); main.post(this::refreshPage); }).start();
+        main.postDelayed(this::refreshPage, 250);
+    }
+
+    // ---------- Settings ----------
+
+    private PhotoView photoView;
+
+    private void settingsPage() {
+        // The aerial photo of where you are (the car shows it; here it is a small preview)
+        Vista.Shown s = vista.shown();
+        LinearLayout ph = card("Aerial photo", s != null ? s.photo.title + " · " + s.photo.distance() : vista.status());
+        photoView = new PhotoView(this);
+        photoView.setBackground(round(Color.BLACK, 12));
+        photoView.setClipToOutline(true);
+        LinearLayout.LayoutParams pp = lp(MATCH, dp(180), 0);
+        pp.topMargin = dp(10);
+        ph.addView(photoView, pp);
+        LinearLayout pr = box(false);
+        pr.setPadding(0, dp(8), 0, 0);
+        pr.addView(pill("Zoom", false, v -> vista.next()));
+        ph.addView(pr);
+        ph.addView(note("Shown as album art in the car, and here in the player for articles without a photo of their own."));
+        box.addView(ph);
 
         boolean loc = vista.hasLocationPermission(), bg = background();
         LinearLayout l = card("Location", "For the aerial photo of where you are", status(loc && bg, "!"));
         l.addView(note(loc && bg ? "Allowed all the time, so the photo follows you with the phone locked."
                 : "Set location to \"Allow all the time\" so the photo keeps following you in the car."));
-        if (!(loc && bg)) { LinearLayout r = row(); r.setPadding(0, dp(6), 0, 0); r.addView(chip("Allow", true, v -> askLocation())); l.addView(r); }
+        if (!(loc && bg)) { LinearLayout r = box(false); r.setPadding(0, dp(6), 0, 0); r.addView(pill("Allow", true, v -> askLocation())); l.addView(r); }
         box.addView(l);
 
         boolean ov = nyt.canDrawOverlays();
@@ -851,57 +1165,55 @@ public class MainActivity extends Activity implements Vista.Listener {
                     + "1. Tap \"App info\" below.\n"
                     + "2. Tap ⋮ (top right) › \"Allow restricted settings\" and confirm.\n"
                     + "3. Come back, tap \"Allow\" and switch it on for NYT Player."));
-            LinearLayout r = row();
+            LinearLayout r = box(false);
             r.setPadding(0, dp(6), 0, 0);
-            r.addView(chip("App info", false, v -> startActivity(
+            r.addView(pill("App info", false, v -> startActivity(
                     new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
-            r.addView(chip("Allow", true, v -> startActivity(
+            r.addView(pill("Allow", true, v -> startActivity(
                     new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
             o.addView(r);
         }
         box.addView(o);
 
-        LinearLayout d = card("Refresh at 4:00 and 13:00", TopJob.statusLine(this), null);
+        LinearLayout d = card("Refresh at 4:00 and 13:00", TopJob.statusLine(this));
         d.addView(note("Every day at 4:00 and 13:00, on wifi or mobile data: Most read, all topics and your authors are searched again, one step at a time. A step that doesn't get through is tried again every 50 minutes for two and a half hours. Listen later audio is then saved on the phone over wifi, so everything is ready for the drive."));
         box.addView(d);
 
-        LinearLayout sd = card("Sunday digest", "Sundays at 7:00", null);
+        LinearLayout sd = card("Sunday digest", "Sundays at 7:00");
         sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
         box.addView(sd);
 
         SharedPreferences ap = getSharedPreferences("app", MODE_PRIVATE);
         boolean pv = ap.getBoolean("preview", true);
         LinearLayout pc = card("Preview before playing", pv ? "On" : "Off",
-                small(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPanel(); }));
+                pill(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPage(); }));
         pc.addView(note("When you pick an article from a list in the car, you first hear its headline and one-line summary. Press next ⏭ to skip it; otherwise it starts. Not for Listen later or articles you already started."));
         box.addView(pc);
 
         int hidden = nyt.hiddenCount();
-        LinearLayout nf = card("Not for me", hidden == 0 ? "Nothing hidden yet" : hidden + (hidden == 1 ? " article" : " articles") + " hidden",
-                hidden == 0 ? null : small("Forget all", false, v -> { nyt.resetTaste(); refreshPanel(); }));
-        nf.addView(note("The Not for me button in the car player hides an article from Top 10 for you and goes to the next one. Topics and authors you skip often move down the list."));
+        LinearLayout nf = card("Not for me", hidden == 0 ? "Nothing hidden yet" : count(hidden) + " hidden",
+                hidden == 0 ? null : pill("Forget all", false, v -> { nyt.resetTaste(); refreshPage(); }));
+        nf.addView(note("Not for me in the player hides an article from Top 10 for you and goes to the next one. Topics and authors you skip often move down the list."));
         box.addView(nf);
 
-        LinearLayout car = card("In the car", null, null);
+        LinearLayout car = card("In the car", null);
         car.addView(note("Open NYT Player in Android Auto and pick a list. When the car connects, the last unfinished article carries on where you stopped, unless something else is already playing."));
         box.addView(car);
 
-        LinearLayout u = card("Updates", "You have build " + BuildConfig.BUILD_NUMBER, null);
-        LinearLayout r = row();
+        LinearLayout u = card("Updates", "You have build " + BuildConfig.BUILD_NUMBER);
+        LinearLayout r = box(false);
         r.setPadding(0, dp(6), 0, 0);
-        r.addView(chip(updateLabel(), true, checking ? null : v -> onUpdateButton()));
+        r.addView(pill(updateLabel(), true, checking ? null : v -> onUpdateButton()));
         u.addView(r);
         box.addView(u);
 
         LinearLayout logCard = card("Diagnostics", "What the app did, newest first",
-                small(logOpen ? "Hide" : "Show", false, v -> { logOpen = !logOpen; refreshPanel(); }));
+                pill(logOpen ? "Hide" : "Show", false, v -> { logOpen = !logOpen; refreshPage(); }));
         if (logOpen) {
-            logView = text(nyt.logText(), 12, MUTED);
+            logView = text(nyt.logText(), 12, DIM);
             logView.setTextIsSelectable(true);
             logView.setPadding(0, dp(8), 0, 0);
             logCard.addView(logView);
-        } else {
-            logView = null;
         }
         box.addView(logCard);
     }
@@ -910,24 +1222,18 @@ public class MainActivity extends Activity implements Vista.Listener {
         return text(ok ? "✓" : otherwise, ok ? 18 : 14, ok ? OK : WARN);
     }
 
+    /** Paints the current aerial photo the same way as the car screen. */
+    private final class PhotoView extends View {
+        private final Painter painter = new Painter();
+        PhotoView(Context c) { super(c); }
+        @Override protected void onDraw(Canvas c) { painter.draw(c, vista.shown(), vista.status(), null); }
+    }
+
     // ---------- Location ----------
 
     private boolean background() {
         return Build.VERSION.SDK_INT < 29
                 || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void refreshInfo() {
-        View row = (View) info.getParent();
-        if (!vista.hasLocationPermission()) {
-            info.setText("Allow location to see an aerial photo of where you are.");
-            row.setVisibility(View.VISIBLE);
-        } else if (!background()) {
-            info.setText("For the car: set location to \"Allow all the time\".");
-            row.setVisibility(View.VISIBLE);
-        } else {
-            row.setVisibility(View.GONE);
-        }
     }
 
     private void askLocation() {
@@ -945,11 +1251,10 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         vista.permissionsChanged();
-        refreshInfo();
-        refreshPanel();
+        refreshPage();
     }
 
-    // ---------- Updates: checked on open (at most every 30 minutes), and from Settings ----------
+    // ---------- Updates: checked on open (at most every 10 minutes), and from Settings ----------
 
     private String updateLabel() {
         if (checking) return "Checking…";
@@ -992,7 +1297,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void checkUpdate() {
         if (checking) return;
         checking = true;
-        refreshPanel();
+        refreshPage();
         new Thread(() -> {
             String label, url = null;
             int best = 0;
@@ -1020,16 +1325,175 @@ public class MainActivity extends Activity implements Vista.Listener {
                 updateUrl = fu;
                 updateBuild = fb;
                 updateChip.setVisibility(fu != null ? View.VISIBLE : View.GONE);
-                refreshPanel();
+                refreshPage();
                 if (popupWanted) { popupWanted = false; updatePopup(); }
             });
         }).start();
     }
 
-    /** Full-screen view that paints the current photo the same way as the car screen. */
-    private final class PhotoView extends View {
-        private final Painter painter = new Painter();
-        PhotoView(Context c) { super(c); }
-        @Override protected void onDraw(Canvas c) { painter.draw(c, vista.shown(), vista.status(), null); }
+    // ---------- Small view helpers ----------
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private static LinearLayout.LayoutParams lp(int w, int h, float weight) { return new LinearLayout.LayoutParams(w, h, weight); }
+
+    private LinearLayout box(boolean vertical) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (!vertical) l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+
+    private TextView text(String s, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private GradientDrawable round(int color, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private ImageButton icon(int res, String desc, int sizeDp, int padDp, View.OnClickListener click) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(res);
+        b.setImageTintList(ColorStateList.valueOf(TEXT));
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp));
+        b.setContentDescription(desc);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), null, round(0xFFFFFFFF, sizeDp / 2)));
+        b.setOnClickListener(click);
+        b.setLayoutParams(lp(dp(sizeDp), dp(sizeDp), 0));
+        return b;
+    }
+
+    /** Rounded text button; primary = filled accent colour. A null listener shows it disabled. */
+    private TextView pill(String label, boolean primary, View.OnClickListener l) {
+        TextView t = text(label, 14, Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        t.setMinHeight(dp(42));
+        GradientDrawable g = round(primary ? ACCENT : Color.argb(22, 255, 255, 255), 21);
+        if (!primary) g.setStroke(Math.max(1, dp(1)), Color.argb(60, 255, 255, 255));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
+        if (primary) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (l != null) t.setOnClickListener(l); else t.setAlpha(0.45f);
+        LinearLayout.LayoutParams p = lp(WRAP, WRAP, 0);
+        p.setMarginStart(dp(8));
+        t.setLayoutParams(p);
+        return t;
+    }
+
+    private LinearLayout card(String title, String subtitle) { return card(title, subtitle, null); }
+
+    private LinearLayout card(String title, String subtitle, View right) {
+        LinearLayout c = box(true);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(round(CARD, 16));
+        LinearLayout.LayoutParams p = lp(MATCH, WRAP, 0);
+        p.topMargin = dp(12);
+        c.setLayoutParams(p);
+        LinearLayout h = box(false);
+        LinearLayout col = box(true);
+        TextView t = text(title, 18, TEXT);
+        t.setTypeface(SERIF_BOLD);
+        col.addView(t);
+        if (subtitle != null && !subtitle.isEmpty()) { TextView st = text(subtitle, 12, DIM); st.setPadding(0, dp(2), 0, 0); col.addView(st); }
+        h.addView(col, lp(0, WRAP, 1));
+        if (right != null) h.addView(right);
+        c.addView(h);
+        return c;
+    }
+
+    /** The line at the top of a list: what it holds, with a button on the right. */
+    private void topLine(String s, View right) {
+        if (s == null && right == null) return;
+        LinearLayout r = box(false);
+        r.setPadding(0, dp(4), 0, dp(6));
+        r.addView(text(s == null ? "" : s, 13, DIM), lp(0, WRAP, 1));
+        if (right != null) r.addView(right);
+        box.addView(r);
+    }
+
+    private TextView dayHeader(String name) {
+        TextView t = text(name.toUpperCase(Locale.US), 12, ACCENT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(0, dp(18), 0, dp(2));
+        return t;
+    }
+
+    private TextView note(String s) {
+        TextView t = text(s, 13, DIM);
+        t.setPadding(0, dp(6), 0, dp(2));
+        t.setLineSpacing(0, 1.1f);
+        return t;
+    }
+
+    private View rule() {
+        View v = new View(this);
+        v.setBackgroundColor(LINE);
+        v.setLayoutParams(lp(MATCH, Math.max(1, dp(1) / 2), 0));
+        return v;
+    }
+
+    private EditText field(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextColor(TEXT);
+        e.setHintTextColor(DIM);
+        e.setSingleLine(true);
+        e.setTextSize(15);
+        return e;
+    }
+
+    private void hideKeyboard(View v) {
+        v.clearFocus();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+
+    /** "Today", "Yesterday", "This week" or "Earlier" (also when the time isn't known). */
+    private static String dayName(long t) {
+        Calendar c = Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+        long today = c.getTimeInMillis();
+        if (t >= today) return "Today";
+        if (t >= today - 86_400_000L) return "Yesterday";
+        if (t >= today - 6 * 86_400_000L) return "This week";
+        return "Earlier";
+    }
+
+    private static String when(long t) {
+        String d = dayName(t);
+        String hm = new SimpleDateFormat("HH:mm", Locale.US).format(new Date(t));
+        return d.equals("Today") ? "today " + hm : d.equals("Yesterday") ? "yesterday " + hm : new SimpleDateFormat("EEE HH:mm", Locale.US).format(new Date(t));
+    }
+
+    private static String count(int n) { return n + (n == 1 ? " article" : " articles"); }
+
+    private static String minutes(long ms) { return Math.max(1, Math.round(ms / 60000.0)) + " min"; }
+
+    private static String clock(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
+    }
+
+    private static String duration(long sec) {
+        long m = Math.round(sec / 60.0);
+        return m >= 60 ? (m / 60) + " h " + (m % 60) + " min" : m + " min";
+    }
+
+    private static String join(List<String[]> l, int max) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(max, l.size()); i++) {
+            if (b.length() > 0) b.append(" · ");
+            b.append(l.get(i)[0]).append(' ').append(l.get(i)[1]).append(" min");
+        }
+        return b.toString();
     }
 }
