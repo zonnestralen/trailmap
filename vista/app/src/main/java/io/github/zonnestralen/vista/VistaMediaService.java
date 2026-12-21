@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
 
 /**
  * The player behind NYT Player, used by Android Auto and by the phone screen alike.
- * Browsing: Listen later, Most read, the topic lists, Played this week, the front page, and the aerial photo.
+ * Browsing: ListenList, Most read, the topic lists, Played this week, the front page, and the aerial photo.
  * Playing: finds an article's read-aloud audio and plays it here; without audio it opens the NYT app.
  * Android Auto lets sideloaded media apps run when "Unknown sources" is on in its developer settings.
  */
@@ -358,19 +358,19 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         state(PlaybackState.STATE_ERROR);
     }
 
-    /** The article ended: mark it heard. From Listen later, drop it and start the next one there. */
+    /** The article ended: mark it heard. From ListenList, drop it and start the next one there. */
     private void finished() {
         String url = currentUrl;
         nyt.log("  finished");
         nyt.setHeard(url);
         nyt.addHistory(url, currentTitle, true);
         boolean fromSaved = LIST_SAVED.equals(currentList) || (currentList == null && nyt.isSaved(url));
-        if (nyt.isSaved(url)) { nyt.remove(url); nyt.log("  removed from Listen later"); }
+        if (nyt.isSaved(url)) { nyt.remove(url); nyt.log("  removed from ListenList"); }
         refreshLists();
         List<Nyt.Article> saved = nyt.saved();
-        if (fromSaved && !saved.isEmpty()) { // Listen later plays on; other lists stop after each article
+        if (fromSaved && !saved.isEmpty()) { // ListenList plays on; other lists stop after each article
             Nyt.Article next = saved.get(0);
-            nyt.log("Next in Listen later: " + next.title);
+            nyt.log("Next in ListenList: " + next.title);
             titles.put(OPEN + next.url, next.title);
             openArticle(OPEN + next.url, LIST_SAVED);
             return;
@@ -411,7 +411,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         });
     }
 
-    /** Only for articles you haven't started, picked from a list (not Listen later: you chose those already). */
+    /** Only for articles you haven't started, picked from a list (not ListenList: you chose those already). */
     private boolean wantsPreview(String url, String list) {
         if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("preview", true)) return false;
         if (LIST_SAVED.equals(list) || LIST_HIST.equals(list) || list == null) return false;
@@ -529,7 +529,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void removeCurrent() {
         if (currentUrl == null) return;
         nyt.remove(currentUrl);
-        nyt.log("Removed from Listen later: " + currentTitle);
+        nyt.log("Removed from ListenList: " + currentTitle);
         refreshLists();
         state(player != null && prepared && player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
     }
@@ -586,7 +586,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         if (st == PlaybackState.STATE_ERROR && errorText != null) b.setErrorMessage(errorText);
         for (int i = 0; i < queue.size(); i++) if (queue.get(i).url.equals(currentUrl)) b.setActiveQueueItemId(i);
         if (currentUrl != null && nyt.isSaved(currentUrl)) {
-            b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from Listen later", R.drawable.ic_remove).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from ListenList", R.drawable.ic_remove).build());
         }
         if (currentUrl != null && !LIST_SAVED.equals(currentList))
             b.addCustomAction(new PlaybackState.CustomAction.Builder(NOT_FOR_ME, "Not for me", R.drawable.ic_notforme).build());
@@ -618,11 +618,11 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private String listName(String list) {
         if (LIST_FORYOU.equals(list)) return "Top 10 for you";
         if (LIST_HIST.equals(list)) return "Played this week";
-        if (list == null || LIST_SAVED.equals(list)) return "Listen later";
+        if (list == null || LIST_SAVED.equals(list)) return "ListenList";
         if (LIST_TOP.equals(list)) return "Most read";
         if (list.startsWith(LIST_TOPIC)) return Nyt.topicName(list.substring(LIST_TOPIC.length()));
         if (list.startsWith(LIST_AUTHOR)) return list.substring(LIST_AUTHOR.length());
-        return "Listen later";
+        return "ListenList";
     }
 
     /** Nothing plays: the queue shows Top 10 for you, ready to pick from in the car player. */
@@ -888,7 +888,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         List<Nyt.Article> fy = nyt.forYou();
         items.add(folder(FORYOU, "Top 10 for you", fy.isEmpty() ? "Search Most read or topics on your phone first"
                 : count(fy.size()) + " you haven't heard"));
-        items.add(folder(SAVED, "Listen later", saved.isEmpty() ? "Empty · share articles to NYT Player" : count(saved.size()) + minutes(saved)));
+        items.add(folder(SAVED, "ListenList", saved.isEmpty() ? "Empty · share articles to NYT Player" : count(saved.size()) + minutes(saved)));
         List<Nyt.Article> top = nyt.top5();
         items.add(folder(TOP, "Most read", top.isEmpty() ? "Search on your phone first" : count(top.size()) + " with audio"));
         for (String[] t : Nyt.TOPICS) {

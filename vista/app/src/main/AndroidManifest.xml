@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Needed (Android 14+) for background jobs that wait for a network: the 4:00/13:00 refresh and wifi downloads -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
@@ -46,8 +48,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Share > Vista: add an NYT article to Listen later -->
-        <activity android:name=".ShareActivity" android:exported="true" android:label="NYT Player: listen later"
+        <!-- Share > Vista: add an NYT article to ListenList -->
+        <activity android:name=".ShareActivity" android:exported="true" android:label="NYT Player: ListenList"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

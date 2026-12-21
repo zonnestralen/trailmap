@@ -5,7 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Toast;
 
-/** "Share > NYT Player" from the NYT app or a browser: adds the article to Listen later. */
+/** "Share > NYT Player" from the NYT app or a browser: adds the article to ListenList. */
 public class ShareActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -28,7 +28,7 @@ public class ShareActivity extends Activity {
             nyt.log("Shared: " + (subject != null ? subject : Nyt.titleFromUrl(url)) + "  " + url);
             final String u = url;
             new Thread(() -> { nyt.findAudio(u); nyt.measure(u); }).start(); // check right away, so the log shows if it has audio
-            Toast.makeText(this, "NYT Player: added to Listen later", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "NYT Player: added to ListenList", Toast.LENGTH_SHORT).show();
         }
         finish();
     }

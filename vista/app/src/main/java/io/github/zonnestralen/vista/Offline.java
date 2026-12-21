@@ -15,9 +15,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Listen later audio kept on the phone, so tunnels and weak signal don't interrupt.
+ * ListenList audio kept on the phone, so tunnels and weak signal don't interrupt.
  * Downloaded on wifi only (a job with an unmetered-network constraint); removed when the
- * article leaves Listen later.
+ * article leaves ListenList.
  */
 final class Offline {
     static final int JOB_ID = 503;
@@ -46,18 +46,27 @@ final class Offline {
     }
 
     /** Asks Android to run sync() as soon as the phone is on wifi. */
-    static void schedule(Context c) {
+    static void schedule(Context c) { schedule(c, 0); }
+
+    /** The same, but not before delayMs: a retry after a failed download. Wifi only, as before. */
+    static void schedule(Context c, long delayMs) {
         try {
             JobScheduler js = c.getSystemService(JobScheduler.class);
-            js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, TopJob.class))
+            JobInfo.Builder b = new JobInfo.Builder(JOB_ID, new ComponentName(c, TopJob.class))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .build());
-        } catch (Exception ignored) {}
+                    .setPersisted(true);
+            if (delayMs > 0) b.setMinimumLatency(delayMs);
+            js.schedule(b.build());
+        } catch (Exception e) { Nyt.get(c).log("Could not plan the wifi download: " + e.getMessage()); }
     }
 
-    /** Blocking. Downloads missing Listen later audio and removes files no longer needed. */
+    /** Blocking. Downloads missing ListenList audio and removes files no longer needed. */
+    /** Set by sync() when a download failed; the job then plans a retry after it finishes. */
+    static volatile boolean retryLater;
+
     static void sync(Context c) {
         synchronized (lock) {
+            retryLater = false;
             Nyt nyt = Nyt.get(c);
             List<Nyt.Article> saved = nyt.saved();
             Set<String> keep = new HashSet<>();
@@ -72,8 +81,9 @@ final class Offline {
             }
             File[] all = dir(c).listFiles();
             if (all != null) for (File f : all) if (!keep.contains(f.getName())) f.delete();
-            if (got > 0 || failed > 0) nyt.log("Offline: saved " + got + " article" + (got == 1 ? "" : "s") + " for Listen later"
-                    + (failed > 0 ? ", " + failed + " failed (will retry on wifi)" : ""));
+            if (got > 0 || failed > 0) nyt.log("Offline: saved " + got + " article" + (got == 1 ? "" : "s") + " for ListenList"
+                    + (failed > 0 ? ", " + failed + " failed (trying again in 30 min, on wifi)" : ""));
+            if (failed > 0) retryLater = true;
         }
     }
 
