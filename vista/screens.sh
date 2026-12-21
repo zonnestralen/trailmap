@@ -47,6 +47,8 @@ y=$(center_y "More for Test article: the economics"); echo "swipe right at y=$y"
 [ -n "$y" ] && adb shell input swipe 150 $y 950 $y 250 && sleep 1
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page later >/dev/null; shot "$n-listenlist-after-swipe"; n=$((n+1))
 
+echo "===== JOBS"; adb shell dumpsys jobscheduler | grep -iE "vista|#u0a[0-9]+/50[123]" | head -20
+echo "===== APP LOG SO FAR"; adb logcat -d -s VistaNyt | cut -c1-200 | tail -30
 # --- refresh test: offline every step fails but all are tried; back online only the failed steps run again
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page settings >/dev/null; sleep 2
 adb shell svc wifi disable; adb shell svc data disable; sleep 8
