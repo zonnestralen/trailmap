@@ -1,0 +1,83 @@
+package io.github.zonnestralen.luchtig;
+
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+/** The web UI's door to the settings, the run score and the commute check, which live in Java. */
+@CapacitorPlugin(name = "Luchtig")
+public class LuchtigPlugin extends Plugin {
+    static final ExecutorService BG = Executors.newSingleThreadExecutor();
+
+    interface Job { void run(Context c) throws Exception; }
+
+    void later(PluginCall call, Job job) {
+        final Context c = getContext().getApplicationContext();
+        BG.execute(() -> {
+            try { job.run(c); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+
+    @PluginMethod
+    public void getConfig(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("cfg", Engine.cfg(getContext()).toString());
+        o.put("notifications", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void setConfig(PluginCall call) {
+        String cfg = call.getString("cfg");
+        if (cfg == null) { call.reject("cfg missing"); return; }
+        try { new JSONObject(cfg); } catch (Exception e) { call.reject("Invalid settings"); return; }
+        Engine.prefs(getContext()).edit().putString("cfg", cfg).apply();
+        Alerts.schedule(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void askNotifications(PluginCall call) {
+        Context c = getContext();
+        if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
+                && ContextCompat.checkSelfPermission(c, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4713);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void checks(PluginCall call) {
+        later(call, c -> {
+            JSObject o = new JSObject();
+            o.put("checks", Engine.checks(c).toString());
+            call.resolve(o);
+        });
+    }
+
+    /** Sends the real notification now, for the next drive or the next sunrise. */
+    @PluginMethod
+    public void test(PluginCall call) {
+        final boolean commute = "commute".equals(call.getString("kind"));
+        later(call, c -> {
+            JSONObject cfg = Engine.cfg(c), p = Engine.place(cfg, "runPlace");
+            long now = System.currentTimeMillis() / 1000;
+            if (commute) {
+                long dep = Logic.nextCommute(now, cfg, 0);
+                if (dep == 0) throw new Exception("Choose at least one commute day first.");
+                Alerts.commute(c, dep, true);
+            } else Alerts.run(c, Logic.nextSunrise(now, p.optDouble("lat"), p.optDouble("lon"), null), true);
+            call.resolve();
+        });
+    }
+}

@@ -19,6 +19,8 @@ on:
       - '.github/workflows/podcast-adlab.yml'
       - 'keuringsdienst/**'
       - '.github/workflows/keuringsdienst.yml'
+      - 'luchtig/**'
+      - '.github/workflows/luchtig.yml'
   workflow_dispatch:
 
 permissions:
