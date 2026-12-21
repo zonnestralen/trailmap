@@ -893,8 +893,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         TextView n = text(secs, sizeDp >= 60 ? 11 : 8, TEXT);
         n.setTypeface(Typeface.DEFAULT_BOLD);
         n.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(MATCH, MATCH);
-        np.topMargin = dp(sizeDp) / 9;
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp), Gravity.CENTER);
+        np.topMargin = dp(sizeDp) / 14; // the middle of the circular arrow sits a little low
         n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         f.addView(n, np);
         return f;
