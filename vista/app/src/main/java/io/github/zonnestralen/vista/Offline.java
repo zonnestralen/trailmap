@@ -57,7 +57,7 @@ final class Offline {
                     .setPersisted(true);
             if (delayMs > 0) b.setMinimumLatency(delayMs);
             js.schedule(b.build());
-        } catch (Exception ignored) {}
+        } catch (Exception e) { Nyt.get(c).log("Could not plan the wifi download: " + e.getMessage()); }
     }
 
     /** Blocking. Downloads missing ListenList audio and removes files no longer needed. */
