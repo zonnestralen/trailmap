@@ -1,0 +1,155 @@
+package io.github.zonnestralen.klimaat;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Everything that happens with a reading, wherever it came from (app on screen or background check):
+ * remember it, store it in the history, and see whether it should raise an alert.
+ * Preferences: cfg (settings), sensors (the rooms, in order), last (newest reading per sensor), alert (alert state).
+ */
+class Engine {
+    private static final String CH = "alerts", CH_QUIET = "alerts_quiet";
+    /** ThermoPro sensors heard that are not a room yet. Only kept while the app runs. */
+    private static final Map<String, JSONObject> found = new HashMap<>();
+    private static final Map<String, Long> seen = new HashMap<>();
+    private static long widgetAt;
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("klimaat", Context.MODE_PRIVATE); }
+
+    static JSONObject cfg(Context c) { return Rules.config(prefs(c).getString("cfg", null)); }
+
+    static JSONObject obj(Context c, String key) {
+        try { return new JSONObject(prefs(c).getString(key, "{}")); } catch (JSONException e) { return new JSONObject(); }
+    }
+
+    static JSONArray sensors(Context c) {
+        try { return new JSONArray(prefs(c).getString("sensors", "[]")); } catch (JSONException e) { return new JSONArray(); }
+    }
+
+    static JSONObject sensor(Context c, String id) {
+        JSONArray a = sensors(c);
+        for (int i = 0; i < a.length(); i++) if (id.equals(a.optJSONObject(i).optString("id"))) return a.optJSONObject(i);
+        return null;
+    }
+
+    static synchronized void saveSensors(Context c, JSONArray a) {
+        prefs(c).edit().putString("sensors", a.toString()).apply();
+        for (int i = 0; i < a.length(); i++) found.remove(a.optJSONObject(i).optString("id"));
+    }
+
+    /** Takes in one advert. Returns the sensor id if it belongs to a room, else null. */
+    static synchronized String advert(Context c, String id, String name, byte[] raw, int rssi, long now) {
+        JSONObject room = sensor(c, id);
+        if (room == null && !Thermo.isThermoPro(name)) return null;
+        Thermo.Reading r = Thermo.decode(raw);
+        try {
+            if (room == null) {
+                JSONObject f = new JSONObject().put("id", id).put("ble", name).put("rssi", rssi).put("t", now).put("raw", Thermo.hex(raw));
+                if (r != null) f.put("temp", r.temp).put("hum", r.hum).put("bat", r.bat);
+                else if (found.containsKey(id)) return null; // keep an earlier good reading
+                found.put(id, f);
+                return null;
+            }
+            if (r == null) return null;
+            Long before = seen.get(id);
+            if (before != null && now - before < 2000 && now >= before) return id; // they repeat themselves several times a second
+            seen.put(id, now);
+
+            JSONObject last = obj(c, "last"), l = last.optJSONObject(id);
+            long stored = l == null ? 0 : l.optLong("stored");
+            if (now - stored >= History.STEP || stored > now) { History.get(c).add(id, now, r.temp, r.hum); stored = now; }
+            last.put(id, new JSONObject().put("t", now).put("temp", r.temp).put("hum", r.hum).put("bat", r.bat).put("rssi", rssi).put("stored", stored));
+
+            JSONObject alert = obj(c, "alert"), st = alert.optJSONObject(id);
+            if (st == null) st = new JSONObject();
+            for (Rules.Event e : Rules.check(room, cfg(c), st, now, r)) show(c, id, e, now);
+            alert.put(id, st);
+            prefs(c).edit().putString("last", last.toString()).putString("alert", alert.toString()).apply();
+        } catch (JSONException e) { throw new IllegalStateException(e); }
+        if (now - widgetAt > 60000 || now < widgetAt) { widgetAt = now; ClimateWidget.update(c); }
+        return id;
+    }
+
+    /** After a background check: anything that has gone quiet, old rows, and the widget. */
+    static synchronized void afterCheck(Context c, long now, int heard, String problem) {
+        try {
+            JSONArray a = sensors(c);
+            JSONObject last = obj(c, "last"), alert = obj(c, "alert"), cfg = cfg(c);
+            for (int i = 0; i < a.length(); i++) {
+                String id = a.getJSONObject(i).getString("id");
+                long other = 0;
+                for (int j = 0; j < a.length(); j++) if (j != i) other = Math.max(other, at(last, a.getJSONObject(j).getString("id")));
+                JSONObject st = alert.optJSONObject(id);
+                if (st == null) st = new JSONObject();
+                Rules.Event e = Rules.silent(a.getJSONObject(i), cfg, st, now, at(last, id), other);
+                if (e != null) { show(c, id, e, now); alert.put(id, st); }
+            }
+            JSONObject chk = new JSONObject().put("t", now).put("heard", heard).put("of", a.length()).put("problem", problem == null ? JSONObject.NULL : problem);
+            prefs(c).edit().putString("alert", alert.toString()).putString("check", chk.toString()).apply();
+            History.get(c).prune(now);
+        } catch (JSONException e) { throw new IllegalStateException(e); }
+        ClimateWidget.update(c);
+    }
+
+    private static long at(JSONObject last, String id) { JSONObject l = last.optJSONObject(id); return l == null ? 0 : l.optLong("t"); }
+
+    /** Takes a room out, with its history and its notifications. */
+    static synchronized void remove(Context c, String id) throws JSONException {
+        JSONArray a = sensors(c), b = new JSONArray();
+        for (int i = 0; i < a.length(); i++) if (!id.equals(a.getJSONObject(i).getString("id"))) b.put(a.getJSONObject(i));
+        JSONObject last = obj(c, "last"), alert = obj(c, "alert");
+        last.remove(id); alert.remove(id); seen.remove(id);
+        prefs(c).edit().putString("sensors", b.toString()).putString("last", last.toString()).putString("alert", alert.toString()).apply();
+        History.get(c).forget(id);
+        for (String k : new String[] { "humHi", "humLo", "tempHi", "tempLo", "bat", "silent" }) nm(c).cancel(id + k, 1);
+    }
+
+    static synchronized JSONObject state(Context c) throws JSONException {
+        JSONArray f = new JSONArray();
+        for (Iterator<JSONObject> it = found.values().iterator(); it.hasNext(); ) f.put(it.next());
+        return new JSONObject().put("cfg", cfg(c)).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
+            .put("check", obj(c, "check")).put("found", f);
+    }
+
+    // ---------- notifications ----------
+
+    static NotificationManager nm(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
+
+    static void show(Context c, String id, Rules.Event e, long now) {
+        if (!e.on) { nm(c).cancel(id + e.key, 1); return; }
+        Calendar t = Calendar.getInstance();
+        t.setTimeInMillis(now);
+        boolean quiet = Rules.quiet(cfg(c), t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE));
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm(c).createNotificationChannel(new NotificationChannel(CH, "Room alerts", NotificationManager.IMPORTANCE_HIGH));
+            nm(c).createNotificationChannel(new NotificationChannel(CH_QUIET, "Room alerts in quiet hours (silent)", NotificationManager.IMPORTANCE_LOW));
+        }
+        Intent open = new Intent(c, MainActivity.class).putExtra("room", id).setAction("room:" + id)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification n = new NotificationCompat.Builder(c, quiet ? CH_QUIET : CH)
+            .setSmallIcon(R.drawable.ic_stat_klimaat)
+            .setContentTitle(e.title)
+            .setContentText(e.text)
+            .setWhen(now).setShowWhen(true)
+            .setPriority(quiet ? NotificationCompat.PRIORITY_LOW : NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+            .build();
+        nm(c).notify(id + e.key, 1, n);
+    }
+}

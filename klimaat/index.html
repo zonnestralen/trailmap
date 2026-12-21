@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#081428">
+<title>Klimaat</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3fb,#081428);--card:light-dark(#fff,#0f2140);--ink:light-dark(#0c1a33,#eef4ff);--mute:light-dark(#55657f,#9db0d0);--hair:light-dark(#d9e3f2,#1e3560);--track:light-dark(#e4ecf8,#162b50);--ok:light-dark(#1764c4,#5aa9ff);--amber:light-dark(#9c5c00,#ffb340);--red:light-dark(#c80027,#ff7088);
+--temp:light-dark(#f47230,#e76624);--hum:light-dark(#257de0,#338ced);--dry:light-dark(#f2a600,#d28e05);--good:light-dark(#00b894,#00a888);--wet:light-dark(#257de0,#338ced)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto}
+h1{font-size:26px;font-weight:800;letter-spacing:-.01em;margin:0}
+h2{font-size:17px;font-weight:700;margin:22px 0 0}
+h3{font-size:15px;font-weight:700;margin:0}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:0 16px;cursor:pointer;font-weight:600}
+button:active{transform:scale(.98)}
+button.primary{background:var(--ok);color:light-dark(#fff,#04101f);border-color:transparent}
+button.danger{color:var(--red)}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:8px;min-height:48px}
+header h1{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute);background:none;border-color:transparent;flex:none}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--hair);border-radius:20px;padding:14px 16px;margin-top:12px;font-weight:400}
+.mute{color:var(--mute)}.small{font-size:13px}
+.note{margin-top:12px;padding:12px 14px;border-radius:14px;background:light-dark(#fff3e0,#2a2210);font-size:14px}
+.note button{margin-top:10px;min-height:40px}
+#upd{display:none;margin-top:12px;padding:12px 14px;border-radius:14px;background:light-dark(#e3eefc,#13305c);font-size:14px}
+#upd a{color:var(--ok);font-weight:700}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.top .name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .age{font-size:13px;color:var(--mute);white-space:nowrap;display:flex;align-items:center;gap:8px}
+.vals{display:flex;align-items:baseline;gap:18px;margin:2px 0 10px}
+.vals .t{font-size:38px;font-weight:750;letter-spacing:-.02em;line-height:1.15}
+.vals .h{font-size:24px;font-weight:650}
+.vals small{font-size:.5em;font-weight:600;color:var(--mute);margin-left:1px}
+.old .vals{opacity:.5}
+.alert{margin-top:10px;font-size:14px;font-weight:600;color:var(--amber)}
+.bar{position:relative;display:flex;gap:2px;height:8px}
+.bar i{border-radius:2px}.bar i:first-child{border-radius:4px 2px 2px 4px}.bar i:nth-child(3){border-radius:2px 4px 4px 2px}
+.bar b{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink);border:3px solid var(--card)}
+.barl{display:flex;font-size:12px;color:var(--mute);margin-top:4px}
+.barl span{text-align:center}.barl span.on{color:var(--ink);font-weight:700}
+.batt{display:inline-flex;align-items:center;gap:4px}
+.batt svg{display:block}
+.batt.low{color:var(--amber);font-weight:700}
+.found{display:flex;align-items:center;gap:12px}
+.found div{flex:1}
+.seg{display:flex;gap:4px;background:var(--track);border-radius:12px;padding:4px;margin-top:14px}
+.seg button{flex:1;border:0;background:none;min-height:40px;border-radius:9px;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px #0003}
+.chart{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.chead span{font-size:13px;color:var(--mute);text-align:right}
+.chead span b{color:var(--ink)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+.facts dt{font-size:13px;color:var(--mute)}.facts dd{margin:0;font-weight:700;font-size:18px}
+dl{margin:0}
+.empty{padding:26px 0;text-align:center;color:var(--mute)}
+label.f{display:block;font-size:14px;color:var(--mute);margin-top:12px}
+label.f input,label.f select,label.f .inp{display:block;width:100%;min-height:46px;margin-top:4px;border:1px solid var(--hair);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;cursor:pointer}
+.sw+.sw{border-top:1px solid var(--hair)}
+.sw span small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:28px;border-radius:14px;background:var(--track);border:1px solid var(--hair);position:relative;margin:0;transition:background .15s}
+.sw input::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:transform .15s}
+.sw input:checked{background:var(--ok);border-color:transparent}
+.sw input:checked::after{transform:translateX(20px);background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{min-height:40px;border-radius:20px;padding:0 14px;font-size:14px}
+.row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.row button{flex:1 1 auto}
+.lead{padding:10px 2px 0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:88vw;z-index:9}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th{text-align:left;font-weight:600;color:var(--mute)}td,th{padding:5px 0;border-bottom:1px solid var(--hair)}td+td,th+th{text-align:right}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-left:auto;margin-right:4px;width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details[open] summary::after{transform:rotate(225deg)}
+code{font-size:11px;word-break:break-all}
+footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="upd"></div>
+
+<section id="vRooms">
+  <header><h1>Klimaat</h1>
+    <button class="icon" id="toSet" type="button" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+  </header>
+  <div id="notes"></div>
+  <div id="rooms"></div>
+  <div id="found"></div>
+</section>
+
+<section id="vRoom" hidden>
+  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
+  <div id="rNow"></div>
+  <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 hours</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button></div>
+  <div class="card"><div class="chead"><h3>Temperature</h3><span id="cTempS"></span></div><div class="chart" id="cTemp"></div></div>
+  <div class="card"><div class="chead"><h3>Humidity</h3><span id="cHumS"></span></div><div class="chart" id="cHum"></div></div>
+  <details class="card" id="rTable"><summary>Per day</summary><div></div></details>
+</section>
+
+<section id="vEdit" hidden>
+  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="eTitle"></h1></header>
+  <p class="mute small lead" id="eInfo"></p>
+  <div class="card">
+    <label class="f" style="margin-top:0">Room name<input id="eName" maxlength="24" autocomplete="off"></label>
+    <div class="chips" id="eChips"></div>
+    <label class="sw" style="margin-top:10px"><span>Outside<small>Uses the outdoor limits, for frost for example</small></span><input type="checkbox" id="eOut"></label>
+    <label class="sw"><span>Alerts for this room</span><input type="checkbox" id="eAlerts"></label>
+    <label class="sw" id="eOwnRow"><span>Own limits<small>Instead of the ones in Settings</small></span><input type="checkbox" id="eOwn"></label>
+    <div id="eLimits"></div>
+  </div>
+  <div class="row"><button class="primary" id="eSave" type="button">Save</button></div>
+  <div class="row" id="eMore"><button id="eUp" type="button">Move up</button><button id="eDown" type="button">Move down</button><button class="danger" id="eDel" type="button">Remove room</button></div>
+</section>
+
+<section id="vSet" hidden>
+  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
+  <h2>Alerts</h2>
+  <div class="card">
+    <label class="sw"><span>Alerts</span><input type="checkbox" data-c="alerts"></label>
+    <label class="sw"><span>Sensor battery almost empty</span><input type="checkbox" data-c="battery"></label>
+    <label class="sw"><span>Sensor silent for a day<small>While your other sensors do come in</small></span><input type="checkbox" data-c="silent"></label>
+    <label class="sw"><span>Quiet hours<small>Alerts still appear, without sound</small></span><input type="checkbox" data-c="quiet"></label>
+    <div class="two" id="quietT"><label class="f">From<input type="time" data-c="quietFrom"></label><label class="f">Until<input type="time" data-c="quietTo"></label></div>
+    <div class="row"><button id="testA" type="button">Send a test alert</button></div>
+  </div>
+  <h2>Limits for rooms inside</h2>
+  <div class="card" id="limIn"></div>
+  <h2>Limits outside</h2>
+  <div class="card" id="limOut"></div>
+  <p class="mute small lead">Leave a limit empty to switch it off. A humidity alert comes after at least 10 minutes past the limit, so a shower doesn't set it off right away.</p>
+  <h2>Dry, comfort and wet</h2>
+  <div class="card two"><label class="f" style="margin-top:0">Dry below (%)<input type="number" inputmode="numeric" min="5" max="90" data-c="dry"></label><label class="f" style="margin-top:0">Wet above (%)<input type="number" inputmode="numeric" min="10" max="95" data-c="wet"></label></div>
+  <h2>Background checks</h2>
+  <div class="card">
+    <label class="f" style="margin-top:0">Listen for the sensors every<select data-c="every"><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">hour</option></select></label>
+    <p class="small mute" id="chk" style="margin-top:10px"></p>
+    <div class="row" id="bgRow"><button id="bgAllow" type="button">Allow background use</button></div>
+  </div>
+  <details class="card" id="diag"><summary>Sensors in range</summary><div></div></details>
+  <footer><span id="ver">Klimaat build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
+</section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const Cap=window.Capacitor;
+const plugin=n=>Cap?.isNativePlatform?.()?(Cap.Plugins?.[n]||Cap.registerPlugin?.(n)):null;
+const N=plugin('Climate'), HTTPN=plugin('CapacitorHttp');
+const NAMES=['GYM','slaapkamer','tuin','LIVING ROOM','OFFICE'], OUTSIDE=['tuin'];
+const LIMS=[['humHi','Humidity above (%)'],['humLo','Humidity below (%)'],['tempHi','Temp. above (°C)'],['tempLo','Temp. below (°C)']];
+const RANGES={day:{ms:864e5,bucket:9e5,name:'24 hours'},week:{ms:7*864e5,bucket:36e5,name:'week'},month:{ms:30*864e5,bucket:4*36e5,name:'month'}};
+let S=null, view='rooms', cur=null, range='day', draft=null, hist=[];
+
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const deg=v=>(Math.round(v*10)/10).toFixed(1).replace('-','−');
+const time=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const day=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+function ago(t){const m=Math.round((Date.now()-t)/6e4);return m<1?'now':m<60?m+' min ago':m<1440&&new Date(t).getDate()===new Date().getDate()?time(t):m<10080?new Date(t).toLocaleDateString('en-GB',{weekday:'short'})+' '+time(t):day(t)}
+const code=ble=>(/\(([^)]+)\)/.exec(ble||'')||[])[1]||'';
+/** Only touches the page when something changed, so a tap never lands on a card that was just replaced. */
+function put(id,h){const e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h}}
+const room=id=>S.sensors.find(s=>s.id===id);
+let toastT;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)}
+async function call(name,args){try{const r=await N[name](args||{});if(r&&r.state)take(r.state);return r||{}}catch(e){toast(e.message||String(e));return null}}
+function take(s){S=JSON.parse(s);if(S.openRoom&&room(S.openRoom)){home();show('room',S.openRoom)}else render()}
+
+// ---------- values that follow from temperature and humidity ----------
+function dew(t,h){const g=Math.log(Math.max(h,1)/100)+17.62*t/(243.12+t);return 243.12*g/(17.62-g)}
+function heat(t,h){ // US weather service heat index, the same figure the TempPro app shows
+  const f=t*9/5+32;let r=.5*(f+61+(f-68)*1.2+h*.094);
+  if((r+f)/2>=80){r=-42.379+2.04901523*f+10.14333127*h-.22475541*f*h-.00683783*f*f-.05481717*h*h+.00122874*f*f*h+.00085282*f*h*h-.00000199*f*f*h*h;
+    if(h<13&&f<=112)r-=(13-h)/4*Math.sqrt((17-Math.abs(f-95))/17);else if(h>85&&f<=87)r+=(h-85)/10*(87-f)/5}
+  return (r-32)*5/9}
+
+// ---------- pieces ----------
+function battery(b){if(b==null||b<0)return'';const w=[3,8,14][b],t=['almost empty','half full','full'][b];
+  return `<span class="batt${b===0?' low':''}" aria-label="Sensor battery ${t}">${b===0?'low':''}<svg width="22" height="12" viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x=".7" y=".7" width="18" height="10.6" rx="2.6"/><path d="M20.6 4v4" stroke-linecap="round"/><rect x="2.7" y="2.7" width="${w}" height="6.6" rx="1" fill="currentColor" stroke="none"/></svg></span>`}
+function comfort(h){const {dry,wet}=S.cfg,k=h<dry?0:h>wet?2:1;const w=[dry,wet-dry,100-wet];
+  const c=['--dry','--good','--wet'],n=['Dry','Comfort','Wet'];
+  return `<div class="bar" aria-hidden="true">${w.map((x,i)=>`<i style="flex:${x};background:var(${c[i]})"></i>`).join('')}<b style="left:clamp(7px,${h}%,calc(100% - 7px))"></b></div><div class="barl">${w.map((x,i)=>`<span style="flex:${x}"${i===k?' class="on"':''}>${n[i]}</span>`).join('')}</div>`}
+function limitsOf(s){return s.own||(s.outdoor?S.cfg.out:S.cfg.in)}
+function alertsOf(s){const a=S.alert[s.id]||{},l=limitsOf(s),o=[];
+  if(a.humHiOn)o.push(`Humidity above ${l.humHi}%`);if(a.humLoOn)o.push(`Humidity below ${l.humLo}%`);
+  if(a.tempHiOn)o.push(`Temperature above ${l.tempHi} °C`);if(a.tempLoOn)o.push(`Temperature below ${String(l.tempLo).replace('-','−')} °C`);
+  if(a.batOn)o.push('Replace the sensor battery soon');if(a.silentOn)o.push('No reading for a day');return o}
+function body(s){const l=S.last[s.id];
+  if(!l)return `<p class="mute">No reading yet. Is the sensor within Bluetooth range?</p>`;
+  return `<div class="vals"><span class="t">${deg(l.temp)}<small>°C</small></span><span class="h">${l.hum}<small>%</small></span></div>${comfort(l.hum)}${alertsOf(s).map(t=>`<p class="alert">⚠ ${esc(t)}</p>`).join('')}`}
+function age(s){const l=S.last[s.id];return l?`<span class="age">${ago(l.t)}${battery(l.bat)}</span>`:''}
+const stale=s=>{const l=S.last[s.id];return l&&Date.now()-l.t>90*6e4};
+
+// ---------- rooms ----------
+function renderRooms(){
+  const n=[],add=(t,b,id)=>n.push(`<div class="note">${t}${b?`<br><button type="button" data-act="${id}">${b}</button>`:''}</div>`);
+  if(S.problem==='permission')add('Klimaat needs Bluetooth to hear your sensors. It does not connect to anything or use your location.','Allow Bluetooth','ble');
+  else if(S.problem==='off')add('Bluetooth is off, so no new readings come in.','Open Bluetooth settings','bt');
+  else if(S.problem==='none')add('This phone has no Bluetooth.');
+  if(S.sensors.length&&!S.problem){
+    if(!S.notifications&&S.cfg.alerts)add('Notifications are off, so alerts can\'t reach you.','Allow notifications','notif');
+    else if(!S.unrestricted)add('Android may pause the background checks to save battery. Then the graphs get gaps and alerts come late.','Allow background use','bg');
+  }
+  put('notes',n.join(''));
+  put('rooms',S.sensors.map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
+  const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
+  let h='';
+  if(f.length)h=`<h2>${S.sensors.length?'New sensors':'Sensors found'}</h2>`+f.map(x=>`<div class="card found"><div><b>${x.temp==null?'No reading':deg(x.temp)+' °C · '+x.hum+'%'}</b><br><span class="mute small">${esc(x.ble)}</span></div>${x.temp==null?'':`<button type="button" data-add="${esc(x.id)}">Add</button>`}</div>`).join('');
+  if(!S.sensors.length&&!S.problem)h=(f.length?'<p class="lead mute">Add each sensor and pick its room. The reading on the sensor\'s own display tells you which one it is.</p>':'<div class="card"><p>Looking for ThermoPro sensors…</p><p class="mute small">Walk past them with your phone. Each one shows up here within a few seconds.</p></div>')+h;
+  put('found',h);
+}
+$('vRooms').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.room)show('room',b.dataset.room);
+  else if(b.dataset.add)edit(b.dataset.add);
+  else if(b.dataset.act==='ble')allowBle();
+  else if(b.dataset.act==='bt')call('openSettings',{what:'bluetooth'});
+  else if(b.dataset.act==='notif')allowNotif();
+  else if(b.dataset.act==='bg')call('allowBackground');
+});
+async function allowBle(){await call('start',{ask:true});if(S.problem==='permission')call('openSettings',{what:'app'})}
+async function allowNotif(){await call('askNotifications');if(!S.notifications)call('openSettings',{what:'app'})}
+
+// ---------- one room ----------
+function renderRoom(){const s=room(cur);if(!s)return;const l=S.last[s.id];
+  $('rName').textContent=s.name;
+  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>`);
+  for(const b of $('range').children)b.setAttribute('aria-pressed',b.dataset.r===range);
+}
+let histKey='';
+async function loadHist(){const id=cur,r=RANGES[range],to=Date.now(),key=id+range;
+  if(!N)return;
+  try{const x=await N.history({id,from:to-r.ms,bucket:r.bucket});if(id!==cur||key!==cur+range||view!=='room')return;hist=x.points||[];histKey=key;charts(to)}catch(e){toast(e.message||String(e))}}
+$('range').addEventListener('click',e=>{const r=e.target.dataset.r;if(r){range=r;renderRoom();loadHist()}});
+function charts(to){
+  const r=RANGES[range];
+  chart('cTemp',to-r.ms,to,r,1,'--temp',v=>deg(v)+' °C',2);
+  chart('cHum',to-r.ms,to,r,4,'--hum',v=>Math.round(v)+'%',10);
+  const days=new Map();
+  for(const p of hist){const k=new Date(p[0]).toDateString(),d=days.get(k)||{t:p[0],a:1e9,b:-1e9,c:1e9,d:-1e9};d.a=Math.min(d.a,p[2]);d.b=Math.max(d.b,p[3]);d.c=Math.min(d.c,p[5]);d.d=Math.max(d.d,p[6]);days.set(k,d)}
+  $('rTable').lastElementChild.innerHTML=days.size?`<table><tr><th>Day</th><th>Temperature</th><th>Humidity</th></tr>${[...days.values()].reverse().map(d=>`<tr><td>${day(d.t)}</td><td>${deg(d.a)} to ${deg(d.b)} °C</td><td>${Math.round(d.c)} to ${Math.round(d.d)}%</td></tr>`).join('')}</table>`:'<p class="mute small">No readings in this period.</p>';
+}
+/** o = offset of [avg,min,max] in a history point; minSpan = smallest height of the value axis. */
+function chart(id,from,to,r,o,color,fmt,minSpan){
+  const el=$(id),sum=$(id+'S');
+  if(!hist.length){sum.textContent='';el.innerHTML=`<p class="empty">No readings in this period yet.</p>`;el.onpointermove=el.onpointerdown=null;return}
+  const W=Math.max(260,el.clientWidth||320),H=170,L=34,R=6,T=8,B=22;
+  let lo=Math.min(...hist.map(p=>p[o+1])),hi=Math.max(...hist.map(p=>p[o+2]));
+  const summary=`<b>${fmt(lo)}</b> to <b>${fmt(hi)}</b>`;sum.innerHTML=summary;
+  if(hi-lo<minSpan){const m=(hi+lo)/2;lo=m-minSpan/2;hi=m+minSpan/2}
+  const step=[.5,1,2,5,10,20,25,50].find(s=>(hi-lo)/s<=4)||50;lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+  if(o===4){lo=Math.max(0,lo);hi=Math.min(100,hi)}
+  const x=t=>L+(t-from)/(to-from)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let g='';
+  for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hair)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${String(Math.round(v*10)/10).replace('-','−')}</text>`;
+  const d=new Date(from);d.setMinutes(0,0,0);
+  if(range==='day'){d.setHours(Math.ceil((d.getHours()+1)/6)*6);for(;d<=to;d.setHours(d.getHours()+6))tick(+d,time(d))}
+  else{d.setHours(24);let i=0;for(;d<=to;d.setDate(d.getDate()+1),i++)if(range==='week'||i%7===0)tick(+d,range==='week'?d.toLocaleDateString('en-GB',{weekday:'short'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}
+  function tick(t,s){const X=x(t);if(X<L)return;g+=`<line x1="${X}" x2="${X}" y1="${H-B}" y2="${H-B+4}" stroke="var(--mute)"/>`;if(X>L+12&&X<W-14)g+=`<text x="${X}" y="${H-5}" text-anchor="middle">${s}</text>`}
+  // A gap in the readings (phone out of range) stays a gap in the line
+  const gap=Math.max(2.5*r.bucket,75*6e4),runs=[];
+  hist.forEach((p,i)=>{if(!i||p[0]-hist[i-1][0]>gap)runs.push([]);runs.at(-1).push(p)});
+  let m='';
+  for(const u of runs){
+    if(u.length<2){m+=`<circle cx="${x(u[0][0])}" cy="${y(u[0][o])}" r="2.5" fill="var(${color})"/>`;continue}
+    const P=(k,a)=>a.map(p=>x(p[0]).toFixed(1)+','+y(p[k]).toFixed(1)).join(' ');
+    if(range!=='day')m+=`<polygon points="${P(o+2,u)} ${P(o+1,[...u].reverse())}" fill="var(${color})" opacity=".18"/>`;
+    m+=`<polyline points="${P(o,u)}" fill="none" stroke="var(${color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o===1?'Temperature':'Humidity'}, last ${r.name}: ${fmt(Math.min(...hist.map(p=>p[o+1])))} to ${fmt(Math.max(...hist.map(p=>p[o+2])))}" font-size="11" fill="var(--mute)">${g}${m}<g class="x" visibility="hidden"><line y1="${T}" y2="${H-B}" stroke="var(--mute)"/><circle r="5" fill="var(${color})" stroke="var(--card)" stroke-width="2"/></g></svg>`;
+  const c=el.querySelector('.x');
+  const at=e=>{const b=el.getBoundingClientRect(),X=(e.clientX-b.left)*W/b.width;let p=hist[0];for(const q of hist)if(Math.abs(x(q[0])-X)<Math.abs(x(p[0])-X))p=q;
+    c.setAttribute('visibility','visible');const l=c.firstChild,k=c.lastChild;l.setAttribute('x1',x(p[0]));l.setAttribute('x2',x(p[0]));k.setAttribute('cx',x(p[0]));k.setAttribute('cy',y(p[o]));
+    sum.innerHTML=`${range==='day'?'':day(p[0])+' '}${time(p[0])} <b>${fmt(p[o])}</b>`};
+  const off=()=>{c.setAttribute('visibility','hidden');sum.innerHTML=summary};
+  el.onpointerdown=el.onpointermove=at;el.onpointerleave=el.onpointercancel=off;
+}
+
+// ---------- add or edit a room ----------
+const limitFields=(l,p)=>`<div class="two">${LIMS.map(([k,t])=>`<label class="f">${t}<input type="number" step="${k[0]==='h'?1:.5}" placeholder="Off" data-l="${k}" data-p="${p}" value="${l[k]??''}"></label>`).join('')}</div>`;
+function readLimits(el){const o={};for(const i of el.querySelectorAll('[data-l]')){const v=i.value.trim().replace(',','.');o[i.dataset.l]=v===''||isNaN(+v)?null:+v}return o}
+function edit(id){const f=S.found.find(x=>x.id===id),s=room(id);
+  draft=s?JSON.parse(JSON.stringify(s)):{id,ble:f?f.ble:'',name:'',outdoor:false,alerts:true,own:null,isNew:true};
+  show('edit',id)}
+function renderEdit(){const d=draft,c=code(d.ble);
+  $('eTitle').textContent=d.isNew?'Add sensor':'Edit room';
+  const l=S.last[d.id]||S.found.find(x=>x.id===d.id);
+  $('eInfo').textContent=(d.ble||'Sensor')+(l&&l.temp!=null?` shows ${deg(l.temp)} °C and ${l.hum}%`:'');
+  $('eName').value=d.name;$('eOut').checked=d.outdoor;$('eAlerts').checked=d.alerts!==false;$('eOwn').checked=!!d.own;
+  const used=S.sensors.filter(s=>s.id!==d.id).map(s=>s.name);
+  $('eChips').innerHTML=d.isNew?NAMES.filter(n=>!used.includes(n)).map(n=>`<button type="button">${n}</button>`).join(''):'';
+  $('eMore').hidden=!!d.isNew;const i=S.sensors.findIndex(s=>s.id===d.id);$('eUp').disabled=i<=0;$('eDown').disabled=i===S.sensors.length-1;
+  $('eDel').textContent='Remove room';delete $('eDel').dataset.sure;
+  ownFields()}
+function ownFields(){const on=$('eAlerts').checked;$('eOwnRow').hidden=!on;$('eLimits').hidden=!on||!$('eOwn').checked;
+  $('eLimits').innerHTML=limitFields(draft.own||($('eOut').checked?S.cfg.out:S.cfg.in),'e')}
+$('eChips').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;$('eName').value=e.target.textContent;$('eOut').checked=OUTSIDE.includes(e.target.textContent);ownFields()});
+for(const i of ['eOut','eAlerts','eOwn'])$(i).addEventListener('change',()=>{if($('eOwn').checked&&$('eLimits').children.length&&!$('eLimits').hidden)draft.own=readLimits($('eLimits'));ownFields()});
+$('eSave').addEventListener('click',async()=>{const name=$('eName').value.trim();if(!name){toast('Give the room a name first.');$('eName').focus();return}
+  const s={id:draft.id,ble:draft.ble,name,outdoor:$('eOut').checked,alerts:$('eAlerts').checked,own:$('eAlerts').checked&&$('eOwn').checked?readLimits($('eLimits')):draft.alerts!==false&&!$('eAlerts').checked?draft.own:null};
+  const first=!S.sensors.length,list=draft.isNew?[...S.sensors,s]:S.sensors.map(x=>x.id===s.id?s:x);
+  if(await call('saveSensors',{sensors:JSON.stringify(list)})){history.back();if(first&&!S.notifications)call('askNotifications')}});
+function move(by){const a=[...S.sensors],i=a.findIndex(s=>s.id===draft.id),[s]=a.splice(i,1);a.splice(i+by,0,s);call('saveSensors',{sensors:JSON.stringify(a)}).then(()=>{const j=S.sensors.findIndex(x=>x.id===draft.id);$('eUp').disabled=j<=0;$('eDown').disabled=j===S.sensors.length-1;toast(`${s.name} is now number ${j+1}`)})}
+$('eUp').addEventListener('click',()=>move(-1));$('eDown').addEventListener('click',()=>move(1));
+$('eDel').addEventListener('click',async e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete the room and its history';return}
+  if(await call('removeSensor',{id:draft.id}))history.go(-2)});
+
+// ---------- settings ----------
+function renderSet(){const c=S.cfg;
+  for(const i of $('vSet').querySelectorAll('[data-c]'))if(i!==document.activeElement){if(i.type==='checkbox')i.checked=!!c[i.dataset.c];else i.value=c[i.dataset.c]}
+  $('quietT').hidden=!c.quiet;
+  if(!$('vSet').querySelector('.two [data-l]:focus')){$('limIn').innerHTML=limitFields(c.in,'in');$('limOut').innerHTML=limitFields(c.out,'out')}
+  const k=S.check;
+  $('chk').textContent=(k.t?`Last check ${ago(k.t)}: `+(k.problem?({off:'Bluetooth was off',permission:'no Bluetooth permission'}[k.problem]||'the scan did not start ('+k.problem+')'):`heard ${k.heard} of ${k.of} sensors`)+'. ':'No background check yet. ')+'Readings only come in while the phone is within Bluetooth range.';
+  $('bgRow').hidden=S.unrestricted;
+  diag()}
+function diag(){const all=[...S.sensors.map(s=>({...S.last[s.id],ble:s.ble,name:s.name})).filter(x=>x.t),...S.found];
+  $('diag').lastElementChild.innerHTML=all.length?all.map(x=>`<p class="small" style="margin-bottom:10px"><b>${esc(x.name||x.ble)}</b> ${x.name?esc(x.ble):''}<br><span class="mute">${x.temp==null?'no reading understood':deg(x.temp)+' °C, '+x.hum+'%'} · signal ${x.rssi} dBm · ${ago(x.t)}</span>${x.raw?`<br><code>${esc(x.raw)}</code>`:''}</p>`).join(''):'<p class="mute small">None heard yet.</p>'}
+function saveCfg(){const c={...S.cfg};
+  for(const i of $('vSet').querySelectorAll('[data-c]'))c[i.dataset.c]=i.type==='checkbox'?i.checked:i.type==='time'?(i.value||c[i.dataset.c]):+i.value;
+  if(!(c.dry>=5&&c.wet<=95&&c.dry<c.wet)){toast('"Dry below" has to be lower than "Wet above".');c.dry=S.cfg.dry;c.wet=S.cfg.wet}
+  c.in=readLimits($('limIn'));c.out=readLimits($('limOut'));
+  return call('setConfig',{cfg:JSON.stringify(c)})}
+$('vSet').addEventListener('change',saveCfg);
+$('testA').addEventListener('click',async()=>{if(!S.notifications)await allowNotif();if(S.notifications&&await call('testAlert'))toast('Sent. Check your notifications.')});
+$('bgAllow').addEventListener('click',()=>call('allowBackground'));
+$('toSet').addEventListener('click',()=>show('set'));
+$('rEdit').addEventListener('click',()=>edit(cur));
+
+// ---------- moving between screens; Android's back button follows the browser history ----------
+function show(v,id){history.pushState({v,id:id||null},'');go(v,id)}
+function home(){view='rooms';cur=null}
+function go(v,id){view=v;if(id)cur=id;
+  for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet'}))$(e).hidden=k!==v;
+  if(v==='edit')renderEdit();
+  if(v==='room'){if(histKey!==cur+range){for(const c of ['cTemp','cHum']){$(c).innerHTML='<p class="empty">Loading…</p>';$(c+'S').textContent=''}}loadHist()}
+  render();scrollTo(0,0)}
+window.addEventListener('popstate',e=>{const s=e.state||{v:'rooms'};if(s.v==='edit'&&(!draft||draft.id!==s.id)){history.back();return}if(s.id&&s.v==='room'&&!room(s.id)){history.back();return}go(s.v||'rooms',s.id)});
+for(const b of document.querySelectorAll('.back'))b.addEventListener('click',()=>history.back());
+function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet()}
+window.addEventListener('resize',()=>{if(view==='room'&&hist.length)charts(Date.now())});
+setInterval(()=>{if(!document.hidden){render();if(view==='room')loadHist()}},6e4);
+// ---------- update check (same approach as the other apps in this repo) ----------
+const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build
+async function ghJSON(url){
+  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.json()}
+  catch(e){if(!HTTPN)throw e;const n=await HTTPN.request({url,method:'GET',responseType:'json'});if(n.status>=400)throw new Error(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}
+}
+async function checkUpdate(manual){
+  const out=$('updResult');
+  if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
+  if(manual)out.textContent='Checking…';
+  try{
+    // All klimaat-N tags in one call (a releases page can fill up with the other apps' builds).
+    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/klimaat-');
+    const n=Math.max(0,...j.map(r=>/^refs\/tags\/klimaat-(\d+)$/.exec(r.ref||'')).filter(Boolean).map(m=>+m[1]));
+    if(n>BUILD){
+      const url=`https://github.com/zonnestralen/trailmap/releases/download/klimaat-${n}/Klimaat.apk`;
+      const html=`Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Klimaat.apk</a>`;
+      out.innerHTML=html;$('upd').innerHTML=html;$('upd').style.display='block';
+      if(!manual)updPopup({title:'Update available',text:`Klimaat build ${n} is ready (you have ${BUILD}).`,url,install:'Install',later:'Later'});
+    }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
+  }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
+}
+$('updCheck').addEventListener('click',e=>{e.preventDefault();checkUpdate(true)});
+
+// ---------- update pop-up on open (same snippet in every app of this repo) ----------
+// Checks silently each time the app opens or comes back to the front (at most every 30 min);
+// shows a pop-up once per app session when a newer build is on GitHub.
+let updPopShown = false, updLastAuto = 0;
+function updPopup(o){ // o: {title, text, url, install, later}
+  if (updPopShown || document.getElementById('updPop')) return;
+  updPopShown = true;
+  const d = document.createElement('div'); d.id = 'updPop';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
+  d.innerHTML = '<div style="background:#0f2140;color:#eef4ff;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
+    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#8fa3c4"></div>'
+    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
+    + '<button data-l type="button" style="background:none;border:1px solid #1e3560;color:#eef4ff;border-radius:9px;padding:9px 16px;font:inherit"></button>'
+    + '<a data-i target="_blank" rel="noopener" style="background:#1764c4;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
+  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
+  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
+  const close = () => d.remove();
+  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
+  d.addEventListener('click', e => { if (e.target === d) close(); });
+  document.body.appendChild(d);
+}
+function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
+setTimeout(updAuto,3000);
+
+// ---------- start ----------
+async function resume(){await call('start',{ask:false})}
+document.addEventListener('visibilitychange',()=>{if(!N)return;if(document.hidden)N.stop().catch(()=>{});else{resume();if(view==='room')loadHist()}});
+(async()=>{
+  if(!N){$('rooms').innerHTML='<div class="card">Klimaat works in the Android app.</div>';return}
+  N.addListener('change',d=>{if(view!=='edit'&&!document.hidden)take(d.state);else S=JSON.parse(d.state)});
+  await call('state');
+  await call('start',{ask:!S||!S.sensors.length}); // first run: Android asks for Bluetooth right away
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+package io.github.zonnestralen.klimaat;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.app.UiAutomation;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
+import android.util.Log;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+/** The whole chain on a real Android: made-up adverts in, then rooms, history, alerts, widget and screens out. */
+@RunWith(AndroidJUnit4.class)
+public class SmokeTest {
+    private final Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    private final UiAutomation ui = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+
+    /** A TP357 advert, built the way the sensor sends it. */
+    static byte[] adv(double temp, int hum, int bat) {
+        int t = (int) Math.round(temp * 10);
+        return new byte[] { 2, 1, 6, 7, (byte) 0xff, (byte) 0xC2, (byte) t, (byte) (t >> 8), (byte) hum, (byte) bat, 0x2C, 0, 0 };
+    }
+
+    private void save(String name, Bitmap b) throws Exception {
+        try (FileOutputStream o = new FileOutputStream(new File(c.getExternalFilesDir(null), name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+
+    private String js(ActivityScenario<MainActivity> s, String code) throws Exception {
+        ArrayBlockingQueue<String> q = new ArrayBlockingQueue<>(1);
+        s.onActivity(a -> a.getBridge().getWebView().evaluateJavascript(code, q::add));
+        return q.poll(10, TimeUnit.SECONDS);
+    }
+
+    private void until(ActivityScenario<MainActivity> s, String code) throws Exception {
+        String v = null;
+        for (int i = 0; i < 40; i++) { v = js(s, code); if ("true".equals(v)) return; SystemClock.sleep(500); }
+        throw new AssertionError(code + " stayed " + v + "; page: " + js(s, "document.body.innerText.slice(0,600)"));
+    }
+
+    @Test public void wholeChain() throws Exception {
+        for (String p : Scan.permissions()) ui.grantRuntimePermission(c.getPackageName(), p);
+        ui.grantRuntimePermission(c.getPackageName(), "android.permission.POST_NOTIFICATIONS");
+        long now = System.currentTimeMillis(), min = 60000L;
+        String gym = "AA:BB:CC:00:00:01", tuin = "AA:BB:CC:00:00:02";
+
+        // A new sensor is offered, not stored
+        assertNull(Engine.advert(c, gym, "TP357 (0001)", adv(18.4, 74, 2), -60, now));
+        assertNull(Engine.advert(c, "AA:BB:CC:00:00:09", "Some TV", adv(18.4, 74, 2), -60, now));
+        assertEquals(1, Engine.state(c).getJSONArray("found").length());
+
+        Engine.saveSensors(c, new JSONArray()
+            .put(new JSONObject().put("id", gym).put("ble", "TP357 (0001)").put("name", "GYM"))
+            .put(new JSONObject().put("id", tuin).put("ble", "TP357 (0002)").put("name", "tuin").put("outdoor", true)));
+        for (long t = now - 30L * 86400000L; t < now - 40 * min; t += 30 * min) {
+            double w = Math.sin(t / 86400000.0 * 6.283);
+            History.get(c).add(gym, t, 18 + 2 * w, (int) (58 - 6 * w));
+            History.get(c).add(tuin, t, 6 + 4 * w, (int) (85 - 6 * w));
+        }
+
+        // Alerts: humidity after it lasted, frost at once
+        assertEquals(gym, Engine.advert(c, gym, null, adv(18.4, 74, 2), -60, now - 20 * min));
+        assertEquals(0, count());
+        Engine.advert(c, gym, null, adv(18.4, 74, 2), -60, now - 5 * min);
+        assertEquals(1, count());
+        Engine.advert(c, tuin, null, adv(-0.6, 91, 1), -80, now);
+        Engine.advert(c, gym, null, adv(18.5, 75, 2), -60, now);
+        assertEquals(2, count());
+        assertEquals(-0.6, Engine.obj(c, "last").getJSONObject(tuin).getDouble("temp"), 0.001);
+        assertEquals(3, History.get(c).read(gym, now - 25 * min, min).length());
+
+        // Widget
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            try {
+                FrameLayout f = new FrameLayout(c);
+                View v = ClimateWidget.build(c, now).apply(c, f);
+                f.addView(v);
+                float d = c.getResources().getDisplayMetrics().density;
+                int w = (int) (210 * d), h = (int) (120 * d);
+                f.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                f.layout(0, 0, w, h);
+                assertEquals("18.5°", ((TextView) v.findViewById(R.id.k_temp)).getText().toString());
+                Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                f.draw(new Canvas(b));
+                save("4-widget", b);
+            } catch (Exception e) { throw new IllegalStateException(e); }
+        });
+
+        // Background check: has to finish by itself, whatever this emulator's Bluetooth does
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> Check.run(c, null));
+        long end = SystemClock.elapsedRealtime() + Check.LISTEN + 8000;
+        while (!Engine.obj(c, "check").has("t") && SystemClock.elapsedRealtime() < end) SystemClock.sleep(500);
+        JSONObject chk = Engine.obj(c, "check");
+        Log.i("Smoke", "check: " + chk + ", scan problem: " + Scan.problem(c));
+        assertTrue("check finished", chk.has("t"));
+        assertEquals(2, chk.getInt("of"));
+
+        // Screens
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            until(s, "document.querySelectorAll('[data-room]').length===2");
+            until(s, "document.querySelector('[data-room]').innerText.includes('18.5')");
+            SystemClock.sleep(1500);
+            save("1-rooms", ui.takeScreenshot());
+            js(s, "document.querySelector('[data-room]').click()");
+            until(s, "!!document.querySelector('#cTemp svg polyline')");
+            js(s, "document.querySelector('[data-r=month]').click()");
+            until(s, "!!document.querySelector('#cHum svg polygon')");
+            SystemClock.sleep(800);
+            save("2-month", ui.takeScreenshot());
+            js(s, "history.back()");
+            until(s, "!document.getElementById('vRooms').hidden");
+            js(s, "document.getElementById('toSet').click()");
+            until(s, "document.querySelector('#limIn [data-l=humHi]').value==='70'");
+            // The plugin really is behind the page
+            js(s, "Capacitor.Plugins.Climate.setConfig({cfg:JSON.stringify({every:30})}).then(()=>window._ok=1)");
+            until(s, "window._ok===1");
+            assertEquals(30, Engine.cfg(c).getInt("every"));
+            assertEquals(70, Engine.cfg(c).getJSONObject("in").getInt("humHi"));
+        }
+        ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS);
+        SystemClock.sleep(2000);
+        save("3-alerts", ui.takeScreenshot());
+
+        // Removing a room takes its history and alert along
+        Engine.remove(c, tuin);
+        SystemClock.sleep(500);
+        assertEquals(1, count());
+        assertEquals(0, History.get(c).read(tuin, 0, min).length());
+        assertNotNull(Engine.sensor(c, gym));
+    }
+
+    private int count() {
+        SystemClock.sleep(700);
+        int n = 0;
+        for (StatusBarNotification s : Engine.nm(c).getActiveNotifications()) if ((s.getNotification().flags & android.app.Notification.FLAG_GROUP_SUMMARY) == 0) n++;
+        return n;
+    }
+}

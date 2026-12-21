@@ -10,6 +10,8 @@ on:
       - '.github/workflows/spits.yml'
       - 'nieuws/**'
       - '.github/workflows/nieuws.yml'
+      - 'klimaat/**'
+      - '.github/workflows/klimaat.yml'
       - 'vista/**'
       - '.github/workflows/vista.yml'
       - 'charge/**'
