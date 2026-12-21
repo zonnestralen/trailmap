@@ -149,7 +149,7 @@ function drawNow(){
   const s = station && t - station.at < 5400 ? station : null; // older than an hour and a half is not "now"
   const temp = s ? s.temperature : h ? at(h.temperature_2m, t) : null;
   $('temp').textContent = ok(temp) ? (s ? temp.toFixed(1).replace('-', '−') : Math.round(temp)) + '°' : '–';
-  const feels = h ? at(h.apparent_temperature, t) : s?.feeltemperature;
+  const feels = s && ok(s.feeltemperature) ? s.feeltemperature : h ? at(h.apparent_temperature, t) : null;
   $('nowText').innerHTML = (h ? `<b>${SKY(code)}</b>` : '') + (ok(feels) ? `Feels like ${deg(feels)}` : '');
   const f = (a, b) => `<div><b>${a}</b>${b}</div>`;
   if (s) {
@@ -277,11 +277,11 @@ function baseMap(id, zoom){
 const hereMark = m => L.marker([here.lat, here.lon], {icon:L.divIcon({className:'here', iconSize:[16, 16]}), interactive:false, keyboard:false}).addTo(m);
 async function buienradarFrames(){
   const j = await get('https://image-lite.buienradar.nl/3.0/metadata/RadarMapRainWebMercatorNl?history=12&forecast=24');
-  const list = (j.times || j.Times || []).map(x => ({url:x.url || x.Url, t:stamp(x.timestamp || x.Timestamp || '')})).filter(x => /^https:\/\/[^/]*\.buienradar\.nl\//.test(x.url) && x.t);
+  const list = (j.times || j.Times || []).map(x => ({url:x.url || x.Url, t:utc(x.timestamp || x.Timestamp || '')})).filter(x => /^https:\/\/[^/]*\.buienradar\.nl\//.test(x.url) && x.t);
   if (!list.length) throw new Error('no frames');
   return list.map(x => ({...x, bounds:BR_BOUNDS}));
 }
-const stamp = s => /Z$|[+-]\d\d:?\d\d$/.test(s) ? Date.parse(s) / 1000 : amsterdam(s);
+const utc = s => Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z') / 1000; // these times carry no zone but are UTC
 // Fallback: KNMI's open radar service, measured rain only.
 function knmiFrames(){
   const R = 20037508.34, mx = x => x * R / 180, my = l => Math.log(Math.tan((90 + l) * Math.PI / 360)) / Math.PI * R;
@@ -301,7 +301,7 @@ async function openRadar(){
 }
 async function loadRadar(){
   $('radarTime').textContent = 'Loading radar…'; $('radarKind').textContent = '';
-  let list, note = 'Buienradar: the past hour and two hours ahead';
+  let list, note = 'Darker is heavier. Buienradar, past hour and two hours ahead.';
   try { list = await buienradarFrames(); await loadImg(list[0]); }
   catch (e) { list = knmiFrames(); note = 'Buienradar does not answer. This is KNMI\'s radar, past hour only.'; }
   const got = (await Promise.allSettled(list.map(loadImg))).filter(r => r.status === 'fulfilled').map(r => r.value).sort((a, b) => a.t - b.t);
@@ -540,7 +540,7 @@ async function findPlace(el){
   const inp = el.querySelector('input'), ul = el.querySelector('ul'), q = inp.value.trim(); if (q.length < 2) return;
   ul.innerHTML = '<li class="small mute">Searching…</li>';
   try {
-    const r = (await get('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=' + encodeURIComponent(q))).results || [];
+    const r = (await get('https://geocoding-api.open-meteo.com/v1/search?count=6&language=nl&name=' + encodeURIComponent(q))).results || [];
     r.sort((a, b) => (b.country_code === 'NL') - (a.country_code === 'NL'));
     ul.innerHTML = r.length ? '' : '<li class="small mute">Nothing found. Try the name of a town.</li>';
     for (const p of r.slice(0, 5)) { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.textContent = [p.name, p.admin2 || p.admin1, p.country_code].filter(Boolean).join(', ');
