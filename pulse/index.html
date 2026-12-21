@@ -226,6 +226,11 @@ body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
 .badge{background:#ff4d6a;box-shadow:0 0 0 2px #1a5fc4}
 @media (prefers-reduced-motion: reduce){ #big.beat #heart{animation:none} .sheet{transition:none} #alarmFlash,#gBig{transition:none} }
 #scrim.open{display:block}
+#ask{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:8;display:none;background:rgba(14,52,115,.98);border:1px solid rgba(255,255,255,.28);border-radius:18px;padding:14px 16px;font-size:14px;line-height:1.5;box-shadow:0 14px 40px rgba(0,15,50,.6)}
+#ask h2{margin:0 0 2px;font-size:18px}
+#ask b{font-variant-numeric:tabular-nums}
+#ask .row button{flex:1}
+#ask [data-ans="1"]{background:#fff;color:#1655b8}
 </style>
 </head>
 <body>
@@ -259,6 +264,14 @@ body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
     <p class="note">Heart-rate reserve zones (Karvonen), like Garmin's %HRR: Z1 50–60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100 % of (max − resting), added to resting.</p>
   </div>
   <div class="sec">
+    <h3>Session start and stop</h3>
+    <div class="row"><label class="lbl">Start above&nbsp;<input type="number" id="auStart" inputmode="numeric" min="0" max="220"></label>
+    <label class="lbl">Stop below&nbsp;<input type="number" id="auStop" inputmode="numeric" min="0" max="220"></label>
+    <label class="lbl">Stop after <select id="auDelay"><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="180">3 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label></div>
+    <p class="note warn" id="auWarn" style="display:none"></p>
+    <p class="note" id="auNote"></p>
+  </div>
+  <div class="sec">
     <h3>Zone alarm</h3>
     <div class="row"><label class="lbl">Too high <select id="alHi"><option value="0">off</option><option value="2">above Z2</option><option value="3">above Z3</option><option value="4">above Z4</option></select></label>
     <label class="lbl">Too low <select id="alLo"><option value="0">off</option><option value="1">below Z1</option><option value="2">below Z2</option><option value="3">below Z3</option></select></label>
@@ -287,6 +300,7 @@ body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
 </div>
 <div id="err" role="alert"></div>
 <div id="alarmFlash"></div>
+<div id="ask" role="region" aria-label="Session ended"></div>
 <div id="toast" role="status"></div>
 <div class="sheet" id="sheet2" role="dialog" aria-modal="true" aria-labelledby="sheet2T" aria-hidden="true">
   <div class="grab"></div><div class="hd"><h2 id="sheet2T">Log</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
@@ -352,7 +366,7 @@ async function connect(d, auto){
   catch(e){ const m = e?.message || String(e);   // on start (auto) just say it; a tap shows the error bar too
     sub(auto ? m.replace(/\.? *Switch it on and try again\.?/, '') + '. Tap ⌚ to connect.' : m, ''); if (!auto) showErr(m); return; }
   $('toast').style.display = 'none';
-  saved = d; store.set('dev', d); on = true; since = Date.now(); zt = [0,0,0,0,0,0]; load = 0; laps = [{t0: since, sum: 0, n: 0, max: 0}]; trk = []; rec = null; $('recInfo').textContent = ''; sum = n = 0; mn = Infinity; mx = -Infinity;
+  saved = d; store.set('dev', d); on = true; newSession(0); laps = []; rec = null; $('recInfo').textContent = '';   // the session itself starts on the 'start' event
   $('dev').textContent = d.name; $('bpm').textContent = '--'; sub('Connecting…', 'wait'); closeSheet();
 }
 async function scan(all){
@@ -370,13 +384,16 @@ function addSample(t, bpm, contact){
   if (!contact || !(bpm > 0)) return true;
   const prev = hist[hist.length - 1];
   hist.push([t, bpm]);                             // graph: last 2 h, across reconnects
-  if (since && t >= since){                        // session stats: this connection only
-    if (prev && prev[0] >= since && t - prev[0] < 5000){ const z = zoneOf(prev[1]); zt[z] += t - prev[0]; load += (t - prev[0]) / 60000 * z; }
-    lapAdd(t, bpm); sum += bpm; n++; mn = Math.min(mn, bpm); mx = Math.max(mx, bpm);
-    const o = Math.round((t - since) / 1000), lt = trk[trk.length - 1];   // full session track (1 per second) for uploads
-    if (!lt || o > lt[0]) trk.push([o, bpm]);
-  }
+  if (since && t >= since) tally(t, bpm, prev);
   return true;
+}
+// session stats; since = 0 means connected but no session running
+function newSession(t){ since = t; zt = [0,0,0,0,0,0]; load = 0; trk = []; sum = n = 0; mn = Infinity; mx = -Infinity; }
+function tally(t, bpm, prev){
+  if (prev && prev[0] >= since && t - prev[0] < 5000){ const z = zoneOf(prev[1]); zt[z] += t - prev[0]; load += (t - prev[0]) / 60000 * z; }
+  lapAdd(t, bpm); sum += bpm; n++; mn = Math.min(mn, bpm); mx = Math.max(mx, bpm);
+  const o = Math.round((t - since) / 1000), lt = trk[trk.length - 1];   // full session track (1 per second) for uploads
+  if (!lt || o > lt[0]) trk.push([o, bpm]);
 }
 // keep the last 2 h on the phone, so it survives closing the app
 const KEEP = 7200000;
@@ -397,7 +414,9 @@ function saveHist(){
 })();
 setInterval(saveHist, 30000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveHist(); });
-async function catchUp(){
+let syncing = Promise.resolve();
+const catchUp = () => syncing = syncing.then(async () => { await pullHist(); await pullAuto(); });   // readings first, then the starts and ends in them
+async function pullHist(){
   if (!HR || !on || typeof HR.history !== 'function') return;
   try{
     const r = await HR.history({since: lastT});
@@ -417,10 +436,11 @@ if (HR){
     if (!addSample(d.t || Date.now(), d.bpm, d.contact !== false)) return;
     $('bpm').textContent = d.bpm || '--';
     if (d.contact === false) { sub('No skin contact', 'wait'); return; }
-    sub('Live', 'ok');
+    sub(since || !(aStart || aStop) ? 'Live' : `Live · session starts above ${aStart || aStop} bpm`, 'ok');
     if (d.bpm > 0) showZone(d.bpm);
     const b = $('big'); b.classList.remove('stale', 'beat'); void b.offsetWidth; b.classList.add('beat');
   });
+  HR.addListener('auto', catchUp);
   HR.addListener('state', d => {
     if (d.state.startsWith('scan')) {
       $('scan').disabled = d.state === 'scanning'; $('scan').textContent = d.state === 'scanning' ? 'Searching…' : 'Search again';
@@ -429,7 +449,7 @@ if (HR){
       return;
     }
     if (!on) return;
-    if (d.state === 'off') { endSession(); return; }
+    if (d.state === 'off') { catchUp().then(endSession); return; }
     const m = {connecting:['Connecting…','wait'], connected:['Waiting for heart rate…','wait'], lost:['Connection lost, reconnecting…','wait'],
       btoff:['Bluetooth is off','' ], noservice:['This device sends no heart rate','']};
     if (m[d.state]) sub(...m[d.state]);
@@ -560,10 +580,10 @@ setInterval(() => {
   if (document.hidden) return;   // nothing to show; the watch link, alarm and voice run natively
   const st = on && last && Date.now() - last > 5000; if (st) $('big').classList.add('stale'); document.body.classList.toggle('stale', !!st);
   if (st && /^Live/.test($('sub').textContent)) sub('No data – is Broadcast Heart Rate still on?', 'wait');
-  if (on){ const s = Math.floor((Date.now() - since) / 1000); $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  if (on){ const s = since ? Math.floor((Date.now() - since) / 1000) : 0; $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   $('big').classList.toggle('none', $('bpm').textContent === '--');
-  zoneBar(); lapInfo(); recTick(); $('btnLap').disabled = $('btnRec').disabled = !on;
-  const gl = $('gLap'); if (gl) gl.style.display = on ? '' : 'none';
+  zoneBar(); lapInfo(); recTick(); $('btnRec').disabled = !on; $('btnLap').disabled = !on || !since;
+  const gl = $('gLap'); if (gl) gl.style.display = on && since ? '' : 'none';
   $('sLoad').textContent = Math.round(load);
   if (openS?.id === 'sheet2' && on && Math.floor(Date.now() / 1000) % 5 === 0){ renderSessions(); renderLog(); }   // log open: keep the live rows fresh
   $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
@@ -582,7 +602,7 @@ function endSession(){
   document.body.classList.remove('stale'); $('big').classList.remove('stale');
   const zp = $('zone'); zp.textContent = '--'; zp.style.cssText = ''; $('heart').style.color = ''; document.documentElement.style.removeProperty('--zc'); $('gBig').textContent = '';
   sub('Disconnected. Tap ⌚ to reconnect', '');
-  const dur = Date.now() - since;
+  const dur = since ? Date.now() - since : 0;
   archive(curRec(), trk); store.set('cur', null);
   if (n && dur > 60000){
     const zs = [1,2,3,4,5].filter(z => zt[z] > 0).map(z => `<span style="color:${zColor(z)}">${ZONES[z-1].n} ${fmtD(zt[z])}</span>`).join(' · ');
@@ -595,6 +615,71 @@ $('stop').onclick = async () => { try { await HR?.disconnect(); } catch (e) {} e
 $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const d = found.find(x => x.id === b.dataset.id) || saved; HR?.stopScan();
   if (on && saved && d?.id === saved.id){ closeSheet(); return; }   // already connected to this one: keep the session going
   connect(d); };
+
+// ---------- automatic start and stop (decided natively, so it also works with the screen off) ----------
+let aStart = store.get('auStart', 100), aStop = store.get('auStop', 90), aDelay = store.get('auDelay', 60), aSeq = Math.min(store.get('auSeq', 0), Date.now());
+const pend = store.get('pend', []);   // ended sessions waiting for Save or Discard: {id, r}; their track is already stored
+async function pullAuto(){
+  if (!HR) return;
+  try{
+    const r = await HR.autoEvents({after: aSeq});
+    for (const e of r?.events || []){
+      if (e.seq <= aSeq) continue;
+      if (e.type === 'start' && on) autoStart(e.t);
+      else if (e.type === 'end' && on && since) autoEnd(e);
+      else if (e.type === 'answer') answer(e.id, e.save);
+      aSeq = e.seq; store.set('auSeq', aSeq);
+    }
+  }catch(e){}
+}
+function autoStart(t){
+  newSession(t); laps = [{t0: t, sum: 0, n: 0, max: 0}];
+  for (let i = firstAfter(t); i < hist.length; i++) tally(hist[i][0], hist[i][1], hist[i - 1]);
+}
+function autoEnd(e){
+  // rebuild the stats up to the end point, so the stretch below the limit is left out
+  const t0 = since, keep = trk.filter(p => t0 + p[0] * 1000 <= e.t + 500), ls = laps.filter(l => l.t0 <= e.t);
+  newSession(t0); laps = [];
+  keep.forEach((p, i) => tally(t0 + p[0] * 1000, p[1], i ? [t0 + keep[i - 1][0] * 1000, keep[i - 1][1]] : null));
+  laps = ls; if (ls.length) ls[ls.length - 1].t1 = e.t;
+  const r = curRec();
+  if (r) r.dur = e.t - t0;
+  if (e.ask && r){ saveTrk(r.t, trk); pend.push({id: e.id, r}); store.set('pend', pend); }
+  else HR?.autoDone?.({id: e.id})?.catch?.(() => {});
+  newSession(0); store.set('cur', null); renderAsk();
+}
+function answer(id, save){
+  const i = pend.findIndex(p => p.id === id); if (i < 0) return;
+  const {r} = pend.splice(i, 1)[0];
+  if (save){ archive(r, null); sessions.sort((a, b) => b.t - a.t); store.set('sessions', sessions); }
+  else localStorage.removeItem(trkKey(r.t));
+  store.set('pend', pend); renderAsk();
+  if (openS?.id === 'sheet2') renderSessions();
+}
+function renderAsk(){
+  const p = pend[0], el = $('ask'); el.style.display = p ? 'block' : 'none'; if (!p){ el.innerHTML = ''; return; }
+  el.innerHTML = `<h2>Session ended, save?</h2>${dayStr(p.r.t)} · <b>${fmtD(p.r.dur)}</b> · load <b>${p.r.load}</b> · avg <b>${p.r.avg}</b> · max <b>${p.r.max}</b>`
+    + (pend.length > 1 ? `<br><span style="opacity:.7">${pend.length - 1} more waiting</span>` : '')
+    + '<div class="row"><button class="ghost" data-ans="0">Discard</button><button data-ans="1">Save</button></div>';
+}
+$('ask').onclick = e => { const b = e.target.closest('[data-ans]'), p = pend[0]; if (!b || !p) return;
+  HR?.autoDone?.({id: p.id})?.catch?.(() => {}); answer(p.id, b.dataset.ans === '1');
+  if (b.dataset.ans === '1'){ toast('Session saved<br><span style="opacity:.65">Tap to open the log</span>', 4000); toast.log = true; } };
+function pushAuto(){
+  $('auStart').value = aStart; $('auStop').value = aStop; $('auDelay').value = aDelay;
+  const d = aDelay < 60 ? aDelay + ' s' : aDelay / 60 + ' min';
+  $('auNote').textContent = (aStart ? `A session starts once you are above ${aStart} bpm for 2 s. ` : 'A session starts as soon as your watch sends a heart rate. ')
+    + (aStop ? `It ends after more than ${d} below ${aStop} bpm. That last stretch is left out, and Pulse asks if you want to save it. ` : 'It ends when you disconnect. ')
+    + 'Sessions under a minute are not kept. 0 = off.';
+  HR?.setAuto?.({start: aStart, stop: aStop, delay: aDelay})?.catch?.(() => {});
+}
+$('auStart').onchange = $('auStop').onchange = $('auDelay').onchange = () => {
+  const a = Math.round(+$('auStart').value), b = Math.round(+$('auStop').value), ok = v => v === 0 || v >= 40 && v <= 220;
+  const w = !ok(a) || !ok(b) ? 'Not saved: use 40 to 220 bpm, or 0 for off.' : a && b > a ? 'Not saved: the stop value can\'t be above the start value.' : '';
+  $('auWarn').textContent = w; $('auWarn').style.display = w ? '' : 'none'; if (w) return;
+  aStart = a; aStop = b; aDelay = +$('auDelay').value;
+  store.set('auStart', a); store.set('auStop', b); store.set('auDelay', aDelay); pushAuto();
+};
 
 // ---------- sessions + training load ----------
 // Load = minutes in each zone × zone number (Edwards' TRIMP): 30 min in Z2 = 60, 30 min in Z4 = 120.
@@ -655,7 +740,7 @@ function renderSessions(){
   $('loadNote').innerHTML = `Training load <b>${loadSum(7)}</b> last 7 days · <b>${loadSum(28)}</b> last 28 days<br><small style="opacity:.75">Load = minutes in each zone × zone number, so 30 min in Z2 = 60 and 30 min in Z4 = 120.</small>`;
   const zb = s => `<span class="zb">${(s.zt || []).map((v, i) => v ? `<i style="flex:${v};background:${zColor(i + 1)}"></i>` : '').join('')}</span>`;
   const c = on ? curRec() : null, rows = (c ? [{...c, live: true}] : []).concat(sessions.slice(0, 60));
-  $('sesLog').innerHTML = rows.length ? '<div class="h"><span>when</span><span>duration</span><span>bpm</span><span>zones</span><span class="r">load</span></div>' + rows.map(s => s.live ? `<div class="now"><span><i class="liv"></i>Now</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b></div>` : `<div data-t="${s.t}" role="button" tabindex="0" aria-expanded="${openSes === s.t}"><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b>${openSes === s.t ? sesDetail(s) : ''}</div>`).join('') + (sessions.length > 60 ? `<p class="empty">Showing the newest 60 of ${sessions.length}.</p>` : '') : `<p class="empty">${on ? 'This session shows here once it has heart rate data.' : 'No sessions yet.'} A session is saved when you disconnect, if it lasted over a minute.</p>`;
+  $('sesLog').innerHTML = rows.length ? '<div class="h"><span>when</span><span>duration</span><span>bpm</span><span>zones</span><span class="r">load</span></div>' + rows.map(s => s.live ? `<div class="now"><span><i class="liv"></i>Now</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b></div>` : `<div data-t="${s.t}" role="button" tabindex="0" aria-expanded="${openSes === s.t}"><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b>${openSes === s.t ? sesDetail(s) : ''}</div>`).join('') + (sessions.length > 60 ? `<p class="empty">Showing the newest 60 of ${sessions.length}.</p>` : '') : `<p class="empty">${on ? 'This session shows here once it has heart rate data.' : 'No sessions yet.'} Pulse asks to save when a session ends by itself, and saves it when you disconnect, if it lasted over a minute.</p>`;
 }
 
 // ---------- laps ----------
@@ -664,12 +749,12 @@ let trk = [];    // this session: [seconds since start, bpm]
 const fmtD = ms => { const s = Math.round(ms / 1000); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 const lapAdd = (t, b) => { const l = laps[laps.length - 1]; if (l && t >= l.t0){ l.sum += b; l.n++; l.max = Math.max(l.max, b); } };
 function lapInfo(){
-  const l = laps[laps.length - 1]; if (!l || !on){ $('lapInfo').textContent = ''; return; }
+  const l = laps[laps.length - 1]; if (!l || !on || !since){ $('lapInfo').textContent = ''; return; }
   const p = laps[laps.length - 2];
   $('lapInfo').innerHTML = `Lap ${laps.length} · ${fmtD(Date.now() - l.t0)} · avg ${l.n ? Math.round(l.sum / l.n) : '--'}` + (p ? ` <span style="opacity:.6">(lap ${laps.length - 1}: ${fmtD(p.t1 - p.t0)} · avg ${p.n ? Math.round(p.sum / p.n) : '--'} · max ${p.n ? p.max : '--'})</span>` : '');
 }
 $('btnLap').onclick = () => {
-  if (!on) return;
+  if (!on || !since) return;
   const now = Date.now(), l = laps[laps.length - 1]; if (l) l.t1 = now;
   laps.push({t0: now, sum: 0, n: 0, max: 0});
   HR?.buzz?.({ms: 60}); lapInfo(); draw();
@@ -705,7 +790,7 @@ $('btnRec').onclick = () => {
 };
 function recMsg(t){ $('recInfo').textContent = t; clearTimeout(recMsg.t); recMsg.t = setTimeout(() => { if ($('recInfo').textContent === t) $('recInfo').textContent = ''; }, 4000); }
 function renderLog(){
-  $('lapWhen').textContent = on ? 'this session' : 'last session';
+  $('lapWhen').textContent = on && since ? 'this session' : 'last session';
   const now = Date.now(), list = laps.map((l, i) => ({...l, i: i + 1, t1: l.t1 || now}));
   $('lapLog').innerHTML = list.length > 1 ? '<div class="h"><span>#</span><span>duration</span><span>avg</span><span class="r">max</span></div>' + list.reverse().map(l => `<div><span>${l.i}</span><span>${fmtD(l.t1 - l.t0)}</span><span>${l.n ? Math.round(l.sum / l.n) : '--'}</span><b>${l.n ? l.max : '--'}</b></div>`).join('') : '<p class="empty">No laps yet. Tap Lap during a session to start a new one.</p>';
   $('recLog').innerHTML = recLog.length ? '<div class="h"><span>when</span><span>start → 60 s</span><span class="r">drop</span></div>' + recLog.map(r => `<div><span>${dayStr(r.t)}</span><span>${r.b0} → ${r.b1}</span><b>${signed(r.drop)}</b></div>`).join('') : '<p class="empty">No tests yet.</p>';
@@ -879,7 +964,7 @@ const setZ = () => { const a = +$('inMax').value, b = +$('inRest').value, ok = a
   $('zWarn').style.display = ok ? 'none' : ''; $('zWarn').textContent = ok ? '' : `Not saved: max must be at most 240 and at least 30 above resting (25–110). Still using ${hrMax} / ${hrRest}.`;
   if (ok){ zKey = ''; hrMax = a; hrRest = b; store.set('max', a); store.set('rest', b); zoneTable(); draw(); pushAlarm(); pushVoice(); if (hist.length) showZone(hist[hist.length-1][1]); } };
 $('inMax').onchange = $('inRest').onchange = setZ;
-zoneTable(); applyFull(); zoneBar(); draw(); pushAlarm(); pushVoice();
+zoneTable(); applyFull(); zoneBar(); draw(); pushAlarm(); pushVoice(); pushAuto(); renderAsk(); catchUp();
 
 // reconnect to the last watch on start
 if (saved && HR) { $('dev').textContent = saved.name; connect(saved, true); }
