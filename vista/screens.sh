@@ -18,11 +18,11 @@ adb logcat -c
 shot() { sleep 4; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 1; adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$1.png" >/dev/null; }
 n=1
 for page in later top topics history topic:ai settings; do
-  adb shell am start -n $APP/.MainActivity --es page "$page" >/dev/null
+  adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page "$page" >/dev/null
   shot "$n-${page/:/-}"; n=$((n+1))
 done
 # play the first Most read article (the test file) and open the full player
-adb shell am start -n $APP/.MainActivity --es page top >/dev/null; sleep 4
+adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page top >/dev/null; sleep 4
 tap() { # tap the element whose content-desc starts with $1
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
   b=$(grep -o "content-desc=\"$1[^\"]*\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" /tmp/ui.xml | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]')
