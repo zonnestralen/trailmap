@@ -15,9 +15,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Listen later audio kept on the phone, so tunnels and weak signal don't interrupt.
+ * ListenList audio kept on the phone, so tunnels and weak signal don't interrupt.
  * Downloaded on wifi only (a job with an unmetered-network constraint); removed when the
- * article leaves Listen later.
+ * article leaves ListenList.
  */
 final class Offline {
     static final int JOB_ID = 503;
@@ -55,7 +55,7 @@ final class Offline {
         } catch (Exception ignored) {}
     }
 
-    /** Blocking. Downloads missing Listen later audio and removes files no longer needed. */
+    /** Blocking. Downloads missing ListenList audio and removes files no longer needed. */
     static void sync(Context c) {
         synchronized (lock) {
             Nyt nyt = Nyt.get(c);
@@ -72,7 +72,7 @@ final class Offline {
             }
             File[] all = dir(c).listFiles();
             if (all != null) for (File f : all) if (!keep.contains(f.getName())) f.delete();
-            if (got > 0 || failed > 0) nyt.log("Offline: saved " + got + " article" + (got == 1 ? "" : "s") + " for Listen later"
+            if (got > 0 || failed > 0) nyt.log("Offline: saved " + got + " article" + (got == 1 ? "" : "s") + " for ListenList"
                     + (failed > 0 ? ", " + failed + " failed (will retry on wifi)" : ""));
         }
     }

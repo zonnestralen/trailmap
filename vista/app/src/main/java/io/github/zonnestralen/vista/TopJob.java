@@ -18,7 +18,7 @@ import java.util.List;
 
 /**
  * Background jobs: the refresh at 4:00 and 13:00 (wifi or mobile data, in short steps, retried every
- * 50 minutes for 2.5 hours), the Sunday digest (7:00) and downloading Listen later audio (on wifi).
+ * 50 minutes for 2.5 hours), the Sunday digest (7:00) and downloading ListenList audio (on wifi).
  */
 public class TopJob extends JobService {
     private static final int DAILY = 501, DIGEST = 502;
@@ -95,14 +95,35 @@ public class TopJob extends JobService {
     /** When the last morning refresh finished completely (0 = never). */
     static long lastDone(Context c) { return state(c).getLong("doneAt", 0); }
 
-    /** For the Settings panel: "Up to date since 13:04", "4:00 refresh: 9 of 11 steps, trying again at 4:50"... */
+    private static java.util.LinkedHashSet<Integer> failedSteps(android.content.SharedPreferences st) {
+        java.util.LinkedHashSet<Integer> out = new java.util.LinkedHashSet<>();
+        for (String x : st.getString("failed", "").split(",")) if (!x.isEmpty()) try { out.add(Integer.parseInt(x)); } catch (Exception ignored) {}
+        return out;
+    }
+
+    private static String csv(java.util.Collection<Integer> l) {
+        StringBuilder b = new StringBuilder();
+        for (int i : l) b.append(b.length() == 0 ? "" : ",").append(i);
+        return b.toString();
+    }
+
+    private static String names(java.util.Collection<Integer> l) {
+        StringBuilder b = new StringBuilder();
+        for (int i : l) b.append(b.length() == 0 ? "" : ", ").append(stepName(i));
+        return b.toString();
+    }
+
+    /** For the Settings panel: "Up to date since 13:04", "13:00 refresh: all but Most read, trying again at 13:50"... */
     static String statusLine(Context c) {
         android.content.SharedPreferences st = state(c);
         java.text.SimpleDateFormat hm = new java.text.SimpleDateFormat("H:mm", java.util.Locale.US);
         long done = st.getLong("doneAt", 0);
         if (done >= runStart()) return "Up to date since " + hm.format(new java.util.Date(done));
         if (runId().equals(st.getString("day", ""))) {
-            String s = hm.format(new java.util.Date(runStart())) + " refresh: " + st.getInt("step", 0) + " of " + steps() + " steps";
+            int step = st.getInt("step", 0);
+            java.util.Set<Integer> failed = failedSteps(st);
+            String s = hm.format(new java.util.Date(runStart())) + " refresh: "
+                    + (step < steps() ? (step - failed.size()) + " of " + steps() + " steps done" : "done except " + names(failed));
             long retry = st.getLong("retryAt", 0);
             return retry > System.currentTimeMillis() ? s + ", trying again at " + hm.format(new java.util.Date(retry)) : s;
         }
@@ -112,39 +133,48 @@ public class TopJob extends JobService {
 
     private static boolean pastGiveUp() { return System.currentTimeMillis() - runStart() > GIVE_UP_MS; }
 
-    /** Works through the steps not done yet today; returns when to run next (continue, retry or tomorrow). */
+    /**
+     * Works through this refresh's steps; a step that fails doesn't hold up the others. Later runs retry
+     * only the failed steps. Returns when to run next (continue, retry or the next refresh time).
+     */
     private long morning(Nyt nyt) {
         android.content.SharedPreferences st = state(this);
         String day = runId();
-        if (!day.equals(st.getString("day", ""))) st.edit().putString("day", day).putInt("step", 0).remove("retryAt").commit();
+        if (!day.equals(st.getString("day", "")))
+            st.edit().putString("day", day).putInt("step", 0).remove("failed").remove("retryAt").commit();
         int step = st.getInt("step", 0);
-        if (step >= steps()) return untilNextSlot(); // this refresh is already complete (e.g. a late extra run)
-        nyt.log("Refresh (" + day.substring(9) + ":00): " + (step == 0 ? "starting" : "continuing at " + stepName(step)));
+        java.util.LinkedHashSet<Integer> failed = failedSteps(st);
+        boolean retrying = step >= steps();
+        if (retrying && failed.isEmpty()) return untilNextSlot(); // this refresh is already complete (e.g. a late extra run)
+        List<Integer> todo = new ArrayList<>();
+        if (retrying) todo.addAll(failed); else for (int i = step; i < steps(); i++) todo.add(i);
+        nyt.log("Refresh (" + day.substring(9) + ":00): " + (retrying ? "trying again: " + names(failed)
+                : step == 0 ? "starting" : "continuing at " + stepName(step)));
         long t0 = System.currentTimeMillis();
-        boolean failed = false;
-        while (step < steps()) {
+        for (int i : todo) {
             if (stopAsked || System.currentTimeMillis() - t0 > SLICE_MS) { // out of time: carry on in a new job right away
                 nyt.log("Refresh: continuing in a moment");
                 return 5_000;
             }
             boolean ok;
-            try { ok = runStep(nyt, step); } catch (Exception e) { ok = false; }
-            if (!ok) { failed = true; break; }
-            step++;
-            st.edit().putInt("step", step).commit();
+            try { ok = runStep(nyt, i); } catch (Exception e) { ok = false; }
+            if (ok) failed.remove(i); else { failed.add(i); nyt.log("Refresh: " + stepName(i) + " didn't get through; going on"); }
+            android.content.SharedPreferences.Editor e = st.edit().putString("failed", csv(failed));
+            if (!retrying) e.putInt("step", i + 1);
+            e.commit();
         }
-        if (!failed) {
+        if (failed.isEmpty()) {
             st.edit().putLong("doneAt", System.currentTimeMillis()).remove("retryAt").commit();
             nyt.log("Refresh: all done");
-            Offline.schedule(this); // Listen later audio, on wifi
+            Offline.schedule(this); // ListenList audio, on wifi
             return untilNextSlot();
         } else if (!pastGiveUp()) {
             long at = System.currentTimeMillis() + RETRY_MIN * 60_000L;
             st.edit().putLong("retryAt", at).commit();
-            nyt.log("Refresh: " + stepName(step) + " didn't get through; trying again in " + RETRY_MIN + " min");
+            nyt.log("Refresh: done except " + names(failed) + "; trying those again in " + RETRY_MIN + " min");
             return RETRY_MIN * 60_000L;
         } else {
-            nyt.log("Refresh: stopped at " + stepName(step) + "; next try at the next refresh time");
+            nyt.log("Refresh: done except " + names(failed) + "; next try at the next refresh time");
             st.edit().remove("retryAt").commit();
             return untilNextSlot();
         }

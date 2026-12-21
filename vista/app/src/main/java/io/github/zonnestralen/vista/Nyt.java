@@ -33,7 +33,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * NYT articles: the Listen later list (shared from the NYT app or a browser), Most read and topic
+ * NYT articles: the ListenList list (shared from the NYT app or a browser), Most read and topic
  * lists of articles with read-aloud audio, per-article progress and history, and finding the audio file.
  * Article pages are fetched plainly and slowly; if the site refuses, searching stops.
  */
@@ -85,7 +85,7 @@ public final class Nyt {
                 if (o.optString("a").length() > 0) audioCache.put(o.optString("u"), o.optString("a"));
             }
         } catch (Exception ignored) {}
-        return out;
+        return visible(out);
     }
 
     public long topicTime(String key) { return prefs.getLong("topicTime_" + key, 0); }
@@ -117,7 +117,7 @@ public final class Nyt {
                     for (Article a : items) {
                         if (out.size() >= PER_TOPIC || checked >= 10 || refusedInARow >= 3) break;
                         if (filter != null && !filter.matcher(a.title + " " + (a.summary == null ? "" : a.summary)).find()) continue;
-                        if (!seen.add(a.url)) continue;
+                        if (!seen.add(a.url) || gone(a.url)) continue;
                         checked++;
                         boolean cached = audioCache.containsKey(a.url);
                         String audio = findAudio(a.url, false);
@@ -209,7 +209,7 @@ public final class Nyt {
     public boolean isRefreshing() { return refreshing; }
 
     /**
-     * Blocking. Reads each Listen later article page again (plainly, one every 4 s) for its
+     * Blocking. Reads each ListenList article page again (plainly, one every 4 s) for its
      * title, author, summary and audio link, and updates the list.
      */
     public void refreshSaved() {
@@ -218,7 +218,7 @@ public final class Nyt {
             refreshing = true;
             try {
                 List<Article> list = saved();
-                log("Refresh: Listen later, " + list.size() + " articles");
+                log("Refresh: ListenList, " + list.size() + " articles");
                 int ok = 0;
                 for (Article a : list) {
                     audioCache.remove(a.url);
@@ -319,7 +319,7 @@ public final class Nyt {
                 if (o.optString("a").length() > 0) audioCache.put(o.optString("u"), o.optString("a"));
             }
         } catch (Exception ignored) {}
-        return out;
+        return visible(out);
     }
 
     public long authorsTime() { return prefs.getLong("authorsTime", 0); }
@@ -658,7 +658,7 @@ public final class Nyt {
         }
     }
 
-    // ---------- Listen later list ----------
+    // ---------- ListenList list ----------
 
     /** Finds a nytimes.com link in shared text. */
     public static String findUrl(String text) {
@@ -677,7 +677,7 @@ public final class Nyt {
         return s.isEmpty() ? url : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
-    private List<Article> savedCache; // parsed Listen later list; cleared on every change
+    private List<Article> savedCache; // parsed ListenList list; cleared on every change
 
     public synchronized List<Article> saved() {
         if (savedCache != null) return new ArrayList<>(savedCache);
@@ -723,6 +723,19 @@ public final class Nyt {
 
     private SharedPreferences progress() { return ctx.getSharedPreferences("progress", Context.MODE_PRIVATE); }
     private static String k(String url) { return Integer.toHexString(url.hashCode()); }
+
+    /** Swiped away in a list: hidden from Topics, Most read, History, Top 10 and the car for good (Undo brings it back). */
+    public boolean gone(String url) { return progress().getBoolean("g" + k(url), false); }
+    public void setGone(String url, boolean on) {
+        if (on) progress().edit().putBoolean("g" + k(url), true).apply(); else progress().edit().remove("g" + k(url)).apply();
+        log((on ? "Hidden: " : "Shown again: ") + url.replaceFirst(".*/", ""));
+    }
+
+    private List<Article> visible(List<Article> l) {
+        List<Article> out = new ArrayList<>();
+        for (Article a : l) if (!gone(a.url)) out.add(a);
+        return out;
+    }
 
     public long position(String url) { return progress().getLong("p" + k(url), 0); }
     public void setPosition(String url, long ms) { progress().edit().putLong("p" + k(url), ms).apply(); }
@@ -792,7 +805,7 @@ public final class Nyt {
             JSONArray a = new JSONArray(progress().getString("history", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                if (o.optLong("w") >= since) out.add(new Played(o.optString("t"), o.optString("u"), o.optLong("w"), o.optBoolean("h")));
+                if (o.optLong("w") >= since && !gone(o.optString("u"))) out.add(new Played(o.optString("t"), o.optString("u"), o.optLong("w"), o.optBoolean("h")));
             }
         } catch (Exception ignored) {}
         return out;
@@ -845,10 +858,13 @@ public final class Nyt {
             } catch (Exception ignored) {}
             top5Time = prefs.getLong("top5Time", 0);
         }
-        return new ArrayList<>(top5); // a copy: callers may add to it (the car queue does)
+        return visible(top5); // a copy without hidden ones: callers may add to it (the car queue does)
     }
 
     public long top5Time() { top5(); return top5Time; }
+    /** When Most read was last searched, found anything or not, and why nothing changed ("" if it did). */
+    public long top5Checked() { return prefs.getLong("top5Checked", 0); }
+    public String top5Why() { return prefs.getString("top5Why", ""); }
 
     /**
      * Blocking, call off the main thread. Searches the most read NYT articles for ones with
@@ -877,7 +893,7 @@ public final class Nyt {
             catch (Exception e) { log("  feed failed: " + feed.replaceFirst(".*/", "") + " " + e.getMessage()); continue; }
             for (Article a : items) {
                 if (out.size() >= 10 || checked >= 24 || refusedInARow >= 3) break;
-                if (!seen.add(a.url)) continue;
+                if (!seen.add(a.url) || gone(a.url)) continue;
                 checked++;
                 boolean cached = audioCache.containsKey(a.url);
                 String audio = findAudio(a.url, false);
@@ -894,6 +910,10 @@ public final class Nyt {
             if (out.size() >= 10) break;
         }
         lastPopularOk = checked > 0 && refusedInARow < 3;
+        String why = !out.isEmpty() ? "" : checked == 0 ? (failed > 0 ? "no connection" : "the feeds could not be read")
+                : blocked > 0 ? "the NYT site refused " + blocked + " of " + checked + " pages"
+                : "no articles with audio among " + checked;
+        prefs.edit().putLong("top5Checked", System.currentTimeMillis()).putString("top5Why", why).apply();
         log("Most read: checked " + checked + ", " + out.size() + " with audio. HTTP codes " + codes
                 + (blocked > 0 ? ", " + blocked + " refused by the NYT site" + (refusedInARow >= 3 ? " (stopped after 3 refusals in a row)" : "") : "")
                 + (failed > 0 ? ", " + failed + " no connection" : "")

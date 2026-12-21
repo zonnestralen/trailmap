@@ -62,7 +62,7 @@ import java.util.regex.Pattern;
 
 /**
  * Phone screen, laid out like ChrisCast: a header, the page in the middle, a mini player and the tabs
- * Listen later, Most read, Topics and History at the bottom. Tapping the mini player opens the full
+ * ListenList, Most read, Topics and History at the bottom. Tapping the mini player opens the full
  * player with the article's photo on a background tinted with its colour. The car screen is not changed.
  */
 public class MainActivity extends Activity implements Vista.Listener {
@@ -299,7 +299,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         heading.setText(title(p));
         tabs.removeAllViews();
         String at = stack.peekLast(); // the tab this page was opened from
-        addTab("Listen later", R.drawable.ic_l_bookmark, "later", at);
+        addTab("ListenList", R.drawable.ic_l_bookmark, "later", at);
         addTab("Most read", R.drawable.ic_l_trending, "top", at);
         addTab("Topics", R.drawable.ic_l_tag, "topics", at);
         addTab("History", R.drawable.ic_l_history, "history", at);
@@ -308,7 +308,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     }
 
     private String title(String p) {
-        if (p.equals("later")) return home() ? "NYT Player" : "Listen later";
+        if (p.equals("later")) return home() ? "NYT Player" : "ListenList";
         if (p.equals("top")) return "Most read";
         if (p.equals("topics")) return "Topics";
         if (p.equals("history")) return "History";
@@ -380,9 +380,10 @@ public class MainActivity extends Activity implements Vista.Listener {
         boolean busy = nyt.isSearching();
         String sub = nyt.isRefreshing() ? "Refreshing titles and summaries…" : saved.isEmpty() ? null
                 : count(saved.size()) + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one";
+        if (!saved.isEmpty()) sub = sub + "\nSwipe left to remove";
         topLine(sub, saved.isEmpty() ? null : pill(nyt.isRefreshing() ? "Refreshing…" : "Refresh", false, busy ? null : v -> refreshSaved()));
         if (saved.isEmpty()) {
-            box.addView(note("Nothing saved yet. In the NYT app, tap Share › NYT Player on an article, or use ⋮ › Listen later on any list here."));
+            box.addView(note("Nothing saved yet. In the NYT app, tap Share › NYT Player on an article, or use ⋮ › ListenList on any list here."));
             return;
         }
         for (Nyt.Article a : saved) box.addView(articleRow(a, VistaMediaService.LIST_SAVED, false));
@@ -392,7 +393,12 @@ public class MainActivity extends Activity implements Vista.Listener {
         List<Nyt.Article> top = nyt.top5();
         long t = nyt.top5Time();
         boolean busy = nyt.isSearching(), mine = nyt.isSearchingTop();
-        topLine(mine ? "Searching, about two minutes…" : t == 0 ? "Not searched yet" : top.size() + " with audio · found " + when(t),
+        long checked = nyt.top5Checked();
+        String why = nyt.top5Why();
+        String line = mine ? "Searching, about two minutes…" : t == 0 && checked == 0 ? "Not searched yet"
+                : checked > t + 60_000 && !why.isEmpty() ? "Checked " + when(checked) + ": " + why + ". List from " + when(t)
+                : top.size() + " with audio · found " + when(t);
+        topLine(line,
                 pill(mine ? "Searching…" : "Search", false, busy ? null : v -> search(null, true)));
         if (top.isEmpty() && !mine) box.addView(note("Tap Search to find the most read articles that can be read aloud."));
         // newest first, under Today / Yesterday / This week / Earlier
@@ -615,9 +621,16 @@ public class MainActivity extends Activity implements Vista.Listener {
     private View articleRow(Nyt.Article a, String list, boolean withSummary, String lead) {
         boolean heard = nyt.heard(a.url);
         boolean current = a.url.equals(nowUrl());
-        LinearLayout r = box(false);
+        Swipe r = new Swipe();
         r.setGravity(Gravity.TOP);
         r.setPadding(0, dp(12), 0, dp(12));
+        if (VistaMediaService.LIST_SAVED.equals(list)) {
+            r.labels("Remove", null);
+            r.onSwipe = dir -> { if (dir < 0) removeFromList(a); };
+        } else {
+            r.labels("Hide", nyt.isSaved(a.url) ? null : "ListenList");
+            r.onSwipe = dir -> { if (dir > 0) addToList(a); else hide(a); };
+        }
         LinearLayout col = box(true);
         TextView t = text(a.title, 16, current ? ACCENT : TEXT);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -658,6 +671,156 @@ public class MainActivity extends Activity implements Vista.Listener {
         wrap.addView(r);
         wrap.addView(rule());
         return wrap;
+    }
+
+    // ---------- Swipes: right adds to ListenList, left hides for good (Undo for a few seconds) ----------
+
+    private void addToList(Nyt.Article a) {
+        nyt.add(a.url, a.title);
+        Toast.makeText(this, "Added to ListenList", Toast.LENGTH_SHORT).show();
+        refreshPage();
+    }
+
+    private void hide(Nyt.Article a) {
+        nyt.setGone(a.url, true);
+        refreshPage();
+        undo("Hidden: " + a.title, () -> { nyt.setGone(a.url, false); refreshPage(); });
+    }
+
+    private void removeFromList(Nyt.Article a) {
+        List<Nyt.Article> before = nyt.saved();
+        nyt.remove(a.url);
+        refreshPage();
+        undo("Removed: " + a.title, () -> { // put it back in its place
+            for (int i = before.size() - 1; i >= 0; i--) { Nyt.Article x = before.get(i); if (!nyt.isSaved(x.url) || x.url.equals(a.url)) nyt.add(x.url, x.title); }
+            refreshPage();
+        });
+    }
+
+    private TextView undoBar;
+    private Runnable undoAction;
+    private final Runnable undoHide = () -> { undoAction = null; if (undoBar != null) undoBar.setVisibility(View.GONE); };
+
+    /** A bar over the bottom of the list for five seconds: tap it to take the last swipe back. */
+    private void undo(String what, Runnable action) {
+        if (undoBar == null) {
+            undoBar = text("", 15, Color.WHITE);
+            undoBar.setGravity(Gravity.CENTER_VERTICAL);
+            undoBar.setSingleLine();
+            undoBar.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            undoBar.setPadding(dp(18), 0, dp(18), 0);
+            undoBar.setMinHeight(dp(48));
+            undoBar.setBackground(round(0xEE2A3442, 24));
+            undoBar.setElevation(dp(6));
+            undoBar.setOnClickListener(v -> { Runnable a = undoAction; undoHide.run(); if (a != null) a.run(); });
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            p.bottomMargin = dp(150);
+            p.leftMargin = p.rightMargin = dp(16);
+            root.addView(undoBar, p);
+        }
+        undoAction = action;
+        undoBar.setText(what + "  ·  UNDO");
+        undoBar.setVisibility(View.VISIBLE);
+        undoBar.bringToFront();
+        main.removeCallbacks(undoHide);
+        main.postDelayed(undoHide, 5000);
+    }
+
+    /** A list row that can be swiped sideways. While it moves, a coloured label behind it says what letting go will do. */
+    private final class Swipe extends LinearLayout {
+        /** Called with -1 for a swipe to the left, 1 for one to the right. */
+        java.util.function.IntConsumer onSwipe;
+        private String leftLabel, rightLabel; // null: that direction does nothing
+        private float x0, y0, shift;
+        private boolean sliding;
+        private final Paint fill = new Paint(), ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Swipe() {
+            super(MainActivity.this);
+            setOrientation(HORIZONTAL);
+            ink.setColor(Color.WHITE);
+            ink.setTextSize(dp(15));
+            ink.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+
+        void labels(String left, String right) { leftLabel = left; rightLabel = right; }
+
+        private void shift(float dx) {
+            if (dx > 0 && rightLabel == null || dx < 0 && leftLabel == null) dx = 0;
+            shift = dx;
+            for (int i = 0; i < getChildCount(); i++) getChildAt(i).setTranslationX(dx);
+            invalidate();
+        }
+
+        @Override protected void dispatchDraw(Canvas c) {
+            if (shift != 0) {
+                boolean right = shift > 0;
+                fill.setColor(right ? ACCENT : 0xFFD64545);
+                float w = getWidth(), h = getHeight();
+                if (right) c.drawRect(0, 0, shift, h, fill); else c.drawRect(w + shift, 0, w, h, fill);
+                String t = right ? rightLabel : leftLabel;
+                float tw = ink.measureText(t), y = h / 2f - (ink.descent() + ink.ascent()) / 2f;
+                c.save();
+                if (right) { c.clipRect(0, 0, shift, h); c.drawText(t, dp(20), y, ink); }
+                else { c.clipRect(w + shift, 0, w, h); c.drawText(t, w - dp(20) - tw, y, ink); }
+                c.restore();
+            }
+            super.dispatchDraw(c);
+        }
+
+        private void settle(float to, Runnable then) {
+            android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(shift, to).setDuration(160);
+            a.addUpdateListener(v -> shift((float) v.getAnimatedValue()));
+            a.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator x) { if (then != null) then.run(); }
+            });
+            a.start();
+        }
+
+        private boolean sideways(android.view.MotionEvent e) {
+            float dx = Math.abs(e.getRawX() - x0);
+            return dx > dp(16) && dx > 2 * Math.abs(e.getRawY() - y0);
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            if (onSwipe == null) return false;
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); sliding = false; return false; }
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && sideways(e)) {
+                sliding = true;
+                getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (!sliding) {
+                if (onSwipe != null && e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); }
+                if (onSwipe != null && e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && sideways(e)) {
+                    sliding = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                } else return super.onTouchEvent(e);
+            }
+            float dx = e.getRawX() - x0;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_MOVE:
+                    shift(dx);
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    sliding = false;
+                    if (Math.abs(shift) > getWidth() / 3f && e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                        java.util.function.IntConsumer r = onSwipe;
+                        int dir = shift < 0 ? -1 : 1;
+                        settle(dir * getWidth(), () -> { shift(0); r.accept(dir); });
+                    } else {
+                        settle(0, null);
+                    }
+                    break;
+                default:
+            }
+            return true;
+        }
     }
 
     /** ⬇ saved on the phone · ✓ heard · ◔ how far you got, then the length. */
@@ -708,13 +871,13 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void menu(View anchor, Nyt.Article a, String list) {
         PopupMenu m = new PopupMenu(this, anchor);
         boolean saved = nyt.isSaved(a.url);
-        m.getMenu().add(0, 1, 0, saved ? "Remove from Listen later" : "Listen later");
+        m.getMenu().add(0, 1, 0, saved ? "Remove from ListenList" : "Add to ListenList");
         m.getMenu().add(0, 2, 0, "Discuss with Claude");
         m.getMenu().add(0, 3, 0, "Read the article");
         m.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 1) {
                 if (saved) nyt.remove(a.url); else nyt.add(a.url, a.title);
-                Toast.makeText(this, saved ? "Removed from Listen later" : "Added to Listen later", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, saved ? "Removed from ListenList" : "Added to ListenList", Toast.LENGTH_SHORT).show();
                 refreshPage();
             } else if (it.getItemId() == 2) discuss(a.title, a.url);
             else openLink(a.url);
@@ -1184,7 +1347,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         box.addView(o);
 
         LinearLayout d = card("Refresh at 4:00 and 13:00", TopJob.statusLine(this));
-        d.addView(note("Every day at 4:00 and 13:00, on wifi or mobile data: Most read, all topics and your authors are searched again, one step at a time. A step that doesn't get through is tried again every 50 minutes for two and a half hours. Listen later audio is then saved on the phone over wifi, so everything is ready for the drive."));
+        d.addView(note("Every day at 4:00 and 13:00, on wifi or mobile data: Most read, all topics and your authors are searched again, one step at a time. A step that doesn't get through is tried again every 50 minutes for two and a half hours. ListenList audio is then saved on the phone over wifi, so everything is ready for the drive."));
         box.addView(d);
 
         LinearLayout sd = card("Sunday digest", "Sundays at 7:00");
@@ -1195,7 +1358,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         boolean pv = ap.getBoolean("preview", true);
         LinearLayout pc = card("Preview before playing", pv ? "On" : "Off",
                 pill(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPage(); }));
-        pc.addView(note("When you pick an article from a list in the car, you first hear its headline and one-line summary. Press next ⏭ to skip it; otherwise it starts. Not for Listen later or articles you already started."));
+        pc.addView(note("When you pick an article from a list in the car, you first hear its headline and one-line summary. Press next ⏭ to skip it; otherwise it starts. Not for ListenList or articles you already started."));
         box.addView(pc);
 
         int hidden = nyt.hiddenCount();

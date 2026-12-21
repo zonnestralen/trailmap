@@ -46,8 +46,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Share > Vista: add an NYT article to Listen later -->
-        <activity android:name=".ShareActivity" android:exported="true" android:label="NYT Player: listen later"
+        <!-- Share > Vista: add an NYT article to ListenList -->
+        <activity android:name=".ShareActivity" android:exported="true" android:label="NYT Player: ListenList"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
