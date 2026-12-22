@@ -83,6 +83,7 @@ public class ClimatePlugin extends Plugin {
         main.post(() -> {
             onScreen = true;
             if (!downloading()) scanOn();
+            Weather.refresh(getContext(), () -> main.post(tell));
             answer(call);
         });
     }
@@ -183,6 +184,7 @@ public class ClimatePlugin extends Plugin {
             JSONArray a = new JSONArray(call.getString("sensors", ""));
             for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").isEmpty()) throw new Exception("room without sensor");
             Engine.saveSensors(getContext(), a);
+            Weather.refresh(getContext(), () -> main.post(tell));
         } catch (Exception e) { call.reject("Not saved: " + e.getMessage()); return; }
         Check.schedule(getContext());
         ClimateWidget.update(getContext());
@@ -199,6 +201,7 @@ public class ClimatePlugin extends Plugin {
         String cfg = call.getString("cfg");
         try { new JSONObject(cfg); } catch (Exception e) { call.reject("Not saved: invalid settings"); return; }
         Engine.prefs(getContext()).edit().putString("cfg", cfg).apply();
+        Weather.refresh(getContext(), () -> main.post(tell));
         Check.schedule(getContext());
         ClimateWidget.update(getContext());
         answer(call);

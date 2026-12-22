@@ -169,6 +169,18 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <h2>Limits outside</h2>
   <div class="card" id="limOut"></div>
   <p class="mute small lead">Leave a limit empty to switch it off. A humidity alert comes after at least 10 minutes past the limit, so a shower doesn't set it off right away.</p>
+  <h2>Condensation on windows</h2>
+  <div class="card">
+    <label class="sw"><span>Condensation alert<small>From the temperature and humidity in the room, the glazing and the temperature outside</small></span><input type="checkbox" data-c="cond"></label>
+    <div id="condBox">
+      <label class="f">Warn this many % before condensation starts<input type="number" inputmode="numeric" min="0" max="30" data-c="condMargin"></label>
+      <div id="glass"></div>
+      <p class="small mute" id="outNow" style="margin-top:14px"></p>
+      <label class="f">Place for the weather, when the sensor outside isn't in range<input id="plc" autocomplete="off" enterkeyhint="search" data-x></label>
+      <div class="chips" id="plcs"></div>
+      <p class="small mute" style="margin-top:10px">Weather: Open-Meteo.com</p>
+    </div>
+  </div>
   <h2>Dry, comfort and wet</h2>
   <div class="card two"><label class="f" style="margin-top:0">Dry below (%)<input type="number" inputmode="numeric" min="5" max="90" data-c="dry"></label><label class="f" style="margin-top:0">Wet above (%)<input type="number" inputmode="numeric" min="10" max="95" data-c="wet"></label></div>
   <h2>Background checks</h2>
@@ -223,9 +235,10 @@ function comfort(h){const {dry,wet}=S.cfg,k=h<dry?0:h>wet?2:1;const w=[dry,wet-d
   const c=['--dry','--good','--wet'],n=['Dry','Comfort','Wet'];
   return `<div class="bar" aria-hidden="true">${w.map((x,i)=>`<i style="flex:${x};background:var(${c[i]})"></i>`).join('')}<b style="left:clamp(7px,${h}%,calc(100% - 7px))"></b></div><div class="barl">${w.map((x,i)=>`<span style="flex:${x}"${i===k?' class="on"':''}>${n[i]}</span>`).join('')}</div>`}
 function limitsOf(s){return s.own||(s.outdoor?S.cfg.out:S.cfg.in)}
-function alertsOf(s){const a=S.alert[s.id]||{},l=limitsOf(s),o=[];
+function alertsOf(s){const a=S.alert[s.id]||{},l=limitsOf(s),l0=S.last[s.id],o=[];
   if(a.humHiOn)o.push(`Humidity above ${l.humHi}%`);if(a.humLoOn)o.push(`Humidity below ${l.humLo}%`);
   if(a.tempHiOn)o.push(`Temperature above ${l.tempHi} °C`);if(a.tempLoOn)o.push(`Temperature below ${String(l.tempLo).replace('-','−')} °C`);
+  if(a.condOn)o.push(l0&&S.wet[s.id]!=null&&l0.hum>=S.wet[s.id]?'Condensation on the windows is likely':'Risk of condensation on the windows');
   if(a.batOn)o.push('Replace the sensor battery soon');if(a.silentOn)o.push('No reading for a day');return o}
 function body(s){const l=S.last[s.id];
   if(!l)return `<p class="mute">No reading yet. Is the sensor within Bluetooth range?</p>`;
@@ -269,10 +282,16 @@ $('vRooms').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 async function allowBle(){await call('start',{ask:true});if(S.problem==='permission')call('openSettings',{what:'app'})}
 async function allowNotif(){await call('askNotifications');if(!S.notifications)call('openSettings',{what:'app'})}
 
+// ---------- condensation ----------
+const GLASS={off:'No alert',single:'Single glazing',old:'Old double glazing',hr:'HR++ glazing',triple:'Triple glazing'};
+const glassOf=s=>s.glass||(['gym','office','slaapkamer'].includes(s.name.trim().toLowerCase())?'old':'off');
+function wetLine(s){if(!(s.id in S.wet))return'';const w=S.wet[s.id],o=S.outside;
+  return `<p class="small mute" style="margin-top:12px">${w==null?'Condensation on the windows: unknown, no temperature outside yet.':(w>=100?'No condensation on the windows possible':`Condensation on the windows from about ${w}%`)+` (${GLASS[glassOf(s)].toLowerCase()}, ${deg(o.temp)} °C outside, ${esc(o.from)}).`}</p>`}
+
 // ---------- one room ----------
 function renderRoom(){const s=room(cur);if(!s)return;const l=S.last[s.id];
   $('rName').textContent=s.name;
-  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>`);
+  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>${wetLine(s)}`:''}</div>`);
   for(const b of $('range').children)b.setAttribute('aria-pressed',b.dataset.r===range);
 }
 let histKey='';
@@ -390,6 +409,7 @@ $('eChips').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;$
 for(const i of ['eOut','eAlerts','eOwn'])$(i).addEventListener('change',()=>{if($('eOwn').checked&&$('eLimits').children.length&&!$('eLimits').hidden)draft.own=readLimits($('eLimits'));ownFields()});
 $('eSave').addEventListener('click',async()=>{const name=$('eName').value.trim();if(!name){toast('Give the room a name first.');$('eName').focus();return}
   const s={id:draft.id,ble:draft.ble,name,outdoor:$('eOut').checked,alerts:$('eAlerts').checked,own:$('eAlerts').checked&&$('eOwn').checked?readLimits($('eLimits')):draft.alerts!==false&&!$('eAlerts').checked?draft.own:null};
+  if(draft.glass)s.glass=draft.glass;
   const first=!S.sensors.length,list=draft.isNew?[...S.sensors,s]:S.sensors.map(x=>x.id===s.id?s:x);
   if(await call('saveSensors',{sensors:JSON.stringify(list)})){history.back();if(first&&!S.notifications)call('askNotifications')}});
 function move(by){const a=[...S.sensors],i=a.findIndex(s=>s.id===draft.id),[s]=a.splice(i,1);a.splice(i+by,0,s);call('saveSensors',{sensors:JSON.stringify(a)}).then(()=>{const j=S.sensors.findIndex(x=>x.id===draft.id);$('eUp').disabled=j<=0;$('eDown').disabled=j===S.sensors.length-1;toast(`${s.name} is now number ${j+1}`)})}
@@ -402,6 +422,11 @@ function renderSet(){const c=S.cfg;
   for(const i of $('vSet').querySelectorAll('[data-c]'))if(i!==document.activeElement){if(i.type==='checkbox')i.checked=!!c[i.dataset.c];else i.value=c[i.dataset.c]}
   $('quietT').hidden=!c.quiet;
   if(!$('vSet').querySelector('.two [data-l]:focus')){$('limIn').innerHTML=limitFields(c.in,'in');$('limOut').innerHTML=limitFields(c.out,'out')}
+  $('condBox').hidden=!c.cond;
+  const ins=S.sensors.filter(s=>!s.outdoor);
+  if(!$('glass').contains(document.activeElement))put('glass',ins.length?ins.map(s=>`<label class="f">${esc(s.name)}<select data-g="${esc(s.id)}">${Object.entries(GLASS).map(([k,n])=>`<option value="${k}"${glassOf(s)===k?' selected':''}>${n}</option>`).join('')}</select></label>`).join(''):'<p class="small mute" style="margin-top:10px">Add your rooms first, then set the glazing here.</p>');
+  $('outNow').textContent=S.outside?`Outside now: ${deg(S.outside.temp)} °C (${S.outside.from}, ${ago(S.outside.t)}).`:'No temperature outside yet, so no condensation alerts.';
+  if(document.activeElement!==$('plc')&&!$('plcs').children.length)$('plc').value=c.place.name;
   const k=S.check;
   $('chk').textContent=(k.t?`Last check ${ago(k.t)}: `+(k.problem?({off:'Bluetooth was off',permission:'no Bluetooth permission'}[k.problem]||'the scan did not start ('+k.problem+')'):`heard ${k.heard} of ${k.of} sensors`)+'. ':'No background check yet. ')+'Readings only come in while the phone is within Bluetooth range.';
   $('bgRow').hidden=S.unrestricted;
@@ -411,9 +436,20 @@ function diag(){const all=[...S.sensors.map(s=>({...S.last[s.id],ble:s.ble,name:
 function saveCfg(){const c={...S.cfg};
   for(const i of $('vSet').querySelectorAll('[data-c]'))c[i.dataset.c]=i.type==='checkbox'?i.checked:i.type==='time'?(i.value||c[i.dataset.c]):+i.value;
   if(!(c.dry>=5&&c.wet<=95&&c.dry<c.wet)){toast('"Dry below" has to be lower than "Wet above".');c.dry=S.cfg.dry;c.wet=S.cfg.wet}
+  if(!(c.condMargin>=0&&c.condMargin<=30)){toast('Choose a margin from 0 to 30%.');c.condMargin=S.cfg.condMargin}
   c.in=readLimits($('limIn'));c.out=readLimits($('limOut'));
   return call('setConfig',{cfg:JSON.stringify(c)})}
-$('vSet').addEventListener('change',saveCfg);
+$('vSet').addEventListener('change',e=>{const g=e.target.dataset.g;
+  if(e.target.id==='plc')findPlace();
+  else if(g){const v=e.target.value;$('glass')._h=null;e.target.blur();call('saveSensors',{sensors:JSON.stringify(S.sensors.map(s=>s.id===g?{...s,glass:v}:s))})}
+  else saveCfg()});
+let places=[];
+async function findPlace(){const q=$('plc').value.trim();$('plcs').innerHTML='';if(!q||q===S.cfg.place.name){$('plc').value=S.cfg.place.name;return}
+  try{places=(await ghJSON('https://geocoding-api.open-meteo.com/v1/search?count=5&language=nl&name='+encodeURIComponent(q))).results||[]}catch(e){toast('Could not search for the place. Try again later.');return}
+  if(!places.length){toast('Place not found.');return}
+  $('plcs').innerHTML=places.map((p,i)=>`<button type="button" data-p="${i}">${esc([p.name,p.admin1,p.country_code].filter(Boolean).join(', '))}</button>`).join('')}
+$('plcs').addEventListener('click',e=>{const p=places[e.target.dataset.p];if(!p)return;$('plcs').innerHTML='';$('plc').value=p.name;
+  call('setConfig',{cfg:JSON.stringify({...S.cfg,place:{name:p.name,lat:Math.round(p.latitude*1000)/1000,lon:Math.round(p.longitude*1000)/1000}})})});
 $('testA').addEventListener('click',async()=>{if(!S.notifications)await allowNotif();if(S.notifications&&await call('testAlert'))toast('Sent. Check your notifications.')});
 $('bgAllow').addEventListener('click',()=>call('allowBackground'));
 $('toSet').addEventListener('click',()=>show('set'));

@@ -80,6 +80,9 @@ class Engine {
             JSONObject alert = obj(c, "alert"), st = alert.optJSONObject(id);
             if (st == null) st = new JSONObject();
             for (Rules.Event e : Rules.check(room, cfg(c), st, now, r)) show(c, id, e, now);
+            JSONObject o = Weather.outside(c, now);
+            Rules.Event wet = Rules.condensation(room, cfg(c), st, now, r, o == null ? Double.NaN : o.getDouble("temp"));
+            if (wet != null) show(c, id, wet, now);
             alert.put(id, st);
             prefs(c).edit().putString("last", last.toString()).putString("alert", alert.toString()).apply();
         } catch (JSONException e) { throw new IllegalStateException(e); }
@@ -107,7 +110,7 @@ class Engine {
         JSONObject alert = obj(c, "alert");
         alert.remove(id);
         prefs(c).edit().putString("alert", alert.toString()).apply();
-        for (String k : new String[] { "humHi", "humLo", "tempHi", "tempLo", "bat", "silent" }) nm(c).cancel(id + k, 1);
+        for (String k : new String[] { "humHi", "humLo", "tempHi", "tempLo", "bat", "silent", "cond" }) nm(c).cancel(id + k, 1);
     }
 
     /** After a background check: anything that has gone quiet, old rows, and the widget. */
@@ -147,7 +150,14 @@ class Engine {
     static synchronized JSONObject state(Context c) throws JSONException {
         JSONArray f = new JSONArray();
         for (Iterator<JSONObject> it = found.values().iterator(); it.hasNext(); ) f.put(it.next());
-        return new JSONObject().put("cfg", cfg(c)).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
+        JSONObject o = Weather.outside(c, System.currentTimeMillis()), last = obj(c, "last"), wet = new JSONObject(), cfg = cfg(c);
+        JSONArray a = sensors(c);
+        for (int i = 0; i < a.length(); i++) { // per room: humidity at which the windows get wet
+            JSONObject l = last.optJSONObject(a.getJSONObject(i).getString("id"));
+            double u = Rules.glass(a.getJSONObject(i), cfg);
+            if (u > 0 && l != null) wet.put(a.getJSONObject(i).getString("id"), o == null ? JSONObject.NULL : Math.round(Rules.wetFrom(u, l.getDouble("temp"), o.getDouble("temp"))));
+        }
+        return new JSONObject().put("outside", o == null ? JSONObject.NULL : o).put("wet", wet).put("cfg", cfg).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
             .put("check", obj(c, "check")).put("download", obj(c, "download")).put("calib", Calibration.view(c)).put("found", f);
     }
 

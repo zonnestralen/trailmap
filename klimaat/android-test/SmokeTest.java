@@ -221,10 +221,20 @@ public class SmokeTest {
         SystemClock.sleep(2000);
         save("3-alerts", ui.takeScreenshot());
 
+        // Condensation: 18.5 C and 75% with -0.6 C outside is far past the point for old double glazing
+        assertEquals("tuin", Weather.outside(c, now).getString("from"));
+        Engine.advert(c, gym, null, adv(18.5, 75, 2), -60, now + 12 * min);
+        assertEquals(3, count());
+        Log.i("Smoke", "condensation from " + Engine.state(c).getJSONObject("wet"));
+
         // Removing a room takes its history and alert along
         Engine.remove(c, tuin);
         SystemClock.sleep(500);
-        assertEquals(1, count());
+        assertEquals(2, count());
+        // Without the sensor outside it comes from the weather service. Only logged: that may be busy
+        Weather.refresh(c, null);
+        for (int i = 0; i < 28 && Weather.busy(); i++) SystemClock.sleep(500);
+        Log.i("Smoke", "weather: " + Weather.outside(c, System.currentTimeMillis()));
         assertEquals(0, History.get(c).read(tuin, 0, min).length());
         assertNotNull(Engine.sensor(c, gym));
     }

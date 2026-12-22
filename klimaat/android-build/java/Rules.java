@@ -26,6 +26,7 @@ class Rules {
     static final String DEFAULTS = "{\"in\":{\"humHi\":70,\"humLo\":null,\"tempHi\":null,\"tempLo\":null},"
         + "\"out\":{\"humHi\":null,\"humLo\":null,\"tempHi\":null,\"tempLo\":0},"
         + "\"alerts\":true,\"battery\":true,\"silent\":true,\"quiet\":true,\"quietFrom\":\"22:30\",\"quietTo\":\"07:00\","
+        + "\"cond\":true,\"condMargin\":5,\"place\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
         + "\"dry\":40,\"wet\":60,\"every\":15}";
 
     /** The saved settings on top of the defaults. */
@@ -102,6 +103,55 @@ class Rules {
         put(st, "silentOn", true);
         return new Event("silent", true, sensor.optString("name") + ": no reading for a day",
             "The other sensors do come in. Check the battery or the distance.");
+    }
+
+    // ---------- condensation on windows ----------
+
+    /** Heat loss (U) of the glass in this room, 0 = no condensation alert here. */
+    static double glass(JSONObject sensor, JSONObject cfg) {
+        if (!cfg.optBoolean("cond", true) || !cfg.optBoolean("alerts", true) || !sensor.optBoolean("alerts", true) || sensor.optBoolean("outdoor")) return 0;
+        String g = sensor.optString("glass", ""), n = sensor.optString("name").trim().toLowerCase(java.util.Locale.ROOT);
+        if (g.isEmpty()) g = n.equals("gym") || n.equals("office") || n.equals("slaapkamer") ? "old" : "off";
+        switch (g) {
+            case "single": return 5.8;
+            case "old": return 2.8;
+            case "hr": return 1.1;
+            case "triple": return 0.6;
+            default: return 0;
+        }
+    }
+
+    private static double vapour(double t) { return Math.exp(17.62 * t / (243.12 + t)); }
+
+    /** Room humidity (%) at which the inside of the glass gets wet; 100 or more: it can't. Chris's formula. */
+    static double wetFrom(double u, double in, double out) {
+        double pane = in - u * 0.13 * (in - out);
+        return 100 * vapour(pane) / vapour(in);
+    }
+
+    /** The condensation alert for one new reading; null when nothing changes. out: temperature outside, NaN = unknown. */
+    static Event condensation(JSONObject sensor, JSONObject cfg, JSONObject st, long now, Thermo.Reading r, double out) {
+        double u = glass(sensor, cfg);
+        boolean firing = st.optBoolean("condOn"), gap = now - st.optLong("condT") > GAP;
+        if (u == 0) {
+            st.remove("condOn"); st.remove("condSince");
+            return firing ? new Event("cond", false, "", "") : null;
+        }
+        if (Double.isNaN(out)) return null;
+        put(st, "condT", now);
+        double wet = wetFrom(u, r.temp, out), lim = wet - cfg.optDouble("condMargin", 5);
+        if (firing) {
+            if (wet < 100 && r.hum > lim - 3) return null;
+            st.remove("condOn"); st.remove("condSince");
+            return new Event("cond", false, "", "");
+        }
+        if (wet >= 100 || r.hum < lim) { st.remove("condSince"); return null; }
+        long since = st.optLong("condSince", 0);
+        if (since == 0 || gap) { since = now; put(st, "condSince", now); }
+        if (now - since < HOLD_HUM) return null;
+        put(st, "condOn", true);
+        return new Event("cond", true, sensor.optString("name") + ": " + (r.hum >= wet ? "windows are probably wet" : "windows may get wet"),
+            "Humidity " + r.hum + "%, condensation from about " + Math.round(wet) + "% with " + num(Math.round(out)) + " \u00b0C outside. Air the room or heat it a little.");
     }
 
     /** m = minutes since midnight. The period may run past midnight. */
