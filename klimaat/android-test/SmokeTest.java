@@ -222,7 +222,12 @@ public class SmokeTest {
         save("3-alerts", ui.takeScreenshot());
 
         // Condensation: 18.5 C and 75% with -0.6 C outside is far past the point for old double glazing
-        assertEquals("tuin", Weather.outside(c, now).getString("from"));
+        // (the calibration above gave the tuin sensor another name for a moment, which took its frost alert away)
+        assertEquals(1, count());
+        Engine.clearAlerts(c, tuin);
+        Engine.advert(c, tuin, null, adv(-0.6, 91, 1), -80, now + min);
+        assertEquals(2, count());
+        assertEquals("tuin", Weather.outside(c, now + min).getString("from"));
         Engine.advert(c, gym, null, adv(18.5, 75, 2), -60, now + 12 * min);
         assertEquals(3, count());
         Log.i("Smoke", "condensation from " + Engine.state(c).getJSONObject("wet"));
