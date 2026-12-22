@@ -1,0 +1,110 @@
+package io.github.zonnestralen.luchtig;
+
+import java.util.Calendar;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Plain Java checks of the alert rules: javac + java with org.json on the class path. */
+public class LogicTest {
+    static int bad = 0, n = 0;
+
+    static void is(String what, Object got, Object want) {
+        n++;
+        if (!String.valueOf(got).equals(String.valueOf(want))) { bad++; System.out.println("FAIL " + what + ": got " + got + ", want " + want); }
+    }
+
+    static final long T0 = 1798012800L; // 2026-12-23 08:00 UTC, 09:00 in Amsterdam
+
+    /** 24 hours of the same weather, starting 6 hours before T0. */
+    static JSONObject om(double temp, double feels, double wind, double gust, double rainPerHour, int code) throws Exception {
+        JSONObject h = new JSONObject();
+        String[] k = {"time", "temperature_2m", "apparent_temperature", "dew_point_2m", "wind_speed_10m", "wind_gusts_10m", "precipitation", "precipitation_probability", "snowfall", "weather_code"};
+        for (String x : k) h.put(x, new JSONArray());
+        for (int i = -6; i < 18; i++) {
+            double[] v = {T0 + i * 3600L, temp, feels, temp - 5, wind, gust, rainPerHour, 0, 0, code};
+            for (int j = 0; j < k.length; j++) if (j == 0) h.getJSONArray(k[j]).put((long) v[0]); else h.getJSONArray(k[j]).put(v[j]);
+        }
+        return new JSONObject().put("hourly", h);
+    }
+
+    static JSONObject run(double temp, double feels, double windKmh, double rain) throws Exception {
+        return Logic.run(Logic.window(om(temp, feels, windKmh, windKmh * 1.5, rain, 3), null, T0, T0 + 3600), new JSONObject());
+    }
+
+    static JSONObject drive(JSONObject a, JSONObject b, List<double[]> radar) throws Exception {
+        return Logic.commute(new String[]{"Rotterdam", "Leiderdorp"},
+                new Logic.Win[]{Logic.window(a, radar, T0, T0 + 3600), Logic.window(b, null, T0, T0 + 3600)}, new JSONObject());
+    }
+
+    public static void main(String[] x) throws Exception {
+        int[] kmh = {0, 1, 5, 6, 19, 28, 29, 38, 39, 49, 50, 61, 62, 74, 75, 118}, b = {0, 1, 1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 12};
+        for (int i = 0; i < kmh.length; i++) is("bft " + kmh[i], Logic.bft(kmh[i]), b[i]);
+
+        // Run score
+        is("perfect", run(7, 5, 15, 0).getString("line"), "10/10: dry, 7°C, wind 3 Bft. Go!");
+        is("5 bft", run(10, 8, 30, 0).getInt("score"), 7);
+        is("6 bft", run(10, 8, 40, 0).getInt("score"), 5);
+        is("7 bft is 3 at most", run(12, 12, 55, 0).getInt("score"), 3);
+        is("9 bft", run(12, 12, 80, 0).getInt("score") <= 3, true);
+        is("a little rain costs a lot", run(10, 10, 10, 0.2).getInt("score") <= 6, true);
+        is("heavy rain", run(10, 10, 10, 4).getInt("score"), 2);
+        is("cold", run(-3, -8, 10, 0).getInt("score") < 7, true);
+        is("hot", run(30, 31, 10, 0).getInt("score"), 6);
+        for (int w = 0, last = 11; w < 100; w += 5) { int s = run(10, 10, w, 0).getInt("score"); is("never better with more wind " + w, s <= last && s >= 1, true); last = s; }
+        is("no data", Logic.run(Logic.window(om(5, 5, 5, 5, 0, 1), null, T0 + 40 * 3600, T0 + 41 * 3600), new JSONObject()).has("error"), true);
+
+        // Commute
+        JSONObject ok = om(8, 5, 20, 35, 0, 3);
+        is("clear", drive(ok, ok, null).getBoolean("alert"), false);
+        JSONObject r = drive(om(8, 5, 20, 35, 1.2, 61), ok, null);
+        is("rain title", r.getString("title"), "Rain");
+        is("rain text", r.getString("text"), "Rain near Rotterdam 09:00 to 10:00, 1.2 mm.");
+        r = drive(om(8, 5, 45, 85, 6, 65), om(-1, -5, 20, 30, 0.5, 66), null);
+        is("everything", r.getString("title"), "Slippery roads, heavy rain and strong wind");
+        is("gusts alone", drive(om(8, 5, 34, 70, 0, 3), ok, null).getString("title"), "Strong wind");
+        is("frozen wet road", drive(om(0.5, -3, 10, 20, 0.1, 3), ok, null).getString("title").startsWith("Slippery"), true);
+        is("no data", drive(new JSONObject(), ok, null).has("error"), true);
+
+        // Radar text
+        StringBuilder dry = new StringBuilder(), wet = new StringBuilder();
+        for (int i = 0; i < 25; i++) {
+            String at = String.format("%02d:%02d", 9 + i / 12, i % 12 * 5);
+            dry.append("000|").append(at).append("\r\n");
+            wet.append(i < 6 ? "000|" : "109|").append(at).append("\n");
+        }
+        is("radar beats model", drive(om(8, 5, 20, 35, 3, 61), ok, Logic.raintext(dry.toString(), T0)).getBoolean("alert"), false);
+        is("radar rain", drive(ok, ok, Logic.raintext(wet.toString(), T0)).getString("text"), "Rain near Rotterdam 09:30 to 10:00, 0.5 mm.");
+        long late = T0 + 14 * 3600 + 59 * 60; // 23:59
+        List<double[]> m = Logic.raintext("077|00:00\n077|00:05", late);
+        is("over midnight", (long) m.get(0)[0], late + 60);
+        is("mm/h", Math.round(m.get(0)[1] * 100), 10);
+        is("garbage", Logic.raintext("<html>no</html>", T0).size(), 0);
+
+        // Times: De Bilt, checked against the Python astral library, within two minutes
+        String[][] sun = {{"2026-12-21", "08:45"}, {"2026-06-21", "05:19"}, {"2026-03-20", "06:43"}, {"2026-10-24", "08:20"}, {"2026-10-25", "07:22"}};
+        for (String[] s : sun) {
+            Calendar c = Calendar.getInstance(Logic.AMS);
+            String[] d = s[0].split("-");
+            c.clear();
+            c.set(Integer.parseInt(d[0]), Integer.parseInt(d[1]) - 1, Integer.parseInt(d[2]), 12, 0, 0);
+            String got = Logic.clock(Logic.sunrise(c, 52.1, 5.18));
+            is("sunrise " + s[0] + " " + got, Math.abs(Logic.minutes(got, 0) - Logic.minutes(s[1], 0)) <= 2, true);
+        }
+        JSONObject cfg = new JSONObject("{\"commuteDays\":[1,2,3,4,5],\"commuteTime\":\"17:00\"}");
+        long wed = T0 + 8 * 3600; // Wednesday 17:00
+        is("today", Logic.nextCommute(T0, cfg, 1800), wed);
+        is("at the alarm itself: tomorrow", Logic.nextCommute(wed - 1800, cfg, 1800), wed + 86400);
+        is("friday evening: monday", Logic.nextCommute(wed + 2 * 86400, cfg, 1800), wed + 5 * 86400);
+        is("no days", Logic.nextCommute(T0, new JSONObject("{\"commuteDays\":[]}"), 1800), 0);
+        long s1 = Logic.nextSunrise(T0, 52.3, 4.54, null);
+        is("sunrise is later than now", s1 > T0 && s1 < T0 + 86400, true);
+        is("next one after that", Math.abs(Logic.nextSunrise(s1, 52.3, 4.54, null) - s1 - 86400) < 120, true);
+        is("only saturday", Logic.isoDay(cal(Logic.nextSunrise(T0, 52.3, 4.54, new JSONArray("[6]")))), 6);
+
+        System.out.println(n - bad + " of " + n + " checks passed");
+        if (bad > 0) System.exit(1);
+    }
+
+    static Calendar cal(long s) { Calendar c = Calendar.getInstance(Logic.AMS); c.setTimeInMillis(s * 1000); return c; }
+}

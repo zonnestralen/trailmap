@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.luchtig",
+  "appName": "Luchtig",
+  "webDir": "www",
+  "backgroundColor": "#EAF2FB",
+  "android": {
+    "allowMixedContent": false
+  }
+}

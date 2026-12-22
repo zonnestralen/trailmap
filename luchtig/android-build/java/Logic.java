@@ -1,0 +1,339 @@
+package io.github.zonnestralen.luchtig;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * The rules behind the alerts: run score, commute check, sunrise. No Android classes in here,
+ * so it runs in a plain Java test, and the app and the notifications share the same answers.
+ */
+final class Logic {
+    static final TimeZone AMS = TimeZone.getTimeZone("Europe/Amsterdam");
+    private static final int[] BFT = {1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118}; // km/h, KNMI scale
+
+    private Logic() { }
+
+    static int bft(double kmh) {
+        long v = Math.round(kmh);
+        int b = 0;
+        while (b < BFT.length && v >= BFT[b]) b++;
+        return b;
+    }
+
+    // ---------- weather in a time window ----------
+
+    /** What the weather does at one place between two moments. NaN = not known. */
+    static class Win {
+        double rainMm = 0, rainPeak = 0;       // total mm, highest mm/h
+        boolean rainKnown = false;
+        double prob = Double.NaN;              // highest chance of rain, %
+        double temp = Double.NaN, feels = Double.NaN; // middle of the window
+        double wind = Double.NaN, gust = Double.NaN;  // highest, km/h
+        boolean slippery = false;
+        String slipWhy = "";
+        long rainFrom = 0, rainTo = 0;         // epoch seconds of the wet part
+    }
+
+    static double num(JSONArray a, int i) {
+        return a == null || i < 0 || i >= a.length() || a.isNull(i) ? Double.NaN : a.optDouble(i, Double.NaN);
+    }
+
+    static double max(double a, double b) { return Double.isNaN(a) ? b : Double.isNaN(b) ? a : Math.max(a, b); }
+
+    /** One place from an Open-Meteo answer (timeformat=unixtime), radar = Buienradar's two hours or null. */
+    static Win window(JSONObject om, List<double[]> radar, long from, long to) {
+        Win w = new Win();
+        JSONObject h = om.optJSONObject("hourly");
+        if (h == null) h = new JSONObject();
+        JSONArray t = h.optJSONArray("time");
+        int n = t == null ? 0 : t.length();
+        JSONArray temp = h.optJSONArray("temperature_2m"), feels = h.optJSONArray("apparent_temperature"),
+                rain = h.optJSONArray("precipitation"), prob = h.optJSONArray("precipitation_probability"),
+                snow = h.optJSONArray("snowfall"), code = h.optJSONArray("weather_code"),
+                dew = h.optJSONArray("dew_point_2m"), wind = h.optJSONArray("wind_speed_10m"), gust = h.optJSONArray("wind_gusts_10m");
+        long mid = (from + to) / 2, best = Long.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            long at = t.optLong(i);
+            if (Math.abs(at - mid) < best) {
+                best = Math.abs(at - mid);
+                w.temp = num(temp, i);
+                w.feels = num(feels, i);
+            }
+            if (at > from - 1800 && at < to + 1800) w.wind = max(w.wind, num(wind, i));
+            // Sums, gusts and chances at time T cover the hour before T.
+            if (at > from && at - 3600 < to) {
+                w.gust = max(w.gust, num(gust, i));
+                w.prob = max(w.prob, num(prob, i));
+            }
+        }
+        if (best > 5400) { w.temp = w.feels = Double.NaN; } // the forecast does not reach this window
+
+        // Slippery: snow, freezing rain, or a frozen wet or frosty road.
+        for (int i = 0; i < n; i++) {
+            long at = t.optLong(i);
+            if (at <= from - 1800 || at >= to + 3600) continue;
+            int c = (int) max(num(code, i), -1);
+            double tt = num(temp, i);
+            if (c == 56 || c == 57 || c == 66 || c == 67) slip(w, 4, "freezing rain");
+            else if (num(snow, i) > 0 || (c >= 71 && c <= 77) || c == 85 || c == 86) slip(w, 3, "snow");
+            else if (tt <= 1.0) {
+                double wet = 0;
+                for (int k = Math.max(0, i - 5); k <= i; k++) { double r = num(rain, k); if (r > 0) wet += r; }
+                if (wet >= 0.2) slip(w, 2, "wet roads can freeze");
+                else if (tt <= 0 && tt - num(dew, i) <= 1.0) slip(w, 1, "frost on the road");
+            }
+        }
+
+        // Rain: radar when it covers the window, otherwise the model's 15 minutes, otherwise its hours.
+        if (radar != null && radar.size() > 1 && radar.get(0)[0] <= from + 600 && radar.get(radar.size() - 1)[0] >= to - 600) {
+            w.rainKnown = true;
+            for (double[] r : radar) if (r[0] >= from && r[0] < to) wet(w, (long) r[0], (long) r[0] + 300, r[1], 300);
+        } else {
+            JSONObject q = om.optJSONObject("minutely_15");
+            JSONArray qt = q == null ? null : q.optJSONArray("time"), qr = q == null ? null : q.optJSONArray("precipitation");
+            if (covers(qt, qr, 900, from, to)) sums(w, qt, qr, 900, from, to);
+            else if (covers(t, rain, 3600, from, to)) sums(w, t, rain, 3600, from, to);
+        }
+        return w;
+    }
+
+    private static int slipRank(String s) {
+        return s.equals("freezing rain") ? 4 : s.equals("snow") ? 3 : s.equals("wet roads can freeze") ? 2 : s.isEmpty() ? 0 : 1;
+    }
+
+    private static void slip(Win w, int rank, String why) {
+        w.slippery = true;
+        if (rank > slipRank(w.slipWhy)) w.slipWhy = why;
+    }
+
+    /** True when there is a value for the whole window. */
+    private static boolean covers(JSONArray t, JSONArray r, int step, long from, long to) {
+        long have = 0;
+        for (int i = 0; t != null && i < t.length(); i++) {
+            long end = t.optLong(i), over = Math.min(end, to) - Math.max(end - step, from);
+            if (over > 0 && !Double.isNaN(num(r, i))) have += over;
+        }
+        return have >= to - from;
+    }
+
+    private static void sums(Win w, JSONArray t, JSONArray r, int step, long from, long to) {
+        for (int i = 0; t != null && i < t.length(); i++) {
+            long end = t.optLong(i), start = end - step;
+            long over = Math.min(end, to) - Math.max(start, from);
+            double mm = num(r, i);
+            if (over <= 0 || Double.isNaN(mm)) continue;
+            w.rainKnown = true;
+            wet(w, Math.max(start, from), Math.min(end, to), mm * 3600 / step, over);
+        }
+    }
+
+    private static void wet(Win w, long a, long b, double mmh, long secs) {
+        if (mmh < 0.1) return; // drizzle below what radar can see
+        w.rainMm += mmh * secs / 3600.0;
+        w.rainPeak = Math.max(w.rainPeak, mmh);
+        if (w.rainFrom == 0) w.rainFrom = a;
+        w.rainTo = b;
+    }
+
+    /** Buienradar's text: "087|19:05" per 5 minutes; mm/h = 10^((value-109)/32). Returns {epoch seconds, mm/h}. */
+    static List<double[]> raintext(String s, long now) {
+        List<double[]> out = new ArrayList<>();
+        if (s == null) return out;
+        double last = 0;
+        for (String line : s.split("\\r?\\n")) {
+            String[] p = line.trim().split("\\|");
+            if (p.length != 2 || !p[1].matches("\\d\\d:\\d\\d")) continue;
+            int v;
+            try { v = (int) Math.round(Double.parseDouble(p[0].replace(',', '.'))); } catch (NumberFormatException e) { continue; }
+            double at;
+            if (out.isEmpty()) {
+                // Clock time without a date: take the moment nearest to now, so midnight goes well.
+                Calendar c = Calendar.getInstance(AMS);
+                c.setTimeInMillis(now * 1000);
+                c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(p[1].substring(0, 2)));
+                c.set(Calendar.MINUTE, Integer.parseInt(p[1].substring(3)));
+                c.set(Calendar.SECOND, 0);
+                c.set(Calendar.MILLISECOND, 0);
+                at = c.getTimeInMillis() / 1000.0;
+                if (at - now > 43200) at -= 86400;
+                if (now - at > 43200) at += 86400;
+            } else at = last + 300;
+            last = at;
+            out.add(new double[]{at, v <= 0 ? 0 : Math.pow(10, (v - 109) / 32.0)});
+        }
+        return out;
+    }
+
+    // ---------- run score ----------
+
+    static JSONObject run(Win w, JSONObject cfg) throws Exception {
+        JSONObject o = new JSONObject();
+        if (Double.isNaN(w.temp) || Double.isNaN(w.wind) || !w.rainKnown)
+            return o.put("error", "No forecast for this hour yet.");
+        int drop = cfg.optInt("windDrop", 5), cap = cfg.optInt("windCap", 7);
+        double lo = cfg.optDouble("feelsMin", 5), hi = cfg.optDouble("feelsMax", 18);
+        double score = 10;
+        JSONArray why = new JSONArray();
+        // Rain weighs most: any rain in the hour costs at least 4 points.
+        boolean wet = w.rainMm >= 0.05;
+        if (wet) {
+            double p = Math.min(8, 4 + 1.5 * w.rainPeak);
+            score -= p;
+            why.put(part("Rain " + mm(w.rainMm), p));
+        } else if (w.prob >= 50) {
+            score -= 1;
+            why.put(part("Rain chance " + Math.round(w.prob) + "%", 1));
+        }
+        int b = bft(w.wind);
+        double wp = b >= drop ? 3 + 2 * (b - drop) : b == drop - 1 ? 1 : 0;
+        if (wp > 0) {
+            wp = Math.min(wp, 8);
+            score -= wp;
+            why.put(part("Wind " + b + " Bft", wp));
+        }
+        double f = Double.isNaN(w.feels) ? w.temp : w.feels;
+        double off = f < lo ? lo - f : f > hi ? f - hi : 0;
+        if (off > 0) {
+            double p = Math.min(4, off * 0.4);
+            score -= p;
+            if (p >= 0.25) why.put(part("Feels like " + Math.round(f) + "°C", p));
+        }
+        if (w.slippery) {
+            score -= 2;
+            why.put(part("Slippery: " + w.slipWhy, 2));
+        }
+        if (b >= cap) score = Math.min(score, 3);
+        int s = (int) Math.max(1, Math.min(10, Math.round(score)));
+        String verdict = s >= 8 ? "Go!" : s >= 6 ? "Good enough." : s >= 4 ? "Only if you must." : "Skip it.";
+        String line = s + "/10: " + (wet ? "rain " + mm(w.rainMm) : "dry") + ", " + Math.round(w.temp) + "°C, wind " + b + " Bft"
+                + (w.slippery ? ", slippery" : "") + ". " + verdict;
+        return o.put("score", s).put("line", line).put("verdict", verdict).put("why", why)
+                .put("temp", w.temp).put("feels", f).put("bft", b).put("rain", w.rainMm);
+    }
+
+    private static JSONObject part(String name, double points) throws Exception {
+        return new JSONObject().put("name", name).put("points", -Math.round(points * 10) / 10.0);
+    }
+
+    static String mm(double v) {
+        return v >= 9.95 ? Math.round(v) + " mm" : String.format(Locale.US, "%.1f mm", Math.max(0.1, v));
+    }
+
+    // ---------- commute ----------
+
+    /** names and wins run in parallel: where he leaves and where he arrives. */
+    static JSONObject commute(String[] names, Win[] wins, JSONObject cfg) throws Exception {
+        double rainLimit = cfg.optDouble("rainMm", 0.3);
+        int windLimit = cfg.optInt("windBft", 6);
+        List<String> title = new ArrayList<>(), text = new ArrayList<>();
+        int known = 0;
+        Win rainW = null, windW = null, slipW = null;
+        String rainN = "", windN = "", slipN = "";
+        for (int i = 0; i < wins.length; i++) {
+            Win w = wins[i];
+            if (!Double.isNaN(w.wind) && !Double.isNaN(w.temp) && w.rainKnown) known++;
+            if (w.rainMm >= rainLimit && (rainW == null || w.rainMm > rainW.rainMm)) { rainW = w; rainN = names[i]; }
+            // Gusts count too: from two Bft above the limit they push a car around.
+            if ((bft(w.wind) >= windLimit || bft(w.gust) >= windLimit + 2) && (windW == null || max(w.gust, w.wind) > max(windW.gust, windW.wind))) { windW = w; windN = names[i]; }
+            if (w.slippery && (slipW == null || slipRank(w.slipWhy) > slipRank(slipW.slipWhy))) { slipW = w; slipN = names[i]; }
+        }
+        JSONObject o = new JSONObject();
+        if (known < wins.length) return o.put("error", "No forecast for this drive yet.");
+        if (slipW != null) { title.add("slippery roads"); text.add(cap(slipW.slipWhy) + " near " + slipN + ", " + Math.round(slipW.temp) + "°C."); }
+        if (rainW != null) { title.add(rainW.rainPeak >= 5 ? "heavy rain" : "rain"); text.add("Rain near " + rainN + " " + clock(rainW.rainFrom) + " to " + clock(rainW.rainTo) + ", " + mm(rainW.rainMm) + "."); }
+        if (windW != null) {
+            title.add("strong wind");
+            text.add("Wind " + bft(windW.wind) + " Bft near " + windN + (Double.isNaN(windW.gust) ? "" : ", gusts " + Math.round(windW.gust) + " km/h") + ".");
+        }
+        boolean alert = !title.isEmpty();
+        if (!alert) text.add("No rain, strong wind or slippery roads expected.");
+        return o.put("alert", alert).put("title", alert ? cap(join(title)) : "Clear drive").put("text", String.join(" ", text));
+    }
+
+    private static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+
+    private static String join(List<String> l) {
+        if (l.size() < 2) return l.isEmpty() ? "" : l.get(0);
+        return String.join(", ", l.subList(0, l.size() - 1)) + " and " + l.get(l.size() - 1);
+    }
+
+    static String clock(long sec) {
+        Calendar c = Calendar.getInstance(AMS);
+        c.setTimeInMillis(sec * 1000);
+        return String.format(Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE));
+    }
+
+    // ---------- times ----------
+
+    /** ISO day of the week: 1 = Monday to 7 = Sunday. */
+    static int isoDay(Calendar c) { return (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1; }
+
+    static boolean hasDay(JSONArray days, Calendar c) {
+        for (int i = 0; days != null && i < days.length(); i++) if (days.optInt(i) == isoDay(c)) return true;
+        return false;
+    }
+
+    static int minutes(String hhmm, int fallback) {
+        try {
+            String[] x = hhmm.split(":");
+            int m = Integer.parseInt(x[0].trim()) * 60 + Integer.parseInt(x[1].trim());
+            return m >= 0 && m < 1440 ? m : fallback;
+        } catch (Exception e) { return fallback; }
+    }
+
+    /** First departure on a chosen day whose moment minus lead lies after now; 0 if no days are chosen. */
+    static long nextCommute(long now, JSONObject cfg, long lead) {
+        int m = minutes(cfg.optString("commuteTime", "17:00"), 1020);
+        for (int d = 0; d < 8; d++) {
+            Calendar c = day(now, d);
+            c.set(Calendar.HOUR_OF_DAY, m / 60);
+            c.set(Calendar.MINUTE, m % 60);
+            long at = c.getTimeInMillis() / 1000;
+            if (at - lead > now && hasDay(cfg.optJSONArray("commuteDays"), c)) return at;
+        }
+        return 0;
+    }
+
+    /** First sunrise after now on one of the days (null = any day); 0 if there is none. */
+    static long nextSunrise(long now, double lat, double lon, JSONArray days) {
+        for (int d = 0; d < 9; d++) {
+            Calendar c = day(now, d);
+            long at = sunrise(c, lat, lon);
+            if (at > now && (days == null || hasDay(days, c))) return at;
+        }
+        return 0;
+    }
+
+    private static Calendar day(long now, int plus) {
+        Calendar c = Calendar.getInstance(AMS);
+        c.setTimeInMillis(now * 1000);
+        c.add(Calendar.DAY_OF_YEAR, plus);
+        c.set(Calendar.HOUR_OF_DAY, 12);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c;
+    }
+
+    /** Sunrise on the calendar's date (sunrise equation, good to about a minute at Dutch latitudes). */
+    static long sunrise(Calendar noon, double lat, double lon) {
+        double jd = Math.floor(noon.getTimeInMillis() / 86400000.0) + 2440587.5 + 0.5; // that day's 12:00 UTC
+        double n = Math.round(jd - 2451545.0);
+        double j = n + 0.0008 - lon / 360;
+        double m = Math.toRadians((357.5291 + 0.98560028 * j) % 360);
+        double c = 1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m);
+        double l = Math.toRadians((Math.toDegrees(m) + c + 180 + 102.9372) % 360);
+        double transit = 2451545.0 + j + 0.0053 * Math.sin(m) - 0.0069 * Math.sin(2 * l);
+        double sinD = Math.sin(l) * Math.sin(Math.toRadians(23.4397));
+        double cosD = Math.cos(Math.asin(sinD));
+        double phi = Math.toRadians(lat);
+        double cosW = (Math.sin(Math.toRadians(-0.833)) - Math.sin(phi) * sinD) / (Math.cos(phi) * cosD);
+        double w = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cosW))));
+        return Math.round((transit - w / 360 - 2440587.5) * 86400);
+    }
+}
