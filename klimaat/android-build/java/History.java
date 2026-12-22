@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 
@@ -30,6 +31,28 @@ class History extends SQLiteOpenHelper {
         ContentValues v = new ContentValues();
         v.put("s", s); v.put("t", t); v.put("temp", temp); v.put("hum", hum);
         getWritableDatabase().insertWithOnConflict("r", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** When this sensor has readings, oldest first. */
+    long[] times(String s, long from) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT t FROM r WHERE s = ? AND t >= ? ORDER BY t", new String[] { s, String.valueOf(from) })) {
+            long[] a = new long[c.getCount()];
+            for (int i = 0; c.moveToNext(); i++) a[i] = c.getLong(0);
+            return a;
+        }
+    }
+
+    /** Adds samples (oldest first) where nothing is stored within near. Returns how many. */
+    int fill(String s, List<SensorLog.Sample> l, long near) {
+        if (l.isEmpty()) return 0;
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransaction();
+        try {
+            List<SensorLog.Sample> n = SensorLog.missing(times(s, l.get(0).t - near), l, near);
+            for (SensorLog.Sample x : n) add(s, x.t, x.temp, x.hum);
+            d.setTransactionSuccessful();
+            return n.size();
+        } finally { d.endTransaction(); }
     }
 
     void prune(long now) { getWritableDatabase().delete("r", "t < ?", new String[] { String.valueOf(now - KEEP) }); }

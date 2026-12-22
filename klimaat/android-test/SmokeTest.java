@@ -6,6 +6,9 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.UiAutomation;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -112,6 +115,35 @@ public class SmokeTest {
         assertTrue("check finished", chk.has("t"));
         assertEquals(2, chk.getInt("of"));
 
+        // Download: a whole year from a make-believe sensor, into the real database. Fresh rooms, so nothing is stored yet.
+        String old = "AA:BB:CC:00:00:03", neu = "AA:BB:CC:00:00:04";
+        BluetoothAdapter ad = ((BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE)).getAdapter();
+        Scan.saw(ad.getRemoteDevice(old), System.currentTimeMillis());
+        Scan.saw(ad.getRemoteDevice(neu), System.currentTimeMillis());
+        Download.Opener real = Download.opener;
+        Download.opener = new Download.Opener() {
+            @Override public SensorLog.Link open(Context x, BluetoothDevice d, String ble) { return new FakeSensor(ble.startsWith("TP357S")); }
+            @Override public void close(SensorLog.Link l) { }
+        };
+        Download.Host quiet = new Download.Host() { @Override public void scanning(boolean on) { } @Override public void changed() { } };
+        for (int go = 0; go < 2; go++) {
+            JSONArray jobs = new JSONArray().put(Download.job(new JSONObject().put("id", old).put("ble", "TP357 (0003)"), 400))
+                .put(Download.job(new JSONObject().put("id", neu).put("ble", "TP357S (0004)"), 400))
+                .put(Download.job(new JSONObject().put("id", "AA:BB:CC:00:00:05").put("ble", "TP357 (0005)"), 7));
+            Download d = new Download(c, quiet, jobs, false);
+            d.start(); d.join(90000);
+            JSONArray r = d.progress().getJSONArray("rooms");
+            Log.i("Smoke", "download " + go + ": " + d.progress());
+            assertEquals("done", r.getJSONObject(0).getString("step"));
+            assertEquals("done", r.getJSONObject(1).getString("step"));
+            assertEquals("fail", r.getJSONObject(2).getString("step"));
+            int a = r.getJSONObject(0).getInt("added"), b = r.getJSONObject(1).getInt("added");
+            if (go == 0) { assertTrue("year added " + a, a > 8900 && a < 9100); assertTrue("20 days added " + b, b == 5000); }
+            else assertTrue("second time adds next to nothing: " + a + ", " + b, a <= 2 && b <= 2);
+        }
+        assertEquals(2, count()); // old readings raise no alert
+        Download.opener = real;
+
         // Screens
         try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
             until(s, "document.querySelectorAll('[data-room]').length===2");
@@ -124,6 +156,18 @@ public class SmokeTest {
             until(s, "!!document.querySelector('#cHum svg polygon')");
             SystemClock.sleep(800);
             save("2-month", ui.takeScreenshot());
+            js(s, "document.querySelector('[data-r=year]').click()");
+            until(s, "document.querySelector('#rTable summary').textContent==='Per month'&&!!document.querySelector('#cTemp svg')");
+            js(s, "document.getElementById('rHist').click()");
+            until(s, "document.querySelectorAll('.hrow').length===1&&document.getElementById('hGo').textContent==='Download'");
+            // No such sensor around here: has to end in a clear message by itself
+            js(s, "document.getElementById('hGo').click()");
+            until(s, "document.getElementById('hGo').textContent==='Stop'");
+            SystemClock.sleep(27000);
+            until(s, "document.getElementById('hList').innerText.includes('out of range')");
+            save("5-download", ui.takeScreenshot());
+            js(s, "history.back()");
+            until(s, "!document.getElementById('vRoom').hidden");
             js(s, "history.back()");
             until(s, "!document.getElementById('vRooms').hidden");
             js(s, "document.getElementById('toSet').click()");

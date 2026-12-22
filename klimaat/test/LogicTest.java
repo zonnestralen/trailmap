@@ -19,6 +19,53 @@ public class LogicTest {
     static Thermo.Reading r(double t, int h, int b) { Thermo.Reading r = new Thermo.Reading(); r.temp = t; r.hum = h; r.bat = b; return r; }
     static String keys(List<Rules.Event> l) { StringBuilder s = new StringBuilder(); for (Rules.Event e : l) s.append(e.on ? "+" : "-").append(e.key); return s.toString(); }
 
+    static SensorLog.Result log(FakeSensor f, String name, int days) throws Exception { return SensorLog.read(f, name, days, p -> { if (p < 0 || p > 1) throw new AssertionError("progress " + p); }); }
+    static String fail(FakeSensor f, String name) { try { log(f, name, 30); return "no error"; } catch (Exception e) { return e.getMessage(); } }
+    /** Every sample has to sit at the time the sensor measured it. */
+    static void right(java.util.List<SensorLog.Sample> l, long step, long now, String what) {
+        long prev = 0;
+        for (SensorLog.Sample s : l) {
+            int age = (int) ((now / step * step - s.t) / step);
+            if (s.t % step != 0 || s.t <= prev || Math.round(s.temp * 10) != FakeSensor.temp(age) || s.hum != FakeSensor.hum(age)) throw new AssertionError(what + ": wrong at age " + age);
+            prev = s.t;
+        }
+        n++;
+    }
+
+    static void history() throws Exception {
+        long MIN = 60000, H = 60 * MIN, now = System.currentTimeMillis();
+        if (now % MIN > 50000) { Thread.sleep(MIN - now % MIN + 100); now = System.currentTimeMillis(); } // stay within one minute
+        SensorLog.Result r = log(new FakeSensor(false), "TP357 (0001)", 400);
+        eq(r.minutes.size() + " " + r.hours.size() + " " + r.shortMemory, "1439 8759 false", "TP357, everything");
+        right(r.minutes, MIN, now, "minutes"); right(r.hours, H, now, "hours");
+        r = log(new FakeSensor(false), "TP357 (0001)", 7);
+        eq(r.hours.size() >= 166 && r.hours.size() <= 168, true, "a week of hours");
+        eq(log(new FakeSensor(false), "TP357 (0001)", 1).hours.size(), 0, "one day needs no hours");
+        FakeSensor f = new FakeSensor(false); f.longForm = true;
+        eq(log(f, "TP357 (0001)", 1).minutes.size(), 1439, "other form of the request");
+        f = new FakeSensor(false); f.drop = 100;
+        r = log(f, "TP357 (0001)", 1); eq(r.minutes.size(), 1434, "a lost packet"); right(r.minutes, MIN, now, "after a lost packet");
+        f = new FakeSensor(false); f.drop = 287;
+        eq(fail(f, "TP357 (0001)"), "the history came in incomplete (287 of 288)", "end missing");
+        r = log(new FakeSensor(true), "TP357S (0001)", 30);
+        eq(r.minutes.size() + " " + r.hours.size() + " " + r.shortMemory, "25000 0 true", "TP357S"); right(r.minutes, MIN, now, "TP357S");
+        f = new FakeSensor(true); f.drop = 20; eq(fail(f, "TP357S (0001)"), "the history came in incomplete", "TP357S, lost packet");
+        f = new FakeSensor(true); f.damage = 20; eq(fail(f, "TP357S (0001)"), "the history came in damaged", "TP357S, damaged");
+        eq(log(new FakeSensor(true), "TP358 (0001)", 1).minutes.size(), 1440, "unknown name, tries both");
+        eq(hexs(SensorLog.request(28800)[2]).substring(26, 30), "8070", "count, little endian");
+
+        java.util.List<SensorLog.Sample> l = new java.util.ArrayList<>();
+        for (int i = 0; i < 60; i++) l.add(new SensorLog.Sample(i * MIN, 20, 50));
+        StringBuilder b = new StringBuilder();
+        for (SensorLog.Sample s : SensorLog.missing(new long[] { 10 * MIN, 15 * MIN, 40 * MIN }, l, 270000)) b.append(s.t / MIN).append(' ');
+        eq(b.toString().trim(), "0 5 20 25 30 35 45 50 55", "fills around what is there");
+        eq(SensorLog.missing(new long[0], new java.util.ArrayList<>(), 1).size(), 0, "nothing to add");
+        eq(SensorLog.hole(new long[] { H, 2 * H, 6 * H }, 0, 7 * H) / H, 2, "hole");
+        eq(SensorLog.hole(new long[] { H, 2 * H }, 0, 3 * H), 0, "no hole");
+        eq(SensorLog.hole(new long[0], H, 5 * H) / H, 1, "nothing stored");
+    }
+    static String hexs(byte[] b) { return Thermo.hex(b); }
+
     public static void main(String[] a) throws Exception {
         // Adverts from the thermopro-ble test suite
         Thermo.Reading x = Thermo.decode(hex("07FFC2F1001D022C"));
@@ -73,6 +120,7 @@ public class LogicTest {
         eq(keys(Rules.check(room, cfg, st, 102 * h, r(20, 50, 2))), "-tempHi-silent", "heard again");
 
         eq(Rules.quiet(cfg, 23 * 60) + " " + Rules.quiet(cfg, 419) + " " + Rules.quiet(cfg, 420), "true true false", "quiet hours past midnight");
+        history();
         System.out.println(n + " checks passed");
     }
 }
