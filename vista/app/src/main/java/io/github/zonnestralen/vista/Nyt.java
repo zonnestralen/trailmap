@@ -255,7 +255,12 @@ public final class Nyt {
     synchronized void noteAuthors(List<Article> items) {
         for (Article a : items) if (a.summary != null || a.author != null) about.put(a.url, new String[]{a.author == null ? "" : a.author, plain(a.summary)});
         SharedPreferences.Editor pe = progress().edit();
-        for (Article a : items) { Long t = PUB.get(a.url); if (t != null) pe.putLong("pub" + k(a.url), t); }
+        for (Article a : items) {
+            Long t = PUB.get(a.url);
+            if (t != null) pe.putLong("pub" + k(a.url), t);
+            String im = IMGS.get(a.url);
+            if (im != null && !progress().contains("img" + k(a.url))) pe.putString("img" + k(a.url), im);
+        }
         pe.apply();
         try {
             JSONObject seen = new JSONObject(prefs.getString("seenAuthors", "{}"));
@@ -962,18 +967,28 @@ public final class Nyt {
     }
 
     /** The article's photo (og:image of its page), or null. */
-    public String image(String url) { return progress().getString("img" + k(url), null); }
+    public String image(String url) {
+        String s = progress().getString("img" + k(url), null);
+        return s != null ? s : IMGS.get(url);
+    }
+
+    /** Photos named in the feeds (media:content), by url; the article page's own og:image wins. */
+    static final java.util.Map<String, String> IMGS = new java.util.concurrent.ConcurrentHashMap<>();
 
     static List<Article> parseRss(byte[] xml) throws Exception {
         List<Article> out = new ArrayList<>();
         XmlPullParser p = Xml.newPullParser();
         p.setInput(new ByteArrayInputStream(xml), null);
-        String title = null, link = null, tag = null, creator = null, desc = null, pub = null;
+        String title = null, link = null, tag = null, creator = null, desc = null, pub = null, img = null;
         boolean inItem = false;
         for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
             if (ev == XmlPullParser.START_TAG) {
                 tag = p.getName();
-                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; desc = null; pub = null; }
+                if ("item".equals(tag)) { inItem = true; title = null; link = null; creator = null; desc = null; pub = null; img = null; }
+                else if (inItem && "media:content".equals(tag) && img == null) {
+                    String u = p.getAttributeValue(null, "url");
+                    if (u != null && u.startsWith("https://")) img = u;
+                }
             } else if (ev == XmlPullParser.TEXT && inItem && tag != null) {
                 if ("title".equals(tag)) title = (title == null ? "" : title) + p.getText();
                 else if ("link".equals(tag)) link = (link == null ? "" : link) + p.getText();
@@ -988,6 +1003,7 @@ public final class Nyt {
                         try { PUB.put(u, new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).parse(pub.trim()).getTime()); }
                         catch (Exception ignored) {}
                     }
+                    if (u != null && img != null) IMGS.put(u, img);
                     if (u != null && title != null && out.size() < 40)
                         out.add(new Article(title.trim(), u, null, creator == null ? null : creator.trim(), desc));
                 }

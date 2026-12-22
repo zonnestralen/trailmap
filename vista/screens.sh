@@ -41,9 +41,17 @@ center_y() { # y of the element whose content-desc starts with $1
 }
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page top >/dev/null; sleep 4
-y=$(center_y "More for Test article: Europe"); echo "swipe left at y=$y"
-[ -n "$y" ] && adb shell input swipe 900 $y 150 $y 250 && sleep 1 && adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$n-swipe-hide.png" >/dev/null; n=$((n+1))
-y=$(center_y "More for Test article: the economics"); echo "swipe right at y=$y"
+# hold a row: its menu
+y=$(center_y "Test article: the economics"); echo "hold at y=$y"
+[ -n "$y" ] && adb shell input swipe 500 $y 500 $y 1000 && sleep 1 && adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$n-hold-menu.png" >/dev/null; n=$((n+1))
+adb shell input keyevent KEYCODE_BACK; sleep 1
+# pull down halfway (and back up, so nothing starts): the hint above the list
+adb shell input motionevent DOWN 540 700; for yy in 800 900 1000 1100 1200 1300; do adb shell input motionevent MOVE 540 $yy; done
+sleep 1; adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$n-pull-hint.png" >/dev/null; n=$((n+1))
+for yy in 1100 900 700 600; do adb shell input motionevent MOVE 540 $yy; done; adb shell input motionevent UP 540 600; sleep 1
+y=$(center_y "Test article: Europe"); echo "swipe left at y=$y"
+[ -n "$y" ] && adb shell input swipe 700 $y 80 $y 250 && sleep 1 && adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "results/$n-swipe-hide.png" >/dev/null; n=$((n+1))
+y=$(center_y "Test article: the economics"); echo "swipe right at y=$y"
 [ -n "$y" ] && adb shell input swipe 150 $y 950 $y 250 && sleep 1
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page later >/dev/null; shot "$n-listenlist-after-swipe"; n=$((n+1))
 
