@@ -30,7 +30,7 @@ class Download extends Thread {
         @Override public void close(SensorLog.Link l) { ((GattLink) l).close(); }
     };
 
-    private static final long FRESH = 60000;
+    private static final long FRESH = 60000, AGAIN = 15 * 60000L;
     private final Context c;
     private final Host host;
     private JSONArray jobs; // [{id, name, ble, days, step, part, added, oldest, why, short}]
@@ -54,19 +54,15 @@ class Download extends Thread {
         return new JSONObject().put("id", room.getString("id")).put("name", room.optString("name")).put("ble", room.optString("ble")).put("days", days).put("step", "wait");
     }
 
-    /** The rooms in range that missed readings, for the automatic download when the app opens. Tried once an hour at most. */
-    static JSONArray gaps(Context c, long now) throws JSONException {
+    /** Automatic, when the app opens: the last 24 hours of every room in range. Older history is up to the user. */
+    static JSONArray lastDay(Context c, long now) throws JSONException {
         JSONArray rooms = Engine.sensors(c), out = new JSONArray();
         JSONObject dl = Engine.obj(c, "download");
         for (int i = 0; i < rooms.length(); i++) {
             JSONObject r = rooms.getJSONObject(i), d = dl.optJSONObject(r.getString("id"));
             if (Scan.device(r.getString("id"), now - FRESH) == null) continue;
-            if (d != null && now - d.optLong("tried") < 3600000L) continue;
-            long ok = d == null ? 0 : d.optLong("t"), day = 86400000L;
-            // A sensor that was never read: only its last day. Asking for more is up to the user.
-            long from = ok == 0 ? now - day : Math.max(ok, now - 20 * day);
-            long hole = SensorLog.hole(History.get(c).times(r.getString("id"), from), from, now);
-            if (hole > 0) out.put(job(r, now - hole <= day ? 1 : (int) ((now - hole) / day) + 1));
+            if (d != null && now >= d.optLong("tried") && now - d.optLong("tried") < AGAIN) continue; // spare the sensor's battery
+            out.put(job(r, 1));
         }
         return out;
     }
@@ -88,6 +84,7 @@ class Download extends Thread {
         try {
             if (calib) look(); else await();
             host.scanning(false);
+            nap(800); // connecting right after a scan often fails
             for (int i = 0; i < jobs.length() && !cancelled; i++) one(jobs.optJSONObject(i));
             if (calib && !cancelled) Calibration.finish(c, jobs, System.currentTimeMillis());
         } catch (JSONException e) {
@@ -131,9 +128,9 @@ class Download extends Thread {
         String id = j.optString("id"), ble = j.optString("ble"), why = "";
         BluetoothDevice d = Scan.device(id, System.currentTimeMillis() - 10 * FRESH); // earlier rooms took their time
         if (d == null) { set(j, "step", "fail", "why", "out of range"); return; }
-        remember(id, false, 0);
-        for (int go = 0; go < (auto ? 1 : calib ? 2 : 3) && !cancelled; go++) {
-            if (go > 0) nap(1500);
+        remember(id, null, 0);
+        for (int go = 0; go < (auto || calib ? 2 : 3) && !cancelled; go++) {
+            if (go > 0) nap(2000);
             set(j, "step", "connect", "part", 0);
             SensorLog.Link l = null;
             try {
@@ -146,23 +143,26 @@ class Download extends Thread {
                 });
                 if (calib) synchronized (this) { Calibration.near(j, r); }
                 int n = History.get(c).fill(id, r.minutes, 270000L) + History.get(c).fill(id, r.hours, 30 * 60000L);
-                remember(id, true, r.oldest());
+                remember(id, "", r.oldest());
                 set(j, "step", "done", "part", 1, "added", n, "oldest", r.oldest(), "short", r.shortMemory);
                 return;
             } catch (IOException | RuntimeException | JSONException e) {
                 why = e.getMessage() == null ? e.toString() : e.getMessage();
             } finally { if (l != null) opener.close(l); }
         }
+        if (!cancelled) remember(id, why, 0);
         set(j, "step", "fail", "why", cancelled ? "stopped" : why);
     }
 
-    private void remember(String id, boolean ok, long oldest) {
+    /** why: null = started, empty = it worked, else what went wrong. */
+    private void remember(String id, String why, long oldest) {
         synchronized (Engine.class) {
             try {
                 JSONObject all = Engine.obj(c, "download"), d = all.optJSONObject(id);
                 if (d == null) d = new JSONObject();
                 d.put("tried", System.currentTimeMillis());
-                if (ok) { d.put("t", System.currentTimeMillis()); if (oldest > 0) d.put("oldest", d.has("oldest") ? Math.min(oldest, d.getLong("oldest")) : oldest); }
+                if (why != null && !why.isEmpty()) d.put("why", why);
+                if (why != null && why.isEmpty()) { d.remove("why"); d.put("t", System.currentTimeMillis()); if (oldest > 0) d.put("oldest", d.has("oldest") ? Math.min(oldest, d.getLong("oldest")) : oldest); }
                 all.put(id, d);
                 Engine.prefs(c).edit().putString("download", all.toString()).apply();
             } catch (JSONException e) { throw new IllegalStateException(e); }

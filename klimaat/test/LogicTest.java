@@ -46,7 +46,11 @@ public class LogicTest {
         f = new FakeSensor(false); f.drop = 100;
         r = log(f, "TP357 (0001)", 1); eq(r.minutes.size(), 1434, "a lost packet"); right(r.minutes, MIN, now, "after a lost packet");
         f = new FakeSensor(false); f.drop = 287;
-        eq(fail(f, "TP357 (0001)"), "the history came in incomplete (287 of 288)", "end missing");
+        r = log(f, "TP357 (0001)", 1);
+        eq(r.minutes.size(), 1439, "end missing: asks again");
+        f = new FakeSensor(false); f.keeps = 100;
+        r = log(f, "TP357 (0001)", 1);
+        eq(r.minutes.size() + " " + Math.round(r.minutes.get(r.minutes.size() - 1).temp * 10), "499 200", "shorter log, right times");
         r = log(new FakeSensor(true), "TP357S (0001)", 30);
         eq(r.minutes.size() + " " + r.hours.size() + " " + r.shortMemory, "25000 0 true", "TP357S"); right(r.minutes, MIN, now, "TP357S");
         f = new FakeSensor(true); f.drop = 20; eq(fail(f, "TP357S (0001)"), "the history came in incomplete", "TP357S, lost packet");
@@ -73,6 +77,35 @@ public class LogicTest {
         StringBuilder b = new StringBuilder();
         for (Match.Sensor s : l) b.append(s.id).append('=').append(s.room < 0 ? "-" : Match.ROOMS[s.room].name).append(s.sure ? "! " : "? ");
         return b.toString().trim();
+    }
+
+    static void condensation() throws Exception {
+        // Chris's table: humidity at which condensation starts, room at 20 C, outside 10, 0 and -10 C
+        double[] u = { 5.8, 2.8, 1.1, 0.6 };
+        int[][] rh = { { 62, 37, 21 }, { 80, 63, 49 }, { 92, 83, 76 }, { 95, 90, 87 } };
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) {
+            double w = Rules.wetFrom(u[i], 20, 10 - 10 * j);
+            eq(Math.abs(w - rh[i][j]) <= 1.5, true, "table U " + u[i] + " at " + (10 - 10 * j) + ": " + w);
+        }
+        JSONObject cfg = Rules.config(null), gym = new JSONObject().put("name", "GYM"), st = new JSONObject();
+        eq(Rules.glass(gym, cfg) + " " + Rules.glass(new JSONObject().put("name", "Garage"), cfg) + " " + Rules.glass(new JSONObject().put("name", "GYM").put("glass", "hr"), cfg)
+            + " " + Rules.glass(new JSONObject().put("name", "OFFICE").put("glass", "off"), cfg), "2.8 0.0 1.1 0.0", "glazing per room");
+        // 20 C inside, 0 outside, old double glazing: wet from 63%, warn from 58%
+        long t = 1000000000L, m = 60000L;
+        eq(Rules.condensation(gym, cfg, st, t, r(20, 57, 2), 0), null, "below the margin");
+        eq(Rules.condensation(gym, cfg, st, t, r(20, 60, 2), Double.NaN), null, "outside unknown");
+        eq(Rules.condensation(gym, cfg, st, t, r(20, 60, 2), 0), null, "has to last");
+        Rules.Event e = Rules.condensation(gym, cfg, st, t + 15 * m, r(20, 60, 2), 0);
+        eq(e.on + " " + e.title + " " + e.text, "true GYM: windows may get wet Humidity 60%, condensation from about 63% with 0 \u00b0C outside. Air the room or heat it a little.", "warns");
+        eq(Rules.condensation(gym, cfg, st, t + 30 * m, r(20, 64, 2), 0), null, "only once");
+        eq(Rules.condensation(gym, cfg, st, t + 45 * m, r(20, 56, 2), 0), null, "hovering");
+        eq(Rules.condensation(gym, cfg, st, t + 60 * m, r(20, 54, 2), 0).on, false, "over");
+        eq(Rules.condensation(gym, cfg, st, t + 75 * m, r(20, 95, 2), 25), null, "warmer outside: never");
+        Rules.condensation(gym, cfg, st, t + 90 * m, r(20, 66, 2), 0);
+        e = Rules.condensation(gym, cfg, st, t + 105 * m, r(20, 66, 2), 0);
+        eq(e.title, "GYM: windows are probably wet", "past the point");
+        eq(Rules.condensation(gym, cfg.put("cond", false), st, t + 106 * m, r(20, 66, 2), 0).on + " " + st.has("condOn"), "false false", "switched off");
+        eq(Rules.condensation(gym, cfg, st, t + 107 * m, r(20, 66, 2), 0), null, "stays off");
     }
 
     static void match() throws Exception {
@@ -171,6 +204,7 @@ public class LogicTest {
         eq(Rules.quiet(cfg, 23 * 60) + " " + Rules.quiet(cfg, 419) + " " + Rules.quiet(cfg, 420), "true true false", "quiet hours past midnight");
         history();
         match();
+        condensation();
         System.out.println(n + " checks passed");
     }
 }

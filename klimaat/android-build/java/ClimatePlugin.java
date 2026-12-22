@@ -83,6 +83,7 @@ public class ClimatePlugin extends Plugin {
         main.post(() -> {
             onScreen = true;
             if (!downloading()) scanOn();
+            Weather.refresh(getContext(), () -> main.post(tell));
             answer(call);
         });
     }
@@ -109,7 +110,7 @@ public class ClimatePlugin extends Plugin {
     /**
      * download({days, id}): the history of one room, or of all of them without an id.
      * download({calibrate: true}): works out which sensor is where, see Match.
-     * download({auto: true}): only rooms that missed readings while the phone was away.
+     * download({auto: true}): the last 24 hours of the rooms in range.
      */
     @PluginMethod public void download(PluginCall call) {
         main.post(() -> {
@@ -120,7 +121,7 @@ public class ClimatePlugin extends Plugin {
                 if (p != null) { if (auto) answer(call); else call.reject(p.equals("off") ? "Bluetooth is off." : "Klimaat has no access to Bluetooth."); return; }
                 boolean calib = Boolean.TRUE.equals(call.getBoolean("calibrate", false));
                 JSONArray jobs = calib ? null : new JSONArray(), rooms = Engine.sensors(getContext());
-                if (calib) { } else if (auto) jobs = Download.gaps(getContext(), System.currentTimeMillis());
+                if (calib) { } else if (auto) jobs = Download.lastDay(getContext(), System.currentTimeMillis());
                 else for (int i = 0; i < rooms.length(); i++)
                     if (call.getString("id") == null || call.getString("id").equals(rooms.getJSONObject(i).getString("id")))
                         jobs.put(Download.job(rooms.getJSONObject(i), Math.max(1, Math.min(400, call.getInt("days", 7)))));
@@ -183,6 +184,7 @@ public class ClimatePlugin extends Plugin {
             JSONArray a = new JSONArray(call.getString("sensors", ""));
             for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").isEmpty()) throw new Exception("room without sensor");
             Engine.saveSensors(getContext(), a);
+            Weather.refresh(getContext(), () -> main.post(tell));
         } catch (Exception e) { call.reject("Not saved: " + e.getMessage()); return; }
         Check.schedule(getContext());
         ClimateWidget.update(getContext());
@@ -199,6 +201,7 @@ public class ClimatePlugin extends Plugin {
         String cfg = call.getString("cfg");
         try { new JSONObject(cfg); } catch (Exception e) { call.reject("Not saved: invalid settings"); return; }
         Engine.prefs(getContext()).edit().putString("cfg", cfg).apply();
+        Weather.refresh(getContext(), () -> main.post(tell));
         Check.schedule(getContext());
         ClimateWidget.update(getContext());
         answer(call);
