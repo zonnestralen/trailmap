@@ -1,0 +1,55 @@
+{
+  "name": "ai-meeting-assist",
+  "productName": "AI Meeting assist",
+  "version": "1.0.0",
+  "description": "Live meeting transcript, AI side panel and summary for in-room meetings",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "docx": "^9.19.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "nl.zonnestralen.meetingassist",
+    "productName": "AI Meeting assist",
+    "files": [
+      "main.js",
+      "preload.js",
+      "export.js",
+      "renderer/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "AI-Meeting-Assist-Setup.${ext}",
+      "shortcutName": "AI Meeting assist",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
