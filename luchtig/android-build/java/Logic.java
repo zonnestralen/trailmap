@@ -34,6 +34,7 @@ final class Logic {
         double prob = Double.NaN;              // highest chance of rain, %
         double temp = Double.NaN, feels = Double.NaN; // middle of the window
         double wind = Double.NaN, gust = Double.NaN;  // highest, km/h
+        double cloud = Double.NaN;             // average low and mid-level cloud, %
         boolean slippery = false;
         String slipWhy = "";
         long rainFrom = 0, rainTo = 0;         // epoch seconds of the wet part
@@ -56,6 +57,9 @@ final class Logic {
                 rain = h.optJSONArray("precipitation"), prob = h.optJSONArray("precipitation_probability"),
                 snow = h.optJSONArray("snowfall"), code = h.optJSONArray("weather_code"),
                 dew = h.optJSONArray("dew_point_2m"), wind = h.optJSONArray("wind_speed_10m"), gust = h.optJSONArray("wind_gusts_10m");
+        JSONArray low = h.optJSONArray("cloud_cover_low"), midCloud = h.optJSONArray("cloud_cover_mid");
+        double clouds = 0;
+        int cloudHours = 0;
         long mid = (from + to) / 2, best = Long.MAX_VALUE;
         for (int i = 0; i < n; i++) {
             long at = t.optLong(i);
@@ -64,13 +68,19 @@ final class Logic {
                 w.temp = num(temp, i);
                 w.feels = num(feels, i);
             }
-            if (at > from - 1800 && at < to + 1800) w.wind = max(w.wind, num(wind, i));
+            if (at > from - 1800 && at < to + 1800) {
+                w.wind = max(w.wind, num(wind, i));
+                // Two layers cover more sky than one: only the gaps in both let light through.
+                double c = 100 - (100 - num(low, i)) * (100 - num(midCloud, i)) / 100;
+                if (!Double.isNaN(c)) { clouds += c; cloudHours++; }
+            }
             // Sums, gusts and chances at time T cover the hour before T.
             if (at > from && at - 3600 < to) {
                 w.gust = max(w.gust, num(gust, i));
                 w.prob = max(w.prob, num(prob, i));
             }
         }
+        if (cloudHours > 0) w.cloud = clouds / cloudHours;
         if (best > 5400) { w.temp = w.feels = Double.NaN; } // the forecast does not reach this window
 
         // Slippery: snow, freezing rain, or a frozen wet or frosty road.
@@ -204,29 +214,51 @@ final class Logic {
         if (off > 0) {
             double p = Math.min(4, off * 0.4);
             score -= p;
-            if (p >= 0.25) why.put(part("Feels like " + Math.round(f) + "°C", p));
+            if (p >= 0.25) why.put(part(f < lo ? "Cold" : "Heat", p));
         }
         if (w.slippery) {
             score -= 2;
             why.put(part("Slippery: " + w.slipWhy, 2));
         }
-        if (b >= cap) score = Math.min(score, 3);
+        if (b >= cap) {
+            if (score > 3) why.put(note("Wind from " + cap + " Bft: 3 at most"));
+            score = Math.min(score, 3);
+        }
+        // Chris's rule: cold or mostly overcast is poor running weather, whatever else is right.
+        double coldBelow = cfg.optDouble("coldBelow", 5);
+        int overcastFrom = cfg.optInt("overcastFrom", 75);
+        boolean cold = f < coldBelow, grey = w.cloud > overcastFrom;
+        if (cold || grey) {
+            int most = cold && grey ? 3 : 4;
+            if (Math.round(score) > most) why.put(note((cold && grey ? "Cold and overcast" : cold ? "Colder than " + Math.round(coldBelow) + "°C" : "Overcast") + ": " + most + " at most"));
+            score = Math.min(score, most - (cold ? 0.25 * (coldBelow - f) : 0)); // colder is worse
+        }
         // A visible sunrise makes a good run better, but never lifts a poor one.
         if (cfg.optBoolean("sunBonus", true) && sun >= 0.25 && Math.round(score) >= 6 && score < 10) {
             double p = Math.min(sun, 10 - score);
             score += p;
-            if (p >= 0.05) why.put(new JSONObject().put("name", "Sunrise").put("points", Math.round(p * 10) / 10.0));
+            if (p >= 0.05) why.put(note("Sunrise: " + points(p) + " extra"));
         }
         int s = (int) Math.max(1, Math.min(10, Math.round(score)));
         String verdict = s >= 8 ? "Go!" : s >= 6 ? "Good enough." : s >= 4 ? "Only if you must." : "Skip it.";
-        String line = s + "/10: " + (wet ? "rain " + mm(w.rainMm) : "dry") + ", " + Math.round(w.temp) + "°C, wind " + b + " Bft"
-                + (w.slippery ? ", slippery" : "") + ". " + verdict;
+        String line = s + "/10: " + (wet ? "rain " + mm(w.rainMm) : "dry");
+        if (cold || grey) line += (b >= drop - 1 ? ", wind " + b + " Bft" : "") + (wet ? ", " : ", but ")
+                + (grey ? "overcast" : "") + (cold && grey ? " and " : "") + (cold ? "feels like " + (long) Math.min(Math.round(f), Math.ceil(coldBelow) - 1) + "°C" : "");
+        else line += ", " + Math.round(w.temp) + "°C, wind " + b + " Bft";
+        line += (w.slippery ? ", slippery" : "") + ". " + verdict;
         return o.put("score", s).put("line", line).put("verdict", verdict).put("why", why)
                 .put("temp", w.temp).put("feels", f).put("bft", b).put("rain", w.rainMm);
     }
 
     private static JSONObject part(String name, double points) throws Exception {
-        return new JSONObject().put("name", name).put("points", -Math.round(points * 10) / 10.0);
+        return note(name + ": " + points(points) + " off");
+    }
+
+    private static JSONObject note(String text) throws Exception { return new JSONObject().put("text", text); }
+
+    private static String points(double p) {
+        String s = String.format(Locale.US, "%.1f", p).replace(".0", "");
+        return s + (s.equals("1") ? " point" : " points");
     }
 
     static String mm(double v) {
