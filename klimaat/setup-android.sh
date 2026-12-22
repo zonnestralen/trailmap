@@ -12,3 +12,6 @@ python3 android-build/patch_manifest.py android/app/src/main/AndroidManifest.xml
 cp android-build/java/*.java android/app/src/main/java/io/github/zonnestralen/klimaat/
 cp -r android-build/res/* android/app/src/main/res/
 npx cap sync android
+# Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
+M="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+grep -rl --include=*.gradle 'mavenCentral()' android node_modules/@capacitor/android | xargs sed -i "s#mavenCentral()#$M\n        mavenCentral()#"

@@ -85,6 +85,9 @@ summary::-webkit-details-marker{display:none}
 summary::after{content:"";margin-left:auto;margin-right:4px;width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}
 details[open] summary::after{transform:rotate(225deg)}
 code{font-size:11px;word-break:break-all}
+.hrow{padding:10px 0}.hrow+.hrow{border-top:1px solid var(--hair)}
+.hrow .bad{color:var(--red)}
+.prog{height:6px;border-radius:3px;background:var(--track);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;border-radius:3px;background:var(--ok)}
 footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -98,6 +101,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
     <button class="icon" id="toSet" type="button" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
   </header>
   <div id="notes"></div>
+  <p class="mute small lead" id="auto" role="status" hidden></p>
   <div id="rooms"></div>
   <div id="found"></div>
 </section>
@@ -105,10 +109,11 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 <section id="vRoom" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
   <div id="rNow"></div>
-  <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 hours</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button></div>
+  <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 h</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button><button type="button" data-r="year">Year</button></div>
   <div class="card"><div class="chead"><h3>Temperature</h3><span id="cTempS"></span></div><div class="chart" id="cTemp"></div></div>
   <div class="card"><div class="chead"><h3>Humidity</h3><span id="cHumS"></span></div><div class="chart" id="cHum"></div></div>
   <details class="card" id="rTable"><summary>Per day</summary><div></div></details>
+  <div class="row"><button id="rHist" type="button">Download history from this sensor</button></div>
 </section>
 
 <section id="vEdit" hidden>
@@ -126,8 +131,19 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <div class="row" id="eMore"><button id="eUp" type="button">Move up</button><button id="eDown" type="button">Move down</button><button class="danger" id="eDel" type="button">Remove room</button></div>
 </section>
 
+<section id="vHist" hidden>
+  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Download history</h1></header>
+  <p class="mute small lead" id="hInfo"></p>
+  <div class="seg" id="hDays" role="group" aria-label="How far back"><button type="button" data-d="7">Last week</button><button type="button" data-d="30">Last month</button><button type="button" data-d="400">Everything</button></div>
+  <div class="card" id="hList"></div>
+  <div class="row"><button class="primary" id="hGo" type="button">Download</button></div>
+  <p class="mute small lead">The sensors keep their own log: a TP357 the last 24 hours per minute and a year per hour, a TP357S about 20 days. Stay within a few metres and close the TempPro app, because a sensor talks to one app at a time. Readings already on your phone stay as they are.</p>
+</section>
+
 <section id="vSet" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
+  <h2>History</h2>
+  <div class="card"><p class="small mute">Fill in what your phone missed from the memory of the sensors. This also happens by itself when you open the app near them.</p><div class="row"><button id="toHist" type="button">Download history</button></div></div>
   <h2>Alerts</h2>
   <div class="card">
     <label class="sw"><span>Alerts</span><input type="checkbox" data-c="alerts"></label>
@@ -163,8 +179,8 @@ const plugin=n=>Cap?.isNativePlatform?.()?(Cap.Plugins?.[n]||Cap.registerPlugin?
 const N=plugin('Climate'), HTTPN=plugin('CapacitorHttp');
 const NAMES=['GYM','slaapkamer','tuin','LIVING ROOM','OFFICE'], OUTSIDE=['tuin'];
 const LIMS=[['humHi','Humidity above (%)'],['humLo','Humidity below (%)'],['tempHi','Temp. above (°C)'],['tempLo','Temp. below (°C)']];
-const RANGES={day:{ms:864e5,bucket:9e5,name:'24 hours'},week:{ms:7*864e5,bucket:36e5,name:'week'},month:{ms:30*864e5,bucket:4*36e5,name:'month'}};
-let S=null, view='rooms', cur=null, range='day', draft=null, hist=[];
+const RANGES={day:{ms:864e5,bucket:9e5,name:'24 hours'},week:{ms:7*864e5,bucket:36e5,name:'week'},month:{ms:30*864e5,bucket:4*36e5,name:'month'},year:{ms:365*864e5,bucket:864e5,name:'year'}};
+let S=null, view='rooms', cur=null, range='day', draft=null, hist=[], days=7, only=null, wasBusy=false;
 
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const deg=v=>(Math.round(v*10)/10).toFixed(1).replace('-','−');
@@ -177,7 +193,9 @@ function put(id,h){const e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h}}
 const room=id=>S.sensors.find(s=>s.id===id);
 let toastT;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)}
 async function call(name,args){try{const r=await N[name](args||{});if(r&&r.state)take(r.state);return r||{}}catch(e){toast(e.message||String(e));return null}}
-function take(s){S=JSON.parse(s);if(S.openRoom&&room(S.openRoom)){home();show('room',S.openRoom)}else render()}
+function take(s){S=JSON.parse(s);
+  const busy=!!(S.job&&S.job.busy);if(wasBusy&&!busy&&view==='room')loadHist();wasBusy=busy;
+  if(S.openRoom&&room(S.openRoom)){home();show('room',S.openRoom)}else render()}
 
 // ---------- values that follow from temperature and humidity ----------
 function dew(t,h){const g=Math.log(Math.max(h,1)/100)+17.62*t/(243.12+t);return 243.12*g/(17.62-g)}
@@ -215,6 +233,8 @@ function renderRooms(){
     else if(!S.unrestricted)add('Android may pause the background checks to save battery. Then the graphs get gaps and alerts come late.','Allow background use','bg');
   }
   put('notes',n.join(''));
+  const j=S.job&&S.job.busy&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
+  $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching missed readings from ${j.name}…`;
   put('rooms',S.sensors.map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
   const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
   let h='';
@@ -248,9 +268,10 @@ function charts(to){
   const r=RANGES[range];
   chart('cTemp',to-r.ms,to,r,1,'--temp',v=>deg(v)+' °C',2);
   chart('cHum',to-r.ms,to,r,4,'--hum',v=>Math.round(v)+'%',10);
-  const days=new Map();
-  for(const p of hist){const k=new Date(p[0]).toDateString(),d=days.get(k)||{t:p[0],a:1e9,b:-1e9,c:1e9,d:-1e9};d.a=Math.min(d.a,p[2]);d.b=Math.max(d.b,p[3]);d.c=Math.min(d.c,p[5]);d.d=Math.max(d.d,p[6]);days.set(k,d)}
-  $('rTable').lastElementChild.innerHTML=days.size?`<table><tr><th>Day</th><th>Temperature</th><th>Humidity</th></tr>${[...days.values()].reverse().map(d=>`<tr><td>${day(d.t)}</td><td>${deg(d.a)} to ${deg(d.b)} °C</td><td>${Math.round(d.c)} to ${Math.round(d.d)}%</td></tr>`).join('')}</table>`:'<p class="mute small">No readings in this period.</p>';
+  const yr=range==='year',per=new Map();
+  $('rTable').firstElementChild.textContent=yr?'Per month':'Per day';
+  for(const p of hist){const k=yr?new Date(p[0]).toISOString().slice(0,7):new Date(p[0]).toDateString(),d=per.get(k)||{t:p[0],a:1e9,b:-1e9,c:1e9,d:-1e9};d.a=Math.min(d.a,p[2]);d.b=Math.max(d.b,p[3]);d.c=Math.min(d.c,p[5]);d.d=Math.max(d.d,p[6]);per.set(k,d)}
+  $('rTable').lastElementChild.innerHTML=per.size?`<table><tr><th>${yr?'Month':'Day'}</th><th>Temperature</th><th>Humidity</th></tr>${[...per.values()].reverse().map(d=>`<tr><td>${yr?new Date(d.t).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):day(d.t)}</td><td>${deg(d.a)} to ${deg(d.b)} °C</td><td>${Math.round(d.c)} to ${Math.round(d.d)}%</td></tr>`).join('')}</table>`:'<p class="mute small">No readings in this period.</p>';
 }
 /** o = offset of [avg,min,max] in a history point; minSpan = smallest height of the value axis. */
 function chart(id,from,to,r,o,color,fmt,minSpan){
@@ -267,6 +288,7 @@ function chart(id,from,to,r,o,color,fmt,minSpan){
   for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hair)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${String(Math.round(v*10)/10).replace('-','−')}</text>`;
   const d=new Date(from);d.setMinutes(0,0,0);
   if(range==='day'){d.setHours(Math.ceil((d.getHours()+1)/6)*6);for(;d<=to;d.setHours(d.getHours()+6))tick(+d,time(d))}
+  else if(range==='year'){d.setHours(0);d.setDate(1);for(d.setMonth(d.getMonth()+1);d<=to;d.setMonth(d.getMonth()+2))tick(+d,d.toLocaleDateString('en-GB',{month:'short'}))}
   else{d.setHours(24);let i=0;for(;d<=to;d.setDate(d.getDate()+1),i++)if(range==='week'||i%7===0)tick(+d,range==='week'?d.toLocaleDateString('en-GB',{weekday:'short'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}
   function tick(t,s){const X=x(t);if(X<L)return;g+=`<line x1="${X}" x2="${X}" y1="${H-B}" y2="${H-B+4}" stroke="var(--mute)"/>`;if(X>L+12&&X<W-14)g+=`<text x="${X}" y="${H-5}" text-anchor="middle">${s}</text>`}
   // A gap in the readings (phone out of range) stays a gap in the line
@@ -283,10 +305,30 @@ function chart(id,from,to,r,o,color,fmt,minSpan){
   const c=el.querySelector('.x');
   const at=e=>{const b=el.getBoundingClientRect(),X=(e.clientX-b.left)*W/b.width;let p=hist[0];for(const q of hist)if(Math.abs(x(q[0])-X)<Math.abs(x(p[0])-X))p=q;
     c.setAttribute('visibility','visible');const l=c.firstChild,k=c.lastChild;l.setAttribute('x1',x(p[0]));l.setAttribute('x2',x(p[0]));k.setAttribute('cx',x(p[0]));k.setAttribute('cy',y(p[o]));
-    sum.innerHTML=`${range==='day'?'':day(p[0])+' '}${time(p[0])} <b>${fmt(p[o])}</b>`};
+    sum.innerHTML=`${range==='day'?'':day(p[0])+' '}${range==='year'?'':time(p[0])} <b>${fmt(p[o])}</b>`};
   const off=()=>{c.setAttribute('visibility','hidden');sum.innerHTML=summary};
   el.onpointerdown=el.onpointermove=at;el.onpointerleave=el.onpointercancel=off;
 }
+
+// ---------- history from the sensors ----------
+function histState(s){const j=S.job&&S.job.rooms.find(r=>r.id===s.id),d=S.download[s.id];
+  const back=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  if(j&&(S.job.busy||j.step==='done'||j.step==='fail')){
+    if(j.step==='wait')return `<span class="mute small">${S.job.rooms.some(r=>r.step!=='wait')?'Waiting for its turn':'Looking for the sensor…'}</span>`;
+    if(j.step==='connect')return '<span class="mute small">Connecting…</span>';
+    if(j.step==='read')return `<span class="mute small">Reading, ${Math.round((j.part||0)*100)}%</span><div class="prog"><i style="width:${Math.round((j.part||0)*100)}%"></i></div>`;
+    if(j.step==='fail')return `<span class="small bad">Not downloaded: ${esc(j.why||'unknown problem')}</span>`;
+    return `<span class="small">${j.added?j.added.toLocaleString('en-GB')+' readings added':'Nothing was missing'}${j.oldest?`, back to ${back(j.oldest)}`:''}${j.short?'. This sensor keeps no more than 20 days.':''}</span>`}
+  return `<span class="mute small">${d&&d.t?`Last download ${ago(d.t)}${d.oldest?`, back to ${back(d.oldest)}`:''}`:'Not downloaded yet'}</span>`}
+function renderHist(){const list=S.sensors.filter(s=>!only||s.id===only),busy=!!(S.job&&S.job.busy);
+  $('hInfo').textContent=only?`From the sensor in ${list[0]?list[0].name:''}.`:'From all your sensors, one after the other.';
+  for(const b of $('hDays').children){b.setAttribute('aria-pressed',+b.dataset.d===days);b.disabled=busy}
+  put('hList',list.length?list.map(s=>`<div class="hrow"><b>${esc(s.name)}</b><br>${histState(s)}</div>`).join(''):'<p class="mute">Add your sensors first.</p>');
+  $('hGo').textContent=busy?'Stop':'Download';$('hGo').className=busy?'':'primary';$('hGo').disabled=!list.length}
+$('hDays').addEventListener('click',e=>{if(e.target.dataset.d){days=+e.target.dataset.d;renderHist()}});
+$('hGo').addEventListener('click',()=>S.job&&S.job.busy?call('cancelDownload'):call('download',only?{days,id:only}:{days}));
+$('toHist').addEventListener('click',()=>{only=null;show('hist')});
+$('rHist').addEventListener('click',()=>{only=cur;show('hist')});
 
 // ---------- add or edit a room ----------
 const limitFields=(l,p)=>`<div class="two">${LIMS.map(([k,t])=>`<label class="f">${t}<input type="number" step="${k[0]==='h'?1:.5}" placeholder="Off" data-l="${k}" data-p="${p}" value="${l[k]??''}"></label>`).join('')}</div>`;
@@ -343,13 +385,13 @@ $('rEdit').addEventListener('click',()=>edit(cur));
 function show(v,id){history.pushState({v,id:id||null},'');go(v,id)}
 function home(){view='rooms';cur=null}
 function go(v,id){view=v;if(id)cur=id;
-  for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet'}))$(e).hidden=k!==v;
+  for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet',hist:'vHist'}))$(e).hidden=k!==v;
   if(v==='edit')renderEdit();
   if(v==='room'){if(histKey!==cur+range){for(const c of ['cTemp','cHum']){$(c).innerHTML='<p class="empty">Loading…</p>';$(c+'S').textContent=''}}loadHist()}
   render();scrollTo(0,0)}
 window.addEventListener('popstate',e=>{const s=e.state||{v:'rooms'};if(s.v==='edit'&&(!draft||draft.id!==s.id)){history.back();return}if(s.id&&s.v==='room'&&!room(s.id)){history.back();return}go(s.v||'rooms',s.id)});
 for(const b of document.querySelectorAll('.back'))b.addEventListener('click',()=>history.back());
-function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet()}
+function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet();else if(view==='hist')renderHist()}
 window.addEventListener('resize',()=>{if(view==='room'&&hist.length)charts(Date.now())});
 setInterval(()=>{if(!document.hidden){render();if(view==='room')loadHist()}},6e4);
 // ---------- update check (same approach as the other apps in this repo) ----------
@@ -402,13 +444,16 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) updA
 setTimeout(updAuto,3000);
 
 // ---------- start ----------
-async function resume(){await call('start',{ask:false})}
+// Once the sensors had a few seconds to be heard, fetch what was missed while the phone was away
+let autoT;function autoFill(){clearTimeout(autoT);autoT=setTimeout(()=>{if(!document.hidden&&view!=='edit'&&S&&S.sensors.length&&!S.problem)N.download({auto:true}).then(r=>take(r.state)).catch(()=>{})},8000)}
+async function resume(){await call('start',{ask:false});autoFill()}
 document.addEventListener('visibilitychange',()=>{if(!N)return;if(document.hidden)N.stop().catch(()=>{});else{resume();if(view==='room')loadHist()}});
 (async()=>{
   if(!N){$('rooms').innerHTML='<div class="card">Klimaat works in the Android app.</div>';return}
   N.addListener('change',d=>{if(view!=='edit'&&!document.hidden)take(d.state);else S=JSON.parse(d.state)});
   await call('state');
   await call('start',{ask:!S||!S.sensors.length}); // first run: Android asks for Bluetooth right away
+  autoFill();
 })();
 }
 </script>

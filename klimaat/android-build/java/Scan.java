@@ -3,6 +3,7 @@ package io.github.zonnestralen.klimaat;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
@@ -14,6 +15,8 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -21,6 +24,17 @@ import org.json.JSONObject;
 @SuppressLint("MissingPermission")
 class Scan {
     interface Listener { void heard(String roomId); void failed(String why); }
+
+    /** The sensors as last heard. Connecting needs this object: it knows the kind of address, which the text form doesn't. */
+    private static final Map<String, BluetoothDevice> devices = new ConcurrentHashMap<>();
+    private static final Map<String, Long> heardAt = new ConcurrentHashMap<>();
+
+    static BluetoothDevice device(String id, long since) {
+        Long t = heardAt.get(id);
+        return t == null || t < since ? null : devices.get(id);
+    }
+
+    static void saw(BluetoothDevice d, long now) { devices.put(d.getAddress(), d); heardAt.put(d.getAddress(), now); }
 
     private final Context c;
     private final Listener l;
@@ -76,6 +90,7 @@ class Scan {
             String name = r.getScanRecord().getDeviceName();
             if (name == null) try { name = r.getDevice().getName(); } catch (SecurityException ignored) { }
             String id = Engine.advert(c, r.getDevice().getAddress(), name, r.getScanRecord().getBytes(), r.getRssi(), System.currentTimeMillis());
+            if (id != null) saw(r.getDevice(), System.currentTimeMillis());
             if (id != null || Thermo.isThermoPro(name)) l.heard(id);
         }
         @Override public void onScanFailed(int code) { l.failed("failed " + code); }

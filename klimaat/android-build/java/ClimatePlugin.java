@@ -33,6 +33,8 @@ public class ClimatePlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Scan scan;
     private boolean pending;
+    private Download download;
+    private boolean onScreen = true;
 
     private String alias() { return Build.VERSION.SDK_INT >= 31 ? "ble" : "bleOld"; }
 
@@ -44,6 +46,8 @@ public class ClimatePlugin extends Plugin {
         s.put("listening", scan != null);
         s.put("notifications", NotificationManagerCompat.from(c).areNotificationsEnabled());
         s.put("unrestricted", ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()));
+        Download d = download;
+        s.put("job", d == null ? JSONObject.NULL : d.progress());
         s.put("openRoom", openRoom == null ? JSONObject.NULL : openRoom);
         openRoom = null;
         JSObject o = new JSObject();
@@ -57,7 +61,7 @@ public class ClimatePlugin extends Plugin {
 
     private final Runnable tell = () -> {
         pending = false;
-        if (scan != null) try { notifyListeners("change", state()); } catch (Exception ignored) { }
+        if (scan != null || download != null) try { notifyListeners("change", state()); } catch (Exception ignored) { }
     };
 
     @PluginMethod public void state(PluginCall call) { answer(call); }
@@ -75,27 +79,79 @@ public class ClimatePlugin extends Plugin {
 
     private void listen(PluginCall call) {
         main.post(() -> {
-            if (scan == null) {
-                Scan s = new Scan(getContext(), new Scan.Listener() {
-                    @Override public void heard(String id) { if (!pending) { pending = true; main.postDelayed(tell, 1000); } }
-                    @Override public void failed(String why) { main.post(ClimatePlugin.this::halt); }
-                });
-                if (s.start(false) == null) { scan = s; Check.live = true; }
-            }
+            onScreen = true;
+            if (!downloading()) scanOn();
             answer(call);
         });
     }
 
+    private void scanOn() {
+        if (scan != null) return;
+        Scan s = new Scan(getContext(), new Scan.Listener() {
+            @Override public void heard(String id) { if (!pending) { pending = true; main.postDelayed(tell, 1000); } }
+            @Override public void failed(String why) { main.post(ClimatePlugin.this::halt); }
+        });
+        if (s.start(false) == null) { scan = s; Check.live = true; }
+    }
+
+    private boolean downloading() { return download != null && download.isAlive(); }
+
     private void halt() {
         if (scan != null) scan.stop();
         scan = null;
-        Check.live = false;
+        Check.live = downloading();
     }
 
-    @PluginMethod public void stop(PluginCall call) { main.post(() -> { halt(); call.resolve(); }); }
+    @PluginMethod public void stop(PluginCall call) { main.post(() -> { onScreen = false; halt(); call.resolve(); }); }
 
-    @Override protected void handleOnStop() { halt(); ClimateWidget.update(getContext()); }
-    @Override protected void handleOnDestroy() { halt(); }
+    /**
+     * download({days, id}): the history of one room, or of all of them without an id.
+     * download({auto: true}): only rooms that missed readings while the phone was away.
+     */
+    @PluginMethod public void download(PluginCall call) {
+        main.post(() -> {
+            try {
+                boolean auto = Boolean.TRUE.equals(call.getBoolean("auto", false));
+                if (downloading()) { if (auto) answer(call); else call.reject("A download is already running."); return; }
+                String p = Scan.problem(getContext());
+                if (p != null) { if (auto) answer(call); else call.reject(p.equals("off") ? "Bluetooth is off." : "Klimaat has no access to Bluetooth."); return; }
+                JSONArray jobs = new JSONArray(), rooms = Engine.sensors(getContext());
+                if (auto) jobs = Download.gaps(getContext(), System.currentTimeMillis());
+                else for (int i = 0; i < rooms.length(); i++)
+                    if (call.getString("id") == null || call.getString("id").equals(rooms.getJSONObject(i).getString("id")))
+                        jobs.put(Download.job(rooms.getJSONObject(i), Math.max(1, Math.min(400, call.getInt("days", 7)))));
+                if (jobs.length() == 0) { answer(call); return; }
+                scanOn();
+                screen(!auto);
+                download = new Download(getContext(), new Download.Host() {
+                    @Override public void scanning(boolean on) {
+                        main.post(() -> {
+                            if (!on) { if (scan != null) scan.stop(); scan = null; Check.live = true; return; }
+                            screen(false);
+                            Check.live = false;
+                            if (onScreen) scanOn(); else ClimateWidget.update(getContext());
+                        });
+                    }
+                    @Override public void changed() { main.post(() -> { if (!pending) { pending = true; main.postDelayed(tell, 300); } }); }
+                }, jobs, auto);
+                download.start();
+                Check.live = true;
+                answer(call);
+            } catch (Exception e) { call.reject("Something went wrong: " + e.getMessage()); }
+        });
+    }
+
+    @PluginMethod public void cancelDownload(PluginCall call) { if (download != null) download.cancel(); call.resolve(); }
+
+    /** Keeps the screen on during a download the user is watching. */
+    private void screen(boolean on) {
+        if (getActivity() == null) return;
+        int f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (on) getActivity().getWindow().addFlags(f); else getActivity().getWindow().clearFlags(f);
+    }
+
+    @Override protected void handleOnStop() { onScreen = false; halt(); ClimateWidget.update(getContext()); }
+    @Override protected void handleOnDestroy() { if (download != null) download.cancel(); onScreen = false; halt(); }
 
     @PluginMethod public void saveSensors(PluginCall call) {
         try {

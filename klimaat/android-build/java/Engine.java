@@ -112,9 +112,9 @@ class Engine {
     static synchronized void remove(Context c, String id) throws JSONException {
         JSONArray a = sensors(c), b = new JSONArray();
         for (int i = 0; i < a.length(); i++) if (!id.equals(a.getJSONObject(i).getString("id"))) b.put(a.getJSONObject(i));
-        JSONObject last = obj(c, "last"), alert = obj(c, "alert");
-        last.remove(id); alert.remove(id); seen.remove(id);
-        prefs(c).edit().putString("sensors", b.toString()).putString("last", last.toString()).putString("alert", alert.toString()).apply();
+        JSONObject last = obj(c, "last"), alert = obj(c, "alert"), dl = obj(c, "download");
+        last.remove(id); alert.remove(id); dl.remove(id); seen.remove(id);
+        prefs(c).edit().putString("sensors", b.toString()).putString("last", last.toString()).putString("alert", alert.toString()).putString("download", dl.toString()).apply();
         History.get(c).forget(id);
         for (String k : new String[] { "humHi", "humLo", "tempHi", "tempLo", "bat", "silent" }) nm(c).cancel(id + k, 1);
     }
@@ -123,7 +123,7 @@ class Engine {
         JSONArray f = new JSONArray();
         for (Iterator<JSONObject> it = found.values().iterator(); it.hasNext(); ) f.put(it.next());
         return new JSONObject().put("cfg", cfg(c)).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
-            .put("check", obj(c, "check")).put("found", f);
+            .put("check", obj(c, "check")).put("download", obj(c, "download")).put("found", f);
     }
 
     // ---------- notifications ----------
