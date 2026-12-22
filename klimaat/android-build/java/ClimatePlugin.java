@@ -110,7 +110,7 @@ public class ClimatePlugin extends Plugin {
     /**
      * download({days, id}): the history of one room, or of all of them without an id.
      * download({calibrate: true}): works out which sensor is where, see Match.
-     * download({auto: true}): only rooms that missed readings while the phone was away.
+     * download({auto: true}): the last 24 hours of the rooms in range.
      */
     @PluginMethod public void download(PluginCall call) {
         main.post(() -> {
@@ -121,7 +121,7 @@ public class ClimatePlugin extends Plugin {
                 if (p != null) { if (auto) answer(call); else call.reject(p.equals("off") ? "Bluetooth is off." : "Klimaat has no access to Bluetooth."); return; }
                 boolean calib = Boolean.TRUE.equals(call.getBoolean("calibrate", false));
                 JSONArray jobs = calib ? null : new JSONArray(), rooms = Engine.sensors(getContext());
-                if (calib) { } else if (auto) jobs = Download.gaps(getContext(), System.currentTimeMillis());
+                if (calib) { } else if (auto) jobs = Download.lastDay(getContext(), System.currentTimeMillis());
                 else for (int i = 0; i < rooms.length(); i++)
                     if (call.getString("id") == null || call.getString("id").equals(rooms.getJSONObject(i).getString("id")))
                         jobs.put(Download.job(rooms.getJSONObject(i), Math.max(1, Math.min(400, call.getInt("days", 7)))));

@@ -7,6 +7,7 @@ class FakeSensor implements SensorLog.Link {
     final boolean s;
     int drop = -1;          // leave out this packet
     int damage = -1;        // change a byte in this packet
+    int keeps = Integer.MAX_VALUE; // a sensor with a shorter log: this many packets
     boolean longForm;       // only answers the longer form of the request
     int temp = -1, hum = -1; // the same reading all the time
     int sent;
@@ -35,7 +36,7 @@ class FakeSensor implements SensorLog.Link {
         int op = q[0] & 0xff;
         live();
         if (!s && (op == 0xA7 || op == 0xA8) && q.length == (longForm ? 6 : 4)) {
-            int n = op == 0xA7 ? 1440 : 8760;
+            int n = Math.min(op == 0xA7 ? 1440 : 8760, keeps == Integer.MAX_VALUE ? keeps : keeps * 5);
             for (int p = 0; p < n / 5; p++) {
                 byte[] b = new byte[20];
                 b[0] = q[0]; b[1] = (byte) (p + 1); b[2] = (byte) (p + 1 >> 8);

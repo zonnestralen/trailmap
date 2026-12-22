@@ -152,7 +152,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 <section id="vSet" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
   <h2>History</h2>
-  <div class="card"><p class="small mute">Fill in what your phone missed from the memory of the sensors. This also happens by itself when you open the app near them.</p><div class="row"><button id="toHist" type="button">Download history</button></div></div>
+  <div class="card"><p class="small mute">Fill in what your phone missed from the memory of the sensors. The last 24 hours come in by themselves when you open the app near the sensors. For more, use this button.</p><div class="row"><button id="toHist" type="button">Download history</button></div></div>
   <h2>Sensors and rooms</h2>
   <div class="card"><p class="small mute">Finds the room of each sensor by comparing it with your TempPro readings of 22 December.</p><div class="row"><button id="toCal" type="button">Which sensor is where</button></div></div>
   <h2>Alerts</h2>
@@ -260,9 +260,12 @@ function renderRooms(){
   if(S.job&&S.job.calib&&S.job.busy)add('Finding out which sensor is where. '+calBusy(),'Show','cal');
   else if(K.check.length)add(K.check.length===1?'One sensor needs a check: which room is it in?':`${K.check.length} sensors need a check: which rooms are they in?`,'Check','cal');
   else if(K.pending&&K.t)add(`No sensor found yet for ${list(K.missing.filter(m=>m!=='LIVING ROOM'))}. Walk over with the app open.`,'Search again','cal');
+  // The automatic download failed: say so, with the reason
+  const F=S.sensors.filter(s=>{const d=S.download[s.id];return d&&d.why&&Date.now()-d.tried<36e5});
+  if(F.length&&!(S.job&&S.job.busy))add(`Could not read the history of ${list(F.map(s=>esc(s.name)))}: ${[...new Set(F.map(s=>esc(S.download[s.id].why)))].join(', ')}. Is the TempPro app closed?`,'Try again','hist');
   put('notes',n.join(''));
   const j=S.job&&S.job.busy&&!S.job.calib&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
-  $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching missed readings from ${j.name}…`;
+  $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching the last 24 hours from ${j.name}…`;
   put('rooms',S.sensors.map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
   const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
   let h='';
@@ -275,6 +278,7 @@ $('vRooms').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   else if(b.dataset.add)edit(b.dataset.add);
   else if(b.dataset.act==='ble')allowBle();
   else if(b.dataset.act==='cal')show('cal');
+  else if(b.dataset.act==='hist'){only=null;show('hist');call('download',{days:1})}
   else if(b.dataset.act==='bt')call('openSettings',{what:'bluetooth'});
   else if(b.dataset.act==='notif')allowNotif();
   else if(b.dataset.act==='bg')call('allowBackground');
@@ -352,6 +356,8 @@ function renderCal(){const K=S.calib,busy=!!(S.job&&S.job.busy),mine=busy&&S.job
   $('kInfo').textContent=`The app looks up what each sensor measured on ${day(K.at)} at ${time(K.at)} and compares that with your TempPro readings.`;
   const r=mine?S.job.rooms:[],part=r.length?r.reduce((a,x)=>a+(x.step==='done'||x.step==='fail'?1:x.step==='read'?(x.part||0):0),0)/r.length:0;
   put('kBusy',mine?`<div class="card">${calBusy()}<div class="prog"><i style="width:${Math.round(part*100)}%"></i></div><p class="small mute" style="margin-top:8px">Keep the app open and the TempPro app closed.</p></div>`:'');
+  const bad=S.job&&S.job.calib&&!S.job.busy?S.job.rooms.filter(x=>x.step==='fail'&&x.why!=='stopped'):[];
+  if(bad.length)put('kBusy',`<div class="note">Could not read ${bad.length} of ${S.job.rooms.length} sensors, so those can only be guessed.${bad.map(x=>`<br>${esc(x.ble)}: ${esc(x.why)}`).join('')}<br>Close the TempPro app, stay close by and search again.</div>`);
   put('kList',`<div class="card">${K.rooms.map(m=>{const s=known.find(x=>x[1].toLowerCase()===m.name.toLowerCase()),q=s&&room(s[0]);
     return `<div class="hrow top"><span><b>${esc(m.name)}</b><br><span class="mute small">${deg(m.temp)} °C, ${m.hum}%</span></span><span class="small ${s?'':'mute'}">${s?'✓ '+esc(q?q.ble:'sensor removed'):m.name==='LIVING ROOM'?'Other model, may not be readable':'Not found yet'}</span></div>`}).join('')}</div>`);
   // Not redrawn while a choice is open, unless the list itself changed
@@ -376,7 +382,7 @@ function histState(s){const j=S.job&&!S.job.calib&&S.job.rooms.find(r=>r.id===s.
     if(j.step==='read')return `<span class="mute small">Reading, ${Math.round((j.part||0)*100)}%</span><div class="prog"><i style="width:${Math.round((j.part||0)*100)}%"></i></div>`;
     if(j.step==='fail')return `<span class="small bad">Not downloaded: ${esc(j.why||'unknown problem')}</span>`;
     return `<span class="small">${j.added?j.added.toLocaleString('en-GB')+' readings added':'Nothing was missing'}${j.oldest?`, back to ${back(j.oldest)}`:''}${j.short?'. This sensor keeps no more than 20 days.':''}</span>`}
-  return `<span class="mute small">${d&&d.t?`Last download ${ago(d.t)}${d.oldest?`, back to ${back(d.oldest)}`:''}`:'Not downloaded yet'}</span>`}
+  return `<span class="mute small">${d&&d.t?`Last download ${ago(d.t)}${d.oldest?`, back to ${back(d.oldest)}`:''}`:'Not downloaded yet'}</span>${d&&d.why?`<br><span class="small bad">Last try failed: ${esc(d.why)}</span>`:''}`}
 function renderHist(){const list=S.sensors.filter(s=>!only||s.id===only),busy=!!(S.job&&S.job.busy);
   $('hInfo').textContent=only?`From the sensor in ${list[0]?list[0].name:''}.`:'From all your sensors, one after the other.';
   for(const b of $('hDays').children){b.setAttribute('aria-pressed',+b.dataset.d===days);b.disabled=busy}

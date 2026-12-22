@@ -78,13 +78,33 @@ class SensorLog {
 
     /** Null when there is no answer at all. */
     private static List<Sample> ask(Link l, int op, int packets, long step, Progress p) throws IOException {
+        long[] at = { 0 };
+        TreeMap<Integer, byte[]> got = packets(l, op, packets, p, at);
+        if (got.isEmpty()) return null;
+        // The end of the log has to be there, or the times can't be trusted. Ask again if it is missing;
+        // when it ends in the same place again, this sensor simply keeps a shorter log.
+        if (got.lastKey() < packets - (got.containsKey(0) ? 1 : 0)) {
+            int before = got.lastKey(), size = got.size();
+            got = packets(l, op, packets, p, at);
+            if (got.isEmpty() || got.lastKey() < packets - (got.containsKey(0) ? 1 : 0) && got.lastKey() != before)
+                throw new IOException("the history came in incomplete (" + Math.max(size, got.size()) + " of " + packets + ")");
+        }
+        int lastKey = got.lastKey();
+        long newest = at[0] / step * step;
+        List<Sample> out = new ArrayList<>();
+        for (java.util.Map.Entry<Integer, byte[]> e : got.entrySet())
+            for (int i = 0; i < 5; i++) add(out, newest - ((lastKey - e.getKey()) * 5 + 4 - i) * step, e.getValue(), 4 + i * 3);
+        return out;
+    }
+
+    /** One request; at[0] becomes the moment it was sent. Empty when there is no answer. */
+    private static TreeMap<Integer, byte[]> packets(Link l, int op, int packets, Progress p, long[] at) throws IOException {
         while (l.next(1) != null) { } // leftovers
         int end = (op & 15) << 4 | op >> 4;
         TreeMap<Integer, byte[]> got = new TreeMap<>();
-        long now = 0;
         // Two known forms of the request
         for (byte[] q : new byte[][] { { (byte) op, 1, 0, (byte) end }, { (byte) op, 0, 0, 0, 0, (byte) end } }) {
-            now = System.currentTimeMillis();
+            at[0] = System.currentTimeMillis();
             l.send(q);
             long last = System.nanoTime();
             while (got.size() < packets) {
@@ -98,18 +118,7 @@ class SensorLog {
             }
             if (!got.isEmpty()) break;
         }
-        if (got.isEmpty()) return null;
-        int first = got.containsKey(0) ? 0 : 1;
-        // The end of the log has to be there, or the times can't be trusted
-        if (got.lastKey() != packets - 1 + first) throw new IOException("the history came in incomplete (" + got.size() + " of " + packets + ")");
-        long newest = now / step * step;
-        List<Sample> out = new ArrayList<>();
-        for (java.util.Map.Entry<Integer, byte[]> e : got.entrySet())
-            for (int i = 0; i < 5; i++) {
-                int age = packets * 5 - 1 - ((e.getKey() - first) * 5 + i);
-                add(out, newest - age * step, e.getValue(), 4 + i * 3);
-            }
-        return out;
+        return got;
     }
 
     // ---------- TP357S ----------

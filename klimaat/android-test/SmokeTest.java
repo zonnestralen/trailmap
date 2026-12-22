@@ -1,5 +1,6 @@
 package io.github.zonnestralen.klimaat;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -63,6 +64,9 @@ public class SmokeTest {
         ui.grantRuntimePermission(c.getPackageName(), "android.permission.POST_NOTIFICATIONS");
         long now = System.currentTimeMillis(), min = 60000L;
         String gym = "AA:BB:CC:00:00:01", tuin = "AA:BB:CC:00:00:02";
+
+        // Condensation comes last; a check at install time may already have fetched the weather
+        Engine.prefs(c).edit().putString("cfg", "{\"cond\":false}").commit();
 
         // A new sensor is offered, not stored
         assertNull(Engine.advert(c, gym, "TP357 (0001)", adv(18.4, 74, 2), -60, now));
@@ -177,6 +181,16 @@ public class SmokeTest {
         assertEquals("tuin", Engine.sensor(c, s2).getString("name"));
         assertTrue(Engine.sensor(c, s2).getBoolean("outdoor"));
         assertEquals("TP357 (0002)", Engine.sensor(c, tuin).getString("name")); // had that name before
+        // Opening the app: the last day of both, but not again within 15 minutes. The reason of a failure is kept.
+        assertEquals("no connection", Engine.obj(c, "download").getJSONObject(s2).getString("why"));
+        assertFalse(Engine.obj(c, "download").getJSONObject(s1).has("why"));
+        long t1 = System.currentTimeMillis();
+        Scan.saw(ad.getRemoteDevice(s1), t1); Scan.saw(ad.getRemoteDevice(s2), t1);
+        assertEquals(0, Download.lastDay(c, t1).length());
+        t1 += 16 * min;
+        Scan.saw(ad.getRemoteDevice(s1), t1); Scan.saw(ad.getRemoteDevice(s2), t1);
+        assertEquals(2, Download.lastDay(c, t1).length());
+        assertEquals(1, Download.lastDay(c, t1).getJSONObject(0).getInt("days"));
         // Back to how it was, for the screens
         Engine.saveSensors(c, new JSONArray(keep));
         Calibration.close(c);
@@ -228,6 +242,9 @@ public class SmokeTest {
         Engine.advert(c, tuin, null, adv(-0.6, 91, 1), -80, now + min);
         assertEquals(2, count());
         assertEquals("tuin", Weather.outside(c, now + min).getString("from"));
+        assertTrue(Engine.cfg(c).getBoolean("cond"));
+        Engine.advert(c, gym, null, adv(18.5, 75, 2), -60, now + min);
+        assertEquals(2, count());
         Engine.advert(c, gym, null, adv(18.5, 75, 2), -60, now + 12 * min);
         assertEquals(3, count());
         Log.i("Smoke", "condensation from " + Engine.state(c).getJSONObject("wet"));

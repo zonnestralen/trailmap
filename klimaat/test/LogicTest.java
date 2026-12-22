@@ -46,7 +46,11 @@ public class LogicTest {
         f = new FakeSensor(false); f.drop = 100;
         r = log(f, "TP357 (0001)", 1); eq(r.minutes.size(), 1434, "a lost packet"); right(r.minutes, MIN, now, "after a lost packet");
         f = new FakeSensor(false); f.drop = 287;
-        eq(fail(f, "TP357 (0001)"), "the history came in incomplete (287 of 288)", "end missing");
+        r = log(f, "TP357 (0001)", 1);
+        eq(r.minutes.size(), 1439, "end missing: asks again");
+        f = new FakeSensor(false); f.keeps = 100;
+        r = log(f, "TP357 (0001)", 1);
+        eq(r.minutes.size() + " " + Math.round(r.minutes.get(r.minutes.size() - 1).temp * 10), "499 200", "shorter log, right times");
         r = log(new FakeSensor(true), "TP357S (0001)", 30);
         eq(r.minutes.size() + " " + r.hours.size() + " " + r.shortMemory, "25000 0 true", "TP357S"); right(r.minutes, MIN, now, "TP357S");
         f = new FakeSensor(true); f.drop = 20; eq(fail(f, "TP357S (0001)"), "the history came in incomplete", "TP357S, lost packet");
