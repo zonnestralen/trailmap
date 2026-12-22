@@ -90,7 +90,7 @@ class Scan {
             String name = r.getScanRecord().getDeviceName();
             if (name == null) try { name = r.getDevice().getName(); } catch (SecurityException ignored) { }
             String id = Engine.advert(c, r.getDevice().getAddress(), name, r.getScanRecord().getBytes(), r.getRssi(), System.currentTimeMillis());
-            if (id != null) saw(r.getDevice(), System.currentTimeMillis());
+            if (id != null || Thermo.isThermoPro(name)) saw(r.getDevice(), System.currentTimeMillis());
             if (id != null || Thermo.isThermoPro(name)) l.heard(id);
         }
         @Override public void onScanFailed(int code) { l.failed("failed " + code); }

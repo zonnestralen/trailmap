@@ -9,9 +9,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -85,6 +87,29 @@ class Engine {
         return id;
     }
 
+    /** Every ThermoPro sensor heard since then, room or not: {id, ble, name, temp, hum, bat}. */
+    static synchronized List<JSONObject> nearby(Context c, long since) throws JSONException {
+        List<JSONObject> out = new ArrayList<>();
+        JSONArray a = sensors(c);
+        JSONObject last = obj(c, "last");
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject r = a.getJSONObject(i), l = last.optJSONObject(r.getString("id"));
+            if (l != null && l.optLong("t") >= since)
+                out.add(new JSONObject().put("id", r.getString("id")).put("ble", r.optString("ble")).put("name", r.optString("name")).put("temp", l.opt("temp")).put("hum", l.opt("hum")).put("bat", l.opt("bat")));
+        }
+        for (JSONObject f : found.values())
+            if (f.optLong("t") >= since && f.has("temp") && sensor(c, f.getString("id")) == null)
+                out.add(new JSONObject().put("id", f.getString("id")).put("ble", f.optString("ble")).put("name", f.optString("ble")).put("temp", f.opt("temp")).put("hum", f.opt("hum")).put("bat", f.opt("bat")));
+        return out;
+    }
+
+    static synchronized void clearAlerts(Context c, String id) {
+        JSONObject alert = obj(c, "alert");
+        alert.remove(id);
+        prefs(c).edit().putString("alert", alert.toString()).apply();
+        for (String k : new String[] { "humHi", "humLo", "tempHi", "tempLo", "bat", "silent" }) nm(c).cancel(id + k, 1);
+    }
+
     /** After a background check: anything that has gone quiet, old rows, and the widget. */
     static synchronized void afterCheck(Context c, long now, int heard, String problem) {
         try {
@@ -116,14 +141,14 @@ class Engine {
         last.remove(id); alert.remove(id); dl.remove(id); seen.remove(id);
         prefs(c).edit().putString("sensors", b.toString()).putString("last", last.toString()).putString("alert", alert.toString()).putString("download", dl.toString()).apply();
         History.get(c).forget(id);
-        for (String k : new String[] { "humHi", "humLo", "tempHi", "tempLo", "bat", "silent" }) nm(c).cancel(id + k, 1);
+        clearAlerts(c, id);
     }
 
     static synchronized JSONObject state(Context c) throws JSONException {
         JSONArray f = new JSONArray();
         for (Iterator<JSONObject> it = found.values().iterator(); it.hasNext(); ) f.put(it.next());
         return new JSONObject().put("cfg", cfg(c)).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
-            .put("check", obj(c, "check")).put("download", obj(c, "download")).put("found", f);
+            .put("check", obj(c, "check")).put("download", obj(c, "download")).put("calib", Calibration.view(c)).put("found", f);
     }
 
     // ---------- notifications ----------
