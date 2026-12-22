@@ -19,6 +19,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -106,6 +108,7 @@ public class ClimatePlugin extends Plugin {
 
     /**
      * download({days, id}): the history of one room, or of all of them without an id.
+     * download({calibrate: true}): works out which sensor is where, see Match.
      * download({auto: true}): only rooms that missed readings while the phone was away.
      */
     @PluginMethod public void download(PluginCall call) {
@@ -115,14 +118,15 @@ public class ClimatePlugin extends Plugin {
                 if (downloading()) { if (auto) answer(call); else call.reject("A download is already running."); return; }
                 String p = Scan.problem(getContext());
                 if (p != null) { if (auto) answer(call); else call.reject(p.equals("off") ? "Bluetooth is off." : "Klimaat has no access to Bluetooth."); return; }
-                JSONArray jobs = new JSONArray(), rooms = Engine.sensors(getContext());
-                if (auto) jobs = Download.gaps(getContext(), System.currentTimeMillis());
+                boolean calib = Boolean.TRUE.equals(call.getBoolean("calibrate", false));
+                JSONArray jobs = calib ? null : new JSONArray(), rooms = Engine.sensors(getContext());
+                if (calib) { } else if (auto) jobs = Download.gaps(getContext(), System.currentTimeMillis());
                 else for (int i = 0; i < rooms.length(); i++)
                     if (call.getString("id") == null || call.getString("id").equals(rooms.getJSONObject(i).getString("id")))
                         jobs.put(Download.job(rooms.getJSONObject(i), Math.max(1, Math.min(400, call.getInt("days", 7)))));
-                if (jobs.length() == 0) { answer(call); return; }
+                if (jobs != null && jobs.length() == 0) { answer(call); return; }
                 scanOn();
-                screen(!auto);
+                screen(!auto || calib);
                 download = new Download(getContext(), new Download.Host() {
                     @Override public void scanning(boolean on) {
                         main.post(() -> {
@@ -133,12 +137,33 @@ public class ClimatePlugin extends Plugin {
                         });
                     }
                     @Override public void changed() { main.post(() -> { if (!pending) { pending = true; main.postDelayed(tell, 300); } }); }
-                }, jobs, auto);
+                }, jobs, auto && !calib);
                 download.start();
                 Check.live = true;
                 answer(call);
             } catch (Exception e) { call.reject("Something went wrong: " + e.getMessage()); }
         });
+    }
+
+    /** calibration({pairs: {id: name}}): the user's own choice for doubtful sensors. calibration({close: true}): done with it. */
+    @PluginMethod public void calibration(PluginCall call) {
+        try {
+            JSONObject p = call.getObject("pairs");
+            if (p != null) {
+                Map<String, String> pairs = new LinkedHashMap<>(), ble = new LinkedHashMap<>();
+                JSONArray k = Calibration.state(getContext()).getJSONArray("check");
+                for (int i = 0; i < k.length(); i++) {
+                    String id = k.getJSONObject(i).getString("id");
+                    if (p.optString(id).isEmpty()) continue;
+                    pairs.put(id, p.getString(id));
+                    ble.put(id, k.getJSONObject(i).optString("ble"));
+                }
+                Calibration.apply(getContext(), pairs, ble);
+            }
+            if (Boolean.TRUE.equals(call.getBoolean("close", false))) Calibration.close(getContext());
+        } catch (Exception e) { call.reject("Not saved: " + e.getMessage()); return; }
+        ClimateWidget.update(getContext());
+        answer(call);
     }
 
     @PluginMethod public void cancelDownload(PluginCall call) { if (download != null) download.cancel(); call.resolve(); }

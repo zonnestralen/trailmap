@@ -16,7 +16,7 @@ import org.json.JSONObject;
 
 /** Home-screen widget: temperature and humidity per room, from the newest readings. Tap to open the app. */
 public class ClimateWidget extends AppWidgetProvider {
-    private static final int MAX = 6;
+    private static final int MAX = 8;
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { update(c); }
 

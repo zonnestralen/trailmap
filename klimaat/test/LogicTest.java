@@ -64,6 +64,55 @@ public class LogicTest {
         eq(SensorLog.hole(new long[] { H, 2 * H }, 0, 3 * H), 0, "no hole");
         eq(SensorLog.hole(new long[0], H, 5 * H) / H, 1, "nothing stored");
     }
+    static Match.Sensor sensor(String id, int kind, int bat, double... v) {
+        Match.Sensor s = new Match.Sensor(id, kind, bat);
+        for (int i = 0; i < v.length; i += 2) s.samples.add(new double[] { v[i], v[i + 1] });
+        return s;
+    }
+    static String found(java.util.List<Match.Sensor> l) {
+        StringBuilder b = new StringBuilder();
+        for (Match.Sensor s : l) b.append(s.id).append('=').append(s.room < 0 ? "-" : Match.ROOMS[s.room].name).append(s.sure ? "! " : "? ");
+        return b.toString().trim();
+    }
+
+    static void match() throws Exception {
+        java.time.ZonedDateTime z = java.time.Instant.ofEpochMilli(Match.AT).atZone(java.time.ZoneId.of("Europe/Amsterdam"));
+        eq(z.toLocalDateTime(), "2026-12-22T21:23", "moment of the screenshots");
+        // Every sensor's log, slightly off, with readings before and after that fit another room less well
+        java.util.List<Match.Sensor> l = new java.util.ArrayList<>(java.util.Arrays.asList(
+            sensor("a", 0, 2, 11.0, 73, 10.9, 73), sensor("b", 0, 1, 16.3, 64, 16.2, 65), sensor("c", 0, 2, 7.4, 99),
+            sensor("d", 0, 2, 16.5, 61, 16.6, 62), sensor("e", 0, 2, 10.7, 66, 10.5, 65), sensor("f", 0, 2, 14.9, 70), sensor("g", 0, 2, 6.4, 32)));
+        Match.solve(l, new boolean[8]);
+        eq(found(l), "a=Garage! b=OFFICE! c=tuin! d=slaapkamer! e=Koelkast Keuken! f=GYM! g=Koelkast Garage!", "all from the log");
+        l = new java.util.ArrayList<>(java.util.Arrays.asList(sensor("b", 0, 2, 16.2, 64), sensor("n", 0, 2, 21.5, 45)));
+        Match.solve(l, new boolean[8]);
+        eq(found(l), "b=OFFICE! n=-?", "one in range, a neighbour's sensor, battery level differs");
+        l = new java.util.ArrayList<>(java.util.Arrays.asList(sensor("x", 0, -1, 16.4, 62.5)));
+        Match.solve(l, new boolean[8]);
+        eq(found(l).endsWith("?"), true, "halfway between two rooms: doubt");
+        l = new java.util.ArrayList<>(java.util.Arrays.asList(sensor("d", 2, 2, 16.0, 63), sensor("b", 2, 1, 15.7, 65), sensor("c", 2, 2, 6.1, 97), sensor("g", 2, 2, 5.0, 35)));
+        Match.solve(l, new boolean[8]);
+        eq(found(l), "d=slaapkamer? b=OFFICE? c=tuin? g=Koelkast Garage?", "only live readings: a suggestion, never certain");
+        boolean[] taken = new boolean[8]; taken[4] = true;
+        l = new java.util.ArrayList<>(java.util.Arrays.asList(sensor("d", 0, 2, 16.6, 61)));
+        Match.solve(l, taken);
+        eq(found(l), "d=slaapkamer!", "with OFFICE taken");
+        l = new java.util.ArrayList<>(java.util.Arrays.asList(new Match.Sensor("q", 2, 2)));
+        Match.solve(l, new boolean[8]);
+        eq(found(l), "q=-?", "nothing measured");
+
+        // GYM and OFFICE were swapped by hand; the limits follow the name, an extra room stays
+        org.json.JSONArray have = new org.json.JSONArray("[{id:1,ble:'TP357 (1)',name:'GYM',own:{humHi:65}},{id:2,ble:'TP357 (2)',name:'office',alerts:false},{id:3,ble:'TP357 (3)',name:'Zolder'},{id:4,ble:'TP357 (4)',name:'tuin'}]".replace("id:1", "id:'1'").replace("id:2", "id:'2'").replace("id:3", "id:'3'").replace("id:4", "id:'4'"));
+        java.util.Map<String, String> p = new java.util.LinkedHashMap<>(), ble = new java.util.HashMap<>();
+        p.put("2", "GYM"); p.put("1", "OFFICE"); p.put("5", "Garage"); p.put("6", "tuin"); ble.put("5", "TP357 (5)"); ble.put("6", "TP357 (6)");
+        org.json.JSONArray r = Match.rooms(have, p, ble);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < r.length(); i++) b.append(r.getJSONObject(i).getString("id")).append(r.getJSONObject(i).getString("name")).append(' ');
+        eq(b.toString().trim(), "2GYM 6tuin 1office 5Garage 3Zolder 4TP357 (4)", "names and order");
+        eq(r.getJSONObject(0).getJSONObject("own").getInt("humHi") + " " + r.getJSONObject(2).getBoolean("alerts") + " " + r.getJSONObject(2).getString("ble"), "65 false TP357 (1)", "settings follow the name");
+        eq(Double.isNaN(Rules.limit(r.getJSONObject(3), Rules.config(null), "humHi")), true, "no humidity alert in the garage");
+        eq(Match.rooms(r, new java.util.HashMap<>(), ble).length(), 6, "nothing new, nothing lost");
+    }
     static String hexs(byte[] b) { return Thermo.hex(b); }
 
     public static void main(String[] a) throws Exception {
@@ -121,6 +170,7 @@ public class LogicTest {
 
         eq(Rules.quiet(cfg, 23 * 60) + " " + Rules.quiet(cfg, 419) + " " + Rules.quiet(cfg, 420), "true true false", "quiet hours past midnight");
         history();
+        match();
         System.out.println(n + " checks passed");
     }
 }

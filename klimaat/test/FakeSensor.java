@@ -8,6 +8,7 @@ class FakeSensor implements SensorLog.Link {
     int drop = -1;          // leave out this packet
     int damage = -1;        // change a byte in this packet
     boolean longForm;       // only answers the longer form of the request
+    int temp = -1, hum = -1; // the same reading all the time
     int sent;
     private boolean clock;
     private final ArrayDeque<byte[]> out = new ArrayDeque<>();
@@ -17,6 +18,9 @@ class FakeSensor implements SensorLog.Link {
     /** The reading age minutes ago, or age hours ago for the hourly log. */
     static int temp(int age) { return 200 - age % 300; }  // 20.0 down to -9.9
     static int hum(int age) { return 40 + age % 50; }
+
+    private int t(int age) { return temp < 0 ? temp(age) : temp; }
+    private int h(int age) { return hum < 0 ? hum(age) : hum; }
 
     private void live() { out.add(new byte[] { (byte) 0xC2, 0, 0, (byte) 200, 0, 50, 0x2C }); }
 
@@ -38,7 +42,7 @@ class FakeSensor implements SensorLog.Link {
                 for (int i = 0; i < 5; i++) {
                     int age = n - 1 - (p * 5 + i), o = 4 + 3 * i;
                     if (age == 7) { b[o] = b[o + 1] = b[o + 2] = (byte) 0xff; continue; } // an empty place
-                    b[o] = (byte) temp(age); b[o + 1] = (byte) (temp(age) >> 8); b[o + 2] = (byte) hum(age);
+                    b[o] = (byte) t(age); b[o + 1] = (byte) (t(age) >> 8); b[o + 2] = (byte) h(age);
                 }
                 put(b);
                 if (p % 40 == 0) live();
@@ -52,7 +56,7 @@ class FakeSensor implements SensorLog.Link {
             b[0] = b[1] = (byte) 0xCC; b[2] = 1;
             int len = n * 3 + 1;
             b[3] = (byte) len; b[4] = (byte) (len >> 8); b[5] = (byte) (len >> 16);
-            for (int age = 0; age < n; age++) { int o = 7 + 3 * age; b[o] = (byte) temp(age); b[o + 1] = (byte) (temp(age) >> 8); b[o + 2] = (byte) hum(age); }
+            for (int age = 0; age < n; age++) { int o = 7 + 3 * age; b[o] = (byte) t(age); b[o + 1] = (byte) (t(age) >> 8); b[o + 2] = (byte) h(age); }
             int sum = 0;
             for (int i = 2; i < b.length - 3; i++) sum += b[i] & 0xff;
             b[b.length - 3] = (byte) sum; b[b.length - 2] = b[b.length - 1] = 0x66;

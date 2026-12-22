@@ -142,6 +142,45 @@ public class SmokeTest {
             else assertTrue("second time adds next to nothing: " + a + ", " + b, a <= 2 && b <= 2);
         }
         assertEquals(2, count()); // old readings raise no alert
+
+        // Calibration: two sensors in range, one with a log that fits the slaapkamer, one that doesn't answer
+        String s1 = "AA:BB:CC:00:00:06", s2 = "AA:BB:CC:00:00:07";
+        Download.look = 0;
+        Download.opener = new Download.Opener() {
+            @Override public SensorLog.Link open(Context x, BluetoothDevice d, String ble) throws java.io.IOException {
+                if (d.getAddress().equals(s2)) throw new java.io.IOException("no connection");
+                FakeSensor f = new FakeSensor(ble.startsWith("TP357S")); f.temp = 166; f.hum = 61; return f;
+            }
+            @Override public void close(SensorLog.Link l) { }
+        };
+        String lastBefore = Engine.prefs(c).getString("last", "{}"), alertBefore = Engine.prefs(c).getString("alert", "{}");
+        String keep = Engine.prefs(c).getString("sensors", null);
+        long t0 = System.currentTimeMillis();
+        Engine.advert(c, s1, "TP357S (0006)", adv(15.8, 63, 2), -60, t0);
+        Engine.advert(c, s2, "TP357 (0007)", adv(8.0, 97, 2), -60, t0);
+        Scan.saw(ad.getRemoteDevice(s1), t0); Scan.saw(ad.getRemoteDevice(s2), t0);
+        Download k = new Download(c, quiet, null, false);
+        k.start(); k.join(60000);
+        JSONObject cal = Calibration.view(c);
+        Log.i("Smoke", "calibration: " + cal + " " + k.progress());
+        // The TP357S keeps 20 days per minute, so this holds until 11 January 2027; after that there is only a guess
+        if (System.currentTimeMillis() - Match.AT < 15L * 86400000L) {
+            assertEquals("slaapkamer", cal.getJSONObject("sensors").getString(s1));
+            assertEquals("slaapkamer", Engine.sensor(c, s1).getString("name"));
+        }
+        JSONArray chk2 = cal.getJSONArray("check");
+        assertEquals("tuin", chk2.getJSONObject(chk2.length() - 1).getString("name"));
+        assertTrue(cal.getBoolean("pending"));
+        java.util.Map<String, String> own = new java.util.HashMap<>(), names = new java.util.HashMap<>();
+        own.put(s2, "tuin"); names.put(s2, "TP357 (0007)");
+        Calibration.apply(c, own, names);
+        assertEquals("tuin", Engine.sensor(c, s2).getString("name"));
+        assertTrue(Engine.sensor(c, s2).getBoolean("outdoor"));
+        assertEquals("TP357 (0002)", Engine.sensor(c, tuin).getString("name")); // had that name before
+        // Back to how it was, for the screens
+        Engine.saveSensors(c, new JSONArray(keep));
+        Calibration.close(c);
+        Engine.prefs(c).edit().putString("last", lastBefore).putString("alert", alertBefore).commit();
         Download.opener = real;
 
         // Screens

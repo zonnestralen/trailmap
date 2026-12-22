@@ -140,10 +140,21 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <p class="mute small lead">The sensors keep their own log: a TP357 the last 24 hours per minute and a year per hour, a TP357S about 20 days. Stay within a few metres and close the TempPro app, because a sensor talks to one app at a time. Readings already on your phone stay as they are.</p>
 </section>
 
+<section id="vCal" hidden>
+  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Which sensor is where</h1></header>
+  <p class="mute small lead" id="kInfo"></p>
+  <div id="kBusy"></div>
+  <div id="kList"></div>
+  <div id="kCheck"></div>
+  <div class="row" id="kBtns"><button class="primary" id="kGo" type="button">Search</button><button id="kClose" type="button">Finish without the rest</button></div>
+</section>
+
 <section id="vSet" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
   <h2>History</h2>
   <div class="card"><p class="small mute">Fill in what your phone missed from the memory of the sensors. This also happens by itself when you open the app near them.</p><div class="row"><button id="toHist" type="button">Download history</button></div></div>
+  <h2>Sensors and rooms</h2>
+  <div class="card"><p class="small mute">Finds the room of each sensor by comparing it with your TempPro readings of 22 December.</p><div class="row"><button id="toCal" type="button">Which sensor is where</button></div></div>
   <h2>Alerts</h2>
   <div class="card">
     <label class="sw"><span>Alerts</span><input type="checkbox" data-c="alerts"></label>
@@ -177,7 +188,7 @@ const $=id=>document.getElementById(id);
 const Cap=window.Capacitor;
 const plugin=n=>Cap?.isNativePlatform?.()?(Cap.Plugins?.[n]||Cap.registerPlugin?.(n)):null;
 const N=plugin('Climate'), HTTPN=plugin('CapacitorHttp');
-const NAMES=['GYM','slaapkamer','tuin','LIVING ROOM','OFFICE'], OUTSIDE=['tuin'];
+const NAMES=['GYM','slaapkamer','tuin','LIVING ROOM','OFFICE','Koelkast Keuken','Koelkast Garage','Garage'], OUTSIDE=['tuin'];
 const LIMS=[['humHi','Humidity above (%)'],['humLo','Humidity below (%)'],['tempHi','Temp. above (°C)'],['tempLo','Temp. below (°C)']];
 const RANGES={day:{ms:864e5,bucket:9e5,name:'24 hours'},week:{ms:7*864e5,bucket:36e5,name:'week'},month:{ms:30*864e5,bucket:4*36e5,name:'month'},year:{ms:365*864e5,bucket:864e5,name:'year'}};
 let S=null, view='rooms', cur=null, range='day', draft=null, hist=[], days=7, only=null, wasBusy=false;
@@ -232,8 +243,12 @@ function renderRooms(){
     if(!S.notifications&&S.cfg.alerts)add('Notifications are off, so alerts can\'t reach you.','Allow notifications','notif');
     else if(!S.unrestricted)add('Android may pause the background checks to save battery. Then the graphs get gaps and alerts come late.','Allow background use','bg');
   }
+  const K=S.calib;
+  if(S.job&&S.job.calib&&S.job.busy)add('Finding out which sensor is where. '+calBusy(),'Show','cal');
+  else if(K.check.length)add(K.check.length===1?'One sensor needs a check: which room is it in?':`${K.check.length} sensors need a check: which rooms are they in?`,'Check','cal');
+  else if(K.pending&&K.t)add(`No sensor found yet for ${list(K.missing.filter(m=>m!=='LIVING ROOM'))}. Walk over with the app open.`,'Search again','cal');
   put('notes',n.join(''));
-  const j=S.job&&S.job.busy&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
+  const j=S.job&&S.job.busy&&!S.job.calib&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
   $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching missed readings from ${j.name}…`;
   put('rooms',S.sensors.map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
   const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
@@ -246,6 +261,7 @@ $('vRooms').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.room)show('room',b.dataset.room);
   else if(b.dataset.add)edit(b.dataset.add);
   else if(b.dataset.act==='ble')allowBle();
+  else if(b.dataset.act==='cal')show('cal');
   else if(b.dataset.act==='bt')call('openSettings',{what:'bluetooth'});
   else if(b.dataset.act==='notif')allowNotif();
   else if(b.dataset.act==='bg')call('allowBackground');
@@ -310,8 +326,30 @@ function chart(id,from,to,r,o,color,fmt,minSpan){
   el.onpointerdown=el.onpointermove=at;el.onpointerleave=el.onpointercancel=off;
 }
 
+// ---------- calibration: which sensor is where ----------
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+function calBusy(){const r=S.job.rooms,n=r.filter(x=>x.step==='done'||x.step==='fail').length;return r.length?`Reading sensor ${Math.min(n+1,r.length)} of ${r.length}.`:'Listening for sensors…'}
+function renderCal(){const K=S.calib,busy=!!(S.job&&S.job.busy),mine=busy&&S.job.calib,known=Object.entries(K.sensors);
+  $('kInfo').textContent=`The app looks up what each sensor measured on ${day(K.at)} at ${time(K.at)} and compares that with your TempPro readings.`;
+  const r=mine?S.job.rooms:[],part=r.length?r.reduce((a,x)=>a+(x.step==='done'||x.step==='fail'?1:x.step==='read'?(x.part||0):0),0)/r.length:0;
+  put('kBusy',mine?`<div class="card">${calBusy()}<div class="prog"><i style="width:${Math.round(part*100)}%"></i></div><p class="small mute" style="margin-top:8px">Keep the app open and the TempPro app closed.</p></div>`:'');
+  put('kList',`<div class="card">${K.rooms.map(m=>{const s=known.find(x=>x[1].toLowerCase()===m.name.toLowerCase()),q=s&&room(s[0]);
+    return `<div class="hrow top"><span><b>${esc(m.name)}</b><br><span class="mute small">${deg(m.temp)} °C, ${m.hum}%</span></span><span class="small ${s?'':'mute'}">${s?'✓ '+esc(q?q.ble:'sensor removed'):m.name==='LIVING ROOM'?'Other model, may not be readable':'Not found yet'}</span></div>`}).join('')}</div>`);
+  // Not redrawn while a choice is open, unless the list itself changed
+  const free=K.missing,key=JSON.stringify([K.check,free,mine]);
+  if($('kCheck')._k!==key){$('kCheck')._k=key;$('kCheck').innerHTML=K.check.length&&!mine?`<h2>Please check</h2><p class="mute small lead">These didn't match with certainty. The room filled in is the best guess.</p><div class="card">${K.check.map(c=>`<label class="f">${esc(c.ble)}${c.temp==null?'':`, ${c.kind===2?'now':'then'} ${deg(c.temp)} °C and ${Math.round(c.hum)}%`}<select data-k="${esc(c.id)}"><option value="">Not one of these</option>${free.map(n=>`<option${n===c.name?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`).join('')}<div class="row"><button class="primary" id="kSave" type="button">Use these rooms</button></div></div>`:''}
+  $('kGo').textContent=mine?'Stop':known.length||K.t?'Search again':'Search';$('kGo').className=mine||K.check.length?'':'primary';$('kGo').disabled=busy&&!mine;$('kGo').hidden=!mine&&!free.length;
+  $('kClose').hidden=mine||!K.pending||!K.t}
+$('kGo').addEventListener('click',()=>S.job&&S.job.busy?call('cancelDownload'):call('download',{calibrate:true}));
+$('kClose').addEventListener('click',async()=>{if(await call('calibration',{close:true}))history.back()});
+$('kCheck').addEventListener('click',async e=>{if(e.target.id!=='kSave')return;const p={},used=new Set();
+  for(const s of $('kCheck').querySelectorAll('select'))if(s.value){if(used.has(s.value)){toast(`${s.value} is chosen twice.`);return}used.add(s.value);p[s.dataset.k]=s.value}
+  if(!used.size){toast('Choose at least one room.');return}
+  if(await call('calibration',{pairs:p}))toast('Rooms saved')});
+$('toCal').addEventListener('click',()=>show('cal'));
+
 // ---------- history from the sensors ----------
-function histState(s){const j=S.job&&S.job.rooms.find(r=>r.id===s.id),d=S.download[s.id];
+function histState(s){const j=S.job&&!S.job.calib&&S.job.rooms.find(r=>r.id===s.id),d=S.download[s.id];
   const back=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
   if(j&&(S.job.busy||j.step==='done'||j.step==='fail')){
     if(j.step==='wait')return `<span class="mute small">${S.job.rooms.some(r=>r.step!=='wait')?'Waiting for its turn':'Looking for the sensor…'}</span>`;
@@ -385,13 +423,13 @@ $('rEdit').addEventListener('click',()=>edit(cur));
 function show(v,id){history.pushState({v,id:id||null},'');go(v,id)}
 function home(){view='rooms';cur=null}
 function go(v,id){view=v;if(id)cur=id;
-  for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet',hist:'vHist'}))$(e).hidden=k!==v;
+  for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet',hist:'vHist',cal:'vCal'}))$(e).hidden=k!==v;
   if(v==='edit')renderEdit();
   if(v==='room'){if(histKey!==cur+range){for(const c of ['cTemp','cHum']){$(c).innerHTML='<p class="empty">Loading…</p>';$(c+'S').textContent=''}}loadHist()}
   render();scrollTo(0,0)}
 window.addEventListener('popstate',e=>{const s=e.state||{v:'rooms'};if(s.v==='edit'&&(!draft||draft.id!==s.id)){history.back();return}if(s.id&&s.v==='room'&&!room(s.id)){history.back();return}go(s.v||'rooms',s.id)});
 for(const b of document.querySelectorAll('.back'))b.addEventListener('click',()=>history.back());
-function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet();else if(view==='hist')renderHist()}
+function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet();else if(view==='hist')renderHist();else if(view==='cal')renderCal()}
 window.addEventListener('resize',()=>{if(view==='room'&&hist.length)charts(Date.now())});
 setInterval(()=>{if(!document.hidden){render();if(view==='room')loadHist()}},6e4);
 // ---------- update check (same approach as the other apps in this repo) ----------
@@ -445,7 +483,7 @@ setTimeout(updAuto,3000);
 
 // ---------- start ----------
 // Once the sensors had a few seconds to be heard, fetch what was missed while the phone was away
-let autoT;function autoFill(){clearTimeout(autoT);autoT=setTimeout(()=>{if(!document.hidden&&view!=='edit'&&S&&S.sensors.length&&!S.problem)N.download({auto:true}).then(r=>take(r.state)).catch(()=>{})},8000)}
+let autoT;function autoFill(){clearTimeout(autoT);autoT=setTimeout(()=>{if(!document.hidden&&view!=='edit'&&S&&!S.problem&&(S.calib.pending||S.sensors.length))N.download(S.calib.pending&&Date.now()-(S.calib.t||0)>6e5?{auto:true,calibrate:true}:{auto:true}).then(r=>take(r.state)).catch(()=>{})},S&&S.calib.pending?1500:8000)}
 async function resume(){await call('start',{ask:false});autoFill()}
 document.addEventListener('visibilitychange',()=>{if(!N)return;if(document.hidden)N.stop().catch(()=>{});else{resume();if(view==='room')loadHist()}});
 (async()=>{

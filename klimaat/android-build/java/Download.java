@@ -33,8 +33,10 @@ class Download extends Thread {
     private static final long FRESH = 60000;
     private final Context c;
     private final Host host;
-    private final JSONArray jobs; // [{id, name, ble, days, step, part, added, oldest, why, short}]
+    private JSONArray jobs; // [{id, name, ble, days, step, part, added, oldest, why, short}]
     private final boolean auto;
+    /** Finding out which sensor is where: looks around first, then reads every sensor it heard. */
+    private final boolean calib;
     private volatile boolean cancelled;
     private volatile boolean finished;
 
@@ -44,6 +46,8 @@ class Download extends Thread {
         this.host = host;
         this.jobs = jobs;
         this.auto = auto;
+        this.calib = jobs == null;
+        if (calib) this.jobs = new JSONArray();
     }
 
     static JSONObject job(JSONObject room, int days) throws JSONException {
@@ -68,7 +72,7 @@ class Download extends Thread {
     }
 
     synchronized JSONObject progress() throws JSONException {
-        return new JSONObject().put("auto", auto).put("busy", !finished).put("rooms", new JSONArray(jobs.toString()));
+        return new JSONObject().put("auto", auto).put("busy", !finished).put("calib", calib).put("rooms", new JSONArray(jobs.toString()));
     }
 
     private void set(JSONObject j, Object... kv) {
@@ -82,9 +86,12 @@ class Download extends Thread {
 
     @Override public void run() {
         try {
-            await();
+            if (calib) look(); else await();
             host.scanning(false);
             for (int i = 0; i < jobs.length() && !cancelled; i++) one(jobs.optJSONObject(i));
+            if (calib && !cancelled) Calibration.finish(c, jobs, System.currentTimeMillis());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
         } finally {
             for (int i = 0; i < jobs.length(); i++) {
                 String s = jobs.optJSONObject(i).optString("step");
@@ -107,6 +114,17 @@ class Download extends Thread {
         }
     }
 
+    /** Listens for 20 seconds, so sensors further away get their chance too. */
+    private void look() throws JSONException {
+        long end = System.currentTimeMillis() + look;
+        while (!cancelled && System.currentTimeMillis() < end) nap(500);
+        JSONArray l = Calibration.jobs(c, System.currentTimeMillis());
+        synchronized (this) { jobs = l; }
+        host.changed();
+    }
+
+    static long look = 20000;
+
     private void nap(long ms) { try { Thread.sleep(ms); } catch (InterruptedException e) { cancelled = true; } }
 
     private void one(JSONObject j) {
@@ -114,7 +132,7 @@ class Download extends Thread {
         BluetoothDevice d = Scan.device(id, System.currentTimeMillis() - 10 * FRESH); // earlier rooms took their time
         if (d == null) { set(j, "step", "fail", "why", "out of range"); return; }
         remember(id, false, 0);
-        for (int go = 0; go < (auto ? 1 : 3) && !cancelled; go++) {
+        for (int go = 0; go < (auto ? 1 : calib ? 2 : 3) && !cancelled; go++) {
             if (go > 0) nap(1500);
             set(j, "step", "connect", "part", 0);
             SensorLog.Link l = null;
@@ -126,11 +144,12 @@ class Download extends Thread {
                     int pct = (int) (p * 100);
                     if (pct != shown[0]) { shown[0] = pct; set(j, "part", p); }
                 });
+                if (calib) synchronized (this) { Calibration.near(j, r); }
                 int n = History.get(c).fill(id, r.minutes, 270000L) + History.get(c).fill(id, r.hours, 30 * 60000L);
                 remember(id, true, r.oldest());
                 set(j, "step", "done", "part", 1, "added", n, "oldest", r.oldest(), "short", r.shortMemory);
                 return;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | JSONException e) {
                 why = e.getMessage() == null ? e.toString() : e.getMessage();
             } finally { if (l != null) opener.close(l); }
         }
