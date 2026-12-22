@@ -21,6 +21,10 @@ for page in later top topics history topic:ai settings; do
   adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page "$page" >/dev/null
   shot "$n-${page/:/-}"; n=$((n+1))
 done
+# the car screen (a stand-in drawn from the same lists Android Auto reads)
+car() { adb shell am start -f 0x24000000 -n $APP/.CarPreview "$@" >/dev/null; }
+for t in 0 1 2 3; do car --ei tab $t; shot "$n-car-tab$t"; n=$((n+1)); done
+car --ei tab 3 --es open nyt:topic:ai --es title AI; shot "$n-car-topic-ai"; n=$((n+1))
 # play the first Most read article (the test file) and open the full player
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page top >/dev/null; sleep 4
 tap() { # tap the element whose content-desc starts with $1
@@ -33,6 +37,9 @@ tap() { # tap the element whose content-desc starts with $1
 tap "Play Test article: how chip" && sleep 6 && shot "$n-mini-player"; n=$((n+1))
 tap "Open the player" && shot "$n-full-player"
 n=$((n+1))
+car --ez playing true; shot "$n-car-playing"; n=$((n+1))
+car --ei tab 2; shot "$n-car-most-read-playing"; n=$((n+1))
+adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page top >/dev/null; sleep 2
 # --- swipes in Most read: left hides (with Undo), right adds to ListenList
 center_y() { # y of the element whose content-desc starts with $1
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
@@ -80,6 +87,7 @@ adb logcat -d > results/logcat.txt
 bad=0
 if grep -q "FATAL EXCEPTION" results/logcat.txt; then grep -A15 "FATAL EXCEPTION" results/logcat.txt | head -40; bad=1; fi
 for f in results/[0-9]*-*.png; do
-  convert "$f" -resize 360x -quality 55 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"
+  w=360; case "$f" in *car*) w=800;; esac
+  convert "$f" -resize ${w}x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"
 done
 exit $bad

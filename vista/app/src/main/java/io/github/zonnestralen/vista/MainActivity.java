@@ -1902,7 +1902,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     }
 
     /** "Today", "Yesterday", "This week" or "Earlier" (also when the time isn't known). */
-    private static String dayName(long t) {
+    static String dayName(long t) {
         Calendar c = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
         long today = c.getTimeInMillis();
