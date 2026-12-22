@@ -21,7 +21,7 @@ final class Engine {
             + "\"from\":{\"name\":\"Rotterdam\",\"lat\":51.920,\"lon\":4.540},\"to\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
             + "\"rainMm\":0.3,\"windBft\":6,"
             + "\"runOn\":true,\"runDays\":[1,2,3,4,5,6,7],\"runPlace\":{\"name\":\"AWD, Noordwijk side\",\"lat\":52.300,\"lon\":4.540},"
-            + "\"runMin\":1,\"windDrop\":5,\"windCap\":7,\"feelsMin\":5,\"feelsMax\":18,\"sunBonus\":true,\"coldBelow\":5,\"overcastFrom\":75}";
+            + "\"runMin\":1,\"windDrop\":5,\"windCap\":7,\"feelsMin\":5,\"feelsMax\":18,\"sunBonus\":true,\"coldBelow\":5,\"overcastFrom\":75,\"energyOn\":true,\"energyWhen\":\"nights\"}";
 
     private Engine() { }
 

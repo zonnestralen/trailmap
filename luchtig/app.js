@@ -265,6 +265,58 @@ async function loadChecks(){
   C = JSON.parse((await N.checks()).checks); drawChecks();
 }
 
+// ---------- energy weather ----------
+const wdayF = new Intl.DateTimeFormat('en-GB', {timeZone:TZ, hour:'2-digit', weekday:'short', hourCycle:'h23'}), WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const clockOf = t => { const p = Object.fromEntries(wdayF.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); return {h:+p.hour, wd:WD.indexOf(p.weekday)}; };
+let En = store.get('energy', null);
+async function loadEnergy(){
+  if (!cfg.energyOn) { $('energyCard').hidden = true; return; }
+  if (!En || now() - En.got > 3 * 3600) { // national weather for 7 days: no need to ask more often
+    let h;
+    try { h = Energy.hours(await get(Energy.url())); } catch (e) { drawEnergy(); throw e; } // keeps the last forecast, or says there is none
+    if (!h.length) throw new Error('empty');
+    En = {got:now(), h:h.map(x => ({t:x.t, sea:+x.sea.toFixed(2), land:+x.land.toFixed(2), sun:+x.sun.toFixed(2)}))}; store.set('energy', En);
+  }
+  drawEnergy();
+}
+function slotName(s){
+  const today = dkey(s.t) === dkey(now()), tomorrow = dkey(s.t) === dkey(now() + 86400), d = {Sun:'Sunday', Mon:'Monday', Tue:'Tuesday', Wed:'Wednesday', Thu:'Thursday', Fri:'Friday', Sat:'Saturday'}[WD[s.wd]];
+  if (s.kind === 'night') return s.t <= now() || today ? 'tonight' : tomorrow ? 'tomorrow night' : d + ' night';
+  return s.t <= now() || today ? 'today' : tomorrow ? 'tomorrow' : d;
+}
+function drawEnergy(){
+  $('energyCard').hidden = !cfg.energyOn; if (!cfg.energyOn) return;
+  const S = En ? Energy.slots(En.h, now(), clockOf) : [], can = S.filter(s => Energy.allowed(s, cfg.energyWhen));
+  if (!can.length) { $('energyLine').textContent = 'No energy forecast right now'; for (const i of ['energyRead', 'energyChart']) $(i).innerHTML = ''; $('energyLegend').hidden = true; return; }
+  $('energyLegend').hidden = false;
+  const next = can[0], best = can.reduce((a, s) => s.gw > a.gw + .3 ? s : a, next), up = t => t[0].toUpperCase() + t.slice(1);
+  $('energyLine').textContent = `${next.score >= 6 ? 'Charge ' + slotName(next) : up(slotName(next))}: ${next.score}/10, ${Energy.why(next)}`;
+  const idle = best === next ? 'That is the best moment of the coming 7 days.' : `Best moment: ${slotName(best)}, ${best.score}/10, ${Energy.why(best)}.`;
+  $('energyRead').textContent = idle;
+  // One column per evening: the day bar and the night that follows it.
+  const cols = []; S.forEach(s => { let c = cols.find(c => c.k === (s.kind === 'night' ? dkey(s.t - 7200) : dkey(s.t))); if (!c) cols.push(c = {k:s.kind === 'night' ? dkey(s.t - 7200) : dkey(s.t), wd:s.wd}); c[s.kind] = s; });
+  const w = 340, base = 104, top = 28, cw = w / cols.length, bw = Math.min(17, cw / 2 - 2), y = v => base - v / 10 * (base - top), hit = [];
+  let g = `<line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="var(--mute)" opacity=".5"/>`;
+  cols.forEach((c, i) => {
+    const mid = cw * (i + .5);
+    for (const [kind, x0] of [['day', mid - bw - 1], ['night', mid + 1]]) { const s = c[kind]; if (!s) continue;
+      const on = can.includes(s), h = base - y(s.score);
+      g += `<g opacity="${on ? 1 : .35}"><path d="M${x0} ${base}v${-(h - 3)}q0 -3 3 -3h${bw - 6}q3 0 3 3v${h - 3}z" fill="var(${kind === 'day' ? '--sun' : '--blue'})"/><text class="ink" x="${x0 + bw / 2}" y="${y(s.score) - 4}" text-anchor="middle" font-size="12"${s === best ? ' font-weight="700"' : ''}>${s.score}</text></g>`;
+      if (s === best) g += `<text class="ink" x="${Math.min(w - 12, Math.max(12, x0 + bw / 2))}" y="10" text-anchor="middle" font-size="11" font-weight="700">best</text>`;
+      hit.push({s, x0, x1:x0 + bw}); }
+    g += `<text x="${mid}" y="${base + 16}" text-anchor="middle" font-size="12">${WD[c.wd]}</text>`;
+  });
+  $('energyChart').innerHTML = `<svg viewBox="0 0 ${w} ${base + 20}" role="img" aria-label="${esc(S.map(s => slotName(s) + ' ' + s.score).join(', '))}">${g}</svg>`;
+  scrub($('energyChart'), f => {
+    const x = f * w, m = hit.reduce((a, b) => Math.abs((b.x0 + b.x1) / 2 - x) < Math.abs((a.x0 + a.x1) / 2 - x) ? b : a), s = m.s;
+    $('energyRead').innerHTML = `<b>${esc(up(slotName(s)))}: ${s.score}/10</b> wind ${(s.sea + s.land).toFixed(1)} GW${s.kind === 'day' ? `, sun ${s.sun.toFixed(1)} GW` : ''}`;
+  }, () => { $('energyRead').textContent = idle; });
+}
+$('chargeBtn').onclick = async () => {
+  const link = 'It is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/charge/ChargePlanner.apk" target="_blank" rel="noopener" style="color:var(--blue)">Download it</a>';
+  try { if (!(await N.openCharge()).opened) $('chargeMsg').innerHTML = link; } catch (e) { $('chargeMsg').innerHTML = link; }
+};
+
 // ---------- radar ----------
 // Buienradar's own map frames: Web Mercator pictures with fixed corners, past hour and two hours ahead.
 const BR_BOUNDS = [[49.5, 0], [54.8, 10]];
@@ -509,14 +561,14 @@ async function refresh(force){
     here = p;
     if (moved) { P = null; pGot = 0; for (const [m, k] of [[rMap, rMark], [wMap, wMark]]) if (m) { k.setLatLng([p.lat, p.lon]); m.setView([p.lat, p.lon]); } if (wind) wind.got = 0; }
     const full = force || !W || now() - W.got > 1500;
-    const jobs = [['station', loadStation], ['rain radar', loadRain], full && ['forecast', loadWeather], full && ['run and drive checks', loadChecks]].filter(Boolean);
+    const jobs = [['station', loadStation], ['rain radar', loadRain], full && ['forecast', loadWeather], full && ['run and drive checks', loadChecks], ['energy weather', loadEnergy]].filter(Boolean);
     await Promise.all(jobs.map(async ([name, f]) => { try { await f(); status(name, false); } catch (e) { console.warn(name, e); if (name === 'rain radar') radar = null; status(name, true); } if (W || station) draw(); }));
     if (!W) $('rainLine').textContent = 'No weather data. Check your connection and refresh.';
     if (!W && !station) $('stationLine').textContent = 'No measurement available';
     lastAll = now(); openTab();
   } finally { busy = false; }
 }
-function draw(){ drawNow(); if (W) { drawRain(); drawStrip(); } }
+function draw(){ drawNow(); if (W) { drawRain(); drawStrip(); } if (En) drawEnergy(); }
 $('refresh').onclick = () => { $('stationLine').textContent = 'Refreshing…'; refresh(true); };
 setInterval(() => { if (!document.hidden) refresh(false); }, 600e3); // the station measures every 10 minutes
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopAnim(); stopRadar(); stopWind(); return; } if (now() - lastAll > 300) refresh(false); else openTab(); });
@@ -528,13 +580,15 @@ let dirty = false, saving = Promise.resolve();
 function save(){ dirty = true; if (N) saving = saving.then(() => N.setConfig({cfg:JSON.stringify(cfg)})).catch(e => console.error(e)); }
 function fillSettings(){
   $('useGps').checked = cfg.locMode === 'gps';
-  for (const k of ['commuteOn', 'runOn', 'sunBonus']) $(k).checked = !!cfg[k];
-  $('commuteTime').value = cfg.commuteTime; for (const k of NUM) $(k).value = cfg[k];
+  for (const k of ['commuteOn', 'runOn', 'sunBonus', 'energyOn']) $(k).checked = !!cfg[k];
+  $('energyWhen').value = cfg.energyWhen; $('commuteTime').value = cfg.commuteTime; for (const k of NUM) $(k).value = cfg[k];
   for (const k of ['commuteDays', 'runDays']) $(k).innerHTML = DAYS.map((d, i) => `<button type="button" data-day="${i + 1}" aria-label="${DAYL[i]}" aria-pressed="${(cfg[k] || []).includes(i + 1)}">${d}</button>`).join('');
   document.querySelectorAll('.place').forEach(el => { const k = el.dataset.place; el.innerHTML = `<label for="p-${k}">${esc(PLACE[k])}</label><div class="in"><input id="p-${k}" type="search" autocomplete="off" enterkeyhint="search" value="${esc(cfg[k]?.name)}"><button type="button">Find</button></div><ul></ul>`; });
 }
 $('useGps').onchange = e => { cfg.locMode = e.target.checked ? 'gps' : 'fixed'; save(); };
 for (const k of ['commuteOn', 'runOn']) $(k).onchange = e => { cfg[k] = e.target.checked; if (cfg[k]) N?.askNotifications?.(); save(); };
+$('energyOn').onchange = e => { cfg.energyOn = e.target.checked; save(); };
+$('energyWhen').onchange = e => { cfg.energyWhen = e.target.value; save(); };
 $('sunBonus').onchange = e => { cfg.sunBonus = e.target.checked; save(); };
 $('commuteTime').onchange = e => { if (e.target.value) { cfg.commuteTime = e.target.value; save(); } else e.target.value = cfg.commuteTime; };
 for (const k of NUM) $(k).onchange = e => { const i = e.target, v = parseFloat(i.value); if (Number.isFinite(v)) { cfg[k] = Math.min(+i.max, Math.max(+i.min, i.step === '0.1' ? v : Math.round(v))); if (k === 'feelsMin' && cfg.feelsMax < cfg[k]) cfg.feelsMax = cfg[k]; if (k === 'feelsMax' && cfg.feelsMin > cfg[k]) cfg.feelsMin = cfg[k]; save(); } $('feelsMin').value = cfg.feelsMin; $('feelsMax').value = cfg.feelsMax; i.value = cfg[k]; };

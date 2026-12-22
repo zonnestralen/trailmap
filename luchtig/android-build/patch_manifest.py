@@ -20,6 +20,9 @@ extra = '''    <uses-permission android:name="android.permission.RECEIVE_BOOT_CO
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <queries>
+        <package android:name="io.github.zonnestralen.charge" />
+    </queries>
 '''
 m = m.replace('</manifest>', extra + '</manifest>', 1)
 if 'android.permission.INTERNET' not in m:
