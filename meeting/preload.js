@@ -1,0 +1,31 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  info: () => ipcRenderer.invoke('app:info'),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+  openExternal: (url) => ipcRenderer.invoke('open:external', url),
+
+  sttStart: (opts) => ipcRenderer.invoke('stt:start', opts),
+  sttStop: () => ipcRenderer.invoke('stt:stop'),
+  sttAudio: (buf) => ipcRenderer.send('stt:audio', buf),
+  onSttEvent: (fn) => ipcRenderer.on('stt:event', (e, m) => fn(m)),
+  onSttStatus: (fn) => ipcRenderer.on('stt:status', (e, m) => fn(m)),
+
+  audioBegin: (id) => ipcRenderer.invoke('audio:begin', id),
+  audioEnd: () => ipcRenderer.invoke('audio:end'),
+
+  listMeetings: () => ipcRenderer.invoke('meetings:list'),
+  getMeeting: (id) => ipcRenderer.invoke('meetings:get', id),
+  saveMeeting: (m) => ipcRenderer.invoke('meetings:save', m),
+  deleteMeeting: (id) => ipcRenderer.invoke('meetings:delete', id),
+  showAudio: (id) => ipcRenderer.invoke('meetings:showAudio', id),
+  exportMeeting: (meeting, format) => ipcRenderer.invoke('export', { meeting, format }),
+
+  claude: (req) => ipcRenderer.invoke('claude:run', req),
+  claudeAbort: (reqId) => ipcRenderer.send('claude:abort', reqId),
+  onClaudeDelta: (fn) => ipcRenderer.on('claude:delta', (e, m) => fn(m)),
+
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+});

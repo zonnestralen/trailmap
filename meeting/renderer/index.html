@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' mediastream:">
+<title>AI Meeting assist</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button id="btnHistory" class="icon" title="Meeting history">☰</button>
+  <input id="title" class="title" placeholder="Meeting title" maxlength="120">
+  <div id="status" class="status idle"><span class="dot"></span><span id="statusText">Ready</span><span id="timer"></span></div>
+  <div class="meter" title="Microphone level"><div id="meterFill"></div></div>
+  <div class="controls">
+    <button id="btnStart" class="primary">● Start</button>
+    <button id="btnPause" hidden>Pause</button>
+    <button id="btnResume" class="primary" hidden>● Resume</button>
+    <button id="btnStop" class="danger" hidden>■ Stop</button>
+    <button id="btnNew" hidden>+ New meeting</button>
+  </div>
+  <button id="btnSettings" class="icon" title="Settings">⚙</button>
+</header>
+
+<div id="banner" class="banner" hidden><span id="bannerText"></span><button id="bannerClose" class="link">Dismiss</button></div>
+
+<div class="body">
+  <aside id="history" class="history" hidden>
+    <input id="search" type="search" placeholder="Search all meetings">
+    <div id="historyList" class="history-list"></div>
+  </aside>
+
+  <main class="center">
+    <details id="notesBox" class="notes" open>
+      <summary>Notes / agenda <span class="muted">(optional, helps the AI)</span></summary>
+      <textarea id="notes" rows="3" placeholder="What is this meeting about? Agenda, names of the people in the room, terms that might come up…"></textarea>
+    </details>
+    <div id="transcript" class="transcript">
+      <div id="empty" class="empty">
+        <h2>Ready when you are</h2>
+        <p>Press <b>Start</b> and the transcript appears here as people talk, in Dutch and English, with speakers told apart.</p>
+        <p class="muted">Tip: tell the room the meeting is being transcribed. Click a speaker label to rename it.</p>
+      </div>
+      <div id="lines"></div>
+      <div id="partial" class="partial"></div>
+    </div>
+    <div id="meta" class="meta"></div>
+  </main>
+
+  <section class="panel">
+    <nav class="tabs">
+      <button data-tab="ask" class="tab active">Ask</button>
+      <button data-tab="summary" class="tab">Summary</button>
+    </nav>
+    <div id="tab-ask" class="tabpane">
+      <div class="quick">
+        <button data-q="catchup">Catch me up (last 10 min)</button>
+        <button data-q="Which decisions have been made so far?">Decisions so far</button>
+        <button data-q="Which action points have come up so far, with who and when?">Action points so far</button>
+        <button data-q="Which questions are still open or unanswered?">Open questions</button>
+      </div>
+      <div id="chat" class="chat"></div>
+      <form id="askForm" class="ask">
+        <textarea id="askInput" rows="2" placeholder="Ask about the meeting, e.g. what did they say about the budget?"></textarea>
+        <button id="askBtn" class="primary" type="submit">Ask</button>
+      </form>
+    </div>
+    <div id="tab-summary" class="tabpane" hidden>
+      <div class="sumbar">
+        <button id="btnSummary" class="primary">Write summary</button>
+        <button id="btnEditSummary" hidden>Edit</button>
+        <span class="grow"></span>
+        <button id="btnCopy" hidden>Copy</button>
+        <button id="btnExportMd" hidden>Markdown</button>
+        <button id="btnExportDocx" hidden>Word</button>
+      </div>
+      <div id="summary" class="summary md"><p class="muted">After you press Stop, the summary with decisions and action points is written here automatically. You can also write one in between.</p></div>
+      <textarea id="summaryEdit" class="summary-edit" hidden></textarea>
+      <div class="danger-zone"><button id="btnAudio" class="link" hidden>Show audio file</button><button id="btnDelete" class="link danger-text" hidden>Delete this meeting</button></div>
+    </div>
+  </section>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="sheet">
+    <h2>Settings</h2>
+    <label>ElevenLabs API key <span class="muted">(live transcription)</span>
+      <input id="setEleven" type="password" autocomplete="off" placeholder="Paste key">
+    </label>
+    <div class="hint"><span id="elevenHint"></span> <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank">Get a key</a> · needs speech-to-text access</div>
+    <label>Claude API key <span class="muted">(side panel and summary)</span>
+      <input id="setClaude" type="password" autocomplete="off" placeholder="Paste key">
+    </label>
+    <div class="hint"><span id="claudeHint"></span> <a href="https://platform.claude.com/settings/keys" target="_blank">Get a key</a> · billed separately from a Claude subscription</div>
+    <label>Microphone
+      <select id="setMic"></select>
+    </label>
+    <label>Language
+      <select id="setLang">
+        <option value="auto">Dutch and English, detected automatically</option>
+        <option value="nl">Dutch only</option>
+        <option value="en">English only</option>
+      </select>
+    </label>
+    <label class="check"><input id="setAudio" type="checkbox"> Keep the audio recording of each meeting <span class="muted">(off: only the text is kept)</span></label>
+    <p class="muted small">Keys are stored encrypted on this PC. Meetings are stored only on this PC. Audio goes to ElevenLabs and text to Claude while you use the app.</p>
+    <div class="sheet-foot"><span id="version" class="muted small"></span><span class="grow"></span><button id="setCancel">Cancel</button><button id="setSave" class="primary">Save</button></div>
+  </div>
+</div>
+
+<div id="confirm" class="modal" hidden>
+  <div class="sheet small-sheet">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <div class="sheet-foot"><span class="grow"></span><button id="confirmNo">Cancel</button><button id="confirmYes" class="danger">OK</button></div>
+  </div>
+</div>
+
+<div id="upd" class="modal" hidden>
+  <div class="sheet small-sheet">
+    <h2>Update available</h2>
+    <p id="updText"></p>
+    <div class="sheet-foot"><span class="grow"></span><button id="updLater">Later</button><button id="updGo" class="primary">Download</button></div>
+  </div>
+</div>
+
+<script src="md.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

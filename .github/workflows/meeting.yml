@@ -1,0 +1,70 @@
+name: Build AI Meeting assist (Windows)
+
+# AI Meeting assist: Windows desktop app (Electron) in meeting/.
+# Push to main -> installer released as tag meeting-N (+ fixed tag 'meeting'). Push to a claude/** branch -> build check only.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'meeting/**'
+      - '.github/workflows/meeting.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: meeting
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: meeting/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Set the build number (shown in the app, used by the update check)
+        shell: bash
+        run: npm pkg set version=1.0.${{ github.run_number }}
+
+      - name: Build the installer
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Keep the installer of a branch build
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Meeting-Assist-Setup
+          path: meeting/dist/AI-Meeting-Assist-Setup.exe
+
+      - name: Publish as release (not 'latest', so TrailMap's update check is unaffected)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: meeting-${{ github.run_number }}
+          name: AI Meeting assist build ${{ github.run_number }}
+          body: "Windows installer for AI Meeting assist. Download AI-Meeting-Assist-Setup.exe and run it. Windows may say 'Windows protected your PC': click More info, then Run anyway (the installer is not code-signed)."
+          files: meeting/dist/AI-Meeting-Assist-Setup.exe
+          make_latest: false
+
+      - name: Also publish under a fixed link (releases/download/meeting/AI-Meeting-Assist-Setup.exe)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: meeting
+          name: AI Meeting assist (always the newest build)
+          body: "Fixed download link for the newest build: https://github.com/zonnestralen/trailmap/releases/download/meeting/AI-Meeting-Assist-Setup.exe"
+          files: meeting/dist/AI-Meeting-Assist-Setup.exe
+          overwrite_files: true
+          make_latest: false
