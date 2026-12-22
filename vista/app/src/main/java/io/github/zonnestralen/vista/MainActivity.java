@@ -15,11 +15,13 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.MediaMetadata;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
@@ -87,7 +89,9 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService imgIo = Executors.newSingleThreadExecutor();
-    private final android.util.LruCache<String, Bitmap> images = new android.util.LruCache<>(16);
+    private final android.util.LruCache<String, Bitmap> images = new android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        @Override protected int sizeOf(String k, Bitmap b) { return b.getAllocationByteCount(); }
+    };
     private Vista vista;
     private Nyt nyt;
 
@@ -95,6 +99,8 @@ public class MainActivity extends Activity implements Vista.Listener {
     private FrameLayout root;
     private LinearLayout column, box, tabs;
     private ScrollView scroll;
+    private TextView pullText;
+    private static final int PULL_DP = 64;
     private ImageButton back, searchBtn, settingsBtn;
     private TextView heading, updateChip;
     private Mini mini;
@@ -118,6 +124,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private final MediaController.Callback playerCallback = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState st) { playerChanged(); }
         @Override public void onMetadataChanged(MediaMetadata m) { playerChanged(); }
+        @Override public void onQueueChanged(List<MediaSession.QueueItem> q) { sheet.update(); }
     };
     private final Runnable logChanged = () -> { if (logView != null) logView.setText(nyt.logText()); };
     private final Runnable tick = new Runnable() {
@@ -164,11 +171,17 @@ public class MainActivity extends Activity implements Vista.Listener {
         header.addView(settingsBtn);
         column.addView(header, MATCH, dp(60));
 
-        scroll = new ScrollView(this);
+        FrameLayout middle = new FrameLayout(this);
+        pullText = text("", 13, DIM);
+        pullText.setGravity(Gravity.CENTER);
+        pullText.setAlpha(0);
+        middle.addView(pullText, new FrameLayout.LayoutParams(MATCH, dp(PULL_DP), Gravity.TOP));
+        scroll = new Pull();
         box = box(true);
         box.setPadding(dp(16), dp(4), dp(16), dp(24));
         scroll.addView(box, MATCH, WRAP);
-        column.addView(scroll, lp(MATCH, 0, 1));
+        middle.addView(scroll, MATCH, MATCH);
+        column.addView(middle, lp(MATCH, 0, 1));
 
         mini = new Mini();
         column.addView(mini.view, MATCH, WRAP);
@@ -371,21 +384,100 @@ public class MainActivity extends Activity implements Vista.Listener {
         else if (p.equals("settings")) settingsPage();
     }
 
+    // ---------- Pull down to search again ----------
+
+    /** What pulling down does on this page (null: nothing), and what to call it. */
+    private Runnable pullAction() {
+        String p = stack.peek();
+        if (p == null) return null;
+        if (nyt.isSearching()) return () -> Toast.makeText(this, "Already searching, one moment", Toast.LENGTH_SHORT).show();
+        if (p.equals("later")) return nyt.saved().isEmpty() ? null : this::refreshSaved;
+        if (p.equals("top")) return () -> search(null, true);
+        if (p.equals("topics") || p.equals("foryou")) return () -> search(null, false);
+        if (p.startsWith("topic:")) { String k = p.substring(6); return () -> search(k, false); }
+        if (p.equals("authors") || p.startsWith("author:")) return nyt.followed().isEmpty() ? null : this::searchAuthors;
+        return null;
+    }
+
+    private String pullName() {
+        String p = stack.peek();
+        if ("later".equals(p)) return "refresh titles and summaries";
+        if ("top".equals(p)) return "search Most read again";
+        if ("topics".equals(p) || "foryou".equals(p)) return "search all topics";
+        if (p != null && p.startsWith("topic:")) return "search " + Nyt.topicName(p.substring(6));
+        return "search your authors";
+    }
+
+    /** The page's scroll view; at the top, pulling it down past the line and letting go runs pullAction(). */
+    private final class Pull extends ScrollView {
+        private float y0, pull;
+        private boolean pulling;
+
+        Pull() { super(MainActivity.this); }
+
+        private boolean starts(android.view.MotionEvent e) {
+            return getScrollY() == 0 && e.getRawY() - y0 > dp(12) && pullAction() != null;
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); pulling = false; }
+            else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && !pulling && starts(e)) { pulling = true; return true; }
+            return pulling || super.onInterceptTouchEvent(e);
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            int act = e.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); pulling = false; }
+            if (!pulling) {
+                if (act == android.view.MotionEvent.ACTION_MOVE && starts(e)) pulling = true;
+                else return super.onTouchEvent(e);
+            }
+            if (act == android.view.MotionEvent.ACTION_MOVE) {
+                pull = Math.max(0, (e.getRawY() - y0 - dp(12)) * 0.5f);
+                pull = Math.min(pull, dp(PULL_DP) * 1.6f);
+                setTranslationY(pull);
+                boolean ready = pull >= dp(PULL_DP);
+                pullText.setText(nyt.isSearching() ? "Already searching…" : (ready ? "↑ Let go to " : "↓ Pull to ") + pullName());
+                pullText.setTextColor(ready ? ACCENT : DIM);
+                pullText.setAlpha(Math.min(1f, pull / dp(PULL_DP)));
+            } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                Runnable run = act == android.view.MotionEvent.ACTION_UP && pull >= dp(PULL_DP) ? pullAction() : null;
+                pulling = false;
+                pull = 0;
+                animate().translationY(0).setDuration(180).start();
+                pullText.animate().alpha(0).setDuration(180).start();
+                if (run != null) { performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); run.run(); }
+            }
+            return true;
+        }
+    }
+
     // ---------- Pages ----------
 
     private void laterPage() {
         List<Nyt.Article> saved = nyt.saved();
-        int onPhone = 0;
-        for (Nyt.Article a : saved) if (Offline.local(this, a.url) != null) onPhone++;
-        boolean busy = nyt.isSearching();
-        String sub = nyt.isRefreshing() ? "Refreshing titles and summaries…" : saved.isEmpty() ? null
-                : count(saved.size()) + (onPhone > 0 ? " · " + onPhone + " on your phone" : "") + " · plays on to the next one";
-        if (!saved.isEmpty()) sub = sub + "\nSwipe left to remove";
-        topLine(sub, saved.isEmpty() ? null : pill(nyt.isRefreshing() ? "Refreshing…" : "Refresh", false, busy ? null : v -> refreshSaved()));
         if (saved.isEmpty()) {
-            box.addView(note("Nothing saved yet. In the NYT app, tap Share › NYT Player on an article, or use ⋮ › ListenList on any list here."));
+            box.addView(note("Nothing saved yet. In the NYT app, tap Share › NYT Player on an article, or swipe an article right on any list here."));
             return;
         }
+        int onPhone = 0, unknown = 0;
+        long left = 0;
+        for (Nyt.Article a : saved) {
+            if (Offline.local(this, a.url) != null) onPhone++;
+            if (nyt.heard(a.url)) continue;
+            long d = nyt.duration(a.url);
+            if (d <= 0) unknown++; else left += Math.max(0, d - nyt.position(a.url));
+        }
+        // "5 articles · 1 h 10 min", the length still to hear (+ if some lengths aren't known yet)
+        LinearLayout head = box(true);
+        head.setPadding(0, dp(6), 0, dp(4));
+        TextView big = text(count(saved.size()) + (left > 0 ? " · " + duration(left / 1000) + (unknown > 0 ? "+" : "") : ""), 17, TEXT);
+        big.setTypeface(SERIF_BOLD);
+        head.addView(big);
+        String sub = nyt.isRefreshing() ? "Refreshing titles and summaries…"
+                : (onPhone > 0 ? onPhone + " on your phone · " : "") + "plays on to the next one";
+        head.addView(note(sub + "\nTap to play · hold for more · swipe left to remove · pull down to refresh"));
+        box.addView(head);
         for (Nyt.Article a : saved) box.addView(articleRow(a, VistaMediaService.LIST_SAVED, false));
     }
 
@@ -398,9 +490,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         String line = mine ? "Searching, about two minutes…" : t == 0 && checked == 0 ? "Not searched yet"
                 : checked > t + 60_000 && !why.isEmpty() ? "Checked " + when(checked) + ": " + why + ". List from " + when(t)
                 : top.size() + " with audio · found " + when(t);
-        topLine(line,
-                pill(mine ? "Searching…" : "Search", false, busy ? null : v -> search(null, true)));
-        if (top.isEmpty() && !mine) box.addView(note("Tap Search to find the most read articles that can be read aloud."));
+        topLine(line + (mine ? "" : " · pull down to search again"), null);
+        if (top.isEmpty() && !mine) box.addView(note("Pull down to find the most read articles that can be read aloud."));
         // newest first, under Today / Yesterday / This week / Earlier
         List<Nyt.Article> sorted = new java.util.ArrayList<>(top);
         sorted.sort((x, y) -> Long.compare(nyt.published(y.url), nyt.published(x.url)));
@@ -415,20 +506,22 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void topicsPage() {
         boolean busy = nyt.isSearching();
         String now = nyt.searchingTopic();
-        topLine(now != null ? "Searching " + Nyt.topicName(now) + "…" : TopJob.statusLine(this),
-                pill("Search all", false, busy ? null : v -> search(null, false)));
+        topLine(now != null ? "Searching " + Nyt.topicName(now) + "…" : TopJob.statusLine(this) + " · pull down to search all", null);
         List<View> tiles = new java.util.ArrayList<>();
         List<Nyt.Article> fy = nyt.forYou();
-        tiles.add(tile("Top 10 for you", R.drawable.ic_l_star, 0xFFE0A526, fy.size(), false, v -> go("foryou")));
+        tiles.add(tile("Top 10 for you", R.drawable.ic_l_star, 0xFFE0A526, fy.size(), false, photoOf(fy), v -> go("foryou")));
         for (int i = 0; i < Nyt.TOPICS.length; i++) {
             String key = Nyt.TOPICS[i][0];
             int fresh = 0;
-            for (Nyt.Article a : nyt.topic(key)) if (!nyt.heard(a.url)) fresh++;
-            tiles.add(tile(Nyt.TOPICS[i][1], R.drawable.ic_l_tag, TILE[i % TILE.length], fresh, key.equals(now), v -> go("topic:" + key)));
+            List<Nyt.Article> l = nyt.topic(key);
+            for (Nyt.Article a : l) if (!nyt.heard(a.url)) fresh++;
+            tiles.add(tile(Nyt.TOPICS[i][1], R.drawable.ic_l_tag, TILE[i % TILE.length], fresh, key.equals(now), photoOf(l), v -> go("topic:" + key)));
         }
         int authorsNew = 0;
-        for (String n : nyt.followed()) for (Nyt.Article a : nyt.authorList(n)) if (!nyt.heard(a.url)) authorsNew++;
-        tiles.add(tile("Authors", R.drawable.ic_l_person, 0xFF8E6BD6, authorsNew, nyt.isSearchingAuthors(), v -> go("authors")));
+        List<Nyt.Article> byAuthors = new java.util.ArrayList<>();
+        for (String n : nyt.followed()) for (Nyt.Article a : nyt.authorList(n)) { byAuthors.add(a); if (!nyt.heard(a.url)) authorsNew++; }
+        byAuthors.sort((x, y) -> Long.compare(nyt.published(y.url), nyt.published(x.url)));
+        tiles.add(tile("Authors", R.drawable.ic_l_person, 0xFF8E6BD6, authorsNew, nyt.isSearchingAuthors(), photoOf(byAuthors), v -> go("authors")));
         for (int i = 0; i < tiles.size(); i += 3) { // three across
             LinearLayout r = box(false);
             for (int j = i; j < i + 3; j++) {
@@ -440,10 +533,35 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
     }
 
-    /** A plain coloured tile: icon, name and how many articles you haven't heard. */
-    private View tile(String name, int icon, int color, int fresh, boolean searching, View.OnClickListener click) {
+    /** The photo of the first unheard article in a list that has one (else of any), or null. */
+    private String photoOf(List<Nyt.Article> l) {
+        String any = null;
+        for (Nyt.Article a : l) {
+            String img = nyt.image(a.url);
+            if (img == null) continue;
+            if (!nyt.heard(a.url)) return img;
+            if (any == null) any = img;
+        }
+        return any;
+    }
+
+    /** A coloured tile: the newest article's photo under the topic's colour, icon, name and how many articles you haven't heard. */
+    private View tile(String name, int icon, int color, int fresh, boolean searching, String photo, View.OnClickListener click) {
         FrameLayout f = new FrameLayout(this);
-        f.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(color, 14), null));
+        f.setBackground(round(color, 14));
+        f.setClipToOutline(true);
+        if (photo != null) {
+            ImageView pic = new ImageView(this);
+            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pic.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            f.addView(pic, MATCH, MATCH);
+            View tint = new View(this); // the topic's colour over the photo, stronger at the bottom for the name
+            tint.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{
+                    (color & 0x00FFFFFF) | 0x8C000000, (color & 0x00FFFFFF) | 0xB3000000, (color & 0x00FFFFFF) | 0xF0000000}));
+            f.addView(tint, MATCH, MATCH);
+            loadImage(photo, dp(120), b -> { if (b != null) pic.setImageBitmap(b); });
+        }
+        f.setForeground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, round(0xFFFFFFFF, 14)));
         f.setOnClickListener(click);
         f.setContentDescription(name + ", " + (fresh == 0 ? "nothing new" : fresh + " new"));
         ImageView i = new ImageView(this);
@@ -476,15 +594,14 @@ public class MainActivity extends Activity implements Vista.Listener {
         List<Nyt.Article> list = nyt.topic(key);
         long t = nyt.topicTime(key);
         boolean busy = nyt.isSearching(), mine = key.equals(nyt.searchingTopic());
-        topLine(mine ? "Searching…" : t == 0 ? "Not searched yet" : list.size() + " with audio · found " + when(t),
-                pill(mine ? "Searching…" : "Search", false, busy ? null : v -> search(key, false)));
-        if (list.isEmpty() && !mine) box.addView(note("Nothing yet. Tap Search."));
+        topLine(mine ? "Searching…" : (t == 0 ? "Not searched yet" : list.size() + " with audio · found " + when(t)) + " · pull down to search", null);
+        if (list.isEmpty() && !mine) box.addView(note("Nothing yet. Pull down to search."));
         for (Nyt.Article a : list) box.addView(articleRow(a, VistaMediaService.LIST_TOPIC + key, true));
     }
 
     private void listPage(List<Nyt.Article> list, String from, String intro) {
         if (intro != null) box.addView(note(intro));
-        if (list.isEmpty()) box.addView(note("Nothing here yet. The lists fill at 4:00 and 13:00, or tap Search on a topic."));
+        if (list.isEmpty()) box.addView(note("Nothing here yet. The lists fill at 4:00 and 13:00, or pull down to search now."));
         for (Nyt.Article a : list) box.addView(articleRow(a, from, true));
     }
 
@@ -521,7 +638,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         boolean busy = nyt.isSearching(), mine = nyt.isSearchingAuthors();
         topLine(mine ? "Searching…" : follow.isEmpty() ? "Pick columnists to get their new pieces"
                         : follow.size() + (follow.size() == 1 ? " author" : " authors") + (when == 0 ? "" : " · " + when(when)),
-                follow.isEmpty() ? null : pill(mine ? "Searching…" : "Search", false, busy ? null : v -> searchAuthors()));
+                null);
         for (String n : follow) {
             List<Nyt.Article> list = nyt.authorList(n);
             int fresh = 0;
@@ -615,8 +732,9 @@ public class MainActivity extends Activity implements Vista.Listener {
     private View articleRow(Nyt.Article a, String list, boolean withSummary) { return articleRow(a, list, withSummary, null); }
 
     /**
-     * One article: title, a status line with small icons (on the phone, heard, how far you got),
-     * optionally a two-line summary; ⋮ for the other actions and a round play button.
+     * One article: its photo, the title, a line with small icons (on the phone, heard, how far you got),
+     * the length, section and author, optionally a two-line summary, and a round play button.
+     * Tap to play (or open the player when it is playing), hold for more, swipe to add or hide.
      */
     private View articleRow(Nyt.Article a, String list, boolean withSummary, String lead) {
         boolean heard = nyt.heard(a.url);
@@ -631,15 +749,35 @@ public class MainActivity extends Activity implements Vista.Listener {
             r.labels("Hide", nyt.isSaved(a.url) ? null : "ListenList");
             r.onSwipe = dir -> { if (dir > 0) addToList(a); else hide(a); };
         }
+        View th = thumb(a.url, 60);
+        LinearLayout.LayoutParams tp = lp(dp(60), dp(60), 0);
+        tp.rightMargin = dp(12);
+        tp.topMargin = dp(2);
+        r.addView(th, tp);
         LinearLayout col = box(true);
         TextView t = text(a.title, 16, current ? ACCENT : TEXT);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setLineSpacing(0, 1.08f);
+        t.setMaxLines(3);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(t);
         LinearLayout line = box(false);
+        line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(0, dp(4), 0, 0);
-        if (lead != null) line.addView(text(lead + "  ", 13, DIM));
-        statusIcons(line, a.url);
+        String len = statusIcons(line, a.url);
+        StringBuilder meta = new StringBuilder();
+        if (lead != null) meta.append(lead);
+        for (String part : new String[]{len, section(a.url), author(a)}) {
+            if (part == null || part.isEmpty()) continue;
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append(part);
+        }
+        if (meta.length() > 0) {
+            TextView m = text(meta.toString(), 13, DIM);
+            m.setSingleLine();
+            m.setEllipsize(TextUtils.TruncateAt.END);
+            line.addView(m, lp(0, WRAP, 1));
+        }
         if (line.getChildCount() > 0) col.addView(line);
         if (withSummary) {
             String s = summary(a);
@@ -652,11 +790,8 @@ public class MainActivity extends Activity implements Vista.Listener {
                 col.addView(st);
             }
         }
-        if (heard && !current) col.setAlpha(0.55f);
+        if (heard && !current) { col.setAlpha(0.55f); th.setAlpha(0.55f); }
         r.addView(col, lp(0, WRAP, 1));
-        ImageButton more = icon(R.drawable.ic_more, "More for " + a.title, 40, 9, v -> menu(v, a, list));
-        more.setImageTintList(ColorStateList.valueOf(DIM));
-        r.addView(more);
         ImageButton play = icon(current && isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play,
                 (current && isPlaying() ? "Pause " : "Play ") + a.title, 40, 9, v -> playOrToggle(a, list));
         play.setImageTintList(ColorStateList.valueOf(ACCENT));
@@ -664,13 +799,49 @@ public class MainActivity extends Activity implements Vista.Listener {
         ring.setStroke(Math.max(1, dp(1) + dp(1) / 2), Color.argb(150, 74, 144, 226));
         play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334A90E2), ring, null));
         LinearLayout.LayoutParams pp = lp(dp(40), dp(40), 0);
-        pp.leftMargin = dp(4);
+        pp.leftMargin = dp(8);
+        pp.topMargin = dp(10);
         r.addView(play, pp);
         r.setOnClickListener(v -> { if (current) sheet.open(true); else play(a, list); });
+        r.setOnLongClickListener(v -> { menu(v, a, list); return true; });
+        r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, new ColorDrawable(Color.WHITE)));
+        r.setContentDescription(a.title + ". Tap to play, hold for more.");
         LinearLayout wrap = box(true);
         wrap.addView(r);
         wrap.addView(rule());
         return wrap;
+    }
+
+    /** The NYT section of an article, from its link (…/2026/12/21/world/europe/…): "Europe", "Magazine". */
+    static String section(String url) {
+        if (url == null) return "";
+        Matcher m = Pattern.compile("nytimes\\.com/(?:interactive/)?\\d{4}/\\d{2}/\\d{2}/([a-z-]+)/(?:([a-z-]+)/)?").matcher(url);
+        if (!m.find()) return "";
+        String a = m.group(1), b = m.group(2);
+        if (b != null && (a.equals("world") || a.equals("us") || a.equals("business") || a.equals("arts") || a.equals("style"))) a = b;
+        switch (a) {
+            case "technology": case "personaltech": return "Tech";
+            case "upshot": return "The Upshot";
+            case "us": return "U.S.";
+            case "nyregion": return "New York";
+            case "dealbook": return "DealBook";
+            case "realestate": return "Real Estate";
+            case "middleeast": return "Middle East";
+            case "t-magazine": return "T Magazine";
+            default:
+                String n = a.replace('-', ' ');
+                return Character.toUpperCase(n.charAt(0)) + n.substring(1);
+        }
+    }
+
+    /** The author, from the feed or the article page, shortened to the first name if there are several. */
+    private String author(Nyt.Article a) {
+        String by = a.author;
+        if (by == null || by.trim().isEmpty()) { String[] ab = nyt.about(a.url); by = ab != null ? ab[0] : null; }
+        if (by == null) return "";
+        by = by.replaceFirst("(?i)^by\\s+", "").trim();
+        String[] names = by.split("\\s*(?:,|\\band\\b)\\s*");
+        return names.length > 1 && !names[0].isEmpty() ? names[0] + " +" + (names.length - 1) : by;
     }
 
     // ---------- Swipes: right adds to ListenList, left hides for good (Undo for a few seconds) ----------
@@ -787,6 +958,8 @@ public class MainActivity extends Activity implements Vista.Listener {
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); sliding = false; return false; }
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && sideways(e)) {
                 sliding = true;
+                cancelLongPress();
+                setPressed(false);
                 getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             }
@@ -798,6 +971,8 @@ public class MainActivity extends Activity implements Vista.Listener {
                 if (onSwipe != null && e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); }
                 if (onSwipe != null && e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && sideways(e)) {
                     sliding = true;
+                    cancelLongPress();
+                    setPressed(false);
                     getParent().requestDisallowInterceptTouchEvent(true);
                 } else return super.onTouchEvent(e);
             }
@@ -823,8 +998,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
     }
 
-    /** ⬇ saved on the phone · ✓ heard · ◔ how far you got, then the length. */
-    private void statusIcons(LinearLayout line, String url) {
+    /** ⬇ saved on the phone · ✓ heard · ◔ how far you got; returns the length ("9 min", "4 min left") or "". */
+    private String statusIcons(LinearLayout line, String url) {
         long d = nyt.duration(url), p = nyt.position(url);
         boolean heard = nyt.heard(url);
         if (Offline.local(this, url) != null) line.addView(small(R.drawable.ic_on_phone, ACCENT, "On your phone"));
@@ -836,8 +1011,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             lp.rightMargin = dp(6);
             line.addView(pie, lp);
         }
-        String len = d <= 0 ? "" : !heard && p > 5000 ? minutes(d - p) + " left" : minutes(d);
-        if (!len.isEmpty()) line.addView(text(len, 13, DIM));
+        return d <= 0 ? "" : !heard && p > 5000 ? minutes(d - p) + " left" : minutes(d);
     }
 
     private ImageView small(int res, int color, String desc) {
@@ -874,8 +1048,10 @@ public class MainActivity extends Activity implements Vista.Listener {
         m.getMenu().add(0, 1, 0, saved ? "Remove from ListenList" : "Add to ListenList");
         m.getMenu().add(0, 2, 0, "Discuss with Claude");
         m.getMenu().add(0, 3, 0, "Read the article");
+        if (!VistaMediaService.LIST_SAVED.equals(list) && !VistaMediaService.LIST_HIST.equals(list)) m.getMenu().add(0, 4, 0, "Hide for good");
         m.setOnMenuItemClickListener(it -> {
-            if (it.getItemId() == 1) {
+            if (it.getItemId() == 4) hide(a);
+            else if (it.getItemId() == 1) {
                 if (saved) nyt.remove(a.url); else nyt.add(a.url, a.title);
                 Toast.makeText(this, saved ? "Removed from ListenList" : "Added to ListenList", Toast.LENGTH_SHORT).show();
                 refreshPage();
@@ -953,8 +1129,21 @@ public class MainActivity extends Activity implements Vista.Listener {
     /** The article's photo, or else the aerial photo of where you are. Calls back on the main thread. */
     private void artFor(String url, int maxPx, java.util.function.Consumer<Bitmap> done) {
         String img = url == null ? null : nyt.image(url);
-        if (img == null) { Vista.Shown s = vista.shown(); done.accept(s == null ? null : s.bitmap); return; }
-        Bitmap hit = images.get(img + "@" + maxPx);
+        java.util.function.Consumer<Bitmap> orAerial = b -> {
+            if (b != null) { done.accept(b); return; }
+            Vista.Shown s = vista.shown();
+            done.accept(s == null ? null : s.bitmap);
+        };
+        if (img == null) orAerial.accept(null); else loadImage(img, maxPx, orAerial);
+    }
+
+    /**
+     * A photo from the web, scaled down to about maxPx, kept on disk and in memory. Calls back on the
+     * main thread with null if it can't be loaded; at once (same call) when it is in memory.
+     */
+    private void loadImage(String img, int maxPx, java.util.function.Consumer<Bitmap> done) {
+        String key = img + "@" + maxPx;
+        Bitmap hit = images.get(key);
         if (hit != null) { done.accept(hit); return; }
         imgIo.execute(() -> {
             Bitmap b = null;
@@ -964,25 +1153,49 @@ public class MainActivity extends Activity implements Vista.Listener {
                 File f = new File(dir, Integer.toHexString(img.hashCode()) + ".img");
                 if (!f.exists()) {
                     byte[] bytes = Vista.download(img, 6_000_000);
-                    java.nio.file.Files.write(f.toPath(), bytes);
+                    File tmp = new File(dir, f.getName() + ".part");
+                    java.nio.file.Files.write(tmp.toPath(), bytes);
+                    if (!tmp.renameTo(f)) tmp.delete();
                 }
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeFile(f.getPath(), o);
                 int sample = 1;
-                while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxPx) sample *= 2;
+                while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= maxPx) sample *= 2;
                 o = new BitmapFactory.Options();
                 o.inSampleSize = sample;
                 b = BitmapFactory.decodeFile(f.getPath(), o);
+                if (b == null) f.delete(); // not a picture: try again another time
             } catch (Exception e) {
                 nyt.log("  article photo not loaded: " + e.getMessage());
             }
             Bitmap got = b;
             main.post(() -> {
-                if (got != null) { images.put(img + "@" + maxPx, got); done.accept(got); }
-                else { Vista.Shown s = vista.shown(); done.accept(s == null ? null : s.bitmap); }
+                if (got != null) images.put(key, got);
+                done.accept(got);
             });
         });
+    }
+
+    /** A rounded square with the article's photo, or the first letter of its section while there is none. */
+    private View thumb(String url, int sizeDp) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(round(CARD, 8));
+        f.setClipToOutline(true);
+        f.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        String sec = section(url);
+        TextView letter = text(sec.isEmpty() ? "N" : sec.substring(0, 1), Math.round(sizeDp / 2.4f), DIM);
+        letter.setTypeface(SERIF_BOLD);
+        letter.setGravity(Gravity.CENTER);
+        f.addView(letter, MATCH, MATCH);
+        String img = nyt.image(url);
+        if (img != null) {
+            ImageView i = new ImageView(this);
+            i.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            f.addView(i, MATCH, MATCH);
+            loadImage(img, dp(sizeDp), b -> { if (b != null) { i.setImageBitmap(b); letter.setVisibility(View.GONE); } });
+        }
+        return f;
     }
 
     /** A small play/pause bar above the tabs; tap it for the full player. */
@@ -1067,7 +1280,10 @@ public class MainActivity extends Activity implements Vista.Listener {
     private final class Sheet {
         final LinearLayout view = box(true);
         final ImageView art = new ImageView(MainActivity.this);
-        final TextView title = text("", 22, TEXT), sub = text("", 14, DIM), at = text("0:00", 13, DIM), left = text("", 13, DIM);
+        final TextView title = text("", 22, TEXT), sub = text("", 14, DIM), about = text("", 14, Color.argb(215, 255, 255, 255)),
+                at = text("0:00", 13, DIM), left = text("", 13, DIM);
+        final LinearLayout next = box(true);
+        String nextFor = "";
         final SeekBar seek = new SeekBar(MainActivity.this);
         final ImageButton play;
         boolean open, dragging;
@@ -1108,6 +1324,11 @@ public class MainActivity extends Activity implements Vista.Listener {
             sub.setMaxLines(2);
             sub.setPadding(0, dp(6), 0, 0);
             t.addView(sub);
+            about.setMaxLines(2);
+            about.setEllipsize(TextUtils.TruncateAt.END);
+            about.setLineSpacing(0, 1.1f);
+            about.setPadding(0, dp(8), 0, 0);
+            t.addView(about);
             view.addView(t, MATCH, WRAP);
 
             seek.setMax(10000);
@@ -1152,6 +1373,52 @@ public class MainActivity extends Activity implements Vista.Listener {
             extra.addView(pill("Not for me", false, v -> { if (controller != null) controller.getTransportControls().sendCustomAction("notforme", null); }));
             extra.addView(pill("Stop", false, v -> { if (controller != null) controller.getTransportControls().stop(); close(); }));
             view.addView(extra, MATCH, WRAP);
+
+            next.setPadding(dp(20), 0, dp(20), dp(12));
+            view.addView(next, MATCH, WRAP);
+        }
+
+        /** "Up next": the next three articles of the list that is playing; tap one to play it. */
+        private void upNext(String url) {
+            List<MediaSession.QueueItem> q = controller == null ? null : controller.getQueue();
+            List<MediaSession.QueueItem> after = new java.util.ArrayList<>();
+            if (q != null) {
+                int pos = -1;
+                for (int i = 0; i < q.size(); i++) if ((VistaMediaService.OPEN + url).equals(q.get(i).getDescription().getMediaId())) pos = i;
+                for (int i = pos + 1; pos >= 0 && i < q.size() && after.size() < 3; i++) after.add(q.get(i));
+            }
+            CharSequence qt = controller == null ? null : controller.getQueueTitle();
+            StringBuilder key = new StringBuilder(String.valueOf(qt));
+            for (MediaSession.QueueItem it : after) key.append('|').append(it.getDescription().getMediaId()).append(it.getQueueId());
+            if (key.toString().equals(nextFor)) return;
+            nextFor = key.toString();
+            next.removeAllViews();
+            if (after.isEmpty()) return;
+            TextView h = text(("Up next" + (qt == null || qt.length() == 0 ? "" : " · " + qt)).toUpperCase(Locale.US), 12, DIM);
+            h.setTypeface(Typeface.DEFAULT_BOLD);
+            h.setLetterSpacing(0.08f);
+            h.setSingleLine();
+            h.setEllipsize(TextUtils.TruncateAt.END);
+            h.setPadding(dp(8), dp(4), dp(8), dp(4));
+            next.addView(h);
+            for (MediaSession.QueueItem it : after) {
+                String mid = String.valueOf(it.getDescription().getMediaId());
+                String u = mid.startsWith(VistaMediaService.OPEN) ? mid.substring(VistaMediaService.OPEN.length()) : mid;
+                LinearLayout r = box(false);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(dp(8), dp(5), dp(8), dp(5));
+                r.addView(thumb(u, 40), dp(40), dp(40));
+                TextView tt = text(String.valueOf(it.getDescription().getTitle()), 14, TEXT);
+                tt.setMaxLines(2);
+                tt.setEllipsize(TextUtils.TruncateAt.END);
+                tt.setPadding(dp(12), 0, 0, 0);
+                r.addView(tt, lp(0, WRAP, 1));
+                long id = it.getQueueId();
+                r.setOnClickListener(v -> { if (controller != null) controller.getTransportControls().skipToQueueItem(id); });
+                r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, round(0xFFFFFFFF, 10)));
+                r.setContentDescription("Play next: " + tt.getText());
+                next.addView(r, MATCH, WRAP);
+            }
         }
 
         private long target(int p) { return durationNow() * p / seek.getMax(); }
@@ -1181,7 +1448,12 @@ public class MainActivity extends Activity implements Vista.Listener {
             String by = ab != null && !ab[0].isEmpty() ? "By " + ab[0] : "New York Times";
             String line = isLoading() ? "Loading…" : state() == PlaybackState.STATE_ERROR && controller.getPlaybackState().getErrorMessage() != null
                     ? String.valueOf(controller.getPlaybackState().getErrorMessage()) : m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-            sub.setText(line == null || line.isEmpty() ? by : by + "\n" + line);
+            String sec = section(url);
+            sub.setText((sec.isEmpty() ? "" : sec + " · ") + (line == null || line.isEmpty() ? by : by + "\n" + line));
+            String sum = ab != null ? ab[1].replaceAll("\\s+", " ").trim() : "";
+            about.setText(sum);
+            about.setVisibility(sum.isEmpty() ? View.GONE : View.VISIBLE);
+            upNext(url);
             play.setImageResource(isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
             play.setContentDescription(isPlaying() ? "Pause" : "Play");
             String key = url + (nyt.image(url) != null) + (vista.shown() != null ? vista.shown().version : 0);
