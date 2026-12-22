@@ -262,6 +262,8 @@ footer a{color:inherit}
     <div class="row"><label for="windCap">Never above 3 from, Bft</label><input type="number" id="windCap" min="3" max="12"></div>
     <div class="row"><label for="feelsMin">Best feels-like from, °C</label><input type="number" id="feelsMin" min="-20" max="30"></div>
     <div class="row"><label for="feelsMax">Best feels-like up to, °C</label><input type="number" id="feelsMax" min="-10" max="40"></div>
+    <div class="row"><label for="coldBelow">Poor when it feels below, °C</label><input type="number" id="coldBelow" min="-20" max="20"></div>
+    <div class="row"><label for="overcastFrom">Poor when cloudier than, %</label><input type="number" id="overcastFrom" min="10" max="100"></div>
     <div class="row"><label for="sunBonus">Visible sunrise adds up to 1</label><input class="switch" type="checkbox" role="switch" id="sunBonus"></div>
     <div class="row"><span class="small mute" id="runMsg">Any rain in the hour costs at least 4 points.</span><button type="button" data-test="run">Test alert</button></div>
   </div>

@@ -249,7 +249,7 @@ function drawChecks(){
   const card = (r, name) => r.error ? `<div class="score"><div class="num">–</div><div><b>${esc(name)}</b><div class="small mute">${esc(r.error)}</div></div></div>`
     : `<div class="score"><div class="num" style="color:${r.score >= 6 ? 'var(--good)' : r.score >= 4 ? 'var(--amber)' : 'var(--bad)'}">${r.score}<small>of 10</small></div><div style="flex:1"><b>${esc(name)}</b><div>${esc(r.line.replace(/^\d+\/10: /, '').replace(/^./, c => c.toUpperCase()))}</div>`
       + (r.sun ? `<div style="font-size:15px">${SUNRISE}${esc(r.sun)}</div>` : '')
-      + (r.why.length ? `<div class="small mute">${r.why.map(w => esc(w.name) + ' ' + esc((w.points > 0 ? '+' : '') + String(w.points).replace('-', '−'))).join(' · ')}</div>` : '') + '</div></div>';
+      + (r.why.length ? `<div class="small mute">${r.why.map(w => esc(w.text)).join(' · ')}</div>` : '') + '</div></div>';
   const runs = [C.now && [C.now, 'Now'], C.sunrise && [C.sunrise, `${dayName(C.sunrise.at)} at sunrise`]].filter(Boolean);
   $('runPlaceName').textContent = cfg.runPlace?.name || '';
   $('runBody').className = runs.length ? '' : 'mute';
@@ -523,7 +523,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { sto
 
 // ---------- settings ----------
 const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], DAYL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const NUM = ['lead', 'duration', 'rainMm', 'windBft', 'runMin', 'windDrop', 'windCap', 'feelsMin', 'feelsMax'], PLACE = {home:'Fixed place, when the phone\'s location is off', from:'From', to:'To', runPlace:'Run place'};
+const NUM = ['lead', 'duration', 'rainMm', 'windBft', 'runMin', 'windDrop', 'windCap', 'feelsMin', 'feelsMax', 'coldBelow', 'overcastFrom'], PLACE = {home:'Fixed place, when the phone\'s location is off', from:'From', to:'To', runPlace:'Run place'};
 let dirty = false, saving = Promise.resolve();
 function save(){ dirty = true; if (N) saving = saving.then(() => N.setConfig({cfg:JSON.stringify(cfg)})).catch(e => console.error(e)); }
 function fillSettings(){
