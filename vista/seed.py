@@ -23,6 +23,9 @@ top = [("Test article: how chip makers plan for the next AI boom", art("test-chi
        ("Test article: the economics of a four-day week", art("test-week", "business"), 3)]
 topic_ai = [("Test article: a chatbot that reads your mail", art("test-mail")),
             ("Test article: robots in the warehouse, a year on", art("test-robots"))]
+topic_mag = [("Test article: the woman who maps the ocean floor", art("test-ocean", "magazine")),
+             ("Test article: inside a very long kitchen", art("test-kitchen", "magazine"))]
+topic_world = [("Test article: Dutch dikes and the next storm", art("test-dikes", "world/europe"))]
 saved = [("Test article: the long read about rivers", art("test-rivers", "magazine")),
          ("Test article: Krugman on inflation (sample)", art("test-inflation", "opinion"))]
 
@@ -35,6 +38,10 @@ nyt = s("top5", json.dumps([{"t": t, "u": u, "a": AUDIO} for t, u, _ in top]))
 nyt += l("top5Time", now - 3600_000)
 nyt += s("topic_ai", json.dumps([{"t": t, "u": u, "a": AUDIO} for t, u in topic_ai]))
 nyt += l("topicTime_ai", now - 7200_000)
+nyt += s("topic_magazine", json.dumps([{"t": t, "u": u, "a": AUDIO} for t, u in topic_mag]))
+nyt += l("topicTime_magazine", now - 7200_000)
+nyt += s("topic_world", json.dumps([{"t": t, "u": u, "a": AUDIO} for t, u in topic_world]))
+nyt += l("topicTime_world", now - 7200_000)
 nyt += s("saved", json.dumps([{"t": t, "u": u} for t, u in saved]))
 
 prog = ""
@@ -47,6 +54,9 @@ for i, (t, u) in enumerate(topic_ai + saved[:1]):
     k = jhash(u)
     prog += s("img" + k, IMG + PICS[4 + i]) + l("d" + k, (14 + 6 * i) * 60_000)
     prog += s("about" + k, json.dumps({"by": "Test Author", "s": "Another sample summary, used on the full player and in the lists."}))
+for i, (t, u) in enumerate(topic_mag + topic_world):
+    k = jhash(u)
+    prog += s("img" + k, IMG + PICS[(i + 6) % len(PICS)]) + l("d" + k, (11 + 5 * i) * 60_000) + l("pub" + k, now - i * day)
 k = jhash(top[1][1]); prog += l("p" + k, 4 * 60_000)
 k = jhash(top[2][1]); prog += b("h" + k, True)
 k = jhash(saved[0][1]); prog += l("d" + k, 22 * 60_000) + l("p" + k, 15 * 60_000)

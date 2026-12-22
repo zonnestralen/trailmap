@@ -37,7 +37,8 @@ import java.util.concurrent.Executors;
 
 /**
  * The player behind NYT Player, used by Android Auto and by the phone screen alike.
- * Browsing: ListenList, Most read, the topic lists, Played this week, the front page, and the aerial photo.
+ * Browsing: four tabs (For you, ListenList, Most read, Topics) with article photos, progress, day headings;
+ * the Topics tab is a grid of photo tiles plus authors, Played this week, the front page and the aerial photo.
  * Playing: finds an article's read-aloud audio and plays it here; without audio it opens the NYT app.
  * Android Auto lets sideloaded media apps run when "Unknown sources" is on in its developer settings.
  */
@@ -52,6 +53,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private static final String FEED = "feed:";
     private static final String AUTHORS = "nyt:authors";
     private static final String AUTHOR = "nyt:author:";
+    /** The fourth tab: topics as a grid of photo tiles, then your other lists and the aerial photo. */
+    private static final String BROWSE = "nyt:browse";
     static final String OPEN = "open:";
 
     // Lists as the phone names them in the "list" extra
@@ -236,6 +239,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             if (currentId != null) articleMeta(metaLine, metaDur); // new photo as the article's art
             else photoMeta();
             notifyChildrenChanged(ROOT);
+            notifyChildrenChanged(BROWSE); // the aerial photo tile
         });
     }
 
@@ -258,6 +262,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         nyt.setLast(url, title, list);
         nyt.addHistory(url, title, false);
         notifyChildrenChanged(HIST);
+        notifyChildrenChanged(BROWSE);
         articleMeta("Finding the audio…", 0);
         state(PlaybackState.STATE_CONNECTING);
         nyt.log("Play: " + title);
@@ -559,7 +564,10 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void articleMeta(String line, long durationMs) {
         metaLine = line;
         metaDur = durationMs;
-        String sub = line == null || line.isEmpty() ? "New York Times" : line;
+        String sub = line;
+        if (currentUrl != null && (line == null || line.isEmpty() || line.equals(nyt.status(currentUrl))))
+            sub = join(MainActivity.section(currentUrl), shortAuthor(currentUrl), line);
+        if (sub == null || sub.isEmpty()) sub = "New York Times";
         MediaMetadata.Builder m = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, currentId)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
@@ -567,8 +575,17 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, sub)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, sub);
         if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-        Vista.Shown s = vista.shown(); // the aerial photo of where you are, as album art
-        if (s != null) { m.putString(MediaMetadata.METADATA_KEY_ALBUM, s.photo.title); art(m, s); }
+        m.putString(MediaMetadata.METADATA_KEY_ALBUM, listName(currentList));
+        String img = currentUrl == null ? null : ArtProvider.saved(this, currentUrl);
+        if (img != null && ArtProvider.allowed(img)) { // the article's own photo, big
+            String uri = ArtProvider.article(this, currentUrl, 720).toString();
+            m.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri)
+             .putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
+             .putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI, uri);
+        } else {
+            Vista.Shown s = vista.shown(); // else the aerial photo of where you are
+            if (s != null) art(m, s);
+        }
         session.setMetadata(m.build());
     }
 
@@ -650,7 +667,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             String st = nyt.status(a.url);
             if (LIST_FORYOU.equals(queueList)) st = withSummary(a, st);
             items.add(new MediaSession.QueueItem(new MediaDescription.Builder().setMediaId(OPEN + a.url)
-                    .setTitle(a.title).setSubtitle(st.isEmpty() ? "New York Times" : st).build(), i));
+                    .setTitle(a.title).setSubtitle(st.isEmpty() ? "New York Times" : st)
+                    .setIconUri(ArtProvider.article(this, a.url, 256)).build(), i));
         }
         session.setQueue(items.isEmpty() ? null : items);
         session.setQueueTitle(title);
@@ -675,6 +693,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         notifyChildrenChanged(SAVED);
         notifyChildrenChanged(TOP);
         notifyChildrenChanged(HIST);
+        notifyChildrenChanged(BROWSE);
         for (String[] t : Nyt.TOPICS) notifyChildrenChanged(TOPIC + t[0]);
         notifyChildrenChanged(AUTHORS);
         for (String n : nyt.followed()) notifyChildrenChanged(AUTHOR + n);
@@ -833,8 +852,9 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             if (newDrive) main.postDelayed(this::autoStart, 3000); // once per drive
         }
         Bundle extras = new Bundle();
-        extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);  // the photo as a big tile
-        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1); // lists as rows
+        extras.putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true);
+        extras.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1);  // articles as rows with their photo
+        extras.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 2); // lists as tiles
         return new BrowserRoot(ROOT, extras);
     }
 
@@ -852,25 +872,26 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         if (ROOT.equals(parentId)) { result.sendResult(root()); return; }
         if (FORYOU.equals(parentId)) { result.sendResult(articles(nyt.forYou(), LIST_FORYOU)); return; }
         if (SAVED.equals(parentId)) { result.sendResult(articles(nyt.saved(), LIST_SAVED)); return; }
-        if (TOP.equals(parentId)) { result.sendResult(articles(nyt.top5(), LIST_TOP)); return; }
+        if (TOP.equals(parentId)) { result.sendResult(byDay(nyt.top5(), LIST_TOP)); return; }
+        if (BROWSE.equals(parentId)) { result.sendResult(browse()); return; }
         if (parentId.startsWith(TOPIC)) {
             String key = parentId.substring(TOPIC.length());
-            result.sendResult(articles(nyt.topic(key), LIST_TOPIC + key));
+            result.sendResult(byDay(nyt.topic(key), LIST_TOPIC + key));
             return;
         }
         if (HIST.equals(parentId)) { result.sendResult(history()); return; }
         if (AUTHORS.equals(parentId)) {
             List<MediaBrowser.MediaItem> items = new ArrayList<>();
             for (String n : nyt.followed()) {
-                int c = nyt.authorList(n).size();
-                items.add(folder(AUTHOR + n, n, c == 0 ? "No recent pieces with audio" : count(c) + ", newest"));
+                List<Nyt.Article> l = nyt.authorList(n);
+                items.add(tileFolder(AUTHOR + n, n, l.isEmpty() ? "No recent pieces with audio" : count(l.size()), "authors", l));
             }
             result.sendResult(items);
             return;
         }
         if (parentId.startsWith(AUTHOR)) {
             String n = parentId.substring(AUTHOR.length());
-            result.sendResult(articles(nyt.authorList(n), LIST_AUTHOR + n));
+            result.sendResult(byDay(nyt.authorList(n), LIST_AUTHOR + n));
             return;
         }
         if (parentId.startsWith(FEED)) {
@@ -882,34 +903,84 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         result.sendResult(new ArrayList<>());
     }
 
+    /** Four tabs along the top of the car screen. */
     private List<MediaBrowser.MediaItem> root() {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
-        List<Nyt.Article> saved = nyt.saved();
-        List<Nyt.Article> fy = nyt.forYou();
-        items.add(folder(FORYOU, "Top 10 for you", fy.isEmpty() ? "Search Most read or topics on your phone first"
-                : count(fy.size()) + " you haven't heard"));
-        items.add(folder(SAVED, "ListenList", saved.isEmpty() ? "Empty · share articles to NYT Player" : count(saved.size()) + minutes(saved)));
-        List<Nyt.Article> top = nyt.top5();
-        items.add(folder(TOP, "Most read", top.isEmpty() ? "Search on your phone first" : count(top.size()) + " with audio"));
+        List<Nyt.Article> fy = nyt.forYou(), saved = nyt.saved(), top = nyt.top5();
+        items.add(tab(FORYOU, "For you", fy.isEmpty() ? "Search on your phone first" : count(fy.size()) + " you haven't heard", R.drawable.ic_l_star, 1));
+        items.add(tab(SAVED, "ListenList", saved.isEmpty() ? "Empty · share articles to NYT Player" : count(saved.size()) + minutes(saved), R.drawable.ic_l_bookmark, 1));
+        items.add(tab(TOP, "Most read", top.isEmpty() ? "Search on your phone first" : count(top.size()) + " with audio", R.drawable.ic_l_trending, 1));
+        items.add(tab(BROWSE, "Topics", "Your topics, authors and history", R.drawable.ic_l_tag, 2));
+        return items;
+    }
+
+    private MediaBrowser.MediaItem tab(String id, String title, String subtitle, int icon, int playableHint) {
+        Bundle ex = new Bundle();
+        ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", playableHint);
+        ex.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 2);
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle)
+                .setIconBitmap(tabBitmap(icon)).setExtras(ex).build();
+        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    private final Map<Integer, Bitmap> tabIcons = new ConcurrentHashMap<>();
+    private Bitmap tabBitmap(int res) {
+        Bitmap b = tabIcons.get(res);
+        if (b == null) { b = ArtProvider.tabIcon(this, res); tabIcons.put(res, b); }
+        return b;
+    }
+
+    /** The Topics tab: a tile per topic (its newest photo under the topic's colour), then your other lists. */
+    private List<MediaBrowser.MediaItem> browse() {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
         for (String[] t : Nyt.TOPICS) {
-            int c = nyt.topic(t[0]).size();
-            items.add(folder(TOPIC + t[0], t[1], c == 0 ? "Search on your phone first" : count(c) + ", newest"));
+            List<Nyt.Article> l = nyt.topic(t[0]);
+            int fresh = 0;
+            for (Nyt.Article a : l) if (!nyt.heard(a.url)) fresh++;
+            items.add(grouped(tileFolder(TOPIC + t[0], t[1], l.isEmpty() ? "Search on your phone" : fresh == 0 ? "All heard" : fresh + " new",
+                    LIST_TOPIC + t[0], l), "Topics"));
         }
         List<String> follow = nyt.followed();
         if (!follow.isEmpty()) {
-            int pieces = 0;
-            for (String n : follow) pieces += nyt.authorList(n).size();
-            items.add(authorsFolder(follow.size() + (follow.size() == 1 ? " author" : " authors") + " · " + count(pieces)));
+            List<Nyt.Article> all = new ArrayList<>();
+            for (String n : follow) all.addAll(nyt.authorList(n));
+            items.add(grouped(authorsFolder(follow.size() + (follow.size() == 1 ? " author · " : " authors · ") + count(all.size()), all), "More"));
         }
-        int h = nyt.history().size();
-        items.add(folder(HIST, "Played this week", h == 0 ? "Nothing yet" : count(h)));
-        for (String[] f : Nyt.FEEDS) items.add(folder(FEED + f[0], f[1], "Latest articles, audio not checked"));
+        List<Nyt.Article> played = new ArrayList<>();
+        for (Nyt.Played p : nyt.history()) played.add(new Nyt.Article(p.title, p.url, null));
+        items.add(grouped(tileFolder(HIST, "Played this week", played.isEmpty() ? "Nothing yet" : count(played.size()), LIST_HIST, played), "More"));
+        for (String[] f : Nyt.FEEDS) items.add(grouped(tileFolder(FEED + f[0], f[1], "Latest, audio not checked", "feed:" + f[0], new ArrayList<>()), "More"));
         Vista.Shown s = vista.shown();
         MediaDescription.Builder d = new MediaDescription.Builder().setMediaId(PHOTO);
+        Bundle ex = new Bundle();
+        ex.putString(GROUP, "Where you are");
+        d.setExtras(ex);
         if (s != null) d.setTitle(s.photo.title).setSubtitle("Aerial photo · " + s.photo.distance()).setIconUri(ArtProvider.uri(s.version));
         else d.setTitle("Where you are").setSubtitle(vista.status());
         items.add(new MediaBrowser.MediaItem(d.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
         return items;
+    }
+
+    private static final String GROUP = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT";
+
+    /** The same item with a group heading (Android Auto puts a heading above each run of one group). */
+    private static MediaBrowser.MediaItem grouped(MediaBrowser.MediaItem it, String group) {
+        MediaDescription d = it.getDescription();
+        Bundle ex = d.getExtras() == null ? new Bundle() : new Bundle(d.getExtras());
+        ex.putString(GROUP, group);
+        MediaDescription.Builder b = new MediaDescription.Builder().setMediaId(d.getMediaId()).setTitle(d.getTitle())
+                .setSubtitle(d.getSubtitle()).setDescription(d.getDescription()).setExtras(ex);
+        if (d.getIconUri() != null) b.setIconUri(d.getIconUri()); else b.setIconBitmap(d.getIconBitmap());
+        return new MediaBrowser.MediaItem(b.build(), it.getFlags());
+    }
+
+    /** A list as a tile with a photo from it (Topics tab and authors). */
+    private MediaBrowser.MediaItem tileFolder(String id, String title, String subtitle, String list, List<Nyt.Article> articles) {
+        Bundle ex = new Bundle();
+        ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // its articles as rows
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle)
+                .setIconUri(ArtProvider.tile(this, list, articles)).setExtras(ex).build();
+        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
     }
 
     private static String count(int n) { return n + (n == 1 ? " article" : " articles"); }
@@ -921,61 +992,72 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         return left < 60_000 ? "" : " · " + Math.round(left / 60000.0) + " min";
     }
 
-    private MediaBrowser.MediaItem folder(String id, String title, String subtitle) {
+    private MediaBrowser.MediaItem authorsFolder(String subtitle, List<Nyt.Article> pieces) {
         Bundle ex = new Bundle();
-        ex.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1); // articles as rows
-        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle)
-                .setIconBitmap(iconFor(id)).setExtras(ex).build();
-        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
-    }
-
-    // ---------- List icons: a white symbol on a coloured rounded square ----------
-
-    private final Map<String, Bitmap> icons = new ConcurrentHashMap<>();
-
-    private Bitmap iconFor(String id) {
-        if (FORYOU.equals(id)) return icon(R.drawable.ic_l_star, 0xFFE0A526);
-        if (SAVED.equals(id)) return icon(R.drawable.ic_l_bookmark, 0xFF4A90E2);
-        if (TOP.equals(id)) return icon(R.drawable.ic_l_trending, 0xFFE0533D);
-        if (id.startsWith(TOPIC)) return icon(R.drawable.ic_l_tag, 0xFF3FA37A);
-        if (id.startsWith(AUTHOR) || AUTHORS.equals(id)) return icon(R.drawable.ic_l_person, 0xFF8E6BD6);
-        if (HIST.equals(id)) return icon(R.drawable.ic_l_history, 0xFF6B7785);
-        return icon(R.drawable.ic_l_news, 0xFF39424D);
-    }
-
-    private Bitmap icon(int res, int color) {
-        String key = res + ":" + color;
-        Bitmap b = icons.get(key);
-        if (b != null) return b;
-        int size = 128;
-        b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas c = new android.graphics.Canvas(b);
-        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        p.setColor(color);
-        c.drawRoundRect(new android.graphics.RectF(0, 0, size, size), 28, 28, p);
-        android.graphics.drawable.Drawable d = getDrawable(res);
-        if (d != null) {
-            d.setBounds(30, 30, size - 30, size - 30);
-            d.draw(c);
-        }
-        icons.put(key, b);
-        return b;
-    }
-
-    private MediaBrowser.MediaItem authorsFolder(String subtitle) {
-        Bundle ex = new Bundle();
-        ex.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1); // authors as rows
+        ex.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 2); // authors as tiles
         MediaDescription d = new MediaDescription.Builder().setMediaId(AUTHORS).setTitle("Authors you follow")
-                .setSubtitle(subtitle).setIconBitmap(iconFor(AUTHORS)).setExtras(ex).build();
+                .setSubtitle(subtitle).setIconUri(ArtProvider.tile(this, "authors", pieces)).setExtras(ex).build();
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_BROWSABLE);
     }
 
-    private MediaBrowser.MediaItem article(Nyt.Article a, String list, String subtitle) {
+    private MediaBrowser.MediaItem article(Nyt.Article a, String list, String subtitle) { return article(a, list, subtitle, null); }
+
+    /**
+     * One article row: its photo (or section letter), title and a line under it. Android Auto draws
+     * how far you got (a bar, or a tick when heard) and a download mark for articles on the phone.
+     */
+    private MediaBrowser.MediaItem article(Nyt.Article a, String list, String subtitle, String group) {
         String id = OPEN + a.url;
         titles.put(id, a.title);
         if (list != null) listOf.put(a.url, list); else listOf.remove(a.url);
-        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(a.title).setSubtitle(subtitle).build();
-        return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE);
+        Bundle ex = new Bundle();
+        long d = nyt.duration(a.url), p = nyt.position(a.url);
+        boolean heard = nyt.heard(a.url);
+        ex.putInt("android.media.extra.PLAYBACK_STATUS", heard ? 2 : p > 5000 ? 1 : 0);
+        if (!heard && p > 5000 && d > 0) ex.putDouble("androidx.media.MediaItem.Extras.COMPLETION_PERCENTAGE", Math.min(1.0, p / (double) d));
+        if (Offline.local(this, a.url) != null) ex.putLong("android.media.extra.DOWNLOAD_STATUS", 2);
+        if (group != null) ex.putString(GROUP, group);
+        MediaDescription desc = new MediaDescription.Builder().setMediaId(id).setTitle(a.title).setSubtitle(subtitle)
+                .setIconUri(ArtProvider.article(this, a.url, 256)).setExtras(ex).build();
+        return new MediaBrowser.MediaItem(desc, MediaBrowser.MediaItem.FLAG_PLAYABLE);
+    }
+
+    /** "Magazine · Jane Doe · 12 min left": section, first author and how long. */
+    private String rowLine(Nyt.Article a) {
+        return join(MainActivity.section(a.url), a.author != null && !a.author.trim().isEmpty() ? firstAuthor(a.author) : shortAuthor(a.url), nyt.status(a.url));
+    }
+
+    private String shortAuthor(String url) {
+        String[] ab = nyt.about(url);
+        return ab == null || ab[0] == null ? "" : firstAuthor(ab[0]);
+    }
+
+    private static String firstAuthor(String by) {
+        by = by.replaceFirst("(?i)^by\\s+", "").trim();
+        String[] names = by.split("\\s*(?:,|\\band\\b)\\s*");
+        return names.length > 1 && !names[0].isEmpty() ? names[0] + " +" + (names.length - 1) : by;
+    }
+
+    private static String join(String... parts) {
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) {
+            if (p == null || p.isEmpty()) continue;
+            if (b.length() > 0) b.append(" · ");
+            b.append(p);
+        }
+        return b.toString();
+    }
+
+    /** Newest first, under Today / Yesterday / This week / Earlier headings. */
+    private List<MediaBrowser.MediaItem> byDay(List<Nyt.Article> list, String from) {
+        List<Nyt.Article> sorted = new ArrayList<>(list);
+        sorted.sort((x, y) -> Long.compare(nyt.published(y.url), nyt.published(x.url)));
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        for (Nyt.Article a : sorted) {
+            String line = rowLine(a);
+            items.add(article(a, from, line.isEmpty() ? "New York Times" : line, MainActivity.dayName(nyt.published(a.url))));
+        }
+        return items;
     }
 
     /** Top 10 for you (test): a short summary under each headline, so you can pick in the car. */
@@ -999,20 +1081,19 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         for (Nyt.Article a : list) {
             String st = nyt.status(a.url);
-            if (LIST_FORYOU.equals(from)) { String sub = withSummary(a, st); items.add(article(a, from, sub.isEmpty() ? "New York Times" : sub)); continue; }
-            if (LIST_SAVED.equals(from) && Offline.local(this, a.url) != null) st = st.isEmpty() ? "On your phone" : st + " · on phone";
-            items.add(article(a, from, st.isEmpty() ? "New York Times" : st));
+            if (LIST_FORYOU.equals(from)) { String sub = withSummary(a, join(MainActivity.section(a.url), st)); items.add(article(a, from, sub.isEmpty() ? "New York Times" : sub)); continue; }
+            String line = rowLine(a);
+            items.add(article(a, from, line.isEmpty() ? "New York Times" : line));
         }
         return items;
     }
 
     private List<MediaBrowser.MediaItem> history() {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
-        SimpleDateFormat df = new SimpleDateFormat("EEE HH:mm", Locale.US);
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US);
         for (Nyt.Played p : nyt.history()) {
-            String st = nyt.status(p.url);
-            items.add(article(new Nyt.Article(p.title, p.url, null), LIST_HIST,
-                    df.format(new Date(p.when)) + (st.isEmpty() ? "" : " · " + st)));
+            Nyt.Article a = new Nyt.Article(p.title, p.url, null);
+            items.add(article(a, LIST_HIST, join(hm.format(new Date(p.when)), rowLine(a)), MainActivity.dayName(p.when)));
         }
         return items;
     }
