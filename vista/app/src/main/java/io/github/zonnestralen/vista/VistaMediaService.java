@@ -24,6 +24,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.service.media.MediaBrowserService;
+import android.view.KeyEvent;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -147,8 +148,28 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             @Override public void onSeekTo(long pos) { seek(pos); }
             @Override public void onRewind() { if (prepared) seek(player.getCurrentPosition() - 15_000); }
             @Override public void onFastForward() { if (prepared) seek(player.getCurrentPosition() + 30_000); }
-            @Override public void onSkipToNext() { if (currentId == null) vista.next(); else skip(1); }
-            @Override public void onSkipToPrevious() { if (currentId != null) skip(-1); }
+            // Steering wheel, headset and notification Next/Previous: +30 s / -15 s once an article's audio is loaded.
+            // Without audio (photo, spoken preview, error) they change the photo or the article.
+            @Override public void onSkipToNext() {
+                if (currentId == null) vista.next();
+                else if (player != null) onFastForward();
+                else skip(1);
+            }
+            @Override public void onSkipToPrevious() {
+                if (currentId == null) return;
+                if (player != null) onRewind();
+                else skip(-1);
+            }
+            /** Android drops the Next/Previous keys when state() doesn't offer those actions, so handle them here. */
+            @Override public boolean onMediaButtonEvent(Intent intent) {
+                KeyEvent k = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                int code = k == null ? 0 : k.getKeyCode();
+                if (code != KeyEvent.KEYCODE_MEDIA_NEXT && code != KeyEvent.KEYCODE_MEDIA_PREVIOUS) return super.onMediaButtonEvent(intent);
+                if (k.getAction() == KeyEvent.ACTION_DOWN && k.getRepeatCount() == 0) {
+                    if (code == KeyEvent.KEYCODE_MEDIA_NEXT) onSkipToNext(); else onSkipToPrevious();
+                }
+                return true;
+            }
             @Override public void onSkipToQueueItem(long id) {
                 if (id < 0 || id >= queue.size()) return;
                 Nyt.Article a = queue.get((int) id);
@@ -575,26 +596,29 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void state(int st) {
         long pos = PlaybackState.PLAYBACK_POSITION_UNKNOWN;
         try { if (player != null && prepared) pos = player.getCurrentPosition(); } catch (Exception ignored) {}
+        // With audio loaded, don't offer Next/Previous: Android Auto then puts the first two custom
+        // actions (-15 s and +30 s, with the seconds on the icon) next to Play instead of plain arrows.
+        boolean loaded = player != null && prepared;
         PlaybackState.Builder b = new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_REWIND
-                        | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_SKIP_TO_NEXT
-                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM
+                        | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM
+                        | (loaded ? 0 : PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
                         | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
                         | PlaybackState.ACTION_PLAY_FROM_SEARCH)
                 .setState(st, pos, st == PlaybackState.STATE_PLAYING ? 1f : 0f);
         if (st == PlaybackState.STATE_ERROR && errorText != null) b.setErrorMessage(errorText);
         for (int i = 0; i < queue.size(); i++) if (queue.get(i).url.equals(currentUrl)) b.setActiveQueueItemId(i);
+        if (loaded) {
+            b.addCustomAction(new PlaybackState.CustomAction.Builder(BACK15, "Back 15 seconds", R.drawable.ic_back15).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder(FWD30, "Forward 30 seconds", R.drawable.ic_fwd30).build());
+        }
         if (currentUrl != null && nyt.isSaved(currentUrl)) {
             b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from ListenList", R.drawable.ic_remove).build());
         }
         if (currentUrl != null && !LIST_SAVED.equals(currentList))
             b.addCustomAction(new PlaybackState.CustomAction.Builder(NOT_FOR_ME, "Not for me", R.drawable.ic_notforme).build());
         b.addCustomAction(new PlaybackState.CustomAction.Builder(SHOW_TOP10, "Top 10 for you", R.drawable.ic_top10).build());
-        if (player != null && prepared) {
-            b.addCustomAction(new PlaybackState.CustomAction.Builder(BACK15, "Back 15 seconds", R.drawable.ic_back15).build());
-            b.addCustomAction(new PlaybackState.CustomAction.Builder(FWD30, "Forward 30 seconds", R.drawable.ic_fwd30).build());
-        }
         session.setPlaybackState(b.build());
         setNoisyReceiver(st == PlaybackState.STATE_PLAYING);
         updateForeground(st);

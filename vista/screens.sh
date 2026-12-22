@@ -33,6 +33,20 @@ tap() { # tap the element whose content-desc starts with $1
 tap "Play Test article: how chip" && sleep 6 && shot "$n-mini-player"; n=$((n+1))
 tap "Open the player" && shot "$n-full-player"
 n=$((n+1))
+# steering wheel keys: Next = +30 s, Previous = -15 s, within the same article (paused, so the position stands still)
+session_of() { adb shell dumpsys media_session | tr -d '\r' | grep -A25 "NYT Player $APP" ; }
+pos() { session_of | grep -o ' position=[0-9]*' | head -1 | cut -d= -f2; }
+name() { session_of | grep -m1 'metadata:'; }
+wheel=0
+adb shell cmd media_session dispatch pause; sleep 2
+adb logcat -c
+p0=$(pos); t0=$(name)
+adb shell cmd media_session dispatch next; sleep 2; p1=$(pos)
+adb shell cmd media_session dispatch previous; sleep 2; p2=$(pos); t2=$(name)
+echo "===== WHEEL KEYS: $p0 -> next $p1 -> previous $p2"; echo "$t0"; echo "$t2"
+session_of | grep -E "state=|custom" | cut -c1-900
+[ -n "$p0" ] && [ -n "$p2" ] && [ "$t0" = "$t2" ] && [ $((p1-p0)) -ge 29000 ] && [ $((p1-p0)) -le 31000 ] \
+  && [ $((p1-p2)) -ge 14000 ] && [ $((p1-p2)) -le 16000 ] || { echo "WHEEL KEYS FAILED"; session_of; wheel=1; }
 # --- swipes in Most read: left hides (with Undo), right adds to ListenList
 center_y() { # y of the element whose content-desc starts with $1
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null
@@ -71,6 +85,7 @@ adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page settings >/dev/
 adb logcat -d > results/logcat.txt
 bad=0
 if grep -q "FATAL EXCEPTION" results/logcat.txt; then grep -A15 "FATAL EXCEPTION" results/logcat.txt | head -40; bad=1; fi
+[ "$wheel" = 0 ] || bad=1
 for f in results/[0-9]*-*.png; do
   convert "$f" -resize 360x -quality 55 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"
 done

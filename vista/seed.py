@@ -10,7 +10,7 @@ def jhash(s):  # Java String.hashCode, as Integer.toHexString
 
 now = int(time.time() * 1000)
 day = 86_400_000
-AUDIO = "https://raw.githubusercontent.com/anars/blank-audio/master/15-seconds-of-silence.mp3"
+AUDIO = "https://raw.githubusercontent.com/anars/blank-audio/master/5-minutes-of-silence.mp3"
 def art(slug, sec="technology"):
     return f"https://www.nytimes.com/2026/12/21/{sec}/{slug}.html"
 
