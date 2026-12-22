@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.klimaat",
+  "appName": "Klimaat",
+  "webDir": "www",
+  "backgroundColor": "#081428",
+  "android": {
+    "allowMixedContent": false
+  }
+}
