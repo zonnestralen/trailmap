@@ -11,7 +11,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#eaf2fb,#0a1626);--card:light-dark(#fff,#13233a);--ink:light-dark(#12243b,#eaf1fa);--mute:light-dark(#56687f,#9db0c8);
 --hair:light-dark(#dbe5f0,#233853);--track:light-dark(#e6eef7,#1b3049);--blue:light-dark(#2a78d6,#4a9bf0);--blue2:light-dark(#9dc8f7,#24568f);
---warm:light-dark(#eb6834,#f08050);--band:light-dark(#eb683426,#f0805033);--good:light-dark(#006c10,#53c556);--bad:light-dark(#c22b2c,#ff8182);--amber:light-dark(#8a5a00,#fbb315);
+--sun:light-dark(#f2a600,#d28e05);--warm:light-dark(#eb6834,#f08050);--band:light-dark(#eb683426,#f0805033);--good:light-dark(#006c10,#53c556);--bad:light-dark(#c22b2c,#ff8182);--amber:light-dark(#8a5a00,#fbb315);
 --nav:calc(62px + env(safe-area-inset-bottom))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -55,7 +55,7 @@ h2{font-size:17px;font-weight:700;margin:0}
 #msg{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);color:var(--amber);font-size:14px}
 #upd{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);font-size:14px}
 #upd a{color:var(--blue);font-weight:700}
-#rainLine{font-size:21px;font-weight:700;line-height:1.25;margin:0 0 10px;text-wrap:balance}
+#rainLine,#energyLine{font-size:21px;font-weight:700;line-height:1.25;margin:0 0 10px;text-wrap:balance}
 svg text{font-family:inherit;fill:var(--mute)}
 svg .ink{fill:var(--ink)}
 .chart{position:relative;touch-action:pan-y}
@@ -184,6 +184,14 @@ footer a{color:inherit}
     <div class="head"><h2>Drive home</h2><span class="small mute" id="driveWhen"></span></div>
     <div id="driveBody" class="mute">Checking the road…</div>
   </div>
+  <div class="card" id="energyCard" hidden>
+    <div class="head"><h2>Energy weather</h2><span class="small mute">for charging the car</span></div>
+    <p id="energyLine">Checking wind and sun…</p>
+    <div class="read" id="energyRead"></div>
+    <div class="chart" id="energyChart"></div>
+    <div class="sure" id="energyLegend"><span><i style="background:var(--sun)"></i>Day</span><span><i style="background:var(--blue)"></i>Night</span></div>
+    <div class="row first" id="chargeRow"><span class="small mute" id="chargeMsg">Prices and the plan are in Charge Planner.</span><button type="button" id="chargeBtn">Open Charge Planner</button></div>
+  </div>
   <footer>Forecast: Open-Meteo.com, with KNMI and ECMWF models. Rain radar and station data: Buienradar and KNMI. <span id="age"></span></footer>
 </section>
 
@@ -267,11 +275,17 @@ footer a{color:inherit}
     <div class="row"><label for="sunBonus">Visible sunrise adds up to 1</label><input class="switch" type="checkbox" role="switch" id="sunBonus"></div>
     <div class="row"><span class="small mute" id="runMsg">Any rain in the hour costs at least 4 points.</span><button type="button" data-test="run">Test alert</button></div>
   </div>
+  <div class="card">
+    <div class="head"><h2>Energy weather</h2></div>
+    <div class="row first"><label for="energyOn">Show the card on Today</label><input class="switch" type="checkbox" role="switch" id="energyOn"></div>
+    <div class="row"><label for="energyWhen">My car can charge</label><select id="energyWhen"><option value="nights">Nights only</option><option value="weekends">Nights and weekends</option><option value="always">Any time</option></select></div>
+  </div>
   <p class="small" id="permMsg" hidden><span style="color:var(--bad)">Notifications are off for Luchtig.</span> <button type="button" id="permBtn">Allow</button></p>
   <footer><span id="ver">Luchtig build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
 </form></dialog>
 
 <script src="leaflet.js"></script>
+<script src="energy.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -65,6 +65,16 @@ public class LuchtigPlugin extends Plugin {
         });
     }
 
+    /** Opens Chris's Charge Planner app; opened = false when it is not installed. */
+    @PluginMethod
+    public void openCharge(PluginCall call) {
+        android.content.Intent i = getContext().getPackageManager().getLaunchIntentForPackage("io.github.zonnestralen.charge");
+        JSObject o = new JSObject();
+        o.put("opened", i != null);
+        if (i != null) getContext().startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        call.resolve(o);
+    }
+
     /** Sends the real notification now, for the next drive or the next sunrise. */
     @PluginMethod
     public void test(PluginCall call) {
