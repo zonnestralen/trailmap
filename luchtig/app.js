@@ -243,12 +243,14 @@ function drawStrip(){
 }
 
 let C = null;
+const SUNRISE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="light-dark(#b36b00,#f7b733)" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px;margin-right:6px"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v4M4.5 10.5l2 2M19.5 10.5l-2 2"/></svg>';
 function drawChecks(){
   if (!C) return;
   const card = (r, name) => r.error ? `<div class="score"><div class="num">–</div><div><b>${esc(name)}</b><div class="small mute">${esc(r.error)}</div></div></div>`
     : `<div class="score"><div class="num" style="color:${r.score >= 6 ? 'var(--good)' : r.score >= 4 ? 'var(--amber)' : 'var(--bad)'}">${r.score}<small>of 10</small></div><div style="flex:1"><b>${esc(name)}</b><div>${esc(r.line.replace(/^\d+\/10: /, '').replace(/^./, c => c.toUpperCase()))}</div>`
-      + (r.why.length ? `<div class="small mute">${r.why.map(w => esc(w.name) + ' ' + esc(String(w.points).replace('-', '−'))).join(' · ')}</div>` : '') + '</div></div>';
-  const runs = [C.now && [C.now, 'Now'], C.sunrise && [C.sunrise, `${dayName(C.sunrise.at)}, sunrise ${hm(C.sunrise.at)}`]].filter(Boolean);
+      + (r.sun ? `<div style="font-size:15px">${SUNRISE}${esc(r.sun)}</div>` : '')
+      + (r.why.length ? `<div class="small mute">${r.why.map(w => esc(w.name) + ' ' + esc((w.points > 0 ? '+' : '') + String(w.points).replace('-', '−'))).join(' · ')}</div>` : '') + '</div></div>';
+  const runs = [C.now && [C.now, 'Now'], C.sunrise && [C.sunrise, `${dayName(C.sunrise.at)} at sunrise`]].filter(Boolean);
   $('runPlaceName').textContent = cfg.runPlace?.name || '';
   $('runBody').className = runs.length ? '' : 'mute';
   $('runBody').innerHTML = runs.map(r => card(...r)).join('') || 'Could not get the weather for your run place.';
@@ -526,13 +528,14 @@ let dirty = false, saving = Promise.resolve();
 function save(){ dirty = true; if (N) saving = saving.then(() => N.setConfig({cfg:JSON.stringify(cfg)})).catch(e => console.error(e)); }
 function fillSettings(){
   $('useGps').checked = cfg.locMode === 'gps';
-  for (const k of ['commuteOn', 'runOn']) $(k).checked = !!cfg[k];
+  for (const k of ['commuteOn', 'runOn', 'sunBonus']) $(k).checked = !!cfg[k];
   $('commuteTime').value = cfg.commuteTime; for (const k of NUM) $(k).value = cfg[k];
   for (const k of ['commuteDays', 'runDays']) $(k).innerHTML = DAYS.map((d, i) => `<button type="button" data-day="${i + 1}" aria-label="${DAYL[i]}" aria-pressed="${(cfg[k] || []).includes(i + 1)}">${d}</button>`).join('');
   document.querySelectorAll('.place').forEach(el => { const k = el.dataset.place; el.innerHTML = `<label for="p-${k}">${esc(PLACE[k])}</label><div class="in"><input id="p-${k}" type="search" autocomplete="off" enterkeyhint="search" value="${esc(cfg[k]?.name)}"><button type="button">Find</button></div><ul></ul>`; });
 }
 $('useGps').onchange = e => { cfg.locMode = e.target.checked ? 'gps' : 'fixed'; save(); };
 for (const k of ['commuteOn', 'runOn']) $(k).onchange = e => { cfg[k] = e.target.checked; if (cfg[k]) N?.askNotifications?.(); save(); };
+$('sunBonus').onchange = e => { cfg.sunBonus = e.target.checked; save(); };
 $('commuteTime').onchange = e => { if (e.target.value) { cfg.commuteTime = e.target.value; save(); } else e.target.value = cfg.commuteTime; };
 for (const k of NUM) $(k).onchange = e => { const i = e.target, v = parseFloat(i.value); if (Number.isFinite(v)) { cfg[k] = Math.min(+i.max, Math.max(+i.min, i.step === '0.1' ? v : Math.round(v))); if (k === 'feelsMin' && cfg.feelsMax < cfg[k]) cfg.feelsMax = cfg[k]; if (k === 'feelsMax' && cfg.feelsMin > cfg[k]) cfg.feelsMin = cfg[k]; save(); } $('feelsMin').value = cfg.feelsMin; $('feelsMax').value = cfg.feelsMax; i.value = cfg[k]; };
 for (const k of ['commuteDays', 'runDays']) $(k).onclick = e => { const b = e.target.closest('[data-day]'); if (!b) return; const d = +b.dataset.day, s = new Set(cfg[k]); s.has(d) ? s.delete(d) : s.add(d); cfg[k] = [...s].sort(); b.setAttribute('aria-pressed', s.has(d)); save(); };

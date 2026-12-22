@@ -171,7 +171,10 @@ final class Logic {
 
     // ---------- run score ----------
 
-    static JSONObject run(Win w, JSONObject cfg) throws Exception {
+    static JSONObject run(Win w, JSONObject cfg) throws Exception { return run(w, cfg, Double.NaN); }
+
+    /** sun = chance of seeing the sun rise, 0 to 1, or NaN when it plays no part. */
+    static JSONObject run(Win w, JSONObject cfg, double sun) throws Exception {
         JSONObject o = new JSONObject();
         if (Double.isNaN(w.temp) || Double.isNaN(w.wind) || !w.rainKnown)
             return o.put("error", "No forecast for this hour yet.");
@@ -208,6 +211,12 @@ final class Logic {
             why.put(part("Slippery: " + w.slipWhy, 2));
         }
         if (b >= cap) score = Math.min(score, 3);
+        // A visible sunrise makes a good run better, but never lifts a poor one.
+        if (cfg.optBoolean("sunBonus", true) && sun >= 0.25 && Math.round(score) >= 6 && score < 10) {
+            double p = Math.min(sun, 10 - score);
+            score += p;
+            if (p >= 0.05) why.put(new JSONObject().put("name", "Sunrise").put("points", Math.round(p * 10) / 10.0));
+        }
         int s = (int) Math.max(1, Math.min(10, Math.round(score)));
         String verdict = s >= 8 ? "Go!" : s >= 6 ? "Good enough." : s >= 4 ? "Only if you must." : "Skip it.";
         String line = s + "/10: " + (wet ? "rain " + mm(w.rainMm) : "dry") + ", " + Math.round(w.temp) + "°C, wind " + b + " Bft"
@@ -222,6 +231,55 @@ final class Logic {
 
     static String mm(double v) {
         return v >= 9.95 ? Math.round(v) + " mm" : String.format(Locale.US, "%.1f mm", Math.max(0.1, v));
+    }
+
+    // ---------- seeing the sun rise ----------
+
+    /** Compass direction of the sunrise, degrees: about 130 in December, 50 in June. */
+    static double sunAzimuth(long sunrise, double lat) {
+        double m = Math.toRadians((357.5291 + 0.98560028 * (sunrise / 86400.0 - 10957.5)) % 360);
+        double l = Math.toRadians((Math.toDegrees(m) + 1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 282.9372) % 360);
+        double sinD = Math.sin(l) * Math.sin(Math.toRadians(23.4397));
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, sinD / Math.cos(Math.toRadians(lat))))));
+    }
+
+    /** {lat, lon} at a distance in a compass direction. */
+    static double[] away(double lat, double lon, double km, double deg) {
+        double a = Math.toRadians(deg);
+        return new double[]{lat + km * Math.cos(a) / 111.2, lon + km * Math.sin(a) / (111.2 * Math.cos(Math.toRadians(lat)))};
+    }
+
+    /**
+     * Chance of seeing the sun in the first half hour after sunrise, 0 to 1; NaN = not known.
+     * A low sun shines in under the clouds: low cloud blocks it some 25 km away, mid cloud some 80 km away.
+     * So the forecast is read here, at 25 km and at 80 km towards the sunrise.
+     */
+    static double sunChance(JSONObject here, JSONObject near, JSONObject far, long sunrise) {
+        long t = sunrise + 900;
+        double low = 0.4 * value(here, "cloud_cover_low", t) + 0.6 * value(near, "cloud_cover_low", t);
+        double mid = 0.3 * value(near, "cloud_cover_mid", t) + 0.7 * value(far, "cloud_cover_mid", t);
+        double high = value(far, "cloud_cover_high", t);
+        double p = (1 - low / 100) * (1 - 0.8 * mid / 100) * (1 - (Double.isNaN(high) ? 0 : 0.3 * high / 100));
+        double seen = value(here, "visibility", t); // metres
+        if (seen < 1000) p *= 0.05; else if (seen < 5000) p *= 0.5; // fog, haze
+        return Double.isNaN(p) ? p : Math.max(0, Math.min(1, p));
+    }
+
+    /** An hourly value at a moment, on a straight line between the hours around it. */
+    private static double value(JSONObject om, String name, long at) {
+        JSONObject h = om.optJSONObject("hourly");
+        JSONArray t = h == null ? null : h.optJSONArray("time"), v = h == null ? null : h.optJSONArray(name);
+        for (int i = 0; t != null && i + 1 < t.length(); i++) {
+            long a = t.optLong(i), b = t.optLong(i + 1);
+            if (at >= a && at < b) return num(v, i) + (num(v, i + 1) - num(v, i)) * (at - a) / (double) (b - a);
+        }
+        return Double.NaN;
+    }
+
+    static String sunText(long sunrise, double chance) {
+        String s = "Sunrise " + clock(sunrise);
+        if (Double.isNaN(chance)) return s;
+        return s + (chance >= 0.6 ? " likely visible" : chance >= 0.3 ? " maybe visible" : " likely hidden") + " (" + Math.max(5, Math.min(95, Math.round(chance * 20) * 5)) + "%)";
     }
 
     // ---------- commute ----------

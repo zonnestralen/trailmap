@@ -19,6 +19,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 main{max-width:600px;margin:0 auto}
 button,input,select{font:inherit;color:inherit}
 button{min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:0 16px;cursor:pointer;font-weight:600}
+.row button{flex:none}
 button.primary{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#07121f)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 h2{font-size:17px;font-weight:700;margin:0}
@@ -261,6 +262,7 @@ footer a{color:inherit}
     <div class="row"><label for="windCap">Never above 3 from, Bft</label><input type="number" id="windCap" min="3" max="12"></div>
     <div class="row"><label for="feelsMin">Best feels-like from, °C</label><input type="number" id="feelsMin" min="-20" max="30"></div>
     <div class="row"><label for="feelsMax">Best feels-like up to, °C</label><input type="number" id="feelsMax" min="-10" max="40"></div>
+    <div class="row"><label for="sunBonus">Visible sunrise adds up to 1</label><input class="switch" type="checkbox" role="switch" id="sunBonus"></div>
     <div class="row"><span class="small mute" id="runMsg">Any rain in the hour costs at least 4 points.</span><button type="button" data-test="run">Test alert</button></div>
   </div>
   <p class="small" id="permMsg" hidden><span style="color:var(--bad)">Notifications are off for Luchtig.</span> <button type="button" id="permBtn">Allow</button></p>

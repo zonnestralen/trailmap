@@ -37,6 +37,12 @@ public class LogicTest {
                 new Logic.Win[]{Logic.window(a, radar, T0, T0 + 3600), Logic.window(b, null, T0, T0 + 3600)}, new JSONObject());
     }
 
+    static JSONObject sky(double low, double mid, double high, double visibility) throws Exception {
+        JSONObject o = om(8, 5, 10, 15, 0, 3), h = o.getJSONObject("hourly");
+        for (int i = 0; i < 24; i++) h.append("cloud_cover_low", low).append("cloud_cover_mid", mid).append("cloud_cover_high", high).append("visibility", visibility);
+        return o;
+    }
+
     public static void main(String[] x) throws Exception {
         int[] kmh = {0, 1, 5, 6, 19, 28, 29, 38, 39, 49, 50, 61, 62, 74, 75, 118}, b = {0, 1, 1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 12};
         for (int i = 0; i < kmh.length; i++) is("bft " + kmh[i], Logic.bft(kmh[i]), b[i]);
@@ -53,6 +59,28 @@ public class LogicTest {
         is("hot", run(30, 31, 10, 0).getInt("score"), 6);
         for (int w = 0, last = 11; w < 100; w += 5) { int s = run(10, 10, w, 0).getInt("score"); is("never better with more wind " + w, s <= last && s >= 1, true); last = s; }
         is("no data", Logic.run(Logic.window(om(5, 5, 5, 5, 0, 1), null, T0 + 40 * 3600, T0 + 41 * 3600), new JSONObject()).has("error"), true);
+
+        // Sunrise
+        JSONObject on = new JSONObject(), off = new JSONObject("{\"sunBonus\":false}");
+        Logic.Win cool = Logic.window(om(10, 0, 10, 15, 0, 3), null, T0, T0 + 3600), windy = Logic.window(om(10, 10, 40, 60, 0, 3), null, T0, T0 + 3600);
+        is("cool run", Logic.run(cool, on).getInt("score"), 8);
+        is("clear sunrise adds a point", Logic.run(cool, on, 1).getInt("score"), 9);
+        is("switched off", Logic.run(cool, off, 1).getInt("score"), 8);
+        is("hidden sun adds nothing", Logic.run(cool, on, 0.1).getInt("score"), 8);
+        is("never above 10", Logic.run(Logic.window(om(10, 10, 5, 8, 0, 3), null, T0, T0 + 3600), on, 1).getInt("score"), 10);
+        is("a poor run stays poor", Logic.run(windy, on, 1).getInt("score"), Logic.run(windy, on).getInt("score"));
+        JSONObject clear = sky(0, 0, 0, 20000), low = sky(100, 0, 0, 20000);
+        is("clear", Logic.sunChance(clear, clear, clear, T0), 1.0);
+        is("low cloud", Logic.sunChance(low, low, clear, T0), 0.0);
+        is("bank of low cloud in the east", Logic.sunChance(clear, low, clear, T0) < 0.5, true);
+        is("thin high cloud", Logic.sunChance(sky(0, 0, 100, 20000), sky(0, 0, 100, 20000), sky(0, 0, 100, 20000), T0) >= 0.6, true);
+        is("mid cloud far off", Logic.sunChance(clear, clear, sky(0, 100, 0, 20000), T0) < 0.5, true);
+        is("fog", Logic.sunChance(sky(0, 0, 0, 300), clear, clear, T0) < 0.1, true);
+        is("no cloud data", Double.isNaN(Logic.sunChance(om(1, 1, 1, 1, 0, 1), clear, clear, T0)), true);
+        is("text", Logic.sunText(T0, 0.71), "Sunrise 09:00 likely visible (70%)");
+        is("december azimuth", Math.abs(Logic.sunAzimuth(T0, 52.3) - 130) < 2, true);
+        is("june azimuth", Math.abs(Logic.sunAzimuth(1782010800L, 52.3) - 49) < 2, true);
+        is("80 km south-east", Math.round(Logic.away(52.3, 4.54, 80, 130)[0] * 100) + " " + Math.round(Logic.away(52.3, 4.54, 80, 130)[1] * 100), "5184 544");
 
         // Commute
         JSONObject ok = om(8, 5, 20, 35, 0, 3);
