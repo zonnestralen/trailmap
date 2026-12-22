@@ -870,7 +870,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     @Override public void onLoadChildren(String parentId, Result<List<MediaBrowser.MediaItem>> result) {
         if (ROOT.equals(parentId)) { result.sendResult(root()); return; }
-        if (FORYOU.equals(parentId)) { result.sendResult(articles(nyt.forYou(), LIST_FORYOU)); return; }
+        if (FORYOU.equals(parentId)) { result.sendResult(forYouTab()); return; }
         if (SAVED.equals(parentId)) { result.sendResult(articles(nyt.saved(), LIST_SAVED)); return; }
         if (TOP.equals(parentId)) { result.sendResult(byDay(nyt.top5(), LIST_TOP)); return; }
         if (BROWSE.equals(parentId)) { result.sendResult(browse()); return; }
@@ -963,6 +963,22 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     private static final String GROUP = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT";
 
+    /** For you: the article you stopped halfway (if any, and not playing now) under "Continue", then Top 10 for you. */
+    private List<MediaBrowser.MediaItem> forYouTab() {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        String last = nyt.lastUrl(), title = nyt.lastTitle();
+        boolean halfway = last != null && title != null && !last.equals(currentUrl) && !nyt.heard(last) && nyt.position(last) > 30_000;
+        List<Nyt.Article> fy = new ArrayList<>(nyt.forYou());
+        if (halfway) {
+            Nyt.Article a = new Nyt.Article(title, last, null);
+            String list = nyt.lastList();
+            items.add(article(a, list == null || list.isEmpty() ? null : list, join(list == null || list.isEmpty() ? "" : listName(list), rowLine(a)), "Continue"));
+            fy.removeIf(x -> x.url.equals(last));
+        }
+        for (MediaBrowser.MediaItem it : articles(fy, LIST_FORYOU)) items.add(halfway ? grouped(it, "Top 10 for you") : it);
+        return items;
+    }
+
     /** The same item with a group heading (Android Auto puts a heading above each run of one group). */
     private static MediaBrowser.MediaItem grouped(MediaBrowser.MediaItem it, String group) {
         MediaDescription d = it.getDescription();
@@ -1024,7 +1040,15 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     /** "Magazine · Jane Doe · 12 min left": section, first author and how long. */
     private String rowLine(Nyt.Article a) {
-        return join(MainActivity.section(a.url), a.author != null && !a.author.trim().isEmpty() ? firstAuthor(a.author) : shortAuthor(a.url), nyt.status(a.url));
+        return join(MainActivity.section(a.url), a.author != null && !a.author.trim().isEmpty() ? firstAuthor(a.author) : shortAuthor(a.url), carLength(a.url));
+    }
+
+    /** "12 min", or "4 min left" once started (the bar shows how far), or "Heard" (with a tick). */
+    private String carLength(String url) {
+        long d = nyt.duration(url), p = nyt.position(url);
+        if (nyt.heard(url)) return "Heard";
+        if (d <= 0) return p > 5000 ? "Started" : "";
+        return Math.max(1, Math.round((p > 5000 ? d - p : d) / 60000.0)) + (p > 5000 ? " min left" : " min");
     }
 
     private String shortAuthor(String url) {
@@ -1081,7 +1105,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         for (Nyt.Article a : list) {
             String st = nyt.status(a.url);
-            if (LIST_FORYOU.equals(from)) { String sub = withSummary(a, join(MainActivity.section(a.url), st)); items.add(article(a, from, sub.isEmpty() ? "New York Times" : sub)); continue; }
+            if (LIST_FORYOU.equals(from)) { String sub = withSummary(a, join(MainActivity.section(a.url), carLength(a.url))); items.add(article(a, from, sub.isEmpty() ? "New York Times" : sub)); continue; }
             String line = rowLine(a);
             items.add(article(a, from, line.isEmpty() ? "New York Times" : line));
         }

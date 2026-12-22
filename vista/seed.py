@@ -60,6 +60,7 @@ for i, (t, u) in enumerate(topic_mag + topic_world):
 k = jhash(top[1][1]); prog += l("p" + k, 4 * 60_000)
 k = jhash(top[2][1]); prog += b("h" + k, True)
 k = jhash(saved[0][1]); prog += l("d" + k, 22 * 60_000) + l("p" + k, 15 * 60_000)
+prog += s("lastUrl", saved[0][1]) + s("lastTitle", saved[0][0]) + s("lastList", "saved")
 prog += s("history", json.dumps([{"t": top[2][0], "u": top[2][1], "w": now - 3600_000, "h": True},
                                  {"t": saved[0][0], "u": saved[0][1], "w": now - day - 3600_000, "h": False}]))
 out = sys.argv[1]

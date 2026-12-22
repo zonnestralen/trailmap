@@ -80,8 +80,8 @@ public class CarPreview extends Activity {
         TextView tag = text("Preview of the Android Auto layout (test build)", 11, Color.argb(120, 255, 255, 255), false);
         FrameLayout frame = new FrameLayout(this);
         frame.addView(root, MATCH, MATCH);
-        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.END);
-        tp.setMargins(0, 0, dp(10), dp(6));
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
+        tp.setMargins(0, dp(22), dp(16), 0);
         frame.addView(tag, tp);
         setContentView(frame);
         if (android.os.Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null)
@@ -94,6 +94,13 @@ public class CarPreview extends Activity {
             }
         }, null);
         browser.connect();
+    }
+
+    @Override protected void onNewIntent(android.content.Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        if (browser == null || !browser.isConnected()) return;
+        if (i.getBooleanExtra("playing", false)) nowPlaying(); else loadRoot();
     }
 
     @Override protected void onDestroy() {
