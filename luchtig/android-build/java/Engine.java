@@ -21,7 +21,7 @@ final class Engine {
             + "\"from\":{\"name\":\"Rotterdam\",\"lat\":51.920,\"lon\":4.540},\"to\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
             + "\"rainMm\":0.3,\"windBft\":6,"
             + "\"runOn\":true,\"runDays\":[1,2,3,4,5,6,7],\"runPlace\":{\"name\":\"AWD, Noordwijk side\",\"lat\":52.300,\"lon\":4.540},"
-            + "\"runMin\":1,\"windDrop\":5,\"windCap\":7,\"feelsMin\":5,\"feelsMax\":18}";
+            + "\"runMin\":1,\"windDrop\":5,\"windCap\":7,\"feelsMin\":5,\"feelsMax\":18,\"sunBonus\":true}";
 
     private Engine() { }
 
@@ -64,7 +64,7 @@ final class Engine {
             lo.append(ll(p, "lon"));
         }
         Object o = new JSONTokener(get("https://api.open-meteo.com/v1/forecast?latitude=" + la + "&longitude=" + lo
-                + "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m"
+                + "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"
                 + "&minutely_15=precipitation&timeformat=unixtime&timezone=Europe%2FAmsterdam&past_days=1&forecast_days=9")).nextValue();
         return o instanceof JSONArray ? (JSONArray) o : new JSONArray().put(o);
     }
@@ -83,14 +83,24 @@ final class Engine {
         return p == null ? new JSONObject() : p;
     }
 
-    /** Run score for the hour that starts at each given moment. */
-    static JSONObject[] runs(JSONObject cfg, long now, long... at) throws Exception {
+    private static JSONObject towards(JSONObject p, double km, double deg) throws Exception {
+        double[] x = Logic.away(p.optDouble("lat"), p.optDouble("lon"), km, deg);
+        return new JSONObject().put("lat", x[0]).put("lon", x[1]);
+    }
+
+    /** Run score for the hour that starts at each given moment; a run around sunrise also gets the chance to see it. */
+    static JSONObject[] runs(JSONObject cfg, long now, long sunrise, long... at) throws Exception {
         JSONObject p = place(cfg, "runPlace");
-        JSONObject om = forecast(p).getJSONObject(0);
+        double az = Logic.sunAzimuth(sunrise, p.optDouble("lat"));
+        JSONArray all = forecast(p, towards(p, 25, az), towards(p, 80, az));
+        JSONObject om = all.getJSONObject(0);
+        double sun = Logic.sunChance(om, all.getJSONObject(1), all.getJSONObject(2), sunrise);
         List<double[]> radar = radar(p, now);
         JSONObject[] out = new JSONObject[at.length];
         for (int i = 0; i < at.length; i++) {
-            out[i] = Logic.run(Logic.window(om, radar, at[i], at[i] + 3600), cfg);
+            boolean dawn = Math.abs(at[i] - sunrise) < 1800;
+            out[i] = Logic.run(Logic.window(om, radar, at[i], at[i] + 3600), cfg, dawn ? sun : Double.NaN);
+            if (dawn) out[i].put("sun", Logic.sunText(sunrise, sun)).put("sunLikely", sun >= 0.6);
             out[i].put("at", at[i]).put("place", p.optString("name"));
         }
         return out;
@@ -111,7 +121,7 @@ final class Engine {
         JSONObject p = place(cfg, "runPlace");
         long sun = Logic.nextSunrise(now, p.optDouble("lat"), p.optDouble("lon"), null);
         try {
-            JSONObject[] r = runs(cfg, now, now, sun);
+            JSONObject[] r = runs(cfg, now, sun, now, sun);
             o.put("now", r[0]).put("sunrise", r[1]);
         } catch (Exception e) { o.put("runError", String.valueOf(e.getMessage())); }
         long dep = Logic.nextCommute(now, cfg, 0);

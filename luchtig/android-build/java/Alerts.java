@@ -90,10 +90,10 @@ public class Alerts extends BroadcastReceiver {
         JSONObject cfg = Engine.cfg(c);
         if (!always && !cfg.optBoolean("runOn", true)) return;
         long now = System.currentTimeMillis() / 1000;
-        JSONObject r = Engine.runs(cfg, now, Math.max(now, sunrise))[0];
+        JSONObject r = Engine.runs(cfg, now, sunrise, Math.max(now, sunrise))[0];
         if (r.has("error")) throw new Exception(r.optString("error"));
         if (!always && r.optInt("score") < cfg.optInt("runMin", 1)) return;
-        post(c, RUN, r.optString("line"), "Sunrise " + Logic.clock(sunrise) + ", " + r.optString("place"));
+        post(c, RUN, r.optString("line"), (r.optBoolean("sunLikely") ? "\u2600 " : "") + r.optString("sun", "Sunrise " + Logic.clock(sunrise)) + ", " + r.optString("place"));
     }
 
     private static String lower(String s) { return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1); }
