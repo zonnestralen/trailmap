@@ -116,9 +116,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {api: 35, gpu: swiftshader_indirect}
-          - {api: 35, gpu: lavapipe}
-          - {api: 34, gpu: swiftshader_indirect}
+          - {api: 35, gpu: lavapipe, tabs: calendar day count long}
+          - {api: 34, gpu: swiftshader_indirect, tabs: day count long calendar}
+          - {api: 35, gpu: swiftshader_indirect, tabs: calendar day count long, still: 1}
     steps:
       - uses: actions/checkout@v5
 
@@ -143,6 +143,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run on the emulator
+        env:
+          TABS: ${{ matrix.tabs }}
+          STILL: ${{ matrix.still }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -156,11 +159,11 @@ jobs:
         if: always()
         run: |
           command -v convert >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) >/dev/null 2>&1
-          for f in weerjaren/results/*.png; do convert "$f" -resize 360x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"; done
+          for f in weerjaren/results/*.png; do convert "$f" -resize 360x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)" || true; done
 
       - name: Keep pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phone-results-${{ matrix.api }}-${{ matrix.gpu }}
+          name: phone-results-${{ strategy.job-index }}
           path: weerjaren/results

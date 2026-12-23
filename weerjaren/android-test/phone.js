@@ -9,7 +9,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(6000);
   adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
   const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'), ws = new WebSocket(page.webSocketDebuggerUrl), wait = new Map(); let id = 0;
-  await new Promise(r => ws.onopen = r); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
+  await new Promise(r => ws.onopen = r); ws.onclose = () => { console.log('FAIL the app or the emulator stopped'); process.exit(1); }; ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
   const run = async js => { const r = await new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({id, method:'Runtime.evaluate', params:{expression:`(async()=>{${js}})()`, awaitPromise:true, returnByValue:true, userGesture:true}})); }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const until = async (js, s = 60) => { for (let i = 0; i < s; i++) { if (await run('return !!(' + js + ')')) return true; await sleep(1000); } return false; };
 
@@ -19,8 +19,9 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`$('other').value = '260'; $('other').dispatchEvent(new Event('change'))`);
   is('De Bilt with its whole history', await until(`data(260).st.days > 45000 && !data(260).busy`, 120), await run(`return data(260).st.days + ' days, saved: ' + (localStorage['w.d260'] || '').length`));
   shot('2-two-places');
-  for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
-  adb('shell input keyevent 4'); await sleep(700); is('back leaves a tab, not the app', await run(`return tab`) !== 'long' && adb('shell dumpsys activity activities').includes('ResumedActivity') && /ResumedActivity.*weerjaren/.test(adb('shell dumpsys activity activities')));
+  for (const [i, t] of (process.env.TABS || 'calendar day count long').split(' ').entries()) { if (process.env.STILL) await run(`document.head.append(el('style', '', 'section{animation:none!important}'))`); await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
+  adb('shell input keyevent 4'); await sleep(700); is('back goes to the tab before', await run(`return tab`) === 'count');
+  await run(`$('gear').click()`); await sleep(500); adb('shell input keyevent 4'); await sleep(700); is('back closes the settings', await run(`return tab === 'count' && !document.querySelector('dialog[open]')`));
   await run(`S.alert.on = true; save(); await sendRecords()`);
   is('morning check is planned', adb('shell dumpsys alarm').includes(APP + '.CHECK'));
   let text = ''; try { text = await run(`return (await N.testAlert()).text`); } catch (e) { text = e.message; }
