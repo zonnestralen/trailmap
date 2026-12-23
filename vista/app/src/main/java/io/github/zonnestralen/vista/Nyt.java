@@ -82,7 +82,7 @@ public final class Nyt {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 out.add(new Article(o.optString("t"), o.optString("u"), topicName(key)));
-                if (o.optString("a").length() > 0) audioCache.put(o.optString("u"), o.optString("a"));
+                known(o.optString("u"), o.optString("a"));
             }
         } catch (Exception ignored) {}
         return visible(out);
@@ -251,6 +251,36 @@ public final class Nyt {
         return html == null ? "" : android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
     }
 
+    /**
+     * Forgets the photo, summary, length and date of articles from more than 45 days ago that are on none of
+     * the lists. Without this the file with them keeps growing, and it is rewritten every 10 s while playing.
+     * How far you got, what you heard and what you hid stays. At most once a day.
+     */
+    synchronized void prune() {
+        SharedPreferences p = progress();
+        long now = System.currentTimeMillis();
+        if (now - p.getLong("pruned", 0) < 86_400_000L) return;
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        List<Article> on = new ArrayList<>(saved());
+        on.addAll(top5());
+        for (String[] t : TOPICS) on.addAll(topic(t[0]));
+        for (String n : followed()) on.addAll(authorList(n));
+        for (Article a : on) keep.add(k(a.url));
+        for (Played h : history(30)) keep.add(k(h.url));
+        if (lastUrl() != null) keep.add(k(lastUrl()));
+        SharedPreferences.Editor e = p.edit().putLong("pruned", now);
+        int n = 0;
+        for (java.util.Map.Entry<String, ?> x : p.getAll().entrySet()) {
+            if (!x.getKey().startsWith("pub") || !(x.getValue() instanceof Long) || now - (Long) x.getValue() < 45 * 86_400_000L) continue;
+            String key = x.getKey().substring(3);
+            if (keep.contains(key)) continue;
+            e.remove("pub" + key).remove("img" + key).remove("about" + key).remove("d" + key);
+            n++;
+        }
+        e.apply();
+        if (n > 0) log("Cleaned up " + n + " old articles");
+    }
+
     /** Remembers which authors write in the feeds, so they can be picked to follow. */
     synchronized void noteAuthors(List<Article> items) {
         for (Article a : items) if (a.summary != null || a.author != null) about.put(a.url, new String[]{a.author == null ? "" : a.author, plain(a.summary)});
@@ -321,7 +351,7 @@ public final class Nyt {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 out.add(new Article(o.optString("t"), o.optString("u"), name, name));
-                if (o.optString("a").length() > 0) audioCache.put(o.optString("u"), o.optString("a"));
+                known(o.optString("u"), o.optString("a"));
             }
         } catch (Exception ignored) {}
         return visible(out);
@@ -682,6 +712,7 @@ public final class Nyt {
         return s.isEmpty() ? url : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
+    private static final int MAX_SAVED = 60; // the audio of all of them is kept on the phone
     private List<Article> savedCache; // parsed ListenList list; cleared on every change
 
     public synchronized List<Article> saved() {
@@ -705,7 +736,7 @@ public final class Nyt {
         try {
             String t = title == null || title.trim().isEmpty() ? titleFromUrl(url) : title.trim();
             a.put(new JSONObject().put("t", t).put("u", url));
-            for (Article x : list) if (!x.url.equals(url) && a.length() < 30) a.put(new JSONObject().put("t", x.title).put("u", x.url));
+            for (Article x : list) if (!x.url.equals(url) && a.length() < MAX_SAVED) a.put(new JSONObject().put("t", x.title).put("u", x.url));
         } catch (Exception ignored) {}
         savedCache = null;
         prefs.edit().putString("saved", a.toString()).apply();
@@ -858,7 +889,7 @@ public final class Nyt {
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject o = a.getJSONObject(i);
                     top5.add(new Article(o.optString("t"), o.optString("u"), "Popular"));
-                    if (o.has("a")) audioCache.put(o.optString("u"), o.optString("a"));
+                    known(o.optString("u"), o.optString("a"));
                 }
             } catch (Exception ignored) {}
             top5Time = prefs.getLong("top5Time", 0);
@@ -1097,6 +1128,18 @@ public final class Nyt {
     /** Audio links found earlier, so a second play (or the Top 5 list) needs no new page download. */
     private final java.util.Map<String, String> audioCache = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String NONE = "";
+    private final java.util.Set<String> bad = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** An audio link kept with a list. */
+    private void known(String url, String audio) {
+        if (!audio.isEmpty() && !bad.contains(audio)) audioCache.putIfAbsent(url, audio);
+    }
+
+    /** This link or saved file didn't play: forget it, so the next try reads the article page again. */
+    void badAudio(String url, String audio) {
+        if (audio.startsWith("http")) { bad.add(audio); audioCache.remove(url); }
+        else Offline.delete(ctx, url);
+    }
 
     private volatile int lastCode;              // HTTP status of the last page check (0 = no connection)
     private volatile boolean lastMentionsAudio; // the page talks about audio

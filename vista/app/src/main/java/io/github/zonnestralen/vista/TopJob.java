@@ -163,6 +163,7 @@ public class TopJob extends JobService {
             if (!retrying) e.putInt("step", i + 1);
             e.commit();
         }
+        try { nyt.prune(); } catch (Exception e) { nyt.log("Clean-up failed: " + e.getMessage()); }
         if (failed.isEmpty()) {
             st.edit().putLong("doneAt", System.currentTimeMillis()).remove("retryAt").commit();
             nyt.log("Refresh: all done");

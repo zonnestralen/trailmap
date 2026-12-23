@@ -150,6 +150,7 @@ public class ArtProvider extends ContentProvider {
             File tmp = new File(dir, f.getName() + ".part");
             java.nio.file.Files.write(tmp.toPath(), bytes);
             if (!tmp.renameTo(f)) tmp.delete();
+            trim(dir, 400);
         }
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
