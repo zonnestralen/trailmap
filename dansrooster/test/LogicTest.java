@@ -66,7 +66,7 @@ public class LogicTest {
         is("workshop and party after it", Logic.end(m.get("8038"), "19.30 - 20.30 intro workshop 20.30 - 00.30 salsa, bachata en kizomba party"), "00:30");
         is("Latin Sunday", Logic.end(m.get("8035"), "13.30 uur deur open 14.00 uur workshop Latin Sunday van 15.00 - 19.00 uur"), "19:00");
         is("party without times", Logic.end(m.get("8036"), "gezellig"), "");
-        is("description", Logic.text("<p>Salsa &ldquo;op de lijn&rdquo;<br>samen&nbsp;dansen</p>\n<ul><li>een</li><li>twee</li></ul><script>x</script>"), "Salsa \"op de lijn\"\nsamen dansen\n\n• een\n• twee");
+        is("description", Logic.text("<p>Salsa &ldquo;op de lijn&rdquo;<br style=\"font-size: 14px;\" />samen&nbsp;dansen</p>\n<ul><li>een</li><li>twee</li></ul><script>x</script>"), "Salsa \"op de lijn\"\nsamen dansen\n\n• een\n• twee");
 
         // changes
         JSONArray stars = new JSONArray("[\"8059\",\"8070\",\"8036\"]");

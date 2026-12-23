@@ -60,7 +60,7 @@ final class Logic {
 
     /** Plain text that keeps its paragraphs, for the school's description of a lesson. */
     static String text(String html) {
-        String s = html.replaceAll("(?is)<(script|style)\\b.*?</\\1>", "").replaceAll("\\s+", " ").replaceAll("(?i)<li[^>]*>", "\n• ").replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("(?i)</(p|div|h[1-6]|ul|ol|tr)>", "\n\n");
+        String s = html.replaceAll("(?is)<(script|style)\\b.*?</\\1>", "").replaceAll("\\s+", " ").replaceAll("(?i)<li[^>]*>", "\n• ").replaceAll("(?i)<br\\b[^>]*>", "\n").replaceAll("(?i)</(p|div|h[1-6]|ul|ol|tr)>", "\n\n");
         s = unescape(s.replaceAll("<[^>]*>", "")).replace('\u00a0', ' ');
         return s.replaceAll("[ \\t]*\\n[ \\t]*", "\n").replaceAll("\\n{3,}", "\n\n").replaceAll(" {2,}", " ").trim();
     }
