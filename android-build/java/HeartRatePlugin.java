@@ -63,6 +63,8 @@ public class HeartRatePlugin extends Plugin {
     private String wantedName = "";
     private boolean userStopped = true;
     private int retry = 0;
+    private long lostSince = 0;    // no link to the watch since then, 0 = linked
+    private static final long GIVE_UP = 30 * 60000L; // Pulse only: stop looking for a watch that has been gone this long
     /** Last 2 h of samples {t, bpm, contact}, so the screen can catch up after being in the background. */
     private static final ArrayDeque<long[]> buf = new ArrayDeque<>();
     private long lastNote = 0;
@@ -443,6 +445,7 @@ public class HeartRatePlugin extends Plugin {
         wantedName = call.getString("name", "");
         userStopped = false;
         retry = 0;
+        lostSince = 0;
         main.removeCallbacks(retryRun);
         alarm.set(alarm.hi, alarm.lo);                       // a new session starts unarmed
         synchronized (voice) { voice.set(voice.everyMs, voice.onZone, voice.bounds); }
@@ -471,9 +474,23 @@ public class HeartRatePlugin extends Plugin {
 
     private void scheduleRetry() {
         if (userStopped) return;
+        long now = System.currentTimeMillis();
+        if (lostSince == 0) lostSince = now;
+        final boolean pulse; synchronized (auto) { pulse = auto.enabled; }
+        if (pulse && now - lostSince > GIVE_UP) { giveUp(); return; }
         long wait = Math.min(30000, 2000L * (1 + retry++));
         main.removeCallbacks(retryRun); // never more than one reconnect pending
         main.postDelayed(retryRun, wait);
+    }
+
+    /** The watch stopped broadcasting long ago: end the search, the notification and the battery use. */
+    private void giveUp() {
+        userStopped = true;
+        main.removeCallbacksAndMessages(null);
+        stopScanInternal();
+        closeGatt();
+        try { HrService.stop(getContext()); } catch (Exception ignored) {}
+        state("off");
     }
 
     @SuppressLint("MissingPermission")
@@ -513,7 +530,6 @@ public class HeartRatePlugin extends Plugin {
         @Override public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
             if (g != gatt) return;
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                retry = 0;
                 g.discoverServices();
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 main.post(() -> { closeGatt(); if (!userStopped) { state("lost"); scheduleRetry(); } });
@@ -529,7 +545,10 @@ public class HeartRatePlugin extends Plugin {
             }
             BluetoothGattService s = g.getService(HR_SERVICE);
             BluetoothGattCharacteristic c = s == null ? null : s.getCharacteristic(HR_MEASUREMENT);
-            if (c == null) { state("noservice"); g.disconnect(); return; }
+            if (c == null) {
+                main.post(() -> { if (g == gatt) { closeGatt(); if (!userStopped) { state("noservice"); retry = Math.max(retry, 14); scheduleRetry(); } } });
+                return;
+            }
             g.setCharacteristicNotification(c, true);
             BluetoothGattDescriptor d = c.getDescriptor(CCCD);
             if (d != null) {
@@ -540,6 +559,7 @@ public class HeartRatePlugin extends Plugin {
                     g.writeDescriptor(d);
                 }
             }
+            retry = 0;   // only now: a device without heart rate must not be retried every 2 s
             state("connected");
         }
 
@@ -562,11 +582,12 @@ public class HeartRatePlugin extends Plugin {
             buf.addLast(new long[] { now, bpm, contact ? 1 : 0 });
             while (!buf.isEmpty() && now - buf.peekFirst()[0] > 7200000) buf.removeFirst();
         }
-        if (contact) {
+        lostSince = 0;
+        if (contact && bpm > 0) {   // 0 = the watch has no reading yet
             checkAlarm(bpm, now);
             final String spoken; synchronized (voice) { spoken = voice.sample(bpm, now); }
             if (spoken != null) main.post(() -> say(spoken));
-            if (bpm > 0) synchronized (auto) { autoChanged(auto.sample(bpm, now), now); }
+            synchronized (auto) { autoChanged(auto.sample(bpm, now), now); }
         }
         if (now - lastNote > 2000) {
             lastNote = now;
