@@ -75,23 +75,27 @@ class Weather {
                 boolean first = !same(Engine.obj(c, "weather"), p) || !Engine.obj(c, "weather").has("hours");
                 JSONObject j = new JSONObject(get(base + String.format(Locale.US, "?latitude=%.3f&longitude=%.3f&current=temperature_2m&hourly=temperature_2m&timeformat=unixtime&forecast_days=3&past_days=%d",
                     p.getDouble("lat"), p.getDouble("lon"), first ? 31 : 3)));
-                JSONArray at = j.getJSONObject("hourly").getJSONArray("time"), temp = j.getJSONObject("hourly").getJSONArray("temperature_2m"), hours = new JSONArray();
-                List<SensorLog.Sample> past = new ArrayList<>();
-                long now = System.currentTimeMillis();
-                for (int i = 0; i < at.length(); i++) {
-                    if (temp.isNull(i)) continue;
-                    long t = at.getLong(i) * 1000;
-                    if (t <= now) past.add(new SensorLog.Sample(t, temp.getDouble(i), 0));
-                    if (t > now - 3600000L) hours.put(new JSONArray().put(t).put(temp.getDouble(i)));
-                }
-                if (first) History.get(c).forget(PAST); // another place
-                History.get(c).fill(PAST, past, 30 * 60000L);
-                JSONObject w = new JSONObject().put("hours", hours).put("temp", j.getJSONObject("current").getDouble("temperature_2m")).put("t", System.currentTimeMillis()).put("lat", p.getDouble("lat")).put("lon", p.getDouble("lon"));
-                Engine.prefs(c).edit().putString("weather", w.toString()).apply();
+                store(c, p, j, System.currentTimeMillis(), first);
                 if (done != null) done.run();
             } catch (Exception e) { android.util.Log.w("Klimaat", "no weather: " + e); } // the next check tries again
         }, "weather");
         busy.start();
+    }
+
+    /** Keeps an answer of the weather service. first: the first one for this place, so what is stored of another place goes. */
+    static void store(Context c, JSONObject p, JSONObject j, long now, boolean first) throws JSONException {
+        JSONArray at = j.getJSONObject("hourly").getJSONArray("time"), temp = j.getJSONObject("hourly").getJSONArray("temperature_2m"), hours = new JSONArray();
+        List<SensorLog.Sample> past = new ArrayList<>();
+        for (int i = 0; i < at.length(); i++) {
+            if (temp.isNull(i)) continue;
+            long t = at.getLong(i) * 1000;
+            if (t <= now) past.add(new SensorLog.Sample(t, temp.getDouble(i), 0));
+            if (t > now - 3600000L) hours.put(new JSONArray().put(t).put(temp.getDouble(i)));
+        }
+        if (first) History.get(c).forget(PAST); // another place
+        History.get(c).fill(PAST, past, 30 * 60000L);
+        JSONObject w = new JSONObject().put("hours", hours).put("temp", j.getJSONObject("current").getDouble("temperature_2m")).put("t", now).put("lat", p.getDouble("lat")).put("lon", p.getDouble("lon"));
+        Engine.prefs(c).edit().putString("weather", w.toString()).apply();
     }
 
     static synchronized boolean busy() { return busy != null && busy.isAlive(); }

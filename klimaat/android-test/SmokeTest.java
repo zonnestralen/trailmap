@@ -250,9 +250,12 @@ public class SmokeTest {
 
         // The index: with a forecast of -4 C tonight, and the graph with the temperature outside
         JSONObject cfg = Engine.cfg(c), place = cfg.getJSONObject("place");
-        JSONArray hours = new JSONArray();
-        for (int i = 0; i < 60; i++) hours.put(new JSONArray().put(now - 30 * min + i * 60 * min).put(-4));
-        Engine.prefs(c).edit().putString("weather", new JSONObject().put("temp", 1).put("t", now).put("lat", place.getDouble("lat")).put("lon", place.getDouble("lon")).put("hours", hours).toString()).commit();
+        JSONArray at = new JSONArray(), temps = new JSONArray(); // an answer like the weather service gives: a month back, two days on
+        for (long h = now / 3600000 - 31 * 24; h < now / 3600000 + 55; h++) { at.put(h * 3600); temps.put(h * 3600000 > now ? -4 : 3); }
+        Weather.store(c, place, new JSONObject().put("current", new JSONObject().put("time", now / 1000).put("temperature_2m", 1))
+            .put("hourly", new JSONObject().put("time", at).put("temperature_2m", temps)), now, true);
+        assertEquals(31 * 24 + 1, History.get(c).times(Weather.PAST, 0).length);
+        assertEquals(55, Weather.hours(c).length);
         JSONObject risk = Engine.state(c).getJSONObject("risk").getJSONObject(gym);
         Log.i("Smoke", "risk: " + risk);
         assertTrue(risk.getInt("now") > 100);
