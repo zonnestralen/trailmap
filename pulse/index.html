@@ -368,7 +368,13 @@ addEventListener('unhandledrejection', e => showErr('Error: ' + (e.reason?.messa
 $('err').onclick = () => $('err').style.display = 'none';
 const BUILD = parseInt('__BUILD__', 10) || 0;
 const store = { get(k, d){ try{ const v = localStorage.getItem('pulse.' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem('pulse.' + k, JSON.stringify(v)); }catch(e){} } };
+  set(k, v){ // storage full: give up the oldest kept heart rate track rather than lose a training
+    const s = JSON.stringify(v);
+    for (let i = 0; i < 10; i++){
+      try { localStorage.setItem('pulse.' + k, s); return true; }
+      catch(e){ const old = Object.keys(localStorage).filter(x => x.startsWith('pulse.trk.')).sort((a, b) => a.slice(10) - b.slice(10))[0]; if (!old) return false; localStorage.removeItem(old); }
+    }
+    return false; } };
 const Cap = window.Capacitor;
 let HR = null;
 try { HR = Cap?.isNativePlatform?.() ? (Cap.Plugins?.HeartRate || (typeof Cap.registerPlugin === 'function' ? Cap.registerPlugin('HeartRate') : null)) : null;
@@ -702,7 +708,10 @@ function autoEnd(e){
 }
 // ends the running training here and puts it in the "save?" card; shorter than min ms is dropped
 function park(min){
-  const r = curRec(), l = laps[laps.length - 1]; if (l && !l.t1) l.t1 = Date.now();
+  const r = curRec(), l = laps[laps.length - 1], lastR = trk.length ? since + trk[trk.length - 1][0] * 1000 : 0;
+  const end = lastR && Date.now() - lastR > 300000 ? lastR : Date.now();   // watch gone for over 5 min: the training ended at its last reading
+  if (r) r.dur = end - since;
+  if (l && !l.t1) l.t1 = Math.max(l.t0, end);
   if (r && r.dur >= min){ saveTrk(r.t, trk); pend.push({id: r.t, r}); store.set('pend', pend); }
   else toast(r ? 'Training under a minute, not kept' : 'No heart rate received, nothing to save', 4000);
   newSession(0); store.set('cur', null); renderAsk(); trainBar();

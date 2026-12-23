@@ -286,6 +286,7 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
   <div id="selBox" style="display:none">
     <div class="sheetTop" style="position:relative;top:0"><button class="sheetX" id="selClose" aria-label="Close this track" style="top:-2px">✕</button></div>
     <h2 id="selName"></h2>
+    <div class="row" id="nameRow" style="display:none"><input type="text" id="nameIn" aria-label="New name" maxlength="80"><button class="btn sm" id="nameOk">Save</button></div>
     <div class="stats" id="selStats"></div>
     <canvas id="profile" aria-label="Elevation profile"></canvas>
     <div id="hrBox" style="display:none"><div class="stats" id="hrStats"></div><canvas id="hrProfile" aria-label="Heart rate along the track"></canvas></div>
@@ -336,7 +337,7 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.5';
+const VERSION = 'v1.6';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -406,6 +407,7 @@ const db = (() => {
     get: k => tx('tiles', 'readonly', s => s.get(k)).catch(() => undefined),
     has: k => tx('tiles', 'readonly', s => s.count(k)).then(n => n > 0).catch(() => false),
     put: (k, b) => tx('tiles', 'readwrite', s => s.put(b, k)).catch(() => {}),
+    putOrFail: (k, b) => tx('tiles', 'readwrite', s => s.put(b, k)),   // area downloads must know when the phone is full
     del: keys => tx('tiles', 'readwrite', s => { keys.forEach(k => s.delete(k)); }),
     areas: () => tx('areas', 'readonly', s => s.getAll()).then(a => a || []).catch(() => []),
     putArea: a => tx('areas', 'readwrite', s => s.put(a)),
@@ -425,21 +427,35 @@ const db = (() => {
 
 let saveViewed = store.get('saveViewed', true);
 const tileKey = (layer, z, x, y) => `${layer}/${z}/${x}/${y}`;
+// No tile at this zoom (offline, or no signal): enlarge the nearest saved tile from a lower zoom, so the map never goes blank
+let enlarged = false;
+async function parentTile(id, c){
+  for (let dz = 1; dz <= 6 && c.z - dz >= 0; dz++){
+    const blob = await db.get(tileKey(id, c.z - dz, c.x >> dz, c.y >> dz)); if (!blob) continue;
+    const bmp = await createImageBitmap(blob), n = 2 ** dz, s = bmp.width / n, cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    cv.getContext('2d').drawImage(bmp, (c.x % n) * s, (c.y % n) * s, s, s, 0, 0, 256, 256); bmp.close?.();
+    enlarged = true; return cv.toDataURL();
+  }
+  return null;
+}
+async function fetchTile(url){
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000);
+  try { const r = await fetch(url, {signal:ac.signal}); if (!r.ok) throw new Error(r.status); return await r.blob(); } finally { clearTimeout(to); }
+}
 const CachedLayer = L.TileLayer.extend({
   createTile(c, done){
     const img = document.createElement('img');
     img.alt = ''; img.setAttribute('role', 'presentation');
-    const key = tileKey(this.options.id, c.z, c.x, c.y), url = this.getTileUrl(c);
+    const id = this.options.id, key = tileKey(id, c.z, c.x, c.y), url = this.getTileUrl(c), bigger = () => parentTile(id, c).catch(() => null);
     // object URLs are freed once the image has loaded, so long sessions don't pile up memory
     const show = src => { const free = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); };
       img.onload = () => { free(); done(null, img); }; img.onerror = e => { free(); done(e, img); }; img.src = src; };
     db.get(key).then(blob => {
       if (blob) return show(URL.createObjectURL(blob));
-      if (!navigator.onLine) return done(new Error('offline'), img);
+      if (!navigator.onLine) return bigger().then(u => u ? show(u) : done(new Error('offline'), img));
       if (saveViewed){
-        fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-          .then(b => { db.put(key, b); show(URL.createObjectURL(b)); })
-          .catch(() => show(url));
+        fetchTile(url).then(b => { db.put(key, b); show(URL.createObjectURL(b)); })
+          .catch(() => bigger().then(u => show(u || url)));
       } else show(url);
     });
     return img;
@@ -598,7 +614,7 @@ $('dlStart').onclick = async () => {
   const tiles = tileList(bounds, zmin, zmax);
   job = {cancel:false};
   $('dlStart').style.display = 'none'; $('dlCancel').style.display = ''; $('dlBar').style.display = '';
-  let done = 0, failed = 0, bytes = 0, i = 0;
+  let done = 0, failed = 0, bytes = 0, i = 0, full = false;
   const step = () => { $('dlBar').firstElementChild.style.width = (done / tiles.length * 100) + '%'; $('dlProgress').textContent = `${done} / ${tiles.length} tiles${failed ? ` · ${failed} failed` : ''}`; };
   const worker = async () => {
     while (!job.cancel && i < tiles.length){
@@ -607,7 +623,9 @@ $('dlStart').onclick = async () => {
         if (!(await db.has(key))){
           const r = await fetch(layer.getTileUrl({z, x, y}));
           if (!r.ok) throw new Error(r.status);
-          const b = await r.blob(); bytes += b.size; await db.put(key, b);
+          const b = await r.blob();
+          try { await db.putOrFail(key, b); } catch(e){ full = true; job.cancel = true; throw e; }
+          bytes += b.size;
           await new Promise(s => setTimeout(s, 60));
         }
       } catch(e){ failed++; }
@@ -621,7 +639,7 @@ $('dlStart').onclick = async () => {
     const name = $('dlName').value.trim() || `${d.name} ${new Date().toLocaleDateString()}`;
     await db.putArea({id:Date.now(), name, layer:d.id, bounds, zmin, zmax, tiles:done - failed, bytes, date:Date.now(), partial:cancelled || failed > 0});
   }
-  $('dlProgress').textContent = cancelled ? `Stopped after ${done} tiles (kept).` : `Done: ${done - failed} tiles saved${failed ? `, ${failed} failed (run again to retry)` : ''}.`;
+  $('dlProgress').textContent = full ? `Stopped after ${done - failed} tiles: the phone's storage is full. Free some space or delete an area below.` : cancelled ? `Stopped after ${done} tiles (kept).` : `Done: ${done - failed} tiles saved${failed ? `, ${failed} failed (run again to retry)` : ''}.`;
   $('dlStart').style.display = ''; $('dlCancel').style.display = 'none'; $('dlName').value = '';
   renderAreas(); updateEstimate();
 };
@@ -684,7 +702,7 @@ const statsHTML = (st, extra = []) => cells([
 function CORE(){
   const R = 6371000, rad = d => d * Math.PI / 180;
   const havP = (a1, o1, a2, o2) => { const dLat = rad(a2 - a1), dLon = rad(o2 - o1); const h = Math.sin(dLat/2)**2 + Math.cos(rad(a1)) * Math.cos(rad(a2)) * Math.sin(dLon/2)**2; return 2 * R * Math.asin(Math.sqrt(h)); };
-  const ent = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))
+  const ent = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Math.min(+n, 0x10FFFF))).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10FFFF)))
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
   const tag = (s, n) => { const m = new RegExp('<(?:\\w+:)?' + n + '\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?' + n + '>').exec(s); return m ? ent(m[1]) : ''; };
   const num = (s, re) => { const m = re.exec(s); return m ? parseFloat(m[1]) : NaN; };
@@ -1134,17 +1152,26 @@ function renderSelected(){
   const t = tracks.find(x => x.id === selId);
   $('selBox').style.display = t ? '' : 'none';
   if (!t) return;
-  $('selName').textContent = t.name;
+  $('selName').textContent = t.name; if ($('nameRow').dataset.id !== t.id) $('nameRow').style.display = 'none';
   $('selStats').innerHTML = statsHTML(t, isCourse(t) ? [['~' + hm(estTime(t)), 'walking time']] : []);
   renderAlarm();
   const following = followId === t.id;
   $('selBtns').innerHTML = `<button class="btn ${following ? 'red' : ''}" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
-    <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="export">Share GPX</button>${selProfile?.id === t.id && selProfile.hr ? `<button class="btn ${hrColor ? '' : 'ghost '}sm" data-a="hrmap">♥ ${hrColor ? 'Zone colours on' : 'Colour by zone'}</button>` : ''}
+    <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="name">Rename</button><button class="btn ghost sm" data-a="export">Share GPX</button>${selProfile?.id === t.id && selProfile.hr ? `<button class="btn ${hrColor ? '' : 'ghost '}sm" data-a="hrmap">♥ ${hrColor ? 'Zone colours on' : 'Colour by zone'}</button>` : ''}
     <button class="btn ghost sm" data-a="ele" ${t.eleSrc === 'terrain' ? 'disabled' : ''}>${t.eleSrc === 'terrain' ? 'Elevation from terrain ✓' : 'Correct elevation'}</button>
     <button class="btn ghost sm" data-a="kind">${isCourse(t) ? 'Move to tracks' : 'Make it a course'}</button>
     <button class="btn del sm" data-a="del">Delete</button>`;
   if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
 }
+async function saveName(){
+  const t = tracks.find(x => x.id === selId), v = $('nameIn').value.trim(); $('nameRow').style.display = 'none';
+  if (!t || !v || v === t.name) return;
+  t.name = v; await db.putTracks([t]);   // t.sig keeps the original name, so importing the same file again is still skipped
+  if (followPts && followId === t.id){ followPts.name = v; updateGpsBox(); }
+  renderSelected(); renderTrackList();
+}
+$('nameOk').onclick = () => saveName().catch(e => toast('Rename failed: ' + (e?.message || e)));
+$('nameIn').onkeydown = e => { if (e.key === 'Enter') $('nameOk').click(); };
 function closeSelected(){ profClear(); const t = tracks.find(x => x.id === selId); selId = null; store.del('selTrack'); if (t) drawTrack(t); renderSelected(); renderTrackList(); }
 $('selClose').onclick = closeSelected;
 $('selBtns').onclick = async e => {
@@ -1153,11 +1180,12 @@ $('selBtns').onclick = async e => {
   const a = b.dataset.a;
   if (a === 'zoom'){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
   if (a === 'export') exportTrack(t);
+  if (a === 'name'){ const r = $('nameRow'), show = r.style.display === 'none'; r.style.display = show ? '' : 'none'; r.dataset.id = t.id; if (show){ $('nameIn').value = t.name; $('nameIn').focus(); $('nameIn').select(); } }
   if (a === 'hrmap'){ hrColor = !hrColor; store.set('hrColor', hrColor); drawTrack(t); renderSelected(); }
   if (a === 'follow'){
     const prev = followId; followId = followId === t.id ? null : t.id; store.set('followTrack', followId);
     [prev, t.id].forEach(x => { const y = tracks.find(z => z.id === x); if (y) drawTrack(y); });
-    await prepFollow(); offState = {off:false, n:0, last:0}; renderSelected();
+    await prepFollow(); offState = {off:false, n:0, last:0}; wasUnderway = false; store.set('followSeen', Date.now()); renderSelected();
     if (followId && watchId === null) startGPS();
     syncBG(); if (followId && alarm) NOTIF?.requestPermissions?.().catch(() => {});
     if (followId){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
@@ -1174,7 +1202,7 @@ $('selBtns').onclick = async e => {
     if (b.dataset.armed !== '1'){ arm(b, 'Tap again to delete', 'btn red sm'); return; }
     await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); geomCache.delete(t.id);
     tracks = tracks.filter(x => x.id !== t.id); hidden.delete(t.id); saveHidden();
-    if (followId === t.id){ followId = null; store.del('followTrack'); await prepFollow(); }
+    if (followId === t.id){ stopFollowing(); updateGpsBox(); }
     profClear(); selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
   }
 };
@@ -1312,7 +1340,8 @@ function nearest(lat, lon, prev){
   }
   const near = cand.filter(c => c.off <= bestOff + 30);
   if (!near.length) return {off:Infinity, done:0};
-  if (prev == null) return near.reduce((a, c) => c.off < a.off ? c : a);
+  // first fix: on a loop or out-and-back the start and the end are the same spot, so take the earliest pass
+  if (prev == null) return near.filter(c => c.off <= bestOff + 10).reduce((a, c) => c.done < a.done ? c : a);
   // closest to the last position along the route, with a small preference for moving forward
   const cost = c => Math.abs(c.done - prev) + (c.done < prev ? 50 : 0) + c.off * 2;
   return near.reduce((a, c) => cost(c) < cost(a) ? c : a);
@@ -1333,7 +1362,7 @@ function onPos(lat, lng, accuracy, altitude, time){
     if (watchId !== null) map.setView(ll, Math.max(map.getZoom(), 15));
   } else { me.setLatLng(ll); acc.setLatLng(ll).setRadius(accuracy); }
   if (follow) map.panTo(ll);
-  if (followPts){ progress = nearest(lat, lng, progress?.done); checkOffCourse(accuracy); }
+  if (followPts){ progress = nearest(lat, lng, progress?.done); checkOffCourse(accuracy); checkArrived(accuracy); }
   if (rec?.state === 'on') addRecPoint(lat, lng, accuracy, altitude, time);
   gpsMsg = ''; updateGpsBox();
   if (followPts && sheets.tracks.classList.contains('open')) drawProfile(); // moves the "you are here" marker
@@ -1370,6 +1399,19 @@ function checkOffCourse(acc){
   } else if (d < alarm * 0.6){ offState.off = false; offState.n = 0; warn('Back on course', false); }
   else if (Date.now() - offState.last > 120000){ offState.last = Date.now(); warn(`Still off course: ${Math.round(d)} m`, true); }
 }
+// End of the route: say so once and stop following, so the GPS doesn't keep running after the hike
+let wasUnderway = false, followSeen = 0;
+function checkArrived(acc){
+  if (!followPts || !progress) return;
+  if (Date.now() - followSeen > 600000){ followSeen = Date.now(); store.set('followSeen', followSeen); }
+  const left = followPts.total - progress.done;
+  if (left > Math.max(200, followPts.total * .2)) wasUnderway = true;
+  if (!wasUnderway || left > 30 || progress.off > 30 || acc > 30) return;
+  const name = followPts.name, id = followId; stopFollowing();
+  warn(`End of the route: ${name}. Stopped following.`, false);
+  const t = tracks.find(x => x.id === id); if (t) drawTrack(t); if (selId === id) renderSelected(); updateGpsBox();
+}
+function stopFollowing(){ followId = null; store.del('followTrack'); followPts = null; progress = null; wasUnderway = false; offState = {off:false, n:0, last:0}; syncBG(); }
 function renderAlarm(){
   $('alarmChips').innerHTML = [[0, 'Off'], [30, '30 m'], [50, '50 m'], [100, '100 m']].map(([v, l]) => `<button class="chip ${alarm===v?'sel':''}" data-alarm="${v}">${l}</button>`).join('');
 }
@@ -1381,6 +1423,13 @@ function startGPS(){
   watchId = navigator.geolocation.watchPosition(p => onPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.altitude, p.timestamp), gpsErr, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
   setLoc('on');
 }
+// Screen off or another app in front: the map's own GPS stops; background GPS keeps going for recording and following
+let gpsNap = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){
+    if (watchId !== null && (bgWatcher || !bgNeeded())){ navigator.geolocation.clearWatch(watchId); gpsNap = true; }
+  } else if (gpsNap){ gpsNap = false; if (watchId !== null){ const s = follow; startGPS(); if (s){ follow = true; setLoc('follow'); } } }
+});
 function setLoc(state){ // '', 'on' (showing position), 'follow' (map follows you)
   btnLoc.className = 'fab' + (state ? ' ' + state : '');
   btnLoc.setAttribute('aria-label', state === 'follow' ? 'Following your position. Tap to stop GPS' : state === 'on' ? 'Showing your position. Tap to keep the map centred on you' : 'Show my location');
@@ -1469,7 +1518,15 @@ async function recResume(){ rec.pausedMs += Date.now() - rec.pauseAt; rec.state 
 // fill in heart rate for points recorded while the screen was off (the watch link keeps the last 2 h)
 async function recFillHr(){ if (!rec || !window.hrCatchUp) return; await window.hrCatchUp(); rec.segs.forEach(s => s.forEach(p => { if (p[4] == null && p[3]){ const h = window.hrAt(p[3]); if (h) p[4] = h; } })); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && rec) recFillHr().catch(() => {}); });
+let recSaving = false;
 async function recStop(save){
+  if (!rec || recSaving) return;   // a second tap while saving would store the hike twice
+  recSaving = true;
+  try { await recFinish(save); }
+  catch(e){ logProblem('Save recording: ' + (e?.message || e)); renderRec(); $('recNote').textContent = 'Saving failed (' + (e?.message || e) + '). The recording is still here: free some storage and tap Stop & save again.'; }
+  finally { recSaving = false; }
+}
+async function recFinish(save){
   if (save) await recFillHr().catch(() => {});
   const segs = rec.segs.filter(s => s.length > 1);
   if (save && segs.length){
@@ -1647,25 +1704,26 @@ function startPlan(){
   $('planName').value = ''; map.getContainer().style.cursor = 'crosshair'; renderPlan();
   btnLoc.style.bottom = `${$('planBar').offsetHeight + 14}px`; // keep the locate button above the planner
 }
-function endPlan(){ plan = null; disarmBack(); planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; btnLoc.style.bottom = ''; }
+function endPlan(keepBack){ plan = null; if (keepBack !== true) disarmBack(); planGroup.clearLayers(); map.removeLayer(planGroup); $('planBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; btnLoc.style.bottom = ''; }
 map.on('click', async e => {
   if (!plan) return;
-  const p = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
+  if (plan.pending){ $('planNote').textContent = 'One moment, still finding the last leg…'; return; }   // the next leg starts where this one ends
+  const plan0 = plan, p = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
   const prev = plan.pts[plan.pts.length - 1]; plan.pts.push(p);
   if (prev){
     const leg = densify(prev, p), idx = plan.legs.push(leg) - 1; plan.pending++; renderPlan();
     let routed = null;
-    if (planSnap && navigator.onLine){ try { routed = await routeLeg(prev, p); } catch(err){ plan && (plan.snapFail = true); logProblem('Routing: ' + (err.message || err)); } }
-    if (plan){
+    if (planSnap && navigator.onLine){ try { routed = await routeLeg(prev, p); } catch(err){ plan0.snapFail = true; logProblem('Routing: ' + (err.message || err)); } }
+    if (plan === plan0){
       if (routed){ plan.legs[idx] = routed; const last = routed[routed.length - 1]; plan.pts[plan.pts.length - 1] = [last[0], last[1]]; if (routed.some(q => q[2] == null)) await fillElevation(plan.legs[idx]); }
       else await fillElevation(leg);
-      plan && plan.pending--;
+      plan0.pending--;
     }
   } else {
     plan.pending++; renderPlan();
-    const one = [[p[0], p[1], null]]; await fillElevation(one); if (plan){ plan.start = one[0][2]; plan.pending--; }
+    const one = [[p[0], p[1], null]]; await fillElevation(one); plan0.start = one[0][2]; plan0.pending--;
   }
-  if (plan) renderPlan();
+  if (plan === plan0) renderPlan();
 });
 $('planStart').onclick = startPlan;
 $('planUndo').onclick = () => { if (!plan?.pts.length || plan.pending) return; plan.pts.pop(); if (plan.legs.length >= plan.pts.length && plan.legs.length) plan.legs.pop(); renderPlan(); };
@@ -1675,18 +1733,21 @@ $('planSave').onclick = async () => {
   const segs = planSegs(), g = pack(segs), name = $('planName').value.trim() || `Course ${new Date().toLocaleDateString()}`;
   const t = {id:'plan-' + Date.now(), name, src:'plan', kind:'course', visible:true, date:Date.now(), ...core.analyse({name, ...g})};
   await db.putTrackFull(t, {id:t.id, ...g}); tracks.push(t); hidden.delete(t.id); saveHidden();
-  endPlan(); drawTrack(t); kindTab = 'course'; store.set('kindTab', kindTab); openSheet('tracks'); selectTrack(t.id);
+  endPlan(true); drawTrack(t);   // the track panel opens next and uses the same Back step
+  kindTab = 'course'; store.set('kindTab', kindTab); openSheet('tracks'); selectTrack(t.id);
 };
 
 // ---------- online indicator & start ----------
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
-addEventListener('online', net); addEventListener('offline', net); net();
+addEventListener('online', () => { net(); if (enlarged){ enlarged = false; baseLayers[baseId].redraw(); overOn.forEach(id => overLayers[id].redraw()); } }); addEventListener('offline', net); net();
 
 applyLayers(); applyFade(); renderAreas(); updateGpsBox();
 const stopped = store.get('importing', null);
 if (stopped){ store.del('importing'); logProblem(`An import stopped at file ${stopped.n}/${stopped.total}: ${stopped.file}`); $('importNote').textContent = $('listNote').textContent = `Last import stopped at file ${stopped.n} of ${stopped.total}: ${stopped.file}. The tracks imported before it are kept.`; }
 if (safeMode){ $('safeBox').style.display = ''; logProblem('Started in safe mode after ' + (boots - 1) + ' failed starts'); }
 $('safeGo').onclick = () => { safeMode = false; store.set('boot', 0); $('safeBox').style.display = 'none'; redrawAll(); };
+// a route you stopped walking days ago shouldn't start the GPS each time the app opens
+if (followId && Date.now() - store.get('followSeen', Date.now()) > 48 * 3600e3){ followId = null; store.del('followTrack'); }
 loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('listNote').textContent = 'Loading your tracks failed: ' + e.message; }).then(async () => {
   await prepFollow().catch(() => {}); updateGpsBox(); takeShared(); if (followId) syncBG();
   renderBackup(); setTimeout(() => refreshStats().catch(e => logProblem('Stats refresh: ' + e.message)), 1500);
