@@ -11,6 +11,7 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -129,6 +130,7 @@ class Engine {
             }
             JSONObject chk = new JSONObject().put("t", now).put("heard", heard).put("of", a.length()).put("problem", problem == null ? JSONObject.NULL : problem);
             prefs(c).edit().putString("alert", alert.toString()).putString("check", chk.toString()).apply();
+            evening(c, now);
             History.get(c).prune(now);
         } catch (JSONException e) { throw new IllegalStateException(e); }
         ClimateWidget.update(c);
@@ -147,17 +149,107 @@ class Engine {
         clearAlerts(c, id);
     }
 
+    /** How far a room cools at night, kept for ten minutes: it reads a week of history. */
+    private static final Map<String, double[]> cools = new HashMap<>();
+
+    private static double cooling(Context c, String id, long now, long[] night) throws JSONException {
+        double[] k = cools.get(id);
+        if (k != null && now >= k[0] && now - k[0] < 600000) return k[1];
+        JSONArray h = History.get(c).read(id, now - 8 * Risk.DAY, 900000L);
+        long[] t = new long[h.length()];
+        double[] v = new double[t.length];
+        for (int i = 0; i < t.length; i++) { t[i] = h.getJSONArray(i).getLong(0); v[i] = h.getJSONArray(i).getDouble(1); }
+        k = new double[] { now, Risk.cooling(t, v, now, night) };
+        cools.put(id, k);
+        return k[1];
+    }
+
+    /** The condensation index per room with glazing: {id: {now, pane, wet, night: {index, out, at, temp, cools}}}. Parts that aren't known are left out. */
+    static synchronized JSONObject risk(Context c, long now) throws JSONException {
+        JSONObject all = new JSONObject(), last = obj(c, "last"), o = Weather.outside(c, now);
+        JSONArray a = sensors(c);
+        long[] night = Risk.night(now);
+        double[] cold = Risk.coldest(Weather.hours(c), night);
+        for (int i = 0; i < a.length(); i++) {
+            String id = a.getJSONObject(i).getString("id");
+            JSONObject l = last.optJSONObject(id), r = new JSONObject();
+            double u = Rules.glass(a.getJSONObject(i));
+            if (u == 0 || l == null) continue;
+            double in = l.getDouble("temp"), hum = l.getDouble("hum");
+            if (o != null) {
+                double out = o.getDouble("temp");
+                r.put("now", Math.round(Risk.index(u, in, hum, out))).put("wet", Math.round(Rules.wetFrom(u, in, out))).put("pane", Rules.pane(u, in, out));
+            }
+            if (cold != null) {
+                double d = cooling(c, id, now, night), later = in + (Double.isNaN(d) ? 0 : d);
+                JSONObject n = new JSONObject().put("index", Math.round(Risk.index(u, in, hum, later, cold[0]))).put("out", cold[0]).put("at", (long) cold[1]).put("temp", later).put("pane", Rules.pane(u, later, cold[0]));
+                r.put("night", Double.isNaN(d) ? n : n.put("cools", d));
+            }
+            all.put(id, r);
+        }
+        return all;
+    }
+
+    /**
+     * Adds the condensation index to the history points of a room with glazing, as a last value; null where the temperature
+     * outside isn't known. That comes from the outdoor sensor, and from the weather service where it has nothing.
+     */
+    static JSONArray withIndex(Context c, String id, JSONArray points, long from, long bucket) throws JSONException {
+        JSONObject room = sensor(c, id);
+        double u = room == null ? 0 : Rules.glass(room);
+        if (u == 0) return points;
+        List<String> ids = new ArrayList<>();
+        JSONArray a = sensors(c);
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optBoolean("outdoor")) ids.add(a.getJSONObject(i).getString("id"));
+        ids.add(Weather.PAST);
+        Double[] out = new Double[points.length()];
+        for (String s : ids) {
+            JSONArray h = History.get(c).read(s, from - 2 * Risk.HOUR, bucket);
+            long[] t = new long[h.length()];
+            for (int i = 0; i < t.length; i++) t[i] = h.getJSONArray(i).getLong(0);
+            for (int i = 0; i < out.length; i++) {
+                int k = out[i] != null ? -1 : Risk.near(t, points.getJSONArray(i).getLong(0), Math.max(bucket, Risk.HOUR));
+                if (k >= 0) out[i] = h.getJSONArray(k).getDouble(1);
+            }
+        }
+        for (int i = 0; i < out.length; i++) {
+            JSONArray p = points.getJSONArray(i);
+            p.put(out[i] == null ? JSONObject.NULL : Math.round(Risk.index(u, p.getDouble(1), p.getDouble(4), out[i])));
+        }
+        return points;
+    }
+
+    /** The evening warning: once per evening, and again only when another room joins. */
+    static synchronized void evening(Context c, long now) throws JSONException {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(now);
+        JSONObject cfg = cfg(c), eve = obj(c, "eve"), last = obj(c, "last"), risk = risk(c, now);
+        if (!Risk.evening(cfg, k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE))) return;
+        String day = k.get(Calendar.YEAR) + "-" + k.get(Calendar.DAY_OF_YEAR);
+        JSONObject told = day.equals(eve.optString("day")) ? eve.getJSONObject("rooms") : new JSONObject();
+        JSONArray a = sensors(c);
+        List<JSONObject> l = new ArrayList<>();
+        boolean more = false;
+        double out = 0;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject s = a.getJSONObject(i), r = risk.optJSONObject(s.getString("id")), n = r == null ? null : r.optJSONObject("night");
+            if (n == null || !s.optBoolean("alerts", true) || now - at(last, s.getString("id")) > 2 * 3600000L || n.getInt("index") < cfg.optDouble("condAlmost", 85)) continue;
+            l.add(new JSONObject().put("name", s.optString("name")).put("index", n.getInt("index")).put("hum", last.getJSONObject(s.getString("id")).getInt("hum")));
+            out = n.getDouble("out");
+            if (!told.has(s.getString("id"))) { more = true; told.put(s.getString("id"), true); }
+        }
+        if (!more) return;
+        Collections.sort(l, (x, y) -> y.optInt("index") - x.optInt("index"));
+        show(c, "all", Risk.warning(l, out, cfg.optDouble("condAlmost", 85)), now);
+        prefs(c).edit().putString("eve", new JSONObject().put("day", day).put("rooms", told).toString()).apply();
+    }
+
     static synchronized JSONObject state(Context c) throws JSONException {
         JSONArray f = new JSONArray();
         for (Iterator<JSONObject> it = found.values().iterator(); it.hasNext(); ) f.put(it.next());
-        JSONObject o = Weather.outside(c, System.currentTimeMillis()), last = obj(c, "last"), wet = new JSONObject(), cfg = cfg(c);
-        JSONArray a = sensors(c);
-        for (int i = 0; i < a.length(); i++) { // per room: humidity at which the windows get wet
-            JSONObject l = last.optJSONObject(a.getJSONObject(i).getString("id"));
-            double u = Rules.glass(a.getJSONObject(i), cfg);
-            if (u > 0 && l != null) wet.put(a.getJSONObject(i).getString("id"), o == null ? JSONObject.NULL : Math.round(Rules.wetFrom(u, l.getDouble("temp"), o.getDouble("temp"))));
-        }
-        return new JSONObject().put("outside", o == null ? JSONObject.NULL : o).put("wet", wet).put("cfg", cfg).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
+        long now = System.currentTimeMillis();
+        JSONObject o = Weather.outside(c, now), cfg = cfg(c);
+        return new JSONObject().put("outside", o == null ? JSONObject.NULL : o).put("risk", risk(c, now)).put("cfg", cfg).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
             .put("check", obj(c, "check")).put("download", obj(c, "download")).put("calib", Calibration.view(c)).put("found", f);
     }
 
@@ -180,6 +272,7 @@ class Engine {
             .setSmallIcon(R.drawable.ic_stat_klimaat)
             .setContentTitle(e.title)
             .setContentText(e.text)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(e.text))
             .setWhen(now).setShowWhen(true)
             .setPriority(quiet ? NotificationCompat.PRIORITY_LOW : NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
