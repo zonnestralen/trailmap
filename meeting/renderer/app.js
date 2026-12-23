@@ -4,15 +4,16 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- state ----------
 let meeting = null;      // the meeting on screen (live or from history)
-let rec = 'idle';        // idle | rec | paused | done
+let rec = 'idle';        // idle | rec | paused | stopping | done
 let settings = {};
 let elapsedBefore = 0;   // ms recorded before the current run (pauses excluded)
 let runStart = 0;        // performance.now() at the start of the current run
-let sessionOffset = 0;   // ms into the meeting where the current transcription session began
-let groups = new Map();  // segment_index of the current session -> segments it produced
-let commitIndex = 0;     // our own count of committed segments in this session
-let pendingPlain = null; // a committed_transcript still waiting for its timestamped twin
-let merges = {};         // speaker id -> speaker id (ElevenLabs merges speakers it split)
+// Every (re)connection is a session of its own, with its own clock, segment numbers and speaker numbers.
+// Its last words can still arrive after the next session has begun, so each keeps its own state:
+// { sid, meeting, offset, groups (segment_index -> segments), next, pending, diarized, merges, base }
+const sessions = new Map();
+let sess = null;
+let sidSeq = 0;
 let audio = null;        // { stream, ctx, node }
 let reconnects = 0;
 let wantStt = false;
@@ -20,6 +21,7 @@ let saveTimer = null;
 let reqSeq = 0;
 const answerEls = new Map(); // reqId -> element receiving streamed text
 
+const live = () => rec === 'rec' || rec === 'paused' || rec === 'stopping';
 const elapsed = () => elapsedBefore + (rec === 'rec' ? performance.now() - runStart : 0);
 
 function newMeeting() {
@@ -48,7 +50,11 @@ function speakerColor(sp) {
   const n = /(\d+)$/.exec(sp || '');
   return PALETTE[(n ? Number(n[1]) : 7) % PALETTE.length];
 }
-function resolve(sp) { let s = sp, guard = 0; while (s && merges[s] && guard++ < 20) s = merges[s]; return s; }
+// Labels with the same name are one person (labels start again after a pause): use the first of them.
+function person(sp) {
+  const n = sp && meeting.speakers[sp];
+  return n ? Object.keys(meeting.speakers).find((k) => meeting.speakers[k] === n) : sp;
+}
 let bannerKind = '';
 function banner(text, kind) {
   bannerKind = text ? (kind || 'info') : '';
@@ -74,19 +80,19 @@ function scheduleSave(delay = 1500) {
 }
 async function saveNow() {
   clearTimeout(saveTimer);
-  if (!meeting) return;
+  if (!meeting || meeting.deleted) return;
   // A meeting without any content yet is not worth keeping.
   if (!meeting.segments.length && !meeting.summary && !meeting.chat.length && rec === 'idle') return;
   meeting.durationSec = Math.round(elapsed() / 1000);
   await api.saveMeeting(meeting);
-  refreshHistory();
+  if (!$('history').hidden) refreshHistory(); // reads every meeting, so only when it is on screen
 }
 
 // ---------- transcript rendering ----------
 function blocks() {
   const out = [];
   for (const s of meeting.segments) {
-    const sp = resolve(s.sp);
+    const sp = person(s.sp);
     const last = out[out.length - 1];
     if (last && last.sp === sp && s.t - last.end < 60000) { last.text += ' ' + s.text; last.end = s.t; }
     else out.push({ sp, t: s.t, end: s.t, text: s.text });
@@ -94,6 +100,7 @@ function blocks() {
   return out;
 }
 function renderTranscript() {
+  if (renaming) { renderMeta(); return; } // drawn again when the name is done
   const box = $('transcript');
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const lines = $('lines');
@@ -123,19 +130,29 @@ function renderTranscript() {
   if (atBottom) box.scrollTop = box.scrollHeight;
   renderMeta();
 }
+let renaming = false; // a name is being typed in the transcript
 function renameSpeaker(chip, sp) {
-  if (!sp) return;
+  if (!sp || renaming) return;
+  const m = meeting;
+  renaming = true;
   const input = document.createElement('input');
   input.className = 'spk-input';
   input.value = meeting.speakers[sp] || '';
   input.placeholder = speakerName(sp);
+  input.setAttribute('list', 'names');
+  $('names').textContent = '';
+  for (const n of new Set(Object.values(meeting.speakers))) { const o = document.createElement('option'); o.value = n; $('names').append(o); }
   chip.replaceWith(input);
   input.focus();
   let done = false;
   const finish = (save) => {
-    if (done) return; done = true;
+    if (done) return; done = true; renaming = false;
     const v = input.value.trim();
-    if (save) { if (v) meeting.speakers[sp] = v.slice(0, 40); else delete meeting.speakers[sp]; scheduleSave(300); }
+    if (save && m === meeting) {
+      const old = m.speakers[sp];
+      for (const k of old ? Object.keys(m.speakers).filter((x) => m.speakers[x] === old) : [sp]) { if (v) m.speakers[k] = v.slice(0, 40); else delete m.speakers[k]; }
+      scheduleSave(300);
+    }
     renderTranscript();
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
@@ -147,7 +164,7 @@ function renderMeta() {
   const stt = (u.sttSec || 0) / 3600 * 0.22;
   const ai = ((u.inTok || 0) * 2 + (u.cacheWrite || 0) * 2.5 + (u.cacheRead || 0) * 0.1 + (u.outTok || 0) * 10) / 1e6;
   const words = meeting.segments.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0);
-  const people = new Set(meeting.segments.map((s) => resolve(s.sp)).filter(Boolean)).size;
+  const people = new Set(meeting.segments.map((s) => person(s.sp)).filter(Boolean)).size;
   const parts = [];
   if (meeting.started) parts.push(new Date(meeting.started).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
   if (words) parts.push(`${words} words`, `${people} speaker${people === 1 ? '' : 's'}`);
@@ -156,15 +173,23 @@ function renderMeta() {
 }
 
 // ---------- ElevenLabs events ----------
-function wordsToSegments(words, fallbackText) {
+// Speaker numbers start at 0 in every session and may be other people then, so they get new numbers here.
+function ownSpeaker(ss, raw) {
+  if (!raw) return null;
+  let s = raw, guard = 0;
+  while (ss.merges[s] && guard++ < 20) s = ss.merges[s];
+  const n = /(\d+)$/.exec(s);
+  return n ? `speaker_${ss.base + Number(n[1])}` : ss.base ? `${s}_${ss.sid}` : s;
+}
+function wordsToSegments(ss, words, fallbackText) {
   const out = [];
   let cur = null, lastSp = null;
   for (const w of words || []) {
-    const sp = w.speaker_id || lastSp;
+    const sp = ownSpeaker(ss, w.speaker_id) || lastSp;
     if (w.type === 'word') lastSp = sp;
     if (!cur || (w.type === 'word' && sp !== cur.sp)) {
       if (cur && cur.text.trim()) out.push(cur);
-      cur = { sp, t: Math.round(sessionOffset + (w.start || 0) * 1000), text: '' };
+      cur = { sp, t: Math.max(0, Math.round(ss.offset + (w.start || 0) * 1000)), text: '' };
     }
     cur.text += w.text;
   }
@@ -176,55 +201,68 @@ function wordsToSegments(words, fallbackText) {
   }
   return out;
 }
-function replaceGroup(index, segs) {
+function replaceGroup(ss, index, segs) {
+  const { groups } = ss;
   const old = groups.get(index);
   if (old && old.length) {
     const at = meeting.segments.indexOf(old[0]);
     if (at >= 0) { meeting.segments.splice(at, old.length, ...segs); groups.set(index, segs); return; }
   }
-  meeting.segments.push(...segs);
+  // Not there yet: after the closest earlier segment of this session, else at the end.
+  let at = -1;
+  for (const [i, g] of groups) if (i < index && g.length) at = Math.max(at, meeting.segments.indexOf(g[g.length - 1]));
+  const later = [...groups].some(([i, g]) => i > index && g.length);
+  meeting.segments.splice(later && at >= 0 ? at + 1 : meeting.segments.length, 0, ...segs);
   groups.set(index, segs);
 }
-function onStt(m) {
-  if (!meeting) return;
+function onStt({ sid, m }) {
+  const ss = sessions.get(sid);
+  if (!ss || ss.meeting !== meeting) return;
   switch (m.message_type) {
     case 'session_started':
       reconnects = 0;
       if (bannerKind === 'error') banner('');
       break;
     case 'partial_transcript':
+      if (ss !== sess || !(rec === 'rec' || rec === 'stopping')) break;
       $('partial').textContent = m.text ? m.text + ' …' : '';
       $('empty').hidden = true;
       break;
     case 'committed_transcript': {
+      // Empty commits (silence) have a number too.
+      const index = Number.isInteger(m.segment_index) ? m.segment_index : ss.next;
+      ss.next = index + 1;
       if (!m.text || !m.text.trim()) break;
-      const segs = wordsToSegments(null, m.text);
-      pendingPlain = commitIndex;
-      replaceGroup(commitIndex++, segs);
+      ss.pending.push({ index, text: m.text.trim() });
+      if (!ss.diarized.has(index)) replaceGroup(ss, index, wordsToSegments(ss, m.words, m.text));
       $('partial').textContent = '';
       renderTranscript(); scheduleSave();
       break;
     }
     case 'committed_transcript_with_timestamps': {
-      const segs = wordsToSegments(m.words, m.text);
+      const segs = wordsToSegments(ss, m.words, m.text);
       if (!segs.length) break;
-      // Same segment as the plain commit that came just before: upgrade it with words and speakers.
-      if (pendingPlain !== null) { replaceGroup(pendingPlain, segs); pendingPlain = null; }
-      else replaceGroup(commitIndex++, segs);
+      // The same segment as a plain commit that came before: upgrade it with the times.
+      const at = Math.max(0, ss.pending.findIndex((p) => p.text === (m.text || '').trim()));
+      const index = ss.pending.length ? ss.pending.splice(at, 1)[0].index : ss.next++;
+      if (!ss.diarized.has(index)) replaceGroup(ss, index, segs); // who said what is known already
       $('partial').textContent = '';
       renderTranscript(); scheduleSave();
       break;
     }
     case 'diarized_transcript': {
-      const segs = wordsToSegments(m.words, m.text);
-      if (segs.length && Number.isInteger(m.segment_index)) { replaceGroup(m.segment_index, segs); renderTranscript(); scheduleSave(); }
+      const segs = wordsToSegments(ss, m.words, m.text);
+      if (segs.length && Number.isInteger(m.segment_index)) { ss.diarized.add(m.segment_index); replaceGroup(ss, m.segment_index, segs); renderTranscript(); scheduleSave(); }
       break;
     }
     case 'speakers_merged':
       if (m.from_speaker_id && m.to_speaker_id && m.from_speaker_id !== m.to_speaker_id) {
-        merges[m.from_speaker_id] = m.to_speaker_id;
-        for (const s of meeting.segments) if (s.sp === m.from_speaker_id) s.sp = m.to_speaker_id;
-        if (meeting.speakers[m.from_speaker_id] && !meeting.speakers[m.to_speaker_id]) meeting.speakers[m.to_speaker_id] = meeting.speakers[m.from_speaker_id];
+        const from = ownSpeaker(ss, m.from_speaker_id), to = ownSpeaker(ss, m.to_speaker_id);
+        if (from === to) break;
+        ss.merges[m.from_speaker_id] = m.to_speaker_id;
+        for (const s of meeting.segments) if (s.sp === from) s.sp = to;
+        if (meeting.speakers[from] && !meeting.speakers[to]) meeting.speakers[to] = meeting.speakers[from];
+        delete meeting.speakers[from];
         renderTranscript(); scheduleSave();
       }
       break;
@@ -247,17 +285,23 @@ function onStt(m) {
 }
 api.onSttEvent(onStt);
 api.onSttStatus((s) => {
-  if (s.state === 'error') banner(s.error, 'error');
+  if (!sess || s.sid !== sess.sid) return;
+  if (s.state === 'open') sess.offset = elapsed() - (s.backlogMs || 0); // sound kept from before the connection comes first
+  if (s.state === 'error' && live()) { banner(s.error, 'error'); if (s.fatal) wantStt = false; }
   if (s.state === 'closed' && wantStt && rec === 'rec') {
-    // Long meetings: the service ends a session after a while; carry on in a new one.
-    if (reconnects++ < 20) setTimeout(() => { if (wantStt && rec === 'rec') startStt(); }, Math.min(8000, 800 * reconnects));
-    else banner('Lost the connection to ElevenLabs. Check the internet connection, then press Pause and Resume.', 'error');
+    // Long meetings: the service ends a session after a while; carry on in a new one. It keeps trying.
+    reconnects++;
+    const ended = sess;
+    setTimeout(() => { if (wantStt && rec === 'rec' && sess === ended) startStt(); }, Math.min(10000, 500 * reconnects));
+    if (reconnects > 5) banner('No connection to ElevenLabs. The app keeps trying; what is said now is not transcribed.', 'error');
   }
 });
 async function startStt() {
-  sessionOffset = elapsed();
-  groups = new Map(); commitIndex = 0; pendingPlain = null;
-  const r = await api.sttStart({ meetingId: meeting.id, language: meeting.language });
+  const used = [...meeting.segments.map((s) => s.sp), ...Object.keys(meeting.speakers)].map((x) => /(\d+)$/.exec(x || '')).filter(Boolean).map((x) => Number(x[1]) + 1);
+  sess = { sid: ++sidSeq, meeting, offset: elapsed(), groups: new Map(), next: 0, pending: [], diarized: new Set(), merges: {}, base: Math.max(0, ...used) };
+  sessions.set(sess.sid, sess);
+  for (const k of sessions.keys()) if (k < sess.sid - 2) sessions.delete(k);
+  const r = await api.sttStart({ sid: sess.sid, language: meeting.language });
   if (!r.ok) { banner(r.error, 'error'); wantStt = false; }
   return r.ok;
 }
@@ -269,7 +313,7 @@ async function startMic() {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia(constraints); }
   catch (e) {
-    if (settings.micId) { delete constraints.audio.deviceId; stream = await navigator.mediaDevices.getUserMedia(constraints); }
+    if (settings.micId && e.name !== 'NotAllowedError') { delete constraints.audio.deviceId; stream = await navigator.mediaDevices.getUserMedia(constraints); }
     else throw e;
   }
   const ctx = new AudioContext();
@@ -279,12 +323,29 @@ async function startMic() {
   const sink = ctx.createGain(); sink.gain.value = 0; // keep the graph running without playing anything
   node.port.onmessage = (e) => {
     if (rec !== 'rec') return;
+    hears(e.data.level);
     api.sttAudio(e.data.pcm);
     meeting.usage.sttSec = (meeting.usage.sttSec || 0) + 0.1;
     $('meterFill').style.width = Math.min(100, Math.round(Math.sqrt(e.data.level) * 120)) + '%';
   };
   src.connect(node); node.connect(sink); sink.connect(ctx.destination);
+  // Unplugged or taken away by Windows: go on with the default microphone.
+  stream.getAudioTracks()[0].onended = async () => {
+    if (!audio || audio.stream !== stream) return;
+    stopMic();
+    if (!live() || rec === 'stopping') return;
+    try { await startMic(); banner('The microphone was disconnected. Recording goes on with another one.', 'error'); }
+    catch { banner('The microphone was disconnected. Plug it in again, then press Pause and Resume.', 'error'); }
+  };
   audio = { stream, ctx, node };
+  quiet = 0;
+}
+// A muted microphone gives perfect silence, which a real room never does.
+let quiet = 0;
+const MUTED = 'The microphone gives no sound at all. Is it muted, or is another one chosen in Settings?';
+function hears(level) {
+  if (level > 0.0005) { quiet = 0; if ($('bannerText').textContent === MUTED && !$('banner').hidden) banner(''); }
+  else if (++quiet === 150) banner(MUTED, 'warn');
 }
 function stopMic() {
   if (!audio) return;
@@ -298,15 +359,16 @@ function stopMic() {
 let tick = null;
 function setRec(state) {
   rec = state;
+  api.setRecording(live());
   const st = $('status');
-  st.className = 'status ' + (state === 'rec' ? 'rec' : state === 'paused' ? 'paused' : state === 'done' ? 'done' : 'idle');
-  $('statusText').textContent = { idle: 'Ready', rec: 'Recording', paused: 'Paused', done: 'Ended' }[state];
+  st.className = 'status ' + (state === 'rec' ? 'rec' : state === 'paused' || state === 'stopping' ? 'paused' : state === 'done' ? 'done' : 'idle');
+  $('statusText').textContent = { idle: 'Ready', rec: 'Recording', paused: 'Paused', stopping: 'Finishing…', done: 'Ended' }[state];
   $('btnStart').hidden = state !== 'idle';
   $('btnPause').hidden = state !== 'rec';
   $('btnResume').hidden = state !== 'paused';
   $('btnStop').hidden = !(state === 'rec' || state === 'paused');
   $('btnNew').hidden = state !== 'done';
-  $('btnHistory').disabled = state === 'rec' || state === 'paused';
+  $('btnHistory').disabled = live();
   clearInterval(tick);
   const showTime = () => { $('timer').textContent = state === 'idle' ? '' : mmss(state === 'done' ? (meeting.durationSec || 0) * 1000 : elapsed()); };
   showTime();
@@ -315,6 +377,11 @@ function setRec(state) {
 }
 
 async function start() {
+  if (rec !== 'idle' || start.busy) return;
+  start.busy = true;
+  try { await begin(); } finally { start.busy = false; }
+}
+async function begin() {
   settings = await api.getSettings();
   if (!settings.hasElevenKey || !settings.hasClaudeKey) {
     openSettings();
@@ -328,7 +395,7 @@ async function start() {
   try { await startMic(); }
   catch (e) { banner('No access to a microphone: ' + (e.message || e.name) + '. Check Settings and Windows privacy settings.', 'error'); return; }
   if (settings.keepAudio) { await api.audioBegin(meeting.id); meeting.audioFile = meeting.id + '.wav'; }
-  elapsedBefore = 0; runStart = performance.now(); merges = {};
+  elapsedBefore = meeting.segments.length ? elapsedBefore : 0; runStart = performance.now();
   setRec('rec');
   wantStt = true; reconnects = 0;
   if (!(await startStt())) { await stop(true); return; }
@@ -336,6 +403,7 @@ async function start() {
   saveNow();
 }
 async function pause() {
+  if (rec !== 'rec') return;
   elapsedBefore = elapsed();
   setRec('paused');
   wantStt = false;
@@ -345,25 +413,33 @@ async function pause() {
   saveNow();
 }
 async function resume() {
+  if (rec !== 'paused') return;
+  if (!audio) {
+    try { await startMic(); } catch (e) { banner('No access to a microphone: ' + (e.message || e.name), 'error'); return; }
+  }
   runStart = performance.now();
   setRec('rec');
   wantStt = true; reconnects = 0;
   await startStt();
 }
 async function stop(failed) {
-  if (rec === 'rec') elapsedBefore = elapsed();
+  if (rec !== 'rec' && rec !== 'paused') return;
+  elapsedBefore = elapsed();
+  setRec('stopping');
   wantStt = false;
   await api.sttStop();
   stopMic();
-  if (settings.keepAudio) await api.audioEnd();
+  await api.audioEnd();
   // Give the last words a moment to arrive.
   await new Promise((r) => setTimeout(r, failed ? 0 : 1800));
+  for (let i = 0; i < 9 && !failed && $('partial').textContent; i++) await new Promise((r) => setTimeout(r, 200));
   $('partial').textContent = '';
   meeting.ended = Date.now();
   meeting.durationSec = Math.round(elapsedBefore / 1000);
   setRec(meeting.segments.length ? 'done' : 'idle');
-  banner('');
-  await saveNow();
+  if (!failed) banner('');
+  if (meeting.segments.length || meeting.chat.length || meeting.audioFile) await saveNow();
+  else await api.deleteMeeting(meeting.id); // nothing was said: don't leave an empty meeting in the history
   updateSummaryButtons();
   if (!failed && meeting.segments.length) { showTab('summary'); writeSummary(); }
 }
@@ -378,15 +454,27 @@ api.onClaudeDelta(({ reqId, text }) => {
   if (!el) return;
   el._raw = (el._raw || '') + text;
   el.classList.remove('thinking');
+  if (el._for && el._for !== meeting) return; // another meeting is on screen now
   el.innerHTML = window.renderMarkdown(el._raw);
   if (el._scroll) el._scroll.scrollTop = el._scroll.scrollHeight;
 });
-function addUsage(u) {
+function addUsage(mt, u) {
   if (!u) return;
-  const m = meeting.usage;
+  const m = mt.usage;
   m.inTok += u.input_tokens || 0; m.outTok += u.output_tokens || 0;
   m.cacheWrite += u.cache_creation_input_tokens || 0; m.cacheRead += u.cache_read_input_tokens || 0;
   renderMeta();
+}
+// Claude can still be writing for a meeting that is no longer on screen: its answer goes to that meeting.
+const working = new Map(); // meeting id -> { mt, n }
+function work(mt, d) {
+  const w = working.get(mt.id) || { mt, n: 0 };
+  w.n += d;
+  if (w.n > 0) working.set(mt.id, w); else working.delete(mt.id);
+}
+async function saveFor(mt) {
+  if (mt === meeting) return saveNow();
+  if (!mt.deleted) { await api.saveMeeting(mt); if (!$('history').hidden) refreshHistory(); }
 }
 function renderChat() {
   const chat = $('chat');
@@ -411,8 +499,10 @@ async function ask(question, label, fromMs) {
     banner('Nothing has been transcribed yet, so there is nothing to ask about.', 'error');
     return;
   }
-  asking = true; $('askBtn').disabled = true;
+  const mt = meeting;
+  asking = true; $('askBtn').disabled = true; work(mt, 1);
   if (!meeting.chat.length) $('chat').textContent = '';
+  const at = Math.round(elapsed());
   const q = document.createElement('div'); q.className = 'q'; q.textContent = label || question;
   const a = document.createElement('div'); a.className = 'a md thinking';
   $('chat').append(q, a); $('chat').scrollTop = $('chat').scrollHeight;
@@ -423,56 +513,60 @@ async function ask(question, label, fromMs) {
     question: fromMs !== undefined ? `${question}\n(The transcript above only covers the last part of the meeting, from [${mmss(fromMs)}].)` : question,
     history: meeting.chat.slice(-6).map((c) => ({ q: c.q, a: c.a })) });
   answerEls.delete(reqId);
-  asking = false; $('askBtn').disabled = false;
+  asking = false; $('askBtn').disabled = false; work(mt, -1);
   a.classList.remove('thinking');
   if (r.ok) {
     a.innerHTML = window.renderMarkdown(r.text);
-    meeting.chat.push({ q: question, label: label || undefined, a: r.text, at: Math.round(elapsed()) });
-    addUsage(r.usage); scheduleSave(300);
+    mt.chat.push({ q: question, label: label || undefined, a: r.text, at });
+    addUsage(mt, r.usage); await saveFor(mt);
+    if (mt === meeting && !a.isConnected) renderChat(); // opened again meanwhile
   } else { a.classList.add('err'); a.textContent = r.error; }
   $('chat').scrollTop = $('chat').scrollHeight;
 }
-let summarizing = false;
+const summarizing = new Set(); // meetings whose summary is being written
 async function writeSummary() {
-  if (summarizing || !meeting.segments.length) return;
-  summarizing = true;
-  $('btnSummary').disabled = true; $('btnSummary').textContent = 'Writing…';
-  $('summaryEdit').hidden = true; $('summary').hidden = false;
+  const mt = meeting;
+  if (summarizing.has(mt) || !mt.segments.length) return;
+  closeEditor();
+  summarizing.add(mt); work(mt, 1);
+  updateSummaryButtons();
   const el = $('summary');
   el._raw = ''; el.innerHTML = '<p class="muted">Writing the summary…</p>';
-  el._scroll = el;
+  el._scroll = el; el._for = mt;
   const reqId = ++reqSeq;
   answerEls.set(reqId, el);
   const r = await api.claude({ reqId, kind: 'summary', transcript: transcriptForAI(), notes: $('notes').value });
   answerEls.delete(reqId);
-  summarizing = false; $('btnSummary').disabled = false; $('btnSummary').textContent = meeting.summary ? 'Rewrite' : 'Write summary';
+  summarizing.delete(mt); work(mt, -1);
   if (r.ok) {
-    meeting.summary = r.text;
+    mt.summary = r.text;
     // Untitled meeting: take the title Claude gave it.
     const t = /^\s*#\s+(.+)$/m.exec(r.text);
-    if (t && !meeting.title) { meeting.title = t[1].trim().slice(0, 120); $('title').value = meeting.title; }
-    addUsage(r.usage);
-    await saveNow();
-  } else {
+    if (t && !mt.title) { mt.title = t[1].trim().slice(0, 120); if (mt === meeting) $('title').value = mt.title; }
+    addUsage(mt, r.usage);
+    await saveFor(mt);
+  } else if (mt === meeting) {
     banner(r.error, 'error');
   }
-  renderSummary();
+  if (mt === meeting) renderSummary();
 }
 function renderSummary() {
   const el = $('summary');
-  if (meeting.summary) el.innerHTML = window.renderMarkdown(meeting.summary);
+  if (summarizing.has(meeting)) el.innerHTML = '<p class="muted">Writing the summary…</p>';
+  else if (meeting.summary) el.innerHTML = window.renderMarkdown(meeting.summary);
   else el.innerHTML = '<p class="muted">After you press Stop, the summary with decisions and action points is written here automatically. You can also write one in between.</p>';
   updateSummaryButtons();
 }
 function updateSummaryButtons() {
   const has = !!meeting.summary;
-  $('btnSummary').textContent = has ? 'Rewrite' : 'Write summary';
-  $('btnSummary').disabled = !meeting.segments.length || summarizing;
-  $('btnEditSummary').hidden = !has;
+  const busy = summarizing.has(meeting);
+  $('btnSummary').textContent = busy ? 'Writing…' : has ? 'Rewrite' : 'Write summary';
+  $('btnSummary').disabled = !meeting.segments.length || busy;
+  $('btnEditSummary').hidden = !has || busy;
   const saved = meeting.segments.length > 0;
   $('btnCopy').hidden = $('btnExportMd').hidden = $('btnExportDocx').hidden = !saved;
-  $('btnDelete').hidden = !saved || rec === 'rec' || rec === 'paused';
-  $('btnAudio').hidden = !meeting.audioFile || rec === 'rec' || rec === 'paused';
+  $('btnDelete').hidden = !saved || live();
+  $('btnAudio').hidden = !meeting.audioFile || live();
 }
 
 // ---------- history ----------
@@ -503,14 +597,15 @@ function drawHistory() {
   }
 }
 async function openMeeting(id) {
-  if (rec === 'rec' || rec === 'paused') return;
+  if (live() || start.busy) return;
+  closeEditor();
   await saveNow();
-  const m = await api.getMeeting(id);
-  if (!m) return;
-  meeting = Object.assign(newMeeting(), m);
+  const w = working.get(id);
+  const m = w ? w.mt : await api.getMeeting(id);
+  if (!m || live()) return;
+  meeting = w ? w.mt : Object.assign(newMeeting(), m);
   meeting.usage = Object.assign({ sttSec: 0, inTok: 0, cacheWrite: 0, cacheRead: 0, outTok: 0 }, m.usage || {});
   elapsedBefore = (m.durationSec || 0) * 1000;
-  merges = {};
   showMeeting();
   setRec('done');
   drawHistory();
@@ -584,7 +679,7 @@ $('btnStart').addEventListener('click', start);
 $('btnPause').addEventListener('click', pause);
 $('btnResume').addEventListener('click', resume);
 $('btnStop').addEventListener('click', () => stop(false));
-$('btnNew').addEventListener('click', async () => { await saveNow(); startFresh(); });
+$('btnNew').addEventListener('click', async () => { closeEditor(); await saveNow(); startFresh(); });
 $('btnHistory').addEventListener('click', () => { $('history').hidden = !$('history').hidden; if (!$('history').hidden) refreshHistory(); });
 $('search').addEventListener('input', drawHistory);
 $('btnSettings').addEventListener('click', openSettings);
@@ -597,29 +692,47 @@ $('btnSummary').addEventListener('click', writeSummary);
 $('btnEditSummary').addEventListener('click', () => {
   const ed = $('summaryEdit');
   if (ed.hidden) {
+    edited = meeting;
     ed.value = meeting.summary; ed.hidden = false; $('summary').hidden = true; $('btnEditSummary').textContent = 'Done';
   } else {
-    meeting.summary = ed.value; ed.hidden = true; $('summary').hidden = false; $('btnEditSummary').textContent = 'Edit';
-    renderSummary(); saveNow();
+    closeEditor(); renderSummary(); saveNow();
   }
 });
+// Keeps what was typed in the summary editor, with the meeting it belongs to.
+let edited = null;
+function closeEditor() {
+  const ed = $('summaryEdit');
+  if (ed.hidden) return;
+  if (edited) edited.summary = ed.value;
+  ed.hidden = true; $('summary').hidden = false; $('btnEditSummary').textContent = 'Edit';
+}
 $('btnCopy').addEventListener('click', async () => {
+  if (!$('summaryEdit').hidden) meeting.summary = $('summaryEdit').value;
   const text = meeting.summary || transcriptForAI();
   await navigator.clipboard.writeText(text);
   $('btnCopy').textContent = 'Copied'; setTimeout(() => { $('btnCopy').textContent = 'Copy'; }, 1500);
 });
-const exportAs = async (fmt) => { await saveNow(); const r = await api.exportMeeting(meeting, fmt); if (r && r.error) banner(r.error, 'error'); };
+const exportAs = async (fmt) => { if (!$('summaryEdit').hidden) meeting.summary = $('summaryEdit').value; await saveNow(); const r = await api.exportMeeting(meeting, fmt); if (r && r.error) banner(r.error, 'error'); };
 $('btnExportMd').addEventListener('click', () => exportAs('md'));
 $('btnExportDocx').addEventListener('click', () => exportAs('docx'));
 $('btnAudio').addEventListener('click', () => api.showAudio(meeting.id));
 $('btnDelete').addEventListener('click', async () => {
   const ok = await askConfirm('Delete this meeting?', `"${meeting.title || 'Untitled meeting'}" and its transcript, summary and audio are removed from this PC. This cannot be undone.`, 'Delete');
   if (!ok) return;
+  meeting.deleted = true; // an answer that is still being written must not bring it back
+  clearTimeout(saveTimer);
+  $('summaryEdit').hidden = true; $('summary').hidden = false; $('btnEditSummary').textContent = 'Edit';
   await api.deleteMeeting(meeting.id);
   startFresh();
   refreshHistory();
 });
-window.addEventListener('beforeunload', () => { if (meeting && meeting.segments.length) api.saveMeeting(meeting); });
+window.addEventListener('beforeunload', () => {
+  closeEditor();
+  if (!meeting || meeting.deleted || !(meeting.segments.length || meeting.chat.length || meeting.summary)) return;
+  meeting.durationSec = Math.round(elapsed() / 1000);
+  api.saveMeetingNow(meeting);
+});
+api.onProblem((t) => banner(t, 'error'));
 
 // ---------- update pop-up (once per launch) ----------
 async function checkUpdate() {

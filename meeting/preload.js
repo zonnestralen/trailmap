@@ -13,12 +13,16 @@ contextBridge.exposeInMainWorld('api', {
   onSttEvent: (fn) => ipcRenderer.on('stt:event', (e, m) => fn(m)),
   onSttStatus: (fn) => ipcRenderer.on('stt:status', (e, m) => fn(m)),
 
+  setRecording: (on) => ipcRenderer.send('rec:state', on),
+  onProblem: (fn) => ipcRenderer.on('app:problem', (e, t) => fn(t)),
+
   audioBegin: (id) => ipcRenderer.invoke('audio:begin', id),
   audioEnd: () => ipcRenderer.invoke('audio:end'),
 
   listMeetings: () => ipcRenderer.invoke('meetings:list'),
   getMeeting: (id) => ipcRenderer.invoke('meetings:get', id),
   saveMeeting: (m) => ipcRenderer.invoke('meetings:save', m),
+  saveMeetingNow: (m) => ipcRenderer.sendSync('meetings:saveSync', m),
   deleteMeeting: (id) => ipcRenderer.invoke('meetings:delete', id),
   showAudio: (id) => ipcRenderer.invoke('meetings:showAudio', id),
   exportMeeting: (meeting, format) => ipcRenderer.invoke('export', { meeting, format }),

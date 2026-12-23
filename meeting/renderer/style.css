@@ -91,7 +91,7 @@ button.link { border: none; background: none; color: var(--accent); padding: 2px
 .md h2 { font-size: 15px; margin: 14px 0 6px; }
 .md h3 { font-size: 14px; margin: 10px 0 4px; }
 .md p { margin: 6px 0; }
-.md ul { margin: 4px 0; padding-left: 20px; }
+.md ul, .md ol { margin: 4px 0; padding-left: 20px; }
 .md li { margin: 2px 0; }
 .md li.task { list-style: none; margin-left: -18px; }
 .md li.task input { margin-right: 6px; }

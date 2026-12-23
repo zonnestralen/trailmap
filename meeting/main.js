@@ -3,7 +3,7 @@
 // stores meetings as JSON in the user's app-data folder and exports them to Word / Markdown.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell, session, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const WebSocket = require('ws');
@@ -56,7 +56,8 @@ function writeSettings(patch) {
       : { plain: v };
   }
   fs.mkdirSync(dataDir(), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify(out, null, 2));
+  fs.writeFileSync(settingsFile() + '.tmp', JSON.stringify(out, null, 2));
+  fs.renameSync(settingsFile() + '.tmp', settingsFile());
   return publicSettings(next);
 }
 // The page never sees the keys themselves, only whether they are set.
@@ -79,6 +80,13 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
+  win.on('close', (e) => {
+    if (!recording) return;
+    const stay = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep recording', 'Close'], defaultId: 0, cancelId: 0,
+      title: 'AI Meeting assist', message: 'A meeting is still being recorded.',
+      detail: 'Closing stops the recording. The transcript so far is kept.' }) === 0;
+    if (stay) e.preventDefault();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // Links (update download, help pages) open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -88,11 +96,21 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  // Only the microphone may be asked for; everything else is refused.
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media'));
+  // Only the microphone and the Copy button may be asked for; everything else is refused.
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' || perm === 'clipboard-sanitized-write'));
+  repairAudio();
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => { try { audioEnd(); } catch {} });
+
+// While a meeting is recorded the PC must not fall asleep, and closing the window asks first.
+let recording = false, awake = null;
+ipcMain.on('rec:state', (e, on) => {
+  recording = !!on;
+  if (on && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
+  if (!on && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+});
 
 ipcMain.handle('app:info', () => ({ build: BUILD, version: app.getVersion() }));
 ipcMain.handle('settings:get', () => publicSettings());
@@ -106,10 +124,13 @@ ipcMain.handle('settings:set', (e, patch) => {
 ipcMain.handle('open:external', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
 // ---------- live transcription (ElevenLabs Scribe v2 Realtime) ----------
-let stt = null; // { ws, audio: fd | null }
+let stt = null; // { ws, sid, open, queue, ended }
+// Sound recorded while there is no connection (at the start, or during a dropout): sent once connected.
+const GAP_MAX = 300; // chunks of 100 ms, so 30 s
+let gap = [];
 function send(ch, msg) { if (win && !win.isDestroyed()) win.webContents.send(ch, msg); }
 
-ipcMain.handle('stt:start', (e, { meetingId, language }) => {
+ipcMain.handle('stt:start', (e, { sid, language }) => {
   sttStop();
   const s = readSettings();
   if (!s.elevenKey) return { ok: false, error: 'Add your ElevenLabs API key in Settings first.' };
@@ -121,51 +142,78 @@ ipcMain.handle('stt:start', (e, { meetingId, language }) => {
     diarize: 'true',
   });
   if (language && language !== 'auto') q.set('language_code', language);
-  const ws = new WebSocket(`${STT_URL}?${q}`, { headers: { 'xi-api-key': s.elevenKey } });
-  const me = { ws, open: false, queue: [] };
+  const ws = new WebSocket(`${STT_URL}?${q}`, { headers: { 'xi-api-key': s.elevenKey }, handshakeTimeout: 10000 });
+  const me = { ws, sid, open: false, queue: gap, ended: false };
+  gap = [];
   stt = me;
+  let refused = false, pongs = 0, lastSeen = Date.now(), ping = null;
+  ws.on('pong', () => { pongs++; lastSeen = Date.now(); });
   ws.on('open', () => {
     me.open = true;
+    send('stt:status', { state: 'open', sid, backlogMs: me.queue.length * 100 });
     for (const m of me.queue) ws.send(m);
     me.queue = [];
-    send('stt:status', { state: 'open' });
+    // Wifi that is gone without a word: notice it, so a new connection can be made.
+    lastSeen = Date.now();
+    ping = setInterval(() => {
+      if (pongs && Date.now() - lastSeen > 20000) { ws.terminate(); return; }
+      try { ws.ping(); } catch {}
+    }, 5000);
   });
   ws.on('message', (data) => {
     let m;
+    lastSeen = Date.now();
     try { m = JSON.parse(data.toString()); } catch { return; }
-    send('stt:event', m);
+    send('stt:event', { sid, m });
   });
   ws.on('unexpected-response', (req, res) => {
-    send('stt:status', { state: 'error', error: `ElevenLabs refused the connection (HTTP ${res.statusCode}). Check the API key in Settings.` });
+    refused = true;
+    const key = res.statusCode === 401 || res.statusCode === 403;
+    send('stt:status', { state: 'error', sid, fatal: key, error: `ElevenLabs refused the connection (HTTP ${res.statusCode}).` + (key ? ' Check the API key in Settings.' : ' Trying again…') });
+    ws.terminate(); // otherwise it never reports that it closed
   });
-  ws.on('error', (err) => send('stt:status', { state: 'error', error: err.message }));
-  ws.on('close', (code) => { if (stt === me) stt = null; send('stt:status', { state: 'closed', code }); });
+  ws.on('error', (err) => { if (!refused && !me.ended) send('stt:status', { state: 'error', sid, error: `No connection to ElevenLabs, trying again… (${err.message})` }); });
+  ws.on('close', (code) => {
+    clearInterval(ping);
+    if (me.ended) return; // stopped on purpose
+    if (stt === me) { stt = null; gap = me.queue.concat(gap).slice(-GAP_MAX); }
+    send('stt:status', { state: 'closed', sid, code });
+  });
   return { ok: true };
 });
 
 ipcMain.on('stt:audio', (e, buf) => {
   // buf: ArrayBuffer of 16 kHz mono 16-bit PCM
   const b = Buffer.from(buf);
-  if (audioOut) fs.writeSync(audioOut.fd, b);
-  if (!stt) return;
+  if (audioOut) {
+    try { fs.writeSync(audioOut.fd, b); }
+    catch (err) { // e.g. the disk is full: the transcript goes on
+      try { audioEnd(); } catch {}
+      audioOut = null;
+      send('app:problem', `The audio file could not be written (${err.message}). The transcript goes on.`);
+    }
+  }
   const msg = JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: b.toString('base64'), commit: false, sample_rate: 16000 });
-  if (stt.open) { if (stt.ws.readyState === WebSocket.OPEN) stt.ws.send(msg); }
-  else if (stt.queue.length < 100) stt.queue.push(msg);
+  if (stt && stt.open && stt.ws.readyState === WebSocket.OPEN) { stt.ws.send(msg); return; }
+  const q = stt && !stt.open ? stt.queue : gap;
+  q.push(msg);
+  if (q.length > GAP_MAX) q.shift();
 });
 
 function sttStop() {
   if (!stt) return;
   const { ws } = stt;
+  stt.ended = true;
   stt = null;
   try {
     if (ws.readyState === WebSocket.OPEN) {
       // Flush what is left as a final segment, then close.
       ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: '', commit: true, sample_rate: 16000 }));
-      setTimeout(() => { try { ws.close(); } catch {} }, 1500);
+      setTimeout(() => { try { ws.close(); } catch {} }, 4000);
     } else ws.terminate();
   } catch {}
 }
-ipcMain.handle('stt:stop', () => { sttStop(); return true; });
+ipcMain.handle('stt:stop', () => { sttStop(); gap = []; return true; });
 
 // ---------- optional audio file (off by default) ----------
 let audioOut = null; // { fd, file, bytes }
@@ -182,6 +230,10 @@ function audioEnd() {
   const { fd, file } = audioOut;
   audioOut = null;
   fs.closeSync(fd);
+  writeWavHeader(file);
+  return path.basename(file);
+}
+function writeWavHeader(file) {
   const size = fs.statSync(file).size;
   const h = Buffer.alloc(44);
   h.write('RIFF', 0); h.writeUInt32LE(size - 8, 4); h.write('WAVE', 8);
@@ -191,7 +243,20 @@ function audioEnd() {
   const w = fs.openSync(file, 'r+');
   fs.writeSync(w, h, 0, 44, 0);
   fs.closeSync(w);
-  return path.basename(file);
+}
+// After a crash or power cut the audio file has no header yet and would not play.
+function repairAudio() {
+  try {
+    for (const f of fs.readdirSync(meetingsDir())) {
+      if (!f.endsWith('.wav')) continue;
+      const file = path.join(meetingsDir(), f);
+      if (fs.statSync(file).size <= 44) continue;
+      const head = Buffer.alloc(4), r = fs.openSync(file, 'r');
+      fs.readSync(r, head, 0, 4, 0);
+      fs.closeSync(r);
+      if (head.toString() !== 'RIFF') writeWavHeader(file);
+    }
+  } catch {}
 }
 ipcMain.handle('audio:end', () => audioEnd());
 
@@ -213,12 +278,14 @@ ipcMain.handle('meetings:list', () => {
 ipcMain.handle('meetings:get', (e, id) => {
   try { return JSON.parse(fs.readFileSync(path.join(meetingsDir(), `${safeId(id)}.json`), 'utf8')); } catch { return null; }
 });
-ipcMain.handle('meetings:save', (e, m) => {
+function saveMeeting(m) {
   const file = path.join(meetingsDir(), `${safeId(m.id)}.json`);
   fs.writeFileSync(file + '.tmp', JSON.stringify(m));
   fs.renameSync(file + '.tmp', file);
   return true;
-});
+}
+ipcMain.handle('meetings:save', (e, m) => saveMeeting(m));
+ipcMain.on('meetings:saveSync', (e, m) => { try { saveMeeting(m); } catch {} e.returnValue = true; }); // when the window closes
 ipcMain.handle('meetings:delete', (e, id) => {
   for (const ext of ['.json', '.wav']) {
     try { fs.unlinkSync(path.join(meetingsDir(), safeId(id) + ext)); } catch {}
@@ -314,7 +381,8 @@ ipcMain.handle('claude:run', async (e, { reqId, kind, transcript, notes, questio
     stream.on('text', (t) => send('claude:delta', { reqId, text: t }));
     const final = await stream.finalMessage();
     if (final.stop_reason === 'refusal') return { ok: false, error: 'Claude declined this request.' };
-    const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    let text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    if (final.stop_reason === 'max_tokens') text += '\n\n*(Cut off here: the answer became too long.)*';
     return { ok: true, text, usage: final.usage };
   } catch (err) {
     if (ctrl.signal.aborted) return { ok: false, error: 'Stopped.' };

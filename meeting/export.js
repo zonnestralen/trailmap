@@ -8,6 +8,11 @@ function speakerName(m, sp) {
   const n = /(\d+)$/.exec(sp);
   return n ? `Speaker ${Number(n[1]) + 1}` : sp;
 }
+// Several speaker labels can carry the same name (labels start again after a pause): one person.
+function samePerson(m, a, b) {
+  const n = m.speakers || {};
+  return a === b || (!!n[a] && n[a] === n[b]);
+}
 function mmss(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -19,7 +24,7 @@ function transcriptBlocks(m) {
   const out = [];
   for (const s of m.segments || []) {
     const last = out[out.length - 1];
-    if (last && last.sp === s.sp) last.text += ' ' + s.text;
+    if (last && samePerson(m, last.sp, s.sp)) last.text += ' ' + s.text;
     else out.push({ sp: s.sp, t: s.t, text: s.text });
   }
   return out;
