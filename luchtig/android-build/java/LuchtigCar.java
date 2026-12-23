@@ -41,7 +41,8 @@ public class LuchtigCar extends CarMediaService {
         List<double[]> near = Engine.radar(home, now);
         try {
             JSONObject om = Engine.forecast(home).getJSONObject(0);
-            out.add(LuchtigTalk.rainTile(place, LuchtigTalk.rain(om, near, now), now));
+            long quarter = now - now % 900; // whole quarters, for times like 10:30
+            out.add(LuchtigTalk.rainTile(place, LuchtigTalk.rain(om, near, quarter), quarter));
             out.add(LuchtigTalk.wind(place, om, now));
         } catch (Exception e) { failed = e; }
         long dep = LuchtigTalk.departure(now, cfg);

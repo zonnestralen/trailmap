@@ -76,11 +76,12 @@ public final class CarCheck {
     /** Taps a tile and waits until the expected one has been read out. */
     public void tap(String on, String id) throws Exception {
         boolean[] spoke = new boolean[1];
+        long t0 = SystemClock.elapsedRealtime();
         main(() -> control.getTransportControls().playFromMediaId(on, new Bundle()));
         until("answer to a tap on " + on, 90, () -> {
             spoke[0] |= state() == PlaybackState.STATE_PLAYING;
             return control.getMetadata() != null && id.equals(control.getMetadata().getString("android.media.metadata.MEDIA_ID"))
-                    && state() == PlaybackState.STATE_PAUSED;
+                    && state() == PlaybackState.STATE_PAUSED && (spoke[0] || SystemClock.elapsedRealtime() - t0 > 5000);
         });
         Log.i("Smoke", "tapped " + id + ", voice " + (spoke[0] ? "worked" : "not available here"));
     }
