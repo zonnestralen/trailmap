@@ -43,6 +43,9 @@ jobs:
       - name: Test the energy score, also against the live forecast
         run: node test/energy.test.js --live
 
+      - name: Test the 14 days graphs, also against the live forecast
+        run: node test/plume.test.js --live
+
       - name: Create Android project
         run: bash setup-android.sh ${{ github.run_number }}
 
