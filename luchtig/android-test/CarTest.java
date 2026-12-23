@@ -20,7 +20,7 @@ public class CarTest {
         List<String> ids = new ArrayList<>();
         for (MediaBrowser.MediaItem i : car.tiles()) ids.add(i.getMediaId());
         assertEquals("[rain, drive, wind, radar]", ids.toString());
-        for (String id : ids) car.tap(id, id);
+        for (String id : ids) car.show(id);
         Log.i("Smoke", "done");
         car.close();
     }

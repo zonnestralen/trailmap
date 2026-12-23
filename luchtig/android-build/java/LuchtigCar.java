@@ -30,6 +30,9 @@ public class LuchtigCar extends CarMediaService {
 
     @Override protected String label() { return "Weather"; }
 
+    /** Chris's choice: silent, a tap only shows the details. */
+    @Override protected boolean speaks() { return false; }
+
     @Override protected long maxAge() { return 10 * 60000L; }
 
     @Override protected List<Tile> load() throws Exception {

@@ -32,7 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Shows an app's information in Android Auto as a media app: a grid of tiles, and a tap reads one aloud.
+ * Shows an app's information in Android Auto as a media app: a grid of tiles, and a tap reads one aloud or, without a voice, shows it large.
  * Android Auto only admits media apps from outside Google Play, hence this form.
  * Used by SpitsTracker and Luchtig; each gives its own tiles in load().
  */
@@ -75,6 +75,9 @@ public abstract class CarMediaService extends MediaBrowserService {
     /** Fetches the tiles; runs in the background, may be slow, may throw. */
     protected abstract List<Tile> load() throws Exception;
 
+    /** Whether a tap reads the tile aloud. If not, it shows the details and leaves the music alone. */
+    protected boolean speaks() { return true; }
+
     /** How long tiles stay good, in ms. They are refreshed at this pace while the car is connected. */
     protected abstract long maxAge();
 
@@ -87,14 +90,14 @@ public abstract class CarMediaService extends MediaBrowserService {
         // "Transient": a podcast or music app pauses now and may go on by itself afterwards
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(voice)
                 .setOnAudioFocusChangeListener(change -> { if (change < 0) hush(); }, main).build();
-        tts = new TextToSpeech(this, status -> main.post(() -> {
+        if (speaks()) tts = new TextToSpeech(this, status -> main.post(() -> {
             ttsReady = status == TextToSpeech.SUCCESS;
             ttsFailed = !ttsReady;
             if (!ttsReady) return;
             tts.setLanguage(Locale.UK);
             tts.setAudioAttributes(voice);
         }));
-        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+        if (tts != null) tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String u) { }
             @Override public void onDone(String u) { main.post(() -> said(u)); }
             @Override public void onError(String u) { main.post(() -> said(u)); }
@@ -122,7 +125,7 @@ public abstract class CarMediaService extends MediaBrowserService {
         hush();
         main.removeCallbacksAndMessages(null);
         io.shutdownNow();
-        tts.shutdown();
+        if (tts != null) tts.shutdown();
         session.release();
         super.onDestroy();
     }
@@ -264,7 +267,7 @@ public abstract class CarMediaService extends MediaBrowserService {
     private void say(String id) {
         int mine = ++turn;
         speaking = false;
-        tts.stop();
+        if (tts != null) tts.stop();
         if ((old() || "problem".equals(id)) && !(ttsFailed && !shown.isEmpty())) { // never read out old numbers as if they were new
             state(PlaybackState.STATE_BUFFERING);
             refresh(() -> { if (mine == turn) speak(id, mine, 0); });
@@ -275,10 +278,13 @@ public abstract class CarMediaService extends MediaBrowserService {
         Shown s = find(id);
         if (s == null) { state(PlaybackState.STATE_NONE); return; }
         current = s.tile.id;
+        String from = old() && !s.tile.id.equals("problem") ? "No connection. This is from " + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(loadedClock)) + ". " : "";
+        String sub = speaks() ? s.tile.sub : from + s.tile.speech; // without a voice the full text goes on the screen
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, s.tile.id)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, s.tile.title).putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, s.tile.title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, s.tile.sub).putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, s.tile.sub)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, sub).putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, sub)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, s.art).build());
+        if (!speaks()) { state(PlaybackState.STATE_PAUSED); return; }
         if (!ttsReady) { // the voice needs a moment after the start
             if (ttsFailed || tries > 20) { state(PlaybackState.STATE_PAUSED); return; }
             state(PlaybackState.STATE_BUFFERING);
@@ -288,7 +294,6 @@ public abstract class CarMediaService extends MediaBrowserService {
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { state(PlaybackState.STATE_PAUSED); return; } // a phone call
         speaking = true;
         state(PlaybackState.STATE_PLAYING);
-        String from = old() && !s.tile.id.equals("problem") ? "No connection. This is from " + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(loadedClock)) + ". " : "";
         if (tts.speak(from + s.tile.speech, TextToSpeech.QUEUE_FLUSH, null, "" + mine) != TextToSpeech.SUCCESS) { said("" + mine); return; }
         main.postDelayed(() -> said("" + mine), 90000); // a voice that never reports back must not keep the music away
     }
@@ -301,7 +306,7 @@ public abstract class CarMediaService extends MediaBrowserService {
     private void hush() {
         turn++;
         speaking = false;
-        tts.stop();
+        if (tts != null) tts.stop();
         audio.abandonAudioFocusRequest(focus);
         state(current == null ? PlaybackState.STATE_NONE : PlaybackState.STATE_PAUSED);
     }
