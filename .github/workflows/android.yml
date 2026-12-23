@@ -21,6 +21,8 @@ on:
       - '.github/workflows/podcast-adlab.yml'
       - 'keuringsdienst/**'
       - '.github/workflows/keuringsdienst.yml'
+      - 'dansrooster/**'
+      - '.github/workflows/dansrooster.yml'
       - 'luchtig/**'
       - '.github/workflows/luchtig.yml'
       - 'meeting/**'
