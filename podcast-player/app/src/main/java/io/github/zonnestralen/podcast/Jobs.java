@@ -22,7 +22,11 @@ public class Jobs extends JobService {
     /** Percentage per episode that is downloading now. */
     static final Map<Long, Integer> progress = new ConcurrentHashMap<>();
 
-    private volatile boolean stopDownload;
+    /** Per running job: set when Android wants it to stop (they can run side by side). */
+    private final Map<Integer, java.util.concurrent.atomic.AtomicBoolean> stops = new ConcurrentHashMap<>();
+
+    /** The episode is no longer on the server. */
+    private static final class Gone extends java.io.IOException { Gone() { super("Gone"); } }
 
     static void schedule(Context c) {
         JobScheduler s = c.getSystemService(JobScheduler.class);
@@ -64,14 +68,15 @@ public class Jobs extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters p) {
-        stopDownload = false;
         int id = p.getJobId();
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        stops.put(id, stop);
         new Thread(() -> {
             boolean again = false;
             try {
                 if (id == REFRESH) Repo.refresh(this);
-                else if (id == DOWNLOAD) again = downloadAll();
-                else again = scanAll();
+                else if (id == DOWNLOAD) again = downloadAll(stop::get);
+                else again = scanAll(stop::get, id == SCAN_CHARGING);
             } catch (Throwable e) {
                 again = id != REFRESH;
             }
@@ -81,26 +86,33 @@ public class Jobs extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters p) {
-        stopDownload = true;
+        java.util.concurrent.atomic.AtomicBoolean stop = stops.get(p.getJobId());
+        if (stop != null) stop.set(true);
         return p.getJobId() != REFRESH;
     }
 
-    private boolean scanAll() {
+    /** The two kinds of scan job share one speech model, so only one works at a time. */
+    private static final java.util.concurrent.locks.ReentrantLock scanning = new java.util.concurrent.locks.ReentrantLock();
+
+    private boolean scanAll(Ads.Clock stop, boolean charger) {
         long end = System.currentTimeMillis() + 8 * 60000L;
         android.os.BatteryManager b = getSystemService(android.os.BatteryManager.class);
         boolean left;
+        if (!scanning.tryLock()) return true; // the other one is busy: later
         try {
-            left = Ads.work(this, () -> stopDownload || System.currentTimeMillis() > end, b != null && b.isCharging());
+            left = Ads.work(this, () -> stop.stop() || System.currentTimeMillis() > end, b != null && b.isCharging());
         } finally {
             Ads.release();
+            scanning.unlock();
         }
-        if (System.currentTimeMillis() > end || stopDownload) return true;
+        if (System.currentTimeMillis() > end || stop.stop()) return true;
+        if (left && charger) return true; // something failed: again in a while
         if (left) scan(this, true); // the speech check waits for the charger
         return false;
     }
 
     /** True when something is left to do later. Android allows about 10 minutes, so stop after 8. */
-    private boolean downloadAll() {
+    private boolean downloadAll(Ads.Clock stop) {
         Db db = Db.get(this);
         long end = System.currentTimeMillis() + 8 * 60000L;
         boolean left = false;
@@ -109,8 +121,11 @@ public class Jobs extends JobService {
             Db.Ep e = null;
             for (Db.Ep w : db.waiting()) if (tried.add(w.id)) { e = w; break; }
             if (e == null) return left;
+            if (getFilesDir().getUsableSpace() < 300L << 20) return true; // never fill the phone completely
             try {
-                if (!fetch(db, e, end)) return true;
+                if (!fetch(db, e, end, stop)) return true;
+            } catch (Gone x) {
+                db.dl(e.id, 0);
             } catch (Exception x) {
                 left = true;
             } finally {
@@ -120,7 +135,7 @@ public class Jobs extends JobService {
         }
     }
 
-    private boolean fetch(Db db, Db.Ep e, long end) throws Exception {
+    private boolean fetch(Db db, Db.Ep e, long end, Ads.Clock stop) throws Exception {
         File part = db.part(e.id), tagFile = new File(part.getPath() + ".tag");
         // Continue a half file only if the server confirms that it is the same file (ads can differ per download)
         long have = part.length();
@@ -130,7 +145,10 @@ public class Jobs extends JobService {
                 "Range", tag == null ? null : "bytes=" + have + "-", "If-Range", tag);
         int code = c.getResponseCode();
         if (code == 416) { c.disconnect(); part.delete(); tagFile.delete(); throw new java.io.IOException("restart"); }
+        if (code == 404 || code == 410) { c.disconnect(); throw new Gone(); }
         if (code != 200 && code != 206) { c.disconnect(); throw new java.io.IOException("Server answered " + code); }
+        String type = c.getContentType();
+        if (type != null && type.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) { c.disconnect(); throw new java.io.IOException("A web page, not audio"); } // a wifi sign-in page
         if (code == 200) have = 0;
         String etag = c.getHeaderField("ETag");
         if (etag != null && !etag.startsWith("W/")) Files.write(tagFile.toPath(), etag.getBytes(StandardCharsets.UTF_8));
@@ -146,7 +164,7 @@ public class Jobs extends JobService {
                 have += n;
                 if (total > 0) progress.put(e.id, (int) (have * 100 / total));
                 if (++k % 32 == 0) {
-                    if (stopDownload || System.currentTimeMillis() > end) return false;
+                    if (stop.stop() || System.currentTimeMillis() > end) return false;
                     Db.Ep now = db.ep(e.id);
                     if (now == null || now.dl != 1) { part.delete(); tagFile.delete(); return true; } // cancelled
                 }

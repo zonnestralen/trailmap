@@ -14,7 +14,7 @@ public class FeedTest {
     }
 
     private static final String FEED = "<?xml version='1.0' encoding='UTF-8'?><rss xmlns:itunes='x' xmlns:content='y'><channel>"
-            + "<title>Pivot &amp; friends</title><itunes:author>Vox</itunes:author><itunes:image href='http://a/show.jpg'/>"
+            + "<title>Pivot &amp; friends</title><language>en-us</language><itunes:author>Vox</itunes:author><itunes:image href='http://a/show.jpg'/>"
             + "<image><url>http://a/old.jpg</url><title>Not the title</title></image>"
             + "<item><title>One</title><guid>g1</guid><pubDate>Fri, 18 Dec 2026 10:00:00 -0000</pubDate><itunes:duration>1:02:03</itunes:duration>"
             + "<itunes:image href='http://a/e.jpg'/><description><![CDATA[<p>Hello&nbsp;you</p><p>Bye</p>]]></description>"
@@ -26,6 +26,7 @@ public class FeedTest {
         Feed f = parse(FEED + "</channel></rss>");
         assertEquals("Pivot & friends", f.title);
         assertEquals("Vox", f.author);
+        assertEquals("en-us", f.lang);
         assertEquals("http://a/show.jpg", f.image);
         assertEquals(2, f.items.size());
         Feed.Item i = f.items.get(0);
@@ -36,6 +37,18 @@ public class FeedTest {
         assertEquals(1797588000000L, i.pub);
         assertEquals("http://a/2.mp3", f.items.get(1).guid);
         assertEquals(3723000, f.items.get(1).durMs);
+    }
+
+    @Test public void accents() throws Exception {
+        Feed f = parse("<rss><channel><title>Het Uur</title><item><title>E&amp;eacute;n</title><description>Co&amp;ouml;rdinatie &amp;euro; 5 &amp;Uuml; &amp;nonsense;</description>"
+                + "<enclosure url='http://a/1.mp3'/></item></channel></rss>");
+        assertEquals("Eén", f.items.get(0).title);
+        assertEquals("Coördinatie € 5 Ü &nonsense;", f.items.get(0).desc);
+    }
+
+    @Test public void words() {
+        assertEquals(" the daily 2 ", Text.words("The Daily: #2!"));
+        assertFalse(Text.words("The Daily").contains(Text.words("ai")));
     }
 
     @Test public void keepsEpisodesOfABrokenFeed() throws Exception {

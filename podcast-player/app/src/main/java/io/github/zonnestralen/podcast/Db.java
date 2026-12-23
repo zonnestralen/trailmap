@@ -20,7 +20,8 @@ final class Db extends SQLiteOpenHelper {
     static final class Ep {
         long id, show, pub, dur, pos;
         String title, url, image, desc, showTitle;
-        boolean played;
+        boolean played, hidden;
+        long last; // when it was last played
         int dl; // 0 no, 1 waiting or busy, 2 on the phone
         /** Episode artwork, else the podcast's. */
         String art;
@@ -38,7 +39,7 @@ final class Db extends SQLiteOpenHelper {
     private final File audio;
 
     private Db(Context c) {
-        super(c, "podcasts.db", null, 6);
+        super(c, "podcasts.db", null, 7);
         setWriteAheadLoggingEnabled(true);
         audio = new File(c.getFilesDir(), "audio");
         audio.mkdirs();
@@ -50,7 +51,7 @@ final class Db extends SQLiteOpenHelper {
                 + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
                 + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
         d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
-        onUpgrade(d, 1, 6);
+        onUpgrade(d, 1, 7);
     }
 
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
@@ -73,6 +74,18 @@ final class Db extends SQLiteOpenHelper {
         if (a < 6) {
             d.execSQL("ALTER TABLE ep ADD COLUMN chapters TEXT"); // address of a Podcasting 2.0 chapters file
             d.execSQL("CREATE TABLE bookmark(id INTEGER PRIMARY KEY AUTOINCREMENT, ep INTEGER, pos INTEGER, made INTEGER)");
+        }
+        if (a < 7) {
+            d.execSQL("ALTER TABLE show ADD COLUMN lang TEXT");
+            d.execSQL("UPDATE show SET etag=NULL, modified=NULL"); // read every feed once more, for its language
+        }
+    }
+
+    /** Whether the English speech model makes sense for a podcast (also when the feed doesn't say). */
+    boolean english(long show) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT lang FROM show WHERE id=" + show, null)) {
+            String l = c.moveToNext() ? c.getString(0) : null;
+            return l == null || l.isEmpty() || l.toLowerCase(java.util.Locale.ROOT).startsWith("en");
         }
     }
 
@@ -101,8 +114,24 @@ final class Db extends SQLiteOpenHelper {
         }
     }
 
+    /** Queue places of episodes swiped away, for Undo. */
+    private final java.util.Map<Long, Long> queuedAt = new java.util.concurrent.ConcurrentHashMap<>();
+
     void hide(long ep, boolean yes) {
+        if (yes) {
+            try (Cursor c = getReadableDatabase().rawQuery("SELECT added FROM upnext WHERE ep=" + ep, null)) {
+                if (c.moveToNext()) queuedAt.put(ep, c.getLong(0));
+            }
+            upNext(ep, false);
+        }
         getWritableDatabase().execSQL("UPDATE ep SET hidden=" + (yes ? 1 : 0) + " WHERE id=" + ep);
+    }
+
+    /** Undo of a swipe: visible again, and back in its old place in the Play queue. */
+    void unhide(long ep) {
+        hide(ep, false);
+        Long at = queuedAt.remove(ep);
+        if (at != null) getWritableDatabase().execSQL("INSERT OR IGNORE INTO upnext(ep, added) VALUES(" + ep + "," + at + ")");
     }
 
     // ---------- Play queue: episodes picked by hand, played one after another
@@ -260,7 +289,7 @@ final class Db extends SQLiteOpenHelper {
         d.beginTransactionNonExclusive();
         try {
             ContentValues v = new ContentValues();
-            v.put("title", f.title); v.put("author", f.author); v.put("image", f.image);
+            v.put("title", f.title); v.put("author", f.author); v.put("image", f.image); v.put("lang", f.lang);
             v.put("etag", etag); v.put("modified", modified);
             long id;
             try (Cursor c = d.rawQuery("SELECT id FROM show WHERE url=?", new String[]{url})) {
@@ -276,8 +305,9 @@ final class Db extends SQLiteOpenHelper {
             int n = 0;
             for (Feed.Item i : f.items) {
                 ContentValues e = new ContentValues();
-                e.put("title", i.title); e.put("url", i.url); e.put("image", i.image); e.put("descr", i.desc); e.put("pub", i.pub); e.put("chapters", i.chapters);
+                e.put("title", i.title); e.put("url", i.url); e.put("image", i.image); e.put("descr", i.desc); if (i.pub > 0) e.put("pub", i.pub); e.put("chapters", i.chapters);
                 if (d.update("ep", e, "show=? AND guid=?", new String[]{"" + id, i.guid}) == 0) {
+                    if (i.pub == 0) e.put("pub", first ? 0 : System.currentTimeMillis()); // no readable date: new since the last check
                     e.put("show", id); e.put("guid", i.guid); e.put("dur", i.durMs);
                     // a new subscription puts its 3 latest episodes in New, not the whole archive
                     e.put("fresh", !first || n < 3 ? 1 : 0);
@@ -293,7 +323,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     void remove(long show) {
-        for (Ep e : query("e.show=" + show + " AND e.dl>0", "e.id", 10000)) { file(e.id).delete(); part(e.id).delete(); }
+        for (Ep e : query("e.show=" + show + " AND e.dl>0", "e.id", 10000)) dl(e.id, 0);
         SQLiteDatabase d = getWritableDatabase();
         d.execSQL("DELETE FROM scan WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.execSQL("DELETE FROM ad WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
@@ -308,7 +338,7 @@ final class Db extends SQLiteOpenHelper {
 
     private List<Ep> query(String where, String order, int limit) {
         List<Ep> l = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT e.id,e.show,e.title,e.url,e.image,e.descr,e.pub,e.dur,e.pos,e.played,e.dl,s.title,s.image"
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT e.id,e.show,e.title,e.url,e.image,e.descr,e.pub,e.dur,e.pos,e.played,e.dl,s.title,s.image,e.hidden,e.last"
                 + " FROM ep e JOIN show s ON s.id=e.show WHERE " + where + " ORDER BY " + order + " LIMIT " + limit, null)) {
             while (c.moveToNext()) {
                 Ep e = new Ep();
@@ -316,6 +346,7 @@ final class Db extends SQLiteOpenHelper {
                 e.desc = c.getString(5); e.pub = c.getLong(6); e.dur = c.getLong(7); e.pos = c.getLong(8); e.played = c.getInt(9) == 1;
                 e.dl = c.getInt(10); e.showTitle = c.getString(11);
                 e.art = e.image != null && !e.image.isEmpty() ? e.image : c.getString(12);
+                e.hidden = c.getInt(13) == 1; e.last = c.getLong(14);
                 l.add(e);
             }
         }
@@ -351,15 +382,23 @@ final class Db extends SQLiteOpenHelper {
     List<Ep> waiting() { return query("e.dl=1", "e.id", 100); }
 
     List<Ep> search(String q) {
-        List<Ep> l = new ArrayList<>();
-        String k = q.trim().toLowerCase();
-        if (k.isEmpty()) return l;
+        String k = Text.words(q);
+        if (k.trim().isEmpty()) return new ArrayList<>();
+        // a podcast's name, in whole words ("AI" is not The Daily): the same name, else the longest name in what was said, else a part of a name
+        Show best = null;
+        int score = 0;
         for (Show s : shows()) {
-            String t = s.title.toLowerCase();
-            if (k.contains(t) || t.contains(k)) return list("show:" + s.id, 50);
+            String t = Text.words(s.title);
+            if (t.trim().isEmpty()) continue;
+            int n = t.equals(k) ? 3000 : k.contains(t) ? 1000 + t.length() : t.contains(k) ? 1 : 0;
+            if (n > score) { score = n; best = s; }
         }
-        for (Ep e : query("1", "e.pub DESC", 2000)) if (e.title.toLowerCase().contains(k) && l.size() < 30) l.add(e);
-        return l;
+        if (score >= 1000) return list("show:" + best.id, 50);
+        java.util.Map<Long, Ep> found = new java.util.LinkedHashMap<>();
+        if (best != null) for (Ep e : list("show:" + best.id, 30)) found.put(e.id, e);
+        for (Ep e : query("e.title LIKE " + android.database.DatabaseUtils.sqlEscapeString("%" + q.trim() + "%"), "e.pub DESC", 200))
+            if (found.size() < 60 && Text.words(e.title).contains(k)) found.put(e.id, e);
+        return new ArrayList<>(found.values());
     }
 
     void position(long id, long pos, long dur) {
@@ -382,6 +421,7 @@ final class Db extends SQLiteOpenHelper {
         getWritableDatabase().update("ep", v, "id=" + id, null);
         if (state == 0) {
             file(id).delete(); part(id).delete(); new File(file(id).getPath() + ".words").delete();
+            new File(part(id).getPath() + ".tag").delete();
             getWritableDatabase().delete("scan", "ep=" + id, null);
             getWritableDatabase().delete("ad", "ep=" + id, null);
         }
@@ -393,7 +433,13 @@ final class Db extends SQLiteOpenHelper {
         for (Ep e : query("e.dl=2 AND e.played=1 AND e.last<" + (System.currentTimeMillis() - 3 * 86400000L), "e.id", 1000)) dl(e.id, 0);
         // swiped away
         for (Ep e : query("e.dl>0 AND e.hidden=1", "e.id", 1000)) dl(e.id, 0);
-        // and anything published more than a month ago
-        for (Ep e : query("e.dl>0 AND e.pub>0 AND e.pub<" + (System.currentTimeMillis() - 30 * 86400000L), "e.id", 1000)) dl(e.id, 0);
+        // and what was downloaded more than a month ago (an older episode downloaded by hand stays that long too)
+        for (Ep e : query("e.dl=2", "e.id", 10000)) {
+            long at = file(e.id).lastModified();
+            if (at < System.currentTimeMillis() - 30 * 86400000L) dl(e.id, 0); // also when the file is gone (0)
+        }
+        // comparison copies left behind when Android stopped the app halfway
+        File[] left = audio.listFiles((d, n) -> n.endsWith(".other"));
+        if (left != null) for (File f : left) if (f.lastModified() < System.currentTimeMillis() - 3600000L) f.delete();
     }
 }

@@ -61,6 +61,7 @@ public class PlayService extends MediaLibraryService {
 
     /** Positions saved since the queue was made, so stepping back and forth resumes correctly. */
     private final Map<Long, Long> live = new HashMap<>();
+    private final Map<Long, Long> lengths = new HashMap<>();
 
     // ---------- ids: "e:EPISODE:LIST"
 
@@ -152,6 +153,7 @@ public class PlayService extends MediaLibraryService {
         Repo.listeners.remove(listsChanged);
         Repo.main.removeCallbacks(ticker);
         Repo.main.removeCallbacks(adCheck);
+        Repo.main.removeCallbacks(retry);
         release();
         session.release();
         player.release();
@@ -163,7 +165,85 @@ public class PlayService extends MediaLibraryService {
         player.setPauseAtEndOfMediaItems(!autoplay());
         sound();
         loadAds();
+        syncQueue();
     };
+
+    /**
+     * Brings the running queue up to date with the lists: an episode added to (or taken out of) the Play queue while it plays,
+     * and downloads that arrived or were removed since the queue was made.
+     */
+    private void syncQueue() {
+        MediaItem cur = player.getCurrentMediaItem();
+        if (epOf(cur) == 0) return;
+        String curId = cur.mediaId, list = curId.split(":", 3)[2];
+        List<Long> eps = new ArrayList<>();
+        for (int i = 0; i < player.getMediaItemCount(); i++) eps.add(epOf(player.getMediaItemAt(i)));
+        Repo.io.execute(() -> {
+            Map<Long, MediaItem> now = new HashMap<>();
+            for (long ep : eps) {
+                Db.Ep e = ep == epOf(curId) ? null : db.ep(ep);
+                if (e != null) now.put(ep, playable(e, list));
+            }
+            Map<Long, MediaItem> want = new java.util.LinkedHashMap<>();
+            if (list.equals("next")) for (Db.Ep e : db.list("next", CAR_LIMIT)) want.put(e.id, playable(e, list));
+            Repo.main.post(() -> {
+                MediaItem c = player.getCurrentMediaItem();
+                if (c == null || !c.mediaId.equals(curId)) return; // moved on meanwhile
+                int at = player.getCurrentMediaItemIndex();
+                java.util.Set<Long> have = new java.util.HashSet<>();
+                for (int i = player.getMediaItemCount() - 1; i >= 0; i--) {
+                    MediaItem old = player.getMediaItemAt(i);
+                    long ep = epOf(old);
+                    have.add(ep);
+                    if (i == at) continue;
+                    if (list.equals("next") && i > at && !want.containsKey(ep)) { player.removeMediaItem(i); continue; }
+                    MediaItem fresh = now.get(ep);
+                    if (fresh != null && old.localConfiguration != null && !fresh.localConfiguration.uri.equals(old.localConfiguration.uri)) player.replaceMediaItem(i, fresh);
+                }
+                for (Map.Entry<Long, MediaItem> w : want.entrySet()) if (!have.contains(w.getKey())) player.addMediaItem(w.getValue());
+            });
+        });
+    }
+
+    // ---------- going on by itself after the connection was lost
+
+    private static final long[] RETRY_S = {3, 6, 12, 25, 45, 60, 60, 60, 60, 60};
+    private int retries;
+    private final Runnable retry = () -> {
+        if (player.getPlaybackState() == Player.STATE_IDLE && player.getPlayWhenReady() && player.getCurrentMediaItem() != null) player.prepare();
+    };
+
+    private void failed(androidx.media3.common.PlaybackException e) {
+        int code = e.errorCode;
+        MediaItem item = player.getCurrentMediaItem();
+        long ep = epOf(item), pos = player.getCurrentPosition();
+        if (ep == 0) return;
+        if (code == androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) { // the download was removed: stream it
+            Repo.io.execute(() -> {
+                Db.Ep x = db.ep(ep);
+                if (x == null) return;
+                if (x.dl == 2 && !db.file(ep).exists()) { db.dl(ep, 0); x.dl = 0; }
+                MediaItem stream = playable(x, item.mediaId.split(":", 3)[2]);
+                if ("file".equals(stream.localConfiguration.uri.getScheme())) return;
+                Repo.main.post(() -> {
+                    MediaItem c = player.getCurrentMediaItem();
+                    if (c == null || !c.mediaId.equals(item.mediaId)) return;
+                    int at = player.getCurrentMediaItemIndex();
+                    player.replaceMediaItem(at, stream);
+                    player.seekTo(at, pos);
+                    player.prepare();
+                });
+            });
+            return;
+        }
+        boolean refused = code == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS;
+        boolean net = refused || code == androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                || code == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                || code == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT;
+        if (!net || retries >= (refused ? 2 : RETRY_S.length)) return;
+        Repo.main.removeCallbacks(retry);
+        Repo.main.postDelayed(retry, RETRY_S[retries++] * 1000);
+    }
 
     // ---------- skipping ads found by the methods switched on in Settings
 
@@ -221,6 +301,7 @@ public class PlayService extends MediaLibraryService {
 
     /** Whether a position is inside a known ad, so a seek there by hand means: let me hear it. */
     private void seekedTo(long ep, long pos) {
+        if (pos == ownSeek) { ownSeek = -1; return; } // smart rewind, not a choice to hear the ad
         if (ep != adsEp) return;
         for (long[] a : ads) if (pos >= a[0] && pos < a[1] - 1500) heard.add(ep + ":" + a[0]);
     }
@@ -230,6 +311,7 @@ public class PlayService extends MediaLibraryService {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             save();
+            retries = 0; // it plays
             Repo.main.postDelayed(this, 5000);
         }
     };
@@ -238,12 +320,23 @@ public class PlayService extends MediaLibraryService {
 
     private void save(MediaItem item, long pos, long dur) {
         long ep = epOf(item);
-        if (ep == 0 || pos < 3000) return;
-        long d = dur == C.TIME_UNSET ? 0 : dur;
-        if (d > 0 && pos > d - 15000) { finished(item); return; }
+        if (ep == 0 || pos < 3000 || ep == marked) return;
+        Long known = lengths.get(ep);
+        long d = dur != C.TIME_UNSET ? dur : known != null ? known : 0;
+        if (d > 0) lengths.put(ep, d);
+        if (d > 0 && pos > d - 15000) {
+            if (ep != ended) finished(item); // once is enough
+            ended = ep;
+            return;
+        }
+        if (ep == ended) ended = 0; // went back
         live.put(ep, pos);
         Repo.io.execute(() -> db.position(ep, pos, d));
     }
+
+    private long ended;
+    /** The playing episode when it was marked as played by hand: its place isn't saved again until Play is pressed. */
+    static volatile long marked;
 
     private void finished(MediaItem item) {
         long ep = epOf(item);
@@ -254,14 +347,25 @@ public class PlayService extends MediaLibraryService {
 
     // ---------- smart rewind, volume boost and voice clarity
 
-    private long pausedAt;
+    private long pausedAt, pausedEp, pausedPos;
+    private long ownSeek = -1; // where smart rewind goes
+
+    private static long rewind(long away) { return away > 3600000 ? 30000 : away > 300000 ? 10000 : away > 30000 ? 5000 : 0; }
+
+    /** Where to go on in an episode picked again: the same rewind, counted from when it was last played (the car, the next day). */
+    private long startOf(Db.Ep e) {
+        if (e.pos <= 0 || e.last <= 0 || !prefs.getBoolean("smart_rewind", true)) return e.pos;
+        return Math.max(0, e.pos - rewind(System.currentTimeMillis() - e.last));
+    }
 
     /** After a pause, go back a little, so you pick up the thread: longer away, further back. */
     private void resumed() {
         if (pausedAt == 0 || !prefs.getBoolean("smart_rewind", true)) { pausedAt = 0; return; }
-        long away = System.currentTimeMillis() - pausedAt, back = away > 3600000 ? 30000 : away > 300000 ? 10000 : away > 30000 ? 5000 : 0;
+        long back = rewind(System.currentTimeMillis() - pausedAt), pos = player.getCurrentPosition();
         pausedAt = 0;
-        if (back > 0 && player.getCurrentPosition() > back) player.seekTo(player.getCurrentPosition() - back);
+        // not when another episode, a chapter or a bookmark was chosen since
+        if (epOf(player.getCurrentMediaItem()) != pausedEp || Math.abs(pos - pausedPos) > 1500) return;
+        if (back > 0 && pos > back) { ownSeek = pos - back; player.seekTo(ownSeek); }
     }
 
     private android.media.audiofx.LoudnessEnhancer louder;
@@ -300,10 +404,16 @@ public class PlayService extends MediaLibraryService {
 
     private final Player.Listener events = new Player.Listener() {
         @Override public void onPlayWhenReadyChanged(boolean go, int reason) {
-            if (go) resumed();
+            if (go) { marked = 0; resumed(); }
             else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
-                    || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) pausedAt = System.currentTimeMillis();
+                    || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+                pausedAt = System.currentTimeMillis();
+                pausedEp = epOf(player.getCurrentMediaItem());
+                pausedPos = player.getCurrentPosition();
+            }
         }
+
+        @Override public void onPlayerError(androidx.media3.common.PlaybackException e) { failed(e); }
 
         @Override public void onAudioSessionIdChanged(int id) { sound(); }
 
@@ -329,6 +439,9 @@ public class PlayService extends MediaLibraryService {
         @Override public void onMediaItemTransition(MediaItem item, int reason) {
             long ep = epOf(item);
             ads = new ArrayList<>();
+            retries = 0;
+            ended = 0;
+            marked = 0;
             loadAds();
             if (ep == 0) return;
             prefs.edit().putString("current", item.mediaId).apply();
@@ -391,6 +504,7 @@ public class PlayService extends MediaLibraryService {
         long ep = epOf(mediaId);
         Db.Ep want = db.ep(ep);
         if (want == null) throw new IllegalArgumentException("Episode is gone");
+        if (want.hidden) db.hide(ep, false); // swiped away once, but chosen again
         String list = mediaId.split(":", 3)[2];
         List<Db.Ep> all = db.list(list, Feed.MAX_ITEMS);
         int at = -1;
@@ -402,16 +516,17 @@ public class PlayService extends MediaLibraryService {
         } else {
             for (int i = Math.max(0, at - 10); i < Math.min(all.size(), at + 40); i++) {
                 if (i == at) start = q.size();
+                else if (i > at && list.startsWith("show:") && (all.get(i).played || all.get(i).hidden)) continue; // go on with what you haven't heard
                 q.add(playable(all.get(i), list));
             }
         }
-        return new MediaSession.MediaItemsWithStartPosition(q, start, want.pos);
+        return new MediaSession.MediaItemsWithStartPosition(q, start, startOf(want));
     }
 
     private MediaSession.MediaItemsWithStartPosition last() {
         String cur = prefs.getString("current", "");
         Db.Ep e = db.ep(epOf(cur));
-        if (e != null && !e.played) return queue(cur);
+        if (e != null && !e.played && !e.hidden) return queue(cur);
         for (String l : new String[]{"next", "cont", "new"}) {
             List<Db.Ep> x = db.list(l, 1);
             if (!x.isEmpty()) return queue(id(x.get(0).id, l));

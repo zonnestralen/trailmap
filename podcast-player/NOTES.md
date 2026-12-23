@@ -50,6 +50,14 @@ It has not been tested on a real car screen by us.
   and ends with a web address ("dot com slash pivot"); ends were within 1 to 2 s. Ads after it with no sponsor phrase are joined when the next
   sponsor phrase comes within 90 s. Missed: stitched ads with no sponsor phrase at the end of a break.
 
+## Refinement round, Dec 23 2026
+
+- Playing: a lost connection is retried from the same place; a deleted download goes on as a stream; the Play queue follows changes while it plays;
+  smart rewind only after a real pause (and when picking an episode up again), and never replays a skipped ad.
+- Downloads: kept a month from the download, not from the episode's date; episodes gone from the server and wifi sign-in pages are handled.
+- Speech check only for English podcasts (`language` in the feed). The Claude key is in its own preferences file `secret`, left out of the backup.
+- Search matches whole words and also finds episode titles.
+
 ## Left for later
 
 OPML import, playback speed, sleep timer.

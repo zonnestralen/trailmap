@@ -439,11 +439,29 @@ public class MainActivity extends Activity {
         tabs.addView(cell, lp(0, WRAP, 1));
     }
 
+    private boolean swiping, reloadLater;
+    private String settingsShown = "";
+
+    private String settingsSig() {
+        android.content.SharedPreferences p = Repo.prefs(this);
+        return p.getInt("latest", 0) + "/" + p.getLong("latest_at", 0) + "/" + Ads.haveModel(this);
+    }
+
+    private void swiping(boolean on) {
+        swiping = on;
+        if (!on && reloadLater) { reloadLater = false; reload(); }
+    }
+
     /** Reads the current page's data again and shows it. */
     private void reload() {
         String p = stack.peek();
         if (p == null || p.equals("add")) return;
-        if (p.equals("settings")) { settingsPage(); return; }
+        if (p.equals("settings")) {
+            // the switches show their own state; built again only for news about updates, and never while the key is being typed
+            if (!settingsSig().equals(settingsShown) && !(getCurrentFocus() instanceof EditText)) settingsPage();
+            return;
+        }
+        if (swiping) { reloadLater = true; return; } // rows must not change under the finger
         int mine = ++version;
         Db db = Db.get(this);
         Repo.io.execute(() -> {
@@ -453,7 +471,7 @@ public class MainActivity extends Activity {
                 AdInfo ai = e == null ? null : adInfo(db, e);
                 Repo.main.post(() -> {
                     if (mine != version) return;
-                    if (e == null) { onBackPressed(); return; }
+                    if (e == null) { if (stack.size() > 1) stack.pop(); else tab("new"); show(); return; }
                     String sig = pageSig(e, ai);
                     if (sig.equals(shownSig) && content.getChildCount() > 0) epButtons(e, x[2]); // only the play state or download progress moved
                     else { shownSig = sig; episodePage(e, x[2], ai); }
@@ -472,12 +490,12 @@ public class MainActivity extends Activity {
                     l.add("Suggested");
                     l.addAll(sg.subList(0, Math.min(15, sg.size())));
                 }
-                Repo.main.post(() -> { if (mine == version && rows != null) { rows.counts = counts; rows.set(l, null); } });
+                Repo.main.post(() -> { if (swiping) reloadLater = true; else if (mine == version && rows != null) { rows.counts = counts; rows.set(l, null); } });
             } else {
                 Db.Show s = p.startsWith("show:") ? db.show(Long.parseLong(p.substring(5))) : null;
                 List<Db.Ep> eps = db.list(p, Feed.MAX_ITEMS);
                 List<Object> l = p.equals("new") ? withDays(eps) : new ArrayList<>(eps);
-                Repo.main.post(() -> { if (mine == version && rows != null) rows.set(l, s); });
+                Repo.main.post(() -> { if (swiping) reloadLater = true; else if (mine == version && rows != null) rows.set(l, s); });
             }
         });
     }
@@ -513,7 +531,7 @@ public class MainActivity extends Activity {
             empty.setText(loading ? "Loading…" : !problem.isEmpty() ? problem
                     : page.equals("cont") ? "Episodes you have started appear here"
                     : page.equals("next") ? "Swipe an episode in New to the right, or tap “Add to Play queue” on its page"
-                    : page.equals("done") ? "Episodes you have finished appear here for three days"
+                    : page.equals("done") ? "Episodes you have finished appear here"
                     : page.equals("new") ? "You're all caught up" : "");
             if (page.equals("shows") && top.getChildCount() == 0) {
                 top.setPadding(dp(20), dp(4), dp(12), dp(4));
@@ -568,7 +586,8 @@ public class MainActivity extends Activity {
             Object o = data.get(i);
             if (o instanceof Day) {
                 TextView t = old != null ? (TextView) old : text("", 13, R.color.accent, true);
-                if (old == null) { t.setAllCaps(true); t.setPadding(dp(20), dp(i == 0 ? 6 : 18), dp(20), dp(4)); }
+                if (old == null) { t.setAllCaps(true); }
+                t.setPadding(dp(20), dp(i == 0 ? 6 : 18), dp(20), dp(4));
                 t.setText(((Day) o).name);
                 return t;
             }
@@ -696,6 +715,8 @@ public class MainActivity extends Activity {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); sliding = false; return false; }
             if (e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.abs(e.getRawX() - x0) > dp(16) && Math.abs(e.getRawX() - x0) > 2 * Math.abs(e.getRawY() - y0)) {
                 sliding = true;
+                setPressed(false);
+                swiping(true);
                 getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             }
@@ -708,6 +729,8 @@ public class MainActivity extends Activity {
                 if (onSwipe != null && e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.abs(e.getRawX() - x0) > dp(16)
                         && Math.abs(e.getRawX() - x0) > 2 * Math.abs(e.getRawY() - y0)) {
                     sliding = true;
+                    setPressed(false);
+                    swiping(true);
                     getParent().requestDisallowInterceptTouchEvent(true);
                 } else return super.onTouchEvent(e);
             }
@@ -722,9 +745,9 @@ public class MainActivity extends Activity {
                     if (Math.abs(dx) > getWidth() / 3f && e.getActionMasked() == MotionEvent.ACTION_UP) {
                         java.util.function.IntConsumer r = onSwipe;
                         int dir = dx < 0 ? -1 : 1;
-                        settle(dir * getWidth(), () -> { shift(0); r.accept(dir); });
+                        settle(dir * getWidth(), () -> { shift(0); r.accept(dir); swiping(false); });
                     } else {
-                        settle(0, null);
+                        settle(0, () -> swiping(false));
                     }
                     break;
                 default:
@@ -737,12 +760,10 @@ public class MainActivity extends Activity {
     private void swipedAway(Db.Ep e) {
         Db db = Db.get(this);
         Repo.io.execute(() -> {
-            boolean next = db.inUpNext(e.id);
             db.hide(e.id, true);
             Repo.changed();
             Repo.main.post(() -> undo("Removed “" + e.title + "”", () -> Repo.io.execute(() -> {
-                db.hide(e.id, false);
-                if (next) db.upNext(e.id, true);
+                db.unhide(e.id);
                 Repo.changed();
             })));
         });
@@ -984,6 +1005,7 @@ public class MainActivity extends Activity {
         TextView d = button(e.dl == 2 ? "Delete download" : e.dl == 1 ? (pc == null ? "Waiting · Cancel" : pc + "% · Cancel") : "Download", false, v -> {
             Db db = Db.get(this);
             Repo.io.execute(() -> {
+                if (e.dl == 0 && e.hidden) db.hide(e.id, false); // else the next clean-up takes it away again
                 db.dl(e.id, e.dl == 0 ? 1 : 0);
                 if (e.dl == 0) Jobs.download(this);
                 Repo.changed();
@@ -999,10 +1021,10 @@ public class MainActivity extends Activity {
         b2.setPadding(0, dp(10), 0, dp(6));
         boolean in = ai != null && ai.upNext;
         TextView m = button(e.played ? "Mark as unplayed" : "Mark as played", false,
-                v -> Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }));
+                v -> { PlayService.marked = e.played ? 0 : e.id; Repo.io.execute(() -> { Db.get(this).played(e.id, !e.played); Repo.changed(); }); });
         b2.addView(m, lp(0, WRAP, 1));
         TextView q = button(in ? "In Play queue ✓" : "Add to Play queue", false,
-                v -> Repo.io.execute(() -> { Db.get(this).upNext(e.id, !in); Repo.changed(); }));
+                v -> Repo.io.execute(() -> { if (e.hidden) Db.get(this).hide(e.id, false); Db.get(this).upNext(e.id, !in); Repo.changed(); }));
         q.setContentDescription(in ? "Remove from Play queue" : "Add to Play queue");
         LinearLayout.LayoutParams qp = lp(0, WRAP, 1);
         qp.leftMargin = dp(10);
@@ -1109,6 +1131,7 @@ public class MainActivity extends Activity {
         if (player == null) return;
         if (PlayService.epOf(player.getCurrentMediaItem()) == e.id) {
             player.seekTo(ms);
+            if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
         } else {
             player.setMediaItem(new MediaItem.Builder().setMediaId(PlayService.id(e.id, list))
                     .setMediaMetadata(new MediaMetadata.Builder().setTitle(e.title).setArtist(e.showTitle).setArtworkUri(ArtProvider.ep(e)).build()).build(), ms);
@@ -1266,6 +1289,7 @@ public class MainActivity extends Activity {
     // ---------- settings
 
     private void settingsPage() {
+        settingsShown = settingsSig();
         int y = content.getChildCount() > 0 ? content.getChildAt(0).getScrollY() : 0;
         content.removeAllViews();
         ScrollView sv = new ScrollView(this);
@@ -1287,7 +1311,7 @@ public class MainActivity extends Activity {
 
         section(l, "Downloads");
         toggle(l, "Download new episodes", "Everything from the past 7 days, and at least the latest three of each podcast, ready for the car. "
-                        + "Played downloads are removed after three days, and all downloads after a month.",
+                        + "Played downloads are removed after three days, and all downloads a month after they arrived.",
                 p.getBoolean("auto_dl", true), on -> {
                     p.edit().putBoolean("auto_dl", on).apply();
                     if (on) Repo.io.execute(() -> Jobs.autoDownload(this));
@@ -1336,7 +1360,7 @@ public class MainActivity extends Activity {
         k.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
             @Override public void onTextChanged(CharSequence a, int b, int c, int d) { }
-            @Override public void afterTextChanged(android.text.Editable a) { p.edit().putString("claude_key", a.toString().trim()).apply(); }
+            @Override public void afterTextChanged(android.text.Editable a) { Claude.key(MainActivity.this, a.toString().trim()); }
         });
         l.addView(k, lp(MATCH, WRAP, 0));
 
@@ -1561,6 +1585,8 @@ public class MainActivity extends Activity {
         player.play();
     }
 
+    private long toldAt;
+
     private final Player.Listener events = new Player.Listener() {
         @Override public void onEvents(Player p, Player.Events e) {
             if (e.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
@@ -1570,14 +1596,18 @@ public class MainActivity extends Activity {
 
         @Override public void onPlayerError(PlaybackException e) {
             boolean net = e.errorCode >= 2000 && e.errorCode < 3000;
-            toast(net ? "Can't reach this episode. Check your connection, then press play." : "This episode can't be played");
+            if (e.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) return; // goes on as a stream
+            if (net && System.currentTimeMillis() - toldAt < 60000) return;
+            toldAt = System.currentTimeMillis();
+            toast(net ? "Can't reach this episode. Trying again when there is a connection." : "This episode can't be played");
         }
     };
 
     private void playerChanged() {
         mini.update();
         sheet.update();
-        if (rows != null) rows.notifyDataSetChanged();
+        if (swiping) reloadLater = true;
+        else if (rows != null) rows.notifyDataSetChanged();
         else if (stack.peek() != null && stack.peek().startsWith("ep:")) reload();
     }
 
