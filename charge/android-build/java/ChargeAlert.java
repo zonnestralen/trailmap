@@ -23,6 +23,14 @@ public class ChargeAlert extends BroadcastReceiver {
     static final String CHANNEL = "charge_evening";
     static final int NOTIF_ID = 77;
 
+    static final String AGAIN = "io.github.zonnestralen.charge.EVENING_AGAIN";
+
+    /** A second chance 10 minutes later, for when Android stops the first run before its answer is in. */
+    static PendingIntent againIntent(Context c) {
+        Intent i = new Intent(c, ChargeAlert.class).setAction(AGAIN);
+        return PendingIntent.getBroadcast(c, 4, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     static PendingIntent alarmIntent(Context c) {
         Intent i = new Intent(c, ChargeAlert.class).setAction(ACTION);
         return PendingIntent.getBroadcast(c, 3, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -51,18 +59,23 @@ public class ChargeAlert extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         schedule(c);
-        if (!ACTION.equals(i.getAction())) return; // boot or app update: only reschedule
+        final boolean first = ACTION.equals(i.getAction());
+        if (!first && !AGAIN.equals(i.getAction())) return; // boot or app update: only reschedule
         if (!Engine.cfg(c).optBoolean("notify", true)) return;
         final PendingResult pr = goAsync();
         final Context app = c.getApplicationContext();
+        final AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (first && am != null) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 600000L, againIntent(c));
         new Thread(() -> {
             try {
-                JSONObject s = Engine.compute(app, 1);
+                // The second chance works with the prices it has: an answer from older prices beats none.
+                JSONObject s = Engine.compute(app, first ? 1 : 0);
                 ChargeWidget.update(app, s);
                 JSONObject a = s.optJSONObject("advice");
                 boolean quiet = "charge".equals(Engine.cfg(app).optString("notifyWhen"))
                         && a != null && !a.optBoolean("charge") && !s.optBoolean("shortfall");
                 if (!quiet) notify(app, s);
+                if (am != null) am.cancel(againIntent(app));
             } catch (Exception ignored) {
             } finally {
                 pr.finish();

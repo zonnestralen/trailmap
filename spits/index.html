@@ -232,11 +232,12 @@ const isoLocal=d=>{const o=-d.getTimezoneOffset(),s=o>=0?'+':'-',a=Math.abs(o);r
 const dist=(a,b)=>{const R=6371e3,r=Math.PI/180,dl=(b.latitude-a.latitude)*r,dn=(b.longitude-a.longitude)*r;const h=Math.sin(dl/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const short=n=>String(n||'').split(',')[0];
 
-function dir(){return S.dir||(new Date().getHours()<12?'work':'home')}
-function setDir(d){if(dir()===d)return;S.dir=d;store.set(S);reset();load()}
+// A direction picked by hand counts for 3 hours; after that the clock decides again (an app left open overnight would show the wrong way)
+function dir(){if(S.dir&&Date.now()-(S.dirAt||0)>3*3600e3)S.dir=null;return S.dir||(new Date().getHours()<12?'work':'home')}
+function setDir(d){if(dir()===d)return;S.dir=d;S.dirAt=Date.now();store.set(S);reset();load()}
 function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);reset();load()}
 // Clears the screen for another trip: no old numbers under a new label while it loads.
-function reset(){last=0;shown=null;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
+function reset(){for(const f of ['fTime','fArr','fUsual'])$(f).textContent='–';last=0;shown=null;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
 function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
   $('r1').textContent=S.n1;$('r2').textContent=S.n2;$('r1').setAttribute('aria-pressed',S.route!==2);$('r2').setAttribute('aria-pressed',S.route===2);
   $('toWork').textContent='To '+w;
@@ -289,9 +290,8 @@ async function rawJSON1(url){
     if(e.name==='AbortError')throw new Error('TomTom timed out.');
     if(HTTPN){try{const n=await HTTPN.request({url,method:'GET',responseType:'json',connectTimeout:10000,readTimeout:15000});check(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}catch(e2){if(/TomTom/.test(e2.message))throw e2}}
     throw new Error('No connection to TomTom. Check your signal'+(NATIVE?'.':', or open this page over https if your browser blocks local files.'))}
-  clearTimeout(tm);
-  check(r.status);
-  return r.json();
+  try{check(r.status);return await r.json()}   // the time limit also covers reading the answer
+  catch(e){if(e.name==='AbortError')throw new Error('TomTom timed out.');throw e}finally{clearTimeout(tm)}
 }
 function toWidget(refresh){
   if(!NATIVE||!S.key||!S.homePos||!W().pos)return;
@@ -457,8 +457,9 @@ async function showSel(){
   await paintJams(r.r);
 }
 const CAUSE={JAM:'Jam',ROAD_WORK:'Roadworks',ROAD_CLOSURE:'Road closed',OTHER:'Slow traffic'};
-let busy=false,again=false,last=0;
+let busy=false,again=false,last=0,tripOn='';
 async function load(){
+  {const t=S.route+'|'+dir();if(tripOn&&tripOn!==t&&last&&shown)reset();tripOn=t}   // the clock turned the trip around: no old numbers under the new label
   paintDir();
   if(S.key&&S.route===2&&!S.work2Pos){try{const g=await geocode(S.work2);S.work2Pos=g.pos;S.work2Name=g.name;store.set(S)}catch(e){msg(e.message);return}}
   if(!S.key||!S.homePos||!W().pos){msg('');idle('Add your TomTom key and addresses in Settings.');openSettings();return}
@@ -479,11 +480,12 @@ async function load(){
     let fixedDone=false;
     if(defs.length){
       const one=f=>{const u=routeUrlVia(a,b,order(f),'&departAt=now&sectionType=traffic');
-        return getJSON(u+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(u)).then(j=>({f,r:j.routes[0]})).catch(e=>({f,e}))};
+        return getJSON(u+'&instructionsType=coded').catch(e=>/refused|limit|timed out|No connection/.test(e.message)?Promise.reject(e):getJSON(u)).then(j=>({f,r:j.routes[0]})).catch(e=>({f,e}))};
       const res=await Promise.all(defs.map(one));
       live();
       for(const x of res)diag.push(`${x.f.name}: ${x.e?x.e.message:'ok, '+((x.r.summary.lengthInMeters/1000)|0)+' km'}`);
       const ok=res.filter(x=>x.r);
+      if(!ok.length&&/refused|limit|timed out|No connection/.test(res[0].e.message))throw res[0].e;   // another request would fail the same way
       if(!ok.length){warn='None of your routes worked ('+res[0].e.message+'). Showing TomTom alternatives.';}
       else{fixedDone=true;
         R=ok.map(x=>({r:x.r,s:x.r.summary,name:x.f.name,roads:roadsInOrder(x.r),auto:x.f.auto,regular:!!x.f.isReg,pts:x.f.pts}));
@@ -501,7 +503,7 @@ async function load(){
     }
     if(!fixedDone){
       const mainUrl=routeUrl(a,b,'&departAt=now&sectionType=traffic&maxAlternatives=2');
-      const j=await getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
+      const j=await getJSON(mainUrl+'&instructionsType=coded').catch(e=>/refused|limit|timed out|No connection/.test(e.message)?Promise.reject(e):getJSON(mainUrl));
       live();
       const names=nameRoutes(j.routes);
       R=j.routes.map((r,i)=>({r,s:r.summary,name:names[i],roads:roadsInOrder(r)})).sort((x,y)=>x.s.travelTimeInSeconds-y.s.travelTimeInSeconds);
@@ -554,12 +556,12 @@ function forecast(o){
   for(let t=q.getTime();t<=o.now.getTime()+120*60000;t+=5*60000)slots.push(t);
   const fresh=slotCache&&slotCache.key===o.key&&Date.now()-slotCache.at<14*60000;
   if(!fresh)slotCache={key:o.key,at:Date.now(),reg:{},alt:{}};
-  FC={slots,regName:o.regName,reg:slotCache.reg,alt:slotCache.alt,altSlots:slots.filter(t=>new Date(t).getMinutes()%15===0),hasAlts:o.alts.length>0};
+  const F=FC={slots,regName:o.regName,reg:slotCache.reg,alt:slotCache.alt,altSlots:slots.filter(t=>new Date(t).getMinutes()%15===0),hasAlts:o.alts.length>0};   // answers go into this object: FC may be another trip's by the time they arrive
   picked=-1;paintLater();
   let pend=0,raf=0;const repaint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(tok===fcTok)paintLater()})};
-  for(const t of slots)if(!(t in FC.reg)){pend++;getJSON(o.reg(new Date(t)),'lo').then(j=>{FC.reg[t]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.reg[t]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
-  for(const t of FC.altSlots)for(const a of o.alts){const k=t+'\u0001'+a.name;if(k in FC.alt)continue;pend++;
-    getJSON(a.url(new Date(t)),'lo').then(j=>{FC.alt[k]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))FC.alt[k]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
+  for(const t of slots)if(!(t in F.reg)){pend++;getJSON(o.reg(new Date(t)),'lo').then(j=>{F.reg[t]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))F.reg[t]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
+  for(const t of F.altSlots)for(const a of o.alts){const k=t+'\u0001'+a.name;if(k in F.alt)continue;pend++;
+    getJSON(a.url(new Date(t)),'lo').then(j=>{F.alt[k]=j.routes[0].summary}).catch(e=>{if(!/cancelled/.test(e.message))F.alt[k]=null}).finally(()=>{pend--;repaint();if(!pend&&tok===fcTok)paintUse()})}
   if(!pend)paintLater();
 }
 function bestAlt(t){

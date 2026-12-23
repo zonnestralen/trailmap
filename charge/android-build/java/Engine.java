@@ -124,7 +124,7 @@ public final class Engine {
             if (mode == 2 || System.currentTimeMillis() - lastTry > 600000L || !have) {
                 p.edit().putLong("lastTry", System.currentTimeMillis()).apply();
                 try {
-                    JSONObject fresh = Prices.fetch();
+                    JSONObject fresh = Prices.keepForecast(Prices.fetch(), cached);
                     p.edit().putString("prices", fresh.toString()).remove("priceErr").apply();
                     return fresh;
                 } catch (Exception e) {
@@ -230,7 +230,7 @@ public final class Engine {
 
             if (pr == null) { out.put("error", err[0] != null ? err[0] : "No price data yet"); return out; }
             JSONObject src = new JSONObject().put("name", pr.optString("src")).put("fetched", pr.optLong("fetched"))
-                    .put("made", pr.optString("made"));
+                    .put("made", pr.optString("made")).put("forecastFrom", pr.optLong("forecastFrom"));
             out.put("source", src);
             // Old data: the refresh failed (offline?) and the cache is from earlier.
             out.put("stale", System.currentTimeMillis() - pr.optLong("fetched") > 12 * 3600000L);
@@ -394,6 +394,7 @@ public final class Engine {
         if ("close".equals(s.optString("confidence"))) a.put("text", a.getString("text") + " Close call: depends on the forecast.");
         if (s.optBoolean("shortfall")) a.put("text", a.getString("text") + (s.optInt("shortfallNight", -1) < 0
                 ? " Your battery is below your reserve already." : " Range is tight: even this plan dips below your reserve."));
+        if (s.optBoolean("stale")) a.put("text", a.getString("text") + " No connection to the price service: this uses older prices.");
         if (bat.optBoolean("unset")) a.put("text", "Enter your battery % first (plan assumes 50%). " + a.getString("text"));
         else if (bat.optDouble("ageH") > 72) a.put("text", a.getString("text") + " Your battery % is from " + Math.round(bat.optDouble("ageH") / 24) + " days ago: update it for a sharper plan.");
         return a;

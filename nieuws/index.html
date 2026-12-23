@@ -233,6 +233,7 @@ const SEED = [
  {id:"s8",title:"RIWA-Maas: Maas beter beschermen",date:"2026-08-14",place:"Biesbosch",lat:51.74,lng:4.80,cat:"kwaliteit",summary:"Oproep tot betere bescherming van de Maas als drinkwaterbron.",source:"Evides",url:"https://www.evides.nl/over-evides/nieuws-en-media/nieuws/2026"}
 ];
 let items = store.get('items', null);
+const fromFile = !items;   // no quick copy in localStorage (first run, or it got too big): the file is then the truth
 if (!items){ items = {}; SEED.forEach(s => items[s.id] = {...s, seen:Date.now()}); }
 Object.values(items).forEach(i => { if (!/^\d{4}-\d{2}-\d{2}$/.test(i.date || '')) i.date = new Date(i.seen || Date.now()).toISOString().slice(0, 10);
   if (!i.prec && typeof i.lat === 'number' && !i.manual) i.prec = 'town';
@@ -245,7 +246,7 @@ let writing = Promise.resolve(); let fileLoaded = false;
 let ver = 0, saveTimer = 0;
 const flush = () => {
   clearTimeout(saveTimer); saveTimer = 0; const data = JSON.stringify(items);
-  try { localStorage.setItem('en_items', data); } catch(e){ /* full: the file below is the real store */ }
+  try { localStorage.setItem('en_items', data); } catch(e){ if (FS) localStorage.removeItem('en_items'); /* full: an old copy would win over the file at the next start */ }
   if (FS && fileLoaded) writing = writing.then(() => FS.writeFile({path:FILE, directory:'DATA', encoding:'utf8', data})).catch(e => { $('status').textContent = 'Opslaan mislukt: ' + (e?.message || e); });
 };
 const save = () => { ver++; if (!saveTimer) saveTimer = setTimeout(flush, 500); };
@@ -254,7 +255,7 @@ addEventListener('pagehide', () => { if (saveTimer) flush(); });
 async function loadFile(){
   if (!FS) return;
   try { const r = await FS.readFile({path:FILE, directory:'DATA', encoding:'utf8'}); const o = JSON.parse(r.data);
-    let n = 0; for (const k in o) if (!items[k]){ items[k] = o[k]; n++; }
+    let n = 0; for (const k in o) if (!items[k] || fromFile){ items[k] = o[k]; n++; }
     if (n) render();
   } catch(e){ /* first run: no file yet */ }
   fileLoaded = true; save();
@@ -625,7 +626,7 @@ async function refresh(manual){
   setBusy(true); $('upd').textContent = 'Nieuws ophalen…';
   let bf = false;
   try {
-    const days = Math.min(120, Math.max(7, Math.ceil((Date.now() - store.get('fetched', 0)) / 864e5) + 2));
+    const days = Math.min(120, Math.max(7, Math.ceil((Date.now() - store.get('searched', store.get('fetched', 0))) / 864e5) + 2));   // back to the last time every news search worked
     const res = await fetchJobs(` when:${days}d`, true, (n, t) => $('upd').textContent = `Nieuws ophalen… ${n}/${t}`);
     const known = new Set(Object.values(items).map(i => norm(i.title))), todo = [], diag = [];
     let added = 0; const got = res.flatMap(r => r.list), errs = res.filter(r => r.err).map(r => r.err);
@@ -636,7 +637,7 @@ async function refresh(manual){
     render();
     if (!got.length && ws.diag.err){ $('upd').textContent = `Ophalen mislukt: ${[...new Set([ws.diag.err, ...errs])].slice(0, 2).join('; ')}. Tik ↻ om het opnieuw te proberen.`; return; }
     const streetNote = await placeAndStreets(todo);
-    save(); store.set('fetched', Date.now()); stamp();
+    save(); store.set('fetched', Date.now()); if (!res.some(r => r.err && r.name.startsWith('Google'))) store.set('searched', Date.now()); stamp();
     const failed = diag.filter(d => d.err).length;
     if (manual || added) $('upd').textContent += added ? ` · ${added} nieuw` : ' · niets nieuws';
     if (failed) $('upd').textContent += ` · ${failed} van ${diag.length} bronnen mislukt (zie ⚙ › Diagnose)`;
