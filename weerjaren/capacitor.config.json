@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.weerjaren",
+  "appName": "Weerjaren",
+  "webDir": "www",
+  "backgroundColor": "#F3F5F4",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f5f4" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#10171a" media="(prefers-color-scheme:dark)">
+<title>Weerjaren</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f5f4,#10171a);--card:light-dark(#fff,#1a2428);--ink:light-dark(#17252b,#e9efef);--mute:light-dark(#566870,#9bacb2);
+--hair:light-dark(#dde4e4,#2c393e);--track:light-dark(#e7ecec,#243136);
+--me:light-dark(#d9480f,#ff8a4c);--sel:light-dark(#1f66c1,#62a5f5);--avg:light-dark(#17252b,#e9efef);--band:light-dark(#8ba3aa2e,#8ba3aa26);
+--old:light-dark(#b9c7cb,#3f5057);--new:light-dark(#61808a,#8fabb4);
+--nav:calc(60px + env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 14px calc(var(--nav) + 16px)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+h1,h2,p{margin:0}
+h2{font-size:17px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-top:12px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+
+.pick{appearance:none;border:0;background:none;font-weight:700;padding:0 20px 0 0;min-height:44px;max-width:100%;text-overflow:ellipsis;
+background:no-repeat right 2px center/13px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2380939a' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E")}
+.pick option{color:var(--ink);background:var(--card);font-weight:400}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.seg{display:flex;flex:none;background:var(--track);border-radius:12px;padding:3px}
+.seg button{flex:1;min-height:40px;border:0;background:none;padding:0 12px;border-radius:9px;color:var(--mute);font-weight:600;font-size:15px;white-space:nowrap;min-width:max-content}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink)}
+.when{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:4px}
+.when .pick{font-size:22px;letter-spacing:-.01em}
+.when div{display:flex;gap:12px;justify-content:center}
+.arrow{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;border-radius:50%;flex:none}
+.arrow:disabled{opacity:.25}
+.scroll{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:6px -14px 0;padding:4px 14px}
+.scroll::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:22px;padding:0 15px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+
+#verdict{margin:16px 2px 0}
+#verdict .big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#value{font-size:58px;font-weight:300;letter-spacing:-.04em;line-height:1;color:var(--me)}
+#label{font-size:17px;font-weight:600}
+#say{font-size:19px;font-weight:600;line-height:1.3;margin-top:8px;text-wrap:pretty}
+#more{margin-top:4px;color:var(--mute);font-size:14px;text-wrap:pretty}
+#msg{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);font-size:14px}
+#upd{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);font-size:14px}
+a{color:var(--sel);font-weight:600}
+
+.read{display:grid;grid-template-columns:repeat(4,1fr);gap:0 8px;min-height:44px;font-size:12px;color:var(--mute);line-height:1.3}
+.read b{display:block;font-size:16px;color:var(--ink)}
+.read .full{grid-column:1/-1;align-self:center;font-size:13px}
+.readday{font-size:13px;font-weight:600;min-height:20px}
+.chart{touch-action:pan-y;margin:4px -6px 0;user-select:none;-webkit-user-select:none}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-family:inherit;font-size:12px;fill:var(--mute)}
+svg text.me{fill:var(--ink);font-weight:700;font-size:14px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin-top:6px}
+.key i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:4px;margin-right:5px}
+.key i.dots{border-top-style:dotted}.key i.fill{height:10px;border:0;background:var(--band);vertical-align:-1px}
+.years{margin:10px -16px 0;padding:4px 16px}
+.year{padding:0 12px;display:flex;align-items:center;gap:7px;background:var(--bg)}
+.year i{width:14px;height:3px;border-radius:2px;flex:none}
+.year[aria-pressed=true]{background:var(--sel);border-color:var(--sel);color:light-dark(#fff,#0b1720)}
+.year.off{color:var(--mute);text-decoration:line-through}.year.off i{opacity:0}
+#picked{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-top:6px;font-size:14px}
+.btn{min-height:40px;border:1px solid var(--hair);background:var(--card);border-radius:11px;padding:0 14px;font-weight:600;flex:none}
+.opts{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--hair);margin-top:8px;padding-top:8px;font-size:14px}
+.opts .pick{font-size:14px}
+
+.rank{width:100%;display:grid;grid-template-columns:22px 62px 1fr 82px;gap:8px;align-items:center;min-height:44px;border:0;border-top:1px solid var(--hair);background:none;padding:0;text-align:left}
+.rank:first-child{border-top:0}
+.rank .v{white-space:nowrap;text-align:right;font-weight:600}
+.rank .t{position:relative;height:16px}
+.rank .t::before{content:"";position:absolute;inset:7px 0;background:var(--track);border-radius:1px}
+.rank .t u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--mute);opacity:.55}
+.rank .t i{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--new)}
+.rank.me .y,.rank.me .v{font-weight:800}.rank.me .t i{background:var(--me)}.rank.sel .t i{background:var(--sel)}
+
+.stripes{display:flex;height:92px;border-radius:8px;overflow:hidden;touch-action:pan-y;user-select:none;margin-top:4px}
+.stripes i{flex:1;position:relative}
+.stripes i.on::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--ink)}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+
+.recs{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin-top:8px}
+.recs b{display:block;font-size:24px;font-weight:600;line-height:1.15}
+.recs span{font-size:13px;color:var(--mute)}
+.day{display:grid;grid-template-columns:50px 1fr 104px;gap:10px;align-items:center;min-height:40px;border-top:1px solid var(--hair);font-size:14px}
+.day.first{border-top:0}
+.day .t{position:relative;height:20px}
+.day .t i{position:absolute;top:6px;height:8px;border-radius:4px;background:var(--new);min-width:4px}
+.day .t u{position:absolute;top:4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink);border:2px solid var(--card)}
+.day.now .t i{background:var(--me)}.day.now>:first-child{font-weight:800}
+.day.est .t i{opacity:.45}
+.day .v{text-align:right;line-height:1.25}
+.day .v small{display:block;color:var(--mute);font-size:12px}
+.axis{position:relative;height:18px;margin:0 114px 0 60px;font-size:12px;color:var(--mute)}
+.axis span{position:absolute;transform:translateX(-50%)}
+footer{font-size:12px;color:var(--mute);margin:18px 2px 0;text-wrap:pretty}
+footer p+p{margin-top:6px}
+
+nav{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom);background:var(--card);border-top:1px solid var(--hair);display:flex;justify-content:center;z-index:5}
+nav button{flex:1;max-width:200px;border:0;background:none;font-size:12px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button[aria-selected=true]{color:var(--ink)}
+nav svg{width:24px;height:24px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <select class="pick" id="station" aria-label="Weather station" style="font-size:18px;flex:0 1 auto"></select>
+    <div class="seg" id="kinds" role="group" aria-label="Period"><button data-kind="month">Month</button><button data-kind="season">Season</button><button data-kind="year">Year</button></div>
+  </div>
+  <div id="upd" hidden></div>
+  <div id="msg" role="status" hidden></div>
+
+  <section id="v-compare" role="tabpanel" aria-label="Compare years">
+    <div class="when">
+      <button class="arrow" id="prev" aria-label="Earlier"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div><select class="pick" id="part" aria-label="Month or season"></select><select class="pick" id="yr" aria-label="Year"></select></div>
+      <button class="arrow" id="next" aria-label="Later"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="scroll" id="measures" role="group" aria-label="What to compare"></div>
+
+    <div id="verdict">
+      <div class="big"><span id="value"></span><span id="label"></span></div>
+      <p id="say"></p><p id="more"></p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2 id="chartTitle"></h2>
+        <div class="seg" id="adds" role="group" aria-label="How to draw it" style="margin:-6px 0"><button data-add="1">Adds up</button><button data-add="">Per day</button></div></div>
+      <div class="readday" id="readDay"></div>
+      <div class="read" id="read"></div>
+      <div class="chart" id="chart"></div>
+      <div class="key" id="key"></div>
+      <div class="scroll years" id="years" role="group" aria-label="Highlight a year"></div>
+      <div id="picked"></div>
+      <div class="opts"><label for="count" class="mute">Compare with the last</label><select class="pick" id="count"><option value="5">5 years</option><option value="10">10 years</option><option value="20">20 years</option><option value="30">30 years</option></select></div>
+    </div>
+
+    <div class="card" id="rankCard"><div class="head"><h2>In order</h2><span class="small mute" id="rankWhat"></span></div><div id="ranks"></div></div>
+
+    <div class="card" id="stripeCard"><div class="head"><h2 id="stripeTitle"></h2></div>
+      <div class="small" id="stripeRead" style="min-height:20px"></div>
+      <div class="stripes" id="stripes" role="img"></div><div class="ends" id="ends"></div>
+      <div class="small mute" id="stripeKey" style="margin-top:6px"></div></div>
+  </section>
+
+  <section id="v-day" role="tabpanel" aria-label="This day" hidden>
+    <div class="when">
+      <button class="arrow" id="dprev" aria-label="Day before"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div><select class="pick" id="dd" aria-label="Day"></select><select class="pick" id="dm" aria-label="Month"></select></div>
+      <button class="arrow" id="dnext" aria-label="Day after"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <p id="daySay" style="font-size:19px;font-weight:600;line-height:1.3;margin:12px 2px 0;text-wrap:pretty"></p>
+    <div class="card"><div class="head"><h2>Records for this date</h2><span class="small mute" id="recSince"></span></div><div class="recs" id="recs"></div></div>
+    <div class="card"><div class="head"><h2>Year by year</h2></div>
+      <div class="key" style="margin:0 0 8px"><span><i style="border-color:var(--new);border-top-width:8px;vertical-align:1px"></i>Minimum to maximum</span><span><b style="color:var(--ink)">●</b> Average</span></div>
+      <div class="axis" id="dayAxis"></div><div id="dayList"></div>
+      <button class="btn" id="dayMore" style="width:100%;margin-top:10px">Show all years</button></div>
+  </section>
+
+  <footer><p>Measured by KNMI, per day in GMT. Forecast: Open-Meteo.com. <span id="age"></span></p><p>Stations and instruments changed over the years, so compare long periods with some care.</p><p><span id="ver">Weerjaren build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></p></footer>
+</main>
+<nav role="tablist" aria-label="Screens">
+  <button role="tab" data-tab="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/><path d="M3 12c4 0 5 6 9 6s5-8 9-11" opacity=".45"/></svg>Compare years</button>
+  <button role="tab" data-tab="day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.500" width="16" height="15" rx="3"/><path d="M4 10.500h16M8.500 3v4M15.500 3v4"/><circle cx="12" cy="15.500" r="1.400" fill="currentColor"/></svg>This day</button>
+</nav>
+<script src="years.js"></script><script src="stations.js"></script><script src="sources.js"></script><script src="app.js"></script>
+</body>
+</html>

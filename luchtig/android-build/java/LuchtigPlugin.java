@@ -67,8 +67,14 @@ public class LuchtigPlugin extends Plugin {
 
     /** Opens Chris's Charge Planner app; opened = false when it is not installed. */
     @PluginMethod
-    public void openCharge(PluginCall call) {
-        android.content.Intent i = getContext().getPackageManager().getLaunchIntentForPackage("io.github.zonnestralen.charge");
+    public void openCharge(PluginCall call) { open(call, "io.github.zonnestralen.charge"); }
+
+    /** Opens Chris's Weerjaren app (this year next to earlier years); opened = false when it is not installed. */
+    @PluginMethod
+    public void openYears(PluginCall call) { open(call, "io.github.zonnestralen.weerjaren"); }
+
+    private void open(PluginCall call, String app) {
+        android.content.Intent i = getContext().getPackageManager().getLaunchIntentForPackage(app);
         JSObject o = new JSObject();
         o.put("opened", i != null);
         if (i != null) getContext().startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));

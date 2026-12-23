@@ -22,6 +22,7 @@ extra = '''    <uses-permission android:name="android.permission.RECEIVE_BOOT_CO
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <queries>
         <package android:name="io.github.zonnestralen.charge" />
+        <package android:name="io.github.zonnestralen.weerjaren" />
     </queries>
 '''
 m = m.replace('</manifest>', extra + '</manifest>', 1)

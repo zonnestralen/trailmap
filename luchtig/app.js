@@ -317,6 +317,11 @@ $('chargeBtn').onclick = async () => {
   try { if (!(await N.openCharge()).opened) $('chargeMsg').innerHTML = link; } catch (e) { $('chargeMsg').innerHTML = link; }
 };
 
+$('yearsBtn').onclick = async () => {
+  const link = 'Weerjaren is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/weerjaren/Weerjaren.apk" target="_blank" rel="noopener" style="color:var(--blue)">Download it</a>';
+  try { if (!(await N.openYears()).opened) $('yearsMsg').innerHTML = link; } catch (e) { $('yearsMsg').innerHTML = link; }
+};
+
 // ---------- radar ----------
 // Buienradar's own map frames: Web Mercator pictures with fixed corners, past hour and two hours ahead.
 const BR_BOUNDS = [[49.5, 0], [54.8, 10]];
