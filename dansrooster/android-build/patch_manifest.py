@@ -1,0 +1,23 @@
+"""Registers the reminders, the timetable check, the calendar and its permissions in the generated AndroidManifest."""
+import sys
+p = sys.argv[1]
+m = open(p).read()
+receiver = '''        <receiver android:name=".Alerts" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+'''
+m = m.replace('</application>', receiver + '    </application>', 1)
+extra = '''    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+'''
+m = m.replace('</manifest>', extra + '</manifest>', 1)
+if 'android.permission.INTERNET' not in m:
+    m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>')
+open(p, 'w').write(m)

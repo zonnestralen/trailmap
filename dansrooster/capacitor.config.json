@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.dansrooster",
+  "appName": "Dansrooster",
+  "webDir": "www",
+  "backgroundColor": "#F3F1F6",
+  "android": {
+    "allowMixedContent": false
+  }
+}

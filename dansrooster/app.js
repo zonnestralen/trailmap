@@ -1,0 +1,216 @@
+'use strict';
+// Dansrooster: shows what the native part read from the school's timetable (Logic.java works out styles, levels and dates).
+const $ = id => document.getElementById(id), N = window.Capacitor?.Plugins?.Dansrooster;
+const DAY = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const STYLE = {la:'Salsa', cuban:'Cuban', rueda:'Rueda', lady:'Ladies'}, STYLES = {la:'LA style', cuban:'Cuban', rueda:'Rueda', lady:'Ladystyling'}, LEVEL = ['', 'Beginner', 'Intermediate', 'Advanced'];
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/></svg>';
+const MAP = 'geo:0,0?q=' + encodeURIComponent('Rietschans 67, 2352 BB Leiderdorp');
+let D = {lessons:[], periods:[], breaks:[]}, C = {stars:[], remind:true, lead:60, changes:true, parties:true}, news = [], cal = {}, allowed = true;
+let F = {style:'', level:0, day:0, season:''}, tab = 'week', shown = null, busy = false, failed = '';
+try { F = Object.assign(F, JSON.parse(localStorage.filter || '{}')); } catch (e) { /* start without filters */ }
+
+// ---------- small helpers ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const now = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Amsterdam', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(new Date()).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+const today = () => now().slice(0, 10);
+const date = (iso, o) => new Date(iso + 'T12:00Z').toLocaleDateString('en-GB', {timeZone:'UTC', ...o});
+const short = iso => date(iso, {day:'numeric', month:'short'}), long = iso => date(iso, {weekday:'long', day:'numeric', month:'long'});
+const apart = iso => Math.round((Date.parse(iso) - Date.parse(today())) / 864e5);
+const near = iso => { const n = apart(iso); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : long(iso); };
+const starred = l => C.stars.includes(l.id), byId = id => D.lessons.find(l => l.id === id);
+const ahead = l => l.dates.filter(d => d >= today());
+const over = l => l.dates.length > 0 && !ahead(l).length;
+const starBtn = l => `<button class="icon star" type="button" data-star="${l.id}" aria-pressed="${starred(l)}" aria-label="${starred(l) ? 'Remove from my lessons' : 'Add to my lessons'}">${STAR}</button>`;
+const cls = l => l.style || l.kind;
+const sig = l => l.time + l.dates.join() + l.room;
+
+// ---------- the timetable ----------
+const season = () => D.periods.some(p => p.id === F.season) ? F.season : D.period;
+const fits = l => (!F.style || l.style === F.style) && (!F.level || !l.level || l.level === F.level);
+function row(l, sub){
+  return `<div class="item ${cls(l)}${over(l) ? ' past' : ''}"><button class="open" type="button" data-open="${l.id}"><time>${l.time}</time><span><b>${esc(l.title)}</b><span>${sub}</span></span></button>${starBtn(l)}</div>`;
+}
+const place = l => [l.who, l.room].filter(Boolean).map(esc).join(', ') + (l.full ? ', sign-up closed' : '');
+function week(){
+  const all = D.lessons.filter(l => l.kind === 'lesson' && l.period === season()), days = [...new Set(all.map(l => l.day))].sort();
+  if (!days.includes(F.day)) F.day = 0;
+  if (F.style && !all.some(l => l.style === F.style)) F.style = '';
+  $('season').hidden = D.periods.length < 2; $('season').innerHTML = D.periods.map(p => `<option value="${p.id}"${p.id === season() ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('styles').innerHTML = !all.length ? '' : `<button class="chip" type="button" data-style="" aria-pressed="${!F.style}">All salsa</button>` + Object.keys(STYLES).filter(s => all.some(l => l.style === s)).map(s => `<button class="chip ${s}" type="button" data-style="${s}" aria-pressed="${F.style === s}"><i></i>${STYLES[s]}</button>`).join('');
+  $('levels').innerHTML = !all.length ? '' : ['All levels', ...LEVEL.slice(1)].map((t, i) => `<button class="chip" type="button" data-level="${i}" aria-pressed="${F.level === i}">${t}</button>`).join('');
+  const hours = [...new Set(all.map(l => l.time.slice(0, 2)))].sort();
+  $('grid').style.gridTemplateColumns = `22px repeat(${days.length},1fr)`;
+  $('grid').innerHTML = !all.length ? '' : '<span></span>' + days.map(d => `<button class="d" type="button" data-day="${d}" aria-pressed="${F.day === d}" aria-label="${DAY[d]}">${DAY[d].slice(0, 3)}</button>`).join('') + hours.map(h => `<span class="h">${+h}</span>` + days.map(d => '<div class="cell">' + all.filter(l => l.day === d && l.time.startsWith(h)).map(l =>
+    `<button class="tile ${l.style}${starred(l) ? ' on' : ''}${fits(l) && (!F.day || F.day === d) ? '' : ' dim'}" type="button" data-open="${l.id}" aria-label="${esc(`${l.title}, ${DAY[d]} ${l.time}`)}"><small>${l.time.endsWith(':00') ? STYLE[l.style] : l.time}</small><b${l.short.length > 2 ? ' class="w"' : ''}>${esc(l.short)}</b></button>`).join('') + '</div>').join('')).join('');
+  const list = all.filter(l => fits(l) && (!F.day || l.day === F.day)), first = all.map(l => l.start).filter(Boolean).sort()[0], br = D.breaks.filter(b => b[1] >= today());
+  $('facts').textContent = !all.length ? '' : [first > today() ? `Lessons start on ${long(first)}.` : '', ...br.map(b => b[0] === b[1] ? `No lessons on ${long(b[0])}.` : `No lessons from ${short(b[0])} to ${short(b[1])}.`)].filter(Boolean).join(' ');
+  $('days').innerHTML = !all.length ? (busy ? '<div class="empty"><b>Getting the timetable…</b></div>' : `<div class="empty"><b>No salsa lessons to show</b><p>${failed ? 'The timetable could not be loaded yet.' : 'The school has no salsa lessons on its timetable at the moment.'}</p><button class="btn wide" type="button" data-again>Try again</button></div>`)
+    : !list.length ? '<div class="empty"><b>Nothing fits this choice</b><p>Pick another style, level or day.</p><button class="btn wide" type="button" data-reset>Show all salsa</button></div>'
+    : days.filter(d => list.some(l => l.day === d)).map(d => `<h2>${DAY[d]}</h2><div class="list">${list.filter(l => l.day === d).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0).map(l => row(l, place(l) + (l.start && l.start !== first && l.start > today() && apart(l.start) - apart(first) > 6 ? `<br>Starts ${short(l.start)}` : ''))).join('')}</div>`).join('');
+  const n = coming()[0], el = $('next'); el.hidden = !n;
+  if (n) { el.className = 'next ' + cls(n.l); el.dataset.open = n.l.id; el.innerHTML = `<span>${near(n.d)}</span><time>${n.l.time}</time><b>${esc(n.l.title)}</b><span>${place(n.l)}</span>`; }
+}
+/** Every date of the starred lessons and parties that is still to come, in order. A lesson stays until an hour after its start. */
+function coming(){
+  const t = now(), h = String(+t.slice(11, 13) - 1).padStart(2, '0'), from = +t.slice(11, 13) < 1 ? t.slice(0, 10) + 'T00:00' : t.slice(0, 11) + h + t.slice(13);
+  return D.lessons.filter(starred).flatMap(l => l.dates.map((d, i) => ({l, d, i}))).filter(x => x.d + 'T' + x.l.time > from).sort((a, b) => a.d + a.l.time < b.d + b.l.time ? -1 : 1);
+}
+function mine(){
+  const stars = D.lessons.filter(starred), all = coming();
+  if (!stars.length) { $('mine').innerHTML = '<div class="empty"><b>No lessons yet</b><p>Tap the star of a lesson or party. You then see all its dates here and get a reminder before it starts.</p><button class="btn wide" type="button" data-tabto="week">Look at the timetable</button></div>'; return; }
+  let html = '<h2>Lessons and parties</h2><div class="list">' + stars.map(l => row(l, l.kind === 'lesson' ? `${DAY[l.day]}, ${ahead(l).length ? `${ahead(l).length} of ${l.dates.length} lessons to go` : 'finished'}` : l.start ? long(l.start) : '')).join('') + '</div>', month = '', breaks = D.breaks.filter(b => b[1] >= today()), open = false;
+  const gap = b => `<div class="gap"><span>No lessons ${b[0] === b[1] ? 'on ' + short(b[0]) : `from ${short(b[0])} to ${short(b[1])}`}</span></div>`;
+  for (const x of all) {
+    const m = date(x.d, {month:'long', year:'numeric'});
+    const due = breaks.filter(b => b[0] <= x.d && open); breaks = breaks.filter(b => b[0] > x.d);
+    html += due.map(gap).join('');
+    if (m !== month) { html += (open ? '</div>' : '') + `<h2>${m}</h2><div class="list">`; month = m; open = true; }
+    html += row(x.l, `${near(x.d)}${x.l.kind === 'lesson' && x.l.dates.length > 1 ? `, lesson ${x.i + 1} of ${x.l.dates.length}` : ''}`);
+  }
+  $('mine').innerHTML = html + (open ? '</div>' : '');
+}
+function parties(){
+  const all = D.lessons.filter(l => l.kind !== 'lesson' && !over(l)).sort((a, b) => a.start + a.time < b.start + b.time ? -1 : 1), days = [...new Set(all.map(l => l.start))];
+  $('parties').innerHTML = !all.length ? '<div class="empty"><b>No parties announced</b><p>You get a message as soon as the school puts one on its timetable.</p></div>'
+    : days.map(d => `<h2>${d ? near(d) : 'Date not known yet'}${d && apart(d) < 2 ? `<small>${long(d)}</small>` : ''}</h2><div class="list">${all.filter(l => l.start === d).map(l => row(l, [l.kind === 'trial' ? 'Free' : esc(l.price), esc(l.ticket), l.end ? 'until ' + l.end : '', l.full ? 'sign-up closed' : ''].filter(Boolean).join(', '))).join('')}</div>`).join('') + '<p class="quiet">Trial evenings are free and you can come without a partner. Prices of parties go up as the date comes closer.</p>';
+}
+function draw(){
+  document.querySelectorAll('main>section').forEach(s => { s.hidden = s.id !== 'v-' + tab; });
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  $('title').textContent = {week:'Salsa timetable', mine:'My lessons', party:'Parties'}[tab];
+  ({week, mine, party:parties})[tab]();
+  $('msg').hidden = !failed; $('msg').textContent = failed + (failed && D.lessons.length ? ' You see the last saved timetable.' : '');
+  $('news').innerHTML = !news.length ? '' : `<div class="note">${news.map(n => `<p><b>${esc(n.title)}</b>${esc(n.text)}</p>`).join('')}<button class="btn" type="button" id="seen">Got it</button></div>`;
+  $('age').textContent = D.got ? `Timetable of Dos Bailadores, checked ${new Date(D.got).toLocaleString('en-GB', {timeZone:'Europe/Amsterdam', weekday:'long', hour:'2-digit', minute:'2-digit'})}.` : '';
+}
+
+// ---------- one lesson ----------
+async function openLesson(id){
+  const l = byId(id); if (!l) return;
+  shown = {id, end:l.end || '', text:'Loading the description…', note:''}; sheet(); history.pushState({...history.state, dlg:'lesson'}, ''); $('lesson').showModal(); $('lesson').scrollTop = 0;
+  const s = shown;
+  try { const r = await N.info({id}); s.text = r.text || 'The school gives no description.'; s.end = r.end; } catch (e) { s.text = 'The description could not be loaded. ' + (e.message || ''); }
+  if (shown === s) sheet();
+}
+function sheet(){
+  const l = byId(shown.id); if (!l) return;
+  const les = l.kind === 'lesson', many = l.dates.length > 1, c = cal[l.id], todo = ahead(l).length, t = today();
+  const gaps = many ? D.breaks.filter(b => l.dates[0] < b[0] && l.dates[l.dates.length - 1] > b[1] && [0, 1, 2, 3, 4, 5, 6].some(i => { const d = new Date(Date.parse(b[0]) + i * 864e5); return d.toISOString().slice(0, 10) <= b[1] && (d.getUTCDay() || 7) === l.day; })) : [];
+  const chips = [...l.dates.map(d => [d, `<li${d < t ? ' class="was"' : ''}>${short(d)}</li>`]), ...gaps.map(b => [b[0], '<li class="off">break</li>'])].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]).join('');
+  const label = !c ? `Add to calendar${many && todo ? ` (${todo})` : ''}` : c.sig !== sig(l) ? 'Update calendar' : 'Remove from calendar';
+  $('lBody').className = cls(l);
+  $('lBody').innerHTML = `<div class="lhead"><h1 id="lTitle">${esc(l.title)}</h1>${starBtn(l)}<button class="icon" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="when">${les && many ? DAY[l.day] + 's' : l.start ? near(l.start) : DAY[l.day]}, ${l.time}${shown.end ? ' to ' + shown.end : ''}</p>
+    <dl class="fact">${[['Teachers', l.who], ['Room', l.room], ['Style', l.style && STYLES[l.style]], ['Price', l.kind === 'trial' ? 'Free' : [l.price, l.ticket && l.ticket.toLowerCase(), many && `for ${l.dates.length} lessons`].filter(Boolean).join(', ')]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
+    ${many ? `<ul class="dates" aria-label="Lesson dates">${chips}</ul>` : ''}
+    <div class="acts"><button class="btn main" type="button" data-signup${l.full ? ' disabled' : ''}>${l.full ? 'Sign-up is closed' : 'Sign up on the website'}</button>
+    <button class="btn" type="button" data-cal${c || todo ? '' : ' disabled'}>${label}</button><button class="btn" type="button" data-go="${MAP}">Navigate there</button></div>
+    <p class="quiet" role="status">${esc(shown.note || (l.full ? '' : `On the form, pick “${l.raw}”${les ? ` on ${DAY[l.day]} at ${l.time}` : ''}.`))}</p>
+    <p class="about" lang="nl">${esc(shown.text)}</p>`;
+}
+async function calendar(b){
+  const l = byId(shown.id), s = shown, c = cal[l.id]; b.disabled = true;
+  try {
+    const r = c && c.sig === sig(l) ? await N.removeCalendar({id:l.id}) : await N.addCalendar({id:l.id, end:s.end, sig:sig(l)});
+    take(r); s.note = r.added ? `${r.added} ${r.added > 1 ? 'dates' : 'date'} added to your calendar ${r.name}.` : 'Removed from your calendar.';
+  } catch (e) { s.note = e.message || String(e); }
+  if (shown === s) sheet();
+}
+
+// ---------- stars, settings, taps ----------
+const saveCfg = async () => { try { await N?.setCfg({cfg:JSON.stringify(C)}); } catch (e) { /* tried again at the next change */ } };
+async function star(id){
+  C.stars = C.stars.includes(id) ? C.stars.filter(x => x !== id) : [...C.stars, id]; saveCfg(); draw(); if (shown) sheet();
+  if (C.stars.includes(id) && !localStorage.asked) { localStorage.asked = 1; try { await N?.askNotifications(); } catch (e) { /* settings say when they are off */ } }
+}
+const keep = () => { localStorage.filter = JSON.stringify(F); draw(); };
+function showTab(t, push){ if (t !== tab && push) history.pushState({tab:t}, ''); tab = t; scrollTo(0, 0); draw(); }
+function goTab(t){
+  if (t === tab) return scrollTo(0, 0);
+  if (t === 'week' && history.state?.tab) return history.back();
+  if (history.state?.tab) { history.replaceState({tab:t}, ''); showTab(t); } else showTab(t, true);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.star) star(d.star); else if (d.open) openLesson(d.open); else if (d.tab) goTab(d.tab); else if (d.tabto) goTab(d.tabto);
+  else if ('style' in d) { F.style = d.style; keep(); } else if (d.level) { F.level = +d.level; keep(); } else if (d.day) { F.day = F.day === +d.day ? 0 : +d.day; keep(); }
+  else if ('reset' in d) { F.style = ''; F.level = F.day = 0; keep(); } else if ('again' in d) refresh();
+  else if ('close' in d) $('lesson').close(); else if ('cal' in d) calendar(b);
+  else if ('signup' in d) go(`https://widget.danceadmin.com/application-form/dosbailadores/?period_id=${byId(shown.id).period}&lang=nl`); else if (d.go) go(d.go);
+  else if (b.id === 'seen') { news = []; N?.clearNews(); draw(); }
+});
+async function go(url){ try { await N.open({url}); } catch (e) { if (shown) { shown.note = e.message; sheet(); } } }
+$('season').onchange = e => { F.season = e.target.value; keep(); };
+$('lesson').addEventListener('click', e => { if (e.target === $('lesson')) $('lesson').close(); });
+$('lesson').addEventListener('close', () => { shown = null; });
+for (const id of ['lesson', 'set']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
+addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && !history.state?.dlg) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
+function settings(){ $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
+$('gear').onclick = () => { settings(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
+for (const [id, k] of [['remind', 'remind'], ['changes', 'changes'], ['partiesOn', 'parties']]) $(id).onchange = async e => { C[k] = e.target.checked; await saveCfg(); if (C[k]) try { await N?.askNotifications(); } catch (x) { /* shown below */ } settings(); };
+$('lead').onchange = e => { C.lead = +e.target.value; saveCfg(); };
+$('test').onclick = async () => { try { await N.testReminder(); $('remMsg').textContent = 'Sent. Look at your notifications.'; } catch (e) { $('remMsg').textContent = e.message; } };
+
+// ---------- data ----------
+function take(r){ if (r.data?.lessons) D = r.data; C = Object.assign(C, r.cfg); news = r.news || []; cal = r.cal || {}; allowed = r.allowed; }
+let last = 0;
+async function refresh(){
+  if (busy || !N) return; busy = true; draw();
+  try { const r = await N.refresh(), mine = {...C}; take(r); C = mine; /* a star tapped while this ran stays */ failed = ''; last = Date.now(); } catch (e) { failed = e.message || 'The timetable could not be loaded.'; }
+  busy = false; draw(); if (shown) sheet();
+}
+addEventListener('online', () => { if (failed) refresh(); });
+let seenDay = today();
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  if (today() !== seenDay) { seenDay = today(); draw(); }
+  if (Date.now() - last > 15 * 60e3) refresh(); else if (N) { try { take(await N.load()); draw(); } catch (e) { /* keep what is shown */ } }
+});
+
+// ---------- update check (same approach as the other apps in this repo) ----------
+const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
+async function checkUpdate(manual){
+  const out = $('updResult');
+  if (!BUILD) { if (manual) out.textContent = 'Update check works in the Android app.'; return; }
+  if (manual) out.textContent = 'Checking…';
+  try {
+    // All dansrooster-N tags in one call (a releases page can fill up with the other apps' builds).
+    const j = await (await fetch('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/dansrooster-', {cache:'no-store'})).json();
+    const n = Math.max(0, ...j.map(r => /^refs\/tags\/dansrooster-(\d+)$/.exec(r.ref || '')).filter(Boolean).map(m => +m[1]));
+    if (n > BUILD) {
+      const url = `https://github.com/zonnestralen/trailmap/releases/download/dansrooster-${n}/Dansrooster.apk`;
+      const html = `Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Dansrooster.apk</a>`;
+      out.innerHTML = html; $('upd').innerHTML = html; $('upd').hidden = false;
+      if (!manual) updPopup({title:'Update available', text:`Dansrooster build ${n} is ready (you have ${BUILD}).`, url, install:'Install', later:'Later'});
+    } else if (manual) out.textContent = `You're on the latest build (${BUILD}).`;
+  } catch (e) { if (manual) out.textContent = 'Could not reach GitHub. Try again later.'; }
+}
+$('updCheck').addEventListener('click', e => { e.preventDefault(); checkUpdate(true); });
+
+// ---------- update pop-up on open (same snippet in every app of this repo) ----------
+// Checks silently each time the app opens or comes back to the front (at most every 30 min);
+// shows a pop-up once per app session when a newer build is on GitHub.
+let updPopShown = false, updLastAuto = 0;
+function updPopup(o){ // o: {title, text, url, install, later}
+  if (updPopShown || document.getElementById('updPop')) return;
+  updPopShown = true;
+  const d = document.createElement('div'); d.id = 'updPop';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
+  d.innerHTML = '<div style="background:#201a2b;color:#f1ecf7;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
+    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#a99fb8"></div>'
+    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
+    + '<button data-l type="button" style="background:none;border:1px solid #4a4060;color:#f1ecf7;border-radius:9px;padding:9px 16px;font:inherit"></button>'
+    + '<a data-i target="_blank" rel="noopener" style="background:#c2185b;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
+  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
+  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
+  const close = () => d.remove();
+  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
+  d.addEventListener('click', e => { if (e.target === d) close(); });
+  document.body.appendChild(d);
+}
+function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
+setTimeout(updAuto, 3000);
+
+// ---------- start ----------
+(async () => { history.replaceState(null, ''); if (N) try { take(await N.load()); } catch (e) { failed = e.message; } else failed = 'The timetable works in the Android app.'; draw(); refresh(); })();
