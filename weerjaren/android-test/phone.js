@@ -22,6 +22,10 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
   adb('shell input keyevent 4'); await sleep(700); is('back goes to the tab before', await run(`return tab`) === 'count');
   await run(`$('gear').click()`); await sleep(500); adb('shell input keyevent 4'); await sleep(700); is('back closes the settings', await run(`return tab === 'count' && !document.querySelector('dialog[open]')`));
+  adb('shell svc wifi disable'); adb('shell svc data disable'); await sleep(3000);
+  is('no connection is said', await run(`store.set('got344', 0); store.set('fgot344', 0); await update(344); return !!data().failed && $('msg').textContent.includes('last saved')`));
+  adb('shell svc wifi enable'); adb('shell svc data enable');
+  is('gets the figures by itself once connected again', await until(`store.get('got344', 0) && !data().failed && !data().busy`, 90));
   await run(`S.alert.on = true; save(); await sendRecords()`);
   is('morning check is planned', adb('shell dumpsys alarm').includes(APP + '.CHECK'));
   let text = ''; try { text = await run(`return (await N.testAlert()).text`); } catch (e) { text = e.message; }

@@ -16,7 +16,15 @@ onData = stn => { // new figures: draw once per frame, whatever comes in
   const d = data(); say(d.failed ? d.st.days ? `Could not reach ${d.failed}. You see the last saved figures.` : 'Could not reach KNMI. Check your connection and open the app again.' : S.other && data(S.other).failed && !data(S.other).st.days ? `Could not get the figures of ${place(S.other)[1]}.` : '');
   if (!due) due = requestAnimationFrame(() => { due = 0; draw(); });
   if (stn === S.stn && !d.busy) sendRecords();
+  if (!d.busy) retry(d.failed);
 };
+// No connection yet, such as just after the phone started or in a tunnel: try a few more times, and as soon as it is back.
+let tries = 0, later = 0;
+function retry(failed){
+  if (!failed) { if (!data().failed && !(S.other && data(S.other).failed)) { tries = 0; clearTimeout(later); later = 0; } return; }
+  if (!later && tries < 4) later = setTimeout(() => { later = 0; tries++; if (!document.hidden) refresh(false); }, [5, 15, 40, 120][tries] * 1000);
+}
+addEventListener('online', () => { if (data().failed || S.other && data(S.other).failed) { tries = 0; refresh(false); } });
 function refresh(force){ update(S.stn, force); if (S.other) update(S.other, force); }
 
 function showTab(t, push){
