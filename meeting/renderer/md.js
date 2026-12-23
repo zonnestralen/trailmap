@@ -7,9 +7,10 @@ window.renderMarkdown = function renderMarkdown(src) {
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
   const out = [];
-  let list = false, para = [];
+  let list = '', para = [];
   const flushPara = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
-  const closeList = () => { if (list) { out.push('</ul>'); list = false; } };
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = ''; } };
+  const openList = (kind, start) => { if (list === kind) return; closeList(); out.push(start > 1 ? `<${kind} start="${start}">` : `<${kind}>`); list = kind; };
   for (const raw of String(src || '').split('\n')) {
     const line = raw.replace(/\s+$/, '');
     let m;
@@ -19,10 +20,13 @@ window.renderMarkdown = function renderMarkdown(src) {
       const lv = Math.min(3, m[1].length);
       out.push(`<h${lv}>${inline(m[2])}</h${lv}>`);
     } else if ((m = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/.exec(line))) {
-      flushPara(); if (!list) { out.push('<ul>'); list = true; }
+      flushPara(); openList('ul');
       out.push(`<li class="task"><input type="checkbox" disabled${m[1] === ' ' ? '' : ' checked'}>${inline(m[2])}</li>`);
-    } else if ((m = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/.exec(line))) {
-      flushPara(); if (!list) { out.push('<ul>'); list = true; }
+    } else if ((m = /^\s*(\d+)[.)]\s+(.*)$/.exec(line))) {
+      flushPara(); openList('ol', Number(m[1]));
+      out.push(`<li>${inline(m[2])}</li>`);
+    } else if ((m = /^\s*[-*]\s+(.*)$/.exec(line))) {
+      flushPara(); openList('ul');
       out.push(`<li>${inline(m[1])}</li>`);
     } else {
       closeList(); para.push(line.trim());

@@ -217,7 +217,7 @@ const room=id=>S.sensors.find(s=>s.id===id);
 let toastT;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)}
 async function call(name,args){try{const r=await N[name](args||{});if(r&&r.state)take(r.state);return r||{}}catch(e){toast(e.message||String(e));return null}}
 function take(s){S=JSON.parse(s);
-  const busy=!!(S.job&&S.job.busy);if(wasBusy&&!busy&&view==='room')loadHist();wasBusy=busy;
+  const busy=!!(S.job&&S.job.busy);if(wasBusy&&!busy){if(view==='room')loadHist();if(S.job&&S.job.calib)autoFill()}wasBusy=busy; // finding rooms comes first, then the last 24 hours
   if(S.openRoom&&room(S.openRoom)){home();show('room',S.openRoom)}else render()}
 
 // ---------- values that follow from temperature and humidity ----------

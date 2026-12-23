@@ -101,7 +101,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         @Override public void run() {
             savePosition();
             try {
-                if (player != null && prepared && player.isPlaying() && currentUrl != null) nyt.addListening(currentUrl, sourceKey(), 10);
+                if (player != null && prepared && player.isPlaying() && currentUrl != null) { nyt.addListening(currentUrl, sourceKey(), 10); drops = 0; }
             } catch (Exception ignored) {}
             main.postDelayed(this, 10_000);
         }
@@ -119,6 +119,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             @Override public void onPlay() {
                 if (player != null) {
                     if (prepared) resumePlayer(); else wantPlay = true;
+                } else if (previewing) {
+                    return; // the headline is being read; the article follows by itself
                 } else if (currentId != null && pendingAudio != null) { // paused during the preview
                     wantPlay = true;
                     startPlayer(pendingAudio);
@@ -136,6 +138,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             }
             @Override public void onPause() {
                 if (previewing) { stopPreview(); wantPlay = false; state(PlaybackState.STATE_PAUSED); return; }
+                if (player == null && currentId != null) { wantPlay = false; state(PlaybackState.STATE_PAUSED); return; } // still looking for the audio
                 if (player == null) { showPhoto(false); return; }
                 wantPlay = false;
                 pausedByFocus = false;
@@ -249,6 +252,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void openArticle(String id, String list) {
         final String url = id.substring(OPEN.length());
         final String title = titles.containsKey(id) ? titles.get(id) : Nyt.titleFromUrl(url);
+        drops = 0;
+        earlyEnd = -1_000_000;
         savePosition();
         releasePlayer();
         currentId = id;
@@ -316,10 +321,23 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 main.postDelayed(savePos, 10_000);
                 if (wantPlay) resumePlayer(); else state(PlaybackState.STATE_PAUSED);
             });
-            mp.setOnCompletionListener(p -> { if (player == p) finished(); });
+            mp.setOnCompletionListener(p -> {
+                if (player != p) return;
+                // A lost connection can also end the audio early: that is not "heard".
+                long d = nyt.duration(url), pos = 0;
+                try { pos = p.getCurrentPosition(); } catch (Exception ignored) {}
+                // Ending at the same place twice means the stated length was wrong: then it is finished.
+                boolean early = audio.startsWith("http") && d > 0 && pos > 0 && pos < d - 20_000 && Math.abs(pos - earlyEnd) > 15_000;
+                earlyEnd = pos;
+                if (early && dropped(audio)) return;
+                finished();
+            });
             mp.setOnErrorListener((p, what, extra) -> {
                 if (player != p) return true;
                 nyt.log("  playback error (" + what + "/" + extra + ")");
+                if (dropped(audio)) return true;
+                nyt.badAudio(url, audio); // moved or damaged: look for it again next time
+                pendingAudio = null;
                 fail("The audio stopped. Tap play to continue where it stopped.");
                 return true;
             });
@@ -329,6 +347,26 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             nyt.log("  could not play: " + e.getMessage());
             fail("This audio could not be played.");
         }
+    }
+
+    private long earlyEnd = -1_000_000; // where the audio last stopped before its end
+    private int drops; // lost connections in a row for this article
+
+    /** The stream broke off (a tunnel, no signal): try again a few times from where it was. False = give up. */
+    private boolean dropped(String audio) {
+        if (!audio.startsWith("http") || drops >= 5) return false;
+        final long wait = new long[]{3, 6, 12, 25, 45}[drops++] * 1000L;
+        final String id = currentId;
+        savePosition();
+        releasePlayer();
+        nyt.log("  connection lost, trying again in " + wait / 1000 + " s");
+        articleMeta("Connection lost, trying again…", 0);
+        state(wantPlay ? PlaybackState.STATE_CONNECTING : PlaybackState.STATE_PAUSED);
+        pendingAudio = audio; // Play picks it up at once
+        main.postDelayed(() -> {
+            if (id != null && id.equals(currentId) && player == null && wantPlay && !previewing) startPlayer(audio);
+        }, wait);
+        return true;
     }
 
     private void resumePlayer() {
@@ -403,6 +441,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady, previewing;
+    private int previewTurn;
     private String pendingAudio;
 
     private void initTts() {
@@ -425,7 +464,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     private void preview(String audio) {
         pendingAudio = audio;
-        if (!ttsReady || !focus()) { startPlayer(audio); return; }
+        if (!ttsReady || !wantPlay || !focus()) { startPlayer(audio); return; }
         final String id = currentId;
         String[] ab = nyt.about(currentUrl);
         String summary = ab != null ? firstSentence(ab[1]) : "";
@@ -439,7 +478,10 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             @Override public void onDone(String u) { main.post(() -> afterPreview(u)); }
             @Override public void onError(String u) { main.post(() -> afterPreview(u)); }
         });
-        tts.speak(currentTitle + by + len + ". " + summary, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id);
+        int ok = tts.speak(currentTitle + by + len + ". " + summary, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id);
+        if (ok != android.speech.tts.TextToSpeech.SUCCESS) { previewing = false; startPlayer(audio); return; }
+        final int turn = ++previewTurn; // if the voice never reports back, the article starts anyway
+        main.postDelayed(() -> { if (turn == previewTurn) { if (previewing) tts.stop(); afterPreview(id); } }, 45_000);
     }
 
     private void afterPreview(String utterance) {
@@ -764,7 +806,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private boolean noisyRegistered = false;
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (player != null && prepared && player.isPlaying()) {
+            if (previewing || player != null && prepared && player.isPlaying()) {
                 nyt.log("  audio output disconnected: paused");
                 session.getController().getTransportControls().pause();
             }
