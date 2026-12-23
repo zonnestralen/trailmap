@@ -293,10 +293,28 @@ async function rawJSON1(url){
   try{check(r.status);return await r.json()}   // the time limit also covers reading the answer
   catch(e){if(e.name==='AbortError')throw new Error('TomTom timed out.');throw e}finally{clearTimeout(tm)}
 }
+function trip(n){
+  const pos=n===2?S.work2Pos:S.workPos,res=(S.resolved||{})[n];
+  return pos&&res?{name:n===2?S.n2:S.n1,pos,routes:res.map(f=>({name:f.name,via:f.pts})),main:S.route===n}:null;
+}
+// Looks up the other trip once, so the car screen knows it even if it was never opened here.
+let otherBusy=false;
+async function otherTrip(){
+  const n=S.route===2?1:2,txt=n===2?S.routes2:S.routes1;
+  if(otherBusy||!NATIVE||!S.key||(S.resolved||{})[n]&&(n===1?S.workPos:S.work2Pos))return;
+  otherBusy=true;
+  try{
+    if(n===2&&!S.work2Pos){const g=await geocode(S.work2);S.work2Pos=g.pos;S.work2Name=g.name}
+    if(n===1&&!S.workPos){const g=await geocode(S.work);S.workPos=g.pos;S.workName=g.name}
+    const all=await resolveRoutes(txt),l=all.filter(f=>!f.err);if(all.length&&!l.length)return;   // no connection: next time
+    S.resolved=S.resolved||{};S.resolved[n]=l.map(f=>({name:f.name,pts:f.pts}));store.set(S);toWidget(false);
+  }catch(e){}finally{otherBusy=false}
+}
 function toWidget(refresh){
   if(!NATIVE||!S.key||!S.homePos||!W().pos)return;
   const res=(S.resolved||{})[S.route]||[];
-  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name,homeAddr:S.home,workAddr:S.route===2?S.work2:S.work,routes:res.map(f=>({name:f.name,via:f.pts}))};
+  const cfg={key:S.key,home:S.homePos,work:W().pos,homeName:short(S.homeName||S.home),workName:W().name,homeAddr:S.home,workAddr:S.route===2?S.work2:S.work,routes:res.map(f=>({name:f.name,via:f.pts})),
+    trips:[1,2].map(trip).filter(Boolean)};   // the car screen shows both trips
   try{NATIVE.save({config:JSON.stringify(cfg),refresh:!!refresh}).catch(()=>{})}catch(e){}
 }
 async function geocode(q){
@@ -514,7 +532,7 @@ async function load(){
     }
     const s=R[sel].s;
     S.diag=(diag.length?diag.join('\n'):'TomTom alternatives (no fixed routes)')+'\n'+new Date().toLocaleString('nl-NL');store.set(S);
-    toWidget(false);
+    toWidget(false);otherTrip();
     last=Date.now();$('more').hidden=false;
     S.cache={d,r:route,s,at:last};store.set(S);
   }catch(e){if(e.message==='switched')return;msg(e.message,/key/i.test(e.message)?{label:'Open settings',fn:openSettings}:{label:'Try again',fn:load});if(!last)idle('No traffic data yet')}
@@ -623,6 +641,7 @@ $('frm').addEventListener('submit',async e=>{
     if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
     S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();S.ignore=$('sIgn').value.trim().toUpperCase();slotCache=null;
     S.alert={on:$('aOn').checked,from:$('aFrom').value||'15:30',to:$('aTo').value||'18:30',gain:Math.min(30,Math.max(2,+$('aGain').value||5))};
+    if(S.resolved)delete S.resolved[S.route===2?1:2];   // may have changed: looked up again
     store.set(S);toWidget(true);paintDir();alertNote(await toAlert());
     $('setMsg').textContent=`Home: ${S.homeName} · ${n1}: ${S.workName} · ${n2}: ${S.work2Name}`;
     // New addresses, routes or key: clear the old numbers instead of showing them under the new settings.

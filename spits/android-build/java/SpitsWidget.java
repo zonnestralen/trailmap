@@ -149,8 +149,6 @@ public class SpitsWidget extends AppWidgetProvider {
                 int lastCode = 0;
                 int n = defs == null ? 0 : defs.length();
                 for (int k = 0; k < Math.max(1, n); k++) {
-                    StringBuilder locs = new StringBuilder();
-                    locs.append(a.getDouble("lat")).append(",").append(a.getDouble("lon"));
                     String name = "";
                     JSONArray ptsUsed = null;
                     if (n > 0) {
@@ -158,30 +156,15 @@ public class SpitsWidget extends AppWidgetProvider {
                         name = def.optString("name", "");
                         JSONArray pts = def.optJSONArray("via");
                         ptsUsed = pts;
-                        int m = pts == null ? 0 : pts.length();
-                        for (int i = 0; i < m; i++) {
-                            JSONObject pt = pts.getJSONObject(toWork ? m - 1 - i : i);
-                            locs.append(":circle(").append(pt.getDouble("lat")).append(",").append(pt.getDouble("lon"))
-                                .append(",").append(pt.optInt("r", 400)).append(")");
-                        }
                     }
-                    locs.append(":").append(b.getDouble("lat")).append(",").append(b.getDouble("lon"));
-                    String url = "https://api.tomtom.com/routing/1/calculateRoute/" + locs
-                            + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&departAt=now&instructionsType=coded&key="
-                            + URLEncoder.encode(cfg.getString("key"), "UTF-8");
-                    countCall(p);
-                    HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-                    h.setConnectTimeout(15000);
-                    h.setReadTimeout(20000);
-                    int code = h.getResponseCode();
-                    if (code != 200) { h.disconnect(); lastCode = code; if (code == 401 || code == 403 || code == 429) break; continue; }
-                    StringBuilder sb = new StringBuilder();
-                    try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) {
-                        String line;
-                        while ((line = r.readLine()) != null) sb.append(line);
+                    JSONObject cand;
+                    try {
+                        cand = route(p, cfg.getString("key"), a, b, ptsUsed, toWork, "&departAt=now&instructionsType=coded");
+                    } catch (Refused x) {
+                        lastCode = x.code;
+                        if (x.fatal()) break;
+                        continue;
                     }
-                    h.disconnect();
-                    JSONObject cand = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
                     String label = name.isEmpty() || "TomTom".equals(name) ? mainRoads(cand) : name;
                     if (k == 0) { route = cand; via = label; routePts = ptsUsed; }
                     if (best == null || cand.getJSONObject("summary").optInt("travelTimeInSeconds", 0)
@@ -228,6 +211,50 @@ public class SpitsWidget extends AppWidgetProvider {
                 if (pr != null) pr.finish();
             }
         }).start();
+    }
+
+    /** TomTom answered with something else than a route. */
+    static class Refused extends Exception {
+        final int code;
+        Refused(int code) { super(code == 401 || code == 403 ? "API key refused" : code == 429 ? "Daily limit hit" : "TomTom answered " + code); this.code = code; }
+        /** Asking again for another route would fail the same way. */
+        boolean fatal() { return code == 401 || code == 403 || code == 429; }
+    }
+
+    /** Fetches a web address; the emulator test puts its own answers here. */
+    interface Web { String get(String url) throws Exception; }
+
+    static Web web = url -> {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(20000);
+        try {
+            int code = h.getResponseCode();
+            if (code != 200) throw new Refused(code);
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line);
+            }
+            return sb.toString();
+        } finally { h.disconnect(); }
+    };
+
+    /** One TomTom route from a to b along the via points (listed from work to home). */
+    static JSONObject route(SharedPreferences p, String key, JSONObject a, JSONObject b, JSONArray via, boolean toWork, String extra) throws Exception {
+        StringBuilder locs = new StringBuilder();
+        locs.append(a.getDouble("lat")).append(",").append(a.getDouble("lon"));
+        int m = via == null ? 0 : via.length();
+        for (int i = 0; i < m; i++) {
+            JSONObject pt = via.getJSONObject(toWork ? m - 1 - i : i);
+            locs.append(":circle(").append(pt.getDouble("lat")).append(",").append(pt.getDouble("lon"))
+                .append(",").append(pt.optInt("r", 400)).append(")");
+        }
+        locs.append(":").append(b.getDouble("lat")).append(",").append(b.getDouble("lon"));
+        countCall(p);
+        return new JSONObject(web.get("https://api.tomtom.com/routing/1/calculateRoute/" + locs
+                + "/json?traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all" + extra
+                + "&key=" + URLEncoder.encode(key, "UTF-8"))).getJSONArray("routes").getJSONObject(0);
     }
 
     static void render(Context c, boolean busy) {
@@ -317,7 +344,7 @@ public class SpitsWidget extends AppWidgetProvider {
     }
 
     /** Counts TomTom calls per UTC day (TomTom's daily quota), shown in the app. */
-    static void countCall(SharedPreferences p) {
+    static synchronized void countCall(SharedPreferences p) {
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
         String day = f.format(new Date());

@@ -3,6 +3,11 @@
 cd "$(dirname "$0")" && mkdir -p results
 APP=io.github.zonnestralen.podcast
 bad=0
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+sleep 20
+# the emulator's launcher often shows "isn't responding" on a slow start, over our screen
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 for n in 1 2 3; do
   echo "===== round $n"
   adb uninstall $APP >/dev/null 2>&1

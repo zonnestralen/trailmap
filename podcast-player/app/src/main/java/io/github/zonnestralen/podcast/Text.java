@@ -45,6 +45,9 @@ final class Text {
         return b.toString();
     }
 
+    /** Lower case words with single spaces around them, to look for whole words. */
+    static String words(String s) { return " " + (s == null ? "" : s).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim() + " "; }
+
     static String clock(long ms) {
         long s = Math.max(0, ms / 1000);
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)

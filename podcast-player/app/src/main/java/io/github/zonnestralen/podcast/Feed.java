@@ -28,7 +28,7 @@ final class Feed {
         long pub, durMs;
     }
 
-    String title = "", author = "", image = "", desc = "";
+    String title = "", author = "", image = "", desc = "", lang = "";
     final List<Item> items = new ArrayList<>();
 
     private static final class Done extends SAXException { }
@@ -127,6 +127,7 @@ final class Feed {
                 }
             } else if (parent.equals("channel")) {
                 if (n.equals("title")) title = plain(t).replace('\n', ' ');
+                else if (n.equals("language")) lang = plain(t);
                 else if (n.equals("itunes:author")) author = plain(t);
                 else if (n.equals("description") || n.equals("itunes:summary") && desc.isEmpty()) desc = cut(plain(t));
             } else if (parent.equals("image") && n.equals("url") && image.isEmpty()) {
@@ -158,7 +159,7 @@ final class Feed {
         return 0;
     }
 
-    private static final Pattern ENTITY = Pattern.compile("&(#x?[0-9a-fA-F]+|[a-z]+);");
+    private static final Pattern ENTITY = Pattern.compile("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);");
 
     /** HTML to readable plain text. */
     static String plain(String h) {
@@ -196,9 +197,32 @@ final class Feed {
             case "ndash": return "–";
             case "mdash": return "—";
             case "hellip": return "…";
-            default: return raw;
+            case "bull": case "middot": return "•";
+            case "euro": return "€";
+            case "pound": return "£";
+            case "deg": return "°";
+            case "copy": return "©";
+            case "reg": return "®";
+            case "trade": return "™";
+            case "laquo": return "«";
+            case "raquo": return "»";
+            case "sbquo": return "‚";
+            case "bdquo": return "„";
+            case "szlig": return "ß";
+            case "aelig": return "æ";
+            case "oslash": return "ø";
+            default:
         }
+        // letters with an accent: &eacute; &euml; &Uuml;
+        Matcher m = ACCENT.matcher(e);
+        if (!m.matches()) return raw;
+        String mark = m.group(2);
+        char c = mark.equals("acute") ? '\u0301' : mark.equals("grave") ? '\u0300' : mark.equals("circ") ? '\u0302' : mark.equals("uml") ? '\u0308'
+                : mark.equals("tilde") ? '\u0303' : mark.equals("cedil") ? '\u0327' : '\u030A';
+        return java.text.Normalizer.normalize(m.group(1) + c, java.text.Normalizer.Form.NFC);
     }
+
+    private static final Pattern ACCENT = Pattern.compile("([a-zA-Z])(acute|grave|circ|uml|tilde|cedil|ring)");
 
     private static final Pattern LINK = Pattern.compile("(?i)<link\\b[^>]*application/rss\\+xml[^>]*>");
     private static final Pattern HREF = Pattern.compile("(?i)href\\s*=\\s*[\"']([^\"']+)");

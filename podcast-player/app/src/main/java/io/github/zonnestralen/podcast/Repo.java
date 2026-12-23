@@ -133,7 +133,8 @@ final class Repo {
         synchronized (refreshing) {
             Db db = Db.get(c);
             int failed = 0;
-            for (Db.Show s : db.shows()) {
+            List<Db.Show> all = db.shows();
+            for (Db.Show s : all) {
                 try {
                     String[] v = db.validators(s.id);
                     HttpURLConnection h = Net.open(s.url, "If-None-Match", v[0], "If-Modified-Since", v[1]);
@@ -149,7 +150,7 @@ final class Repo {
             }
             db.clean();
             Jobs.autoDownload(c);
-            if (failed == 0) prefs(c).edit().putLong("refreshed", System.currentTimeMillis()).apply();
+            if (failed == 0 || failed < all.size()) prefs(c).edit().putLong("refreshed", System.currentTimeMillis()).apply();
             changed();
             return failed;
         }

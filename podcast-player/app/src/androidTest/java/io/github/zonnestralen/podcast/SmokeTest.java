@@ -167,6 +167,35 @@ public class SmokeTest {
         main(() -> car.getTransportControls().playFromMediaId(pick, null));
         until("resumes after 5:00", 40, () -> playing() && now() > 300000 && now() < 350000);
 
+        // Play queue: an episode added while the queue plays joins it, one taken out leaves it
+        long q1 = PlayService.epOf(eps.get(7).getMediaId()), q2 = PlayService.epOf(eps.get(8).getMediaId());
+        db.upNext(q1, true);
+        main(() -> car.getTransportControls().playFromMediaId(PlayService.id(q1, "next"), null));
+        until("play queue", 40, () -> playing() && PlayService.epOf(Repo.prefs(c).getString("current", "")) == q1);
+        db.upNext(q2, true);
+        Repo.changed();
+        until("queue grows", 15, () -> car.getQueue() != null && car.getQueue().size() == 2);
+        db.upNext(q2, false);
+        Repo.changed();
+        until("queue shrinks", 15, () -> car.getQueue() != null && car.getQueue().size() == 1);
+        db.upNext(q1, false);
+
+        // An older episode downloaded by hand stays a month from the download, not from its date
+        Db.Ep old = null;
+        for (Db.Ep e : db.list("show:" + pivot.id, 300)) if (e.pub > 0 && e.pub < System.currentTimeMillis() - 40 * 86400000L) { old = e; break; }
+        assertNotNull("older episode", old);
+        java.nio.file.Files.write(db.file(old.id).toPath(), new byte[100]);
+        db.dl(old.id, 2);
+        db.clean();
+        assertEquals("fresh download of an old episode stays", 2, db.ep(old.id).dl);
+        assertTrue(db.file(old.id).setLastModified(System.currentTimeMillis() - 31 * 86400000L));
+        db.clean();
+        assertEquals("goes after a month", 0, db.ep(old.id).dl);
+
+        // Search: whole words
+        assertTrue(db.search("pivot").size() > 20);
+        for (Db.Ep e : db.search("ai")) assertTrue(e.title, Text.words(e.title + " " + e.showTitle).contains(" ai "));
+
         // Car: voice, "play pivot"
         main(() -> car.getTransportControls().playFromSearch("pivot", new Bundle()));
         until("voice", 40, () -> playing() && PlayService.epOf(Repo.prefs(c).getString("current", "")) != PlayService.epOf(pick));

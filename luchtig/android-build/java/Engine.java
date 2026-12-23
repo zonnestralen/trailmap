@@ -64,7 +64,7 @@ final class Engine {
             lo.append(ll(p, "lon"));
         }
         Object o = new JSONTokener(get("https://api.open-meteo.com/v1/forecast?latitude=" + la + "&longitude=" + lo
-                + "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"
+                + "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"
                 + "&minutely_15=precipitation&timeformat=unixtime&timezone=Europe%2FAmsterdam&past_days=1&forecast_days=9")).nextValue();
         return o instanceof JSONArray ? (JSONArray) o : new JSONArray().put(o);
     }

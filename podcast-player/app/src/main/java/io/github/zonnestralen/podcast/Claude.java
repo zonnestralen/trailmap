@@ -24,9 +24,20 @@ final class Claude {
     private static final int MAX_WORDS = 30000; // about three hours of talk
 
     static String key(Context c) {
-        String k = Repo.prefs(c).getString("claude_key", "");
+        android.content.SharedPreferences app = Repo.prefs(c);
+        String old = app.getString("claude_key", null);
+        if (old != null) { // it used to be with the other settings, which Android backs up
+            key(c, old.trim());
+            app.edit().remove("claude_key").apply();
+        }
+        String k = secret(c).getString("claude_key", "");
         return k == null ? "" : k.trim();
     }
+
+    /** Kept in a file of its own that is left out of Android's backup (see res/xml). */
+    private static android.content.SharedPreferences secret(Context c) { return c.getSharedPreferences("secret", Context.MODE_PRIVATE); }
+
+    static void key(Context c, String k) { secret(c).edit().putString("claude_key", k).apply(); }
 
     private static File file(Context c, long ep) {
         File d = new File(c.getFilesDir(), "summary");
@@ -47,7 +58,7 @@ final class Claude {
     static void forget(Context c, long ep) { file(c, ep).delete(); }
 
     /** True when a transcript exists, so the summary covers what was said and not just the show notes. */
-    static boolean heard(Db db, long ep) { return new File(db.file(ep).getPath() + ".words").exists(); }
+    static boolean heard(Db db, long ep) { return db.scan(ep, Ads.SPEECH).state == Db.DONE && new File(db.file(ep).getPath() + ".words").exists(); }
 
     /** Asks Claude for a summary and keeps it. Runs off the main thread; throws with a message fit to show. */
     static String summarize(Context c, Db db, Db.Ep e) throws IOException {
@@ -112,10 +123,11 @@ final class Claude {
                 o.write(req.toString().getBytes(StandardCharsets.UTF_8));
             }
             int code = h.getResponseCode();
+            String error = null;
             if (code == 401 || code == 403) throw new IOException("Claude did not accept the API key");
             if (code == 429) throw new IOException("Claude is busy or the key's limit is reached, try again later");
-            if (code == 402 || code == 400 && errorText(h).contains("credit")) throw new IOException("The API account has no credit left");
-            if (code != 200) throw new IOException("Claude answered " + code + errorDetail(h));
+            if (code == 402 || code == 400 && (error = errorText(h)).contains("credit")) throw new IOException("The API account has no credit left");
+            if (code != 200) throw new IOException("Claude answered " + code + errorDetail(error != null ? error : errorText(h)));
             return new JSONObject(new String(Net.bytes(h, 4 << 20), StandardCharsets.UTF_8));
         } finally {
             h.disconnect();
@@ -135,9 +147,9 @@ final class Claude {
         }
     }
 
-    private static String errorDetail(HttpURLConnection h) {
+    private static String errorDetail(String text) {
         try {
-            String m = new JSONObject(errorText(h)).getJSONObject("error").optString("message");
+            String m = new JSONObject(text).getJSONObject("error").optString("message");
             return m.isEmpty() ? "" : ": " + m;
         } catch (Exception e) {
             return "";
@@ -147,7 +159,7 @@ final class Claude {
     /** The episode's words without the ads, or null when the phone has not transcribed it. */
     private static String transcript(Db db, long ep) throws IOException {
         File f = new File(db.file(ep).getPath() + ".words");
-        if (!f.exists()) return null;
+        if (!heard(db, ep)) return null; // also when it is only half done
         List<long[]> ads = db.ads(ep, true, true);
         StringBuilder s = new StringBuilder();
         int n = 0;

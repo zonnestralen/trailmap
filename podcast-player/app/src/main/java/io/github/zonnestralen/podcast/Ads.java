@@ -50,11 +50,17 @@ final class Ads {
         boolean left = false;
         if (two(c)) for (Db.Ep e : db.toScan(TWO)) {
             if (clock.stop()) return true;
-            compare(c, db, e, clock);
+            if (!compare(c, db, e, clock)) left = true;
             Repo.changed();
         }
         if (speech(c)) {
             for (Db.Ep e : db.toScan(SPEECH)) {
+                if (!db.english(e.show)) {
+                    db.scan(e.id, SPEECH, Db.FAILED, "Only works for English podcasts", 0);
+                    Repo.prefs(c).edit().remove("now:" + e.id).apply();
+                    Repo.changed();
+                    continue;
+                }
                 boolean now = Repo.prefs(c).getBoolean("now:" + e.id, false);
                 if (!charging && !now) { left = true; continue; }
                 if (clock.stop()) return true;
@@ -67,20 +73,21 @@ final class Ads {
 
     // ---------- method 2: compare copies
 
-    private static void compare(Context c, Db db, Db.Ep e, Clock clock) {
+    /** False when it has to be tried again later. */
+    private static boolean compare(Context c, Db db, Db.Ep e, Clock clock) {
         File mine = db.file(e.id);
-        if (!mine.exists()) { db.scan(e.id, TWO, Db.FAILED, "Download is gone", 0); return; }
+        if (!mine.exists()) { db.scan(e.id, TWO, Db.FAILED, "Download is gone", 0); return true; }
         db.scan(e.id, TWO, Db.BUSY, "Comparing with another copy", 0);
         Repo.changed();
         try {
             AdDiff.Frames a = AdDiff.read(mine);
-            if (a.n == 0) { db.scan(e.id, TWO, Db.FAILED, "Not an MP3 file", 0); return; }
+            if (a.n == 0) { db.scan(e.id, TWO, Db.FAILED, "Not an MP3 file", 0); return true; }
             List<long[]> all = new ArrayList<>();
             boolean any = false;
             for (int i = 0; i < OTHER_UA.length; i++) {
                 File other = new File(mine.getPath() + ".other");
                 try {
-                    if (!fetch(e.url, OTHER_UA[i], other, clock)) { db.scan(e.id, TWO, Db.WAIT, "Waiting", 0); return; }
+                    if (!fetch(e.url, OTHER_UA[i], other, clock)) { db.scan(e.id, TWO, Db.WAIT, "Waiting", 0); return false; }
                     AdDiff.Frames b = AdDiff.read(other);
                     List<long[]> only = AdDiff.onlyIn(a, b);
                     if (AdDiff.overlap(a, only) < 0.6) continue; // a different recording, not just different ads
@@ -90,12 +97,14 @@ final class Ads {
                     other.delete();
                 }
             }
-            if (!any) { db.scan(e.id, TWO, Db.FAILED, "The copies differ too much to compare", 0); return; }
+            if (!any) { db.scan(e.id, TWO, Db.FAILED, "The copies differ too much to compare", 0); return true; }
             List<long[]> parts = join(all);
             db.ads(e.id, TWO, parts);
             db.scan(e.id, TWO, Db.DONE, parts.isEmpty() ? "No differences: the copies had the same ads" : describe(parts), 0);
+            return true;
         } catch (IOException x) {
             db.scan(e.id, TWO, Db.WAIT, "Waiting: " + x.getMessage(), 0);
+            return false;
         }
     }
 
@@ -202,10 +211,16 @@ final class Ads {
             if (!haveModel(c)) {
                 db.scan(e.id, SPEECH, Db.BUSY, "Getting the speech model (40 MB)", s.done);
                 Repo.changed();
-                getModel(c, clock);
+                try {
+                    getModel(c, clock);
+                } catch (IOException x) { // no connection: later again
+                    db.scan(e.id, SPEECH, Db.WAIT, "Waiting for the speech model", s.done);
+                    return false;
+                }
             }
             long from = s.done;
             if (from == 0) words.delete();
+            else keepBefore(words, from); // stopped without warning last time: that part is done again
             db.scan(e.id, SPEECH, Db.BUSY, "Listening… " + pct(from, e.dur), from);
             Repo.changed();
             long reached;
@@ -247,9 +262,25 @@ final class Ads {
             Repo.prefs(c).edit().remove("now:" + e.id).apply();
             return true;
         } catch (Throwable x) {
+            Repo.prefs(c).edit().remove("now:" + e.id).apply();
             db.scan(e.id, SPEECH, Db.FAILED, "Failed: " + x.getMessage(), 0);
             return true;
         }
+    }
+
+    /** Drops the words from a time on, so a part that is transcribed again isn't in there twice. */
+    private static void keepBefore(File words, long from) throws IOException {
+        if (!words.exists()) return;
+        List<String> keep = new ArrayList<>();
+        for (String line : Files.readAllLines(words.toPath(), StandardCharsets.UTF_8)) {
+            int sp = line.indexOf(' ');
+            try {
+                if (sp > 0 && Long.parseLong(line.substring(0, sp)) < from) keep.add(line);
+            } catch (NumberFormatException ignored) {
+                // half a line
+            }
+        }
+        Files.write(words.toPath(), keep, StandardCharsets.UTF_8);
     }
 
     static final int OPENING = 4;
