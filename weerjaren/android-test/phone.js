@@ -9,7 +9,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   adb('shell settings put global hide_error_dialogs 1'); // the emulator's own launcher can hang and its message then takes the back key
   let ws, id = 0; const wait = new Map();
   const start = async () => {
-    if (ws) { ws.onclose = null; ws.close(); }
+    ws?.close();
     adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(6000);
     adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
     const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -31,7 +31,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const tap = async sel => { const [x, y] = await run(`const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`); await cdp('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x, y}]}); await cdp('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); await sleep(900); };
   const back = async () => { adb('shell input keyevent 4'); await sleep(1200); return run(`return tab + (document.querySelector('dialog[open]') ? ' with a dialog' : '')`); };
   const front = () => /ResumedActivity.*weerjaren/.test(adb('shell dumpsys activity activities')), at = [];
-  adb(`shell am force-stop ${APP}`); await sleep(1000); await start();
+  ws.onclose = null; adb(`shell am force-stop ${APP}`); await sleep(1000); await start();
   for (let i = 0; i < 3; i++) {
     await tap('[data-tab=count]'); await tap('[data-tab=long]'); at.push(await run(`return tab`)); await tap('#gear'); at.push(await run(`return $('setDlg').open`)); at.push(await back()); at.push(await back());
   }
