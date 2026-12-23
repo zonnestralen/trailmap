@@ -139,6 +139,16 @@ function compare(st, opt){
     normal:norm.length >= 27 ? mean(norm.map(o => o.v)) : null, withFc, done:upto === sl.length - 1};
 }
 
+/** Two stations over the same days of a period: {to: last shared slot, rows:[{k, a, b}], warmer, colder, days}. */
+function places(a, b, p){
+  const sl = slots(p), la = lastDay(a), lb = lastDay(b), end = la === null || lb === null ? -Infinity : Math.min(la, lb);
+  let to = -1; sl.forEach((s, i) => { const n = slotDay(s, p.y); if (n !== null && n <= end) to = i; });
+  if (to < 0) return {to, rows:[], warmer:0, colder:0, days:0};
+  const l = (st, k) => stat(k, line(st, k, sl, p.y), sl, p.y, to), x = line(a, 'TG', sl, p.y), y = line(b, 'TG', sl, p.y); let warmer = 0, colder = 0, days = 0;
+  for (let i = 0; i <= to; i++) if (has(x[i]) && has(y[i])) { days++; if (x[i] > y[i]) warmer++; if (x[i] < y[i]) colder++; }
+  return {to, rows:VARS.map(k => ({k, a:l(a, k), b:l(b, k)})), warmer, colder, days};
+}
+
 /** One calendar day through the years, newest first, plus the records of all years. */
 function thisDay(st, m, d, fc = {}, today = null){
   const last = lastDay(st), list = [], rec = {};
@@ -155,6 +165,6 @@ function thisDay(st, m, d, fc = {}, today = null){
   return {list, rec};
 }
 
-root.Years = {DAY, num, parts, dim, iso, fromIso, has, VARS, MEASURES, show, empty, rows, merge, at, lastDay, forecast, slots, slotDay, current, step, stat, cumulate, smooth, compare, thisDay};
+root.Years = {DAY, num, parts, dim, iso, fromIso, has, VARS, MEASURES, show, empty, rows, merge, at, lastDay, forecast, slots, slotDay, current, step, stat, cumulate, smooth, compare, places, thisDay};
 if (typeof module !== 'undefined') module.exports = root.Years;
 })(typeof window !== 'undefined' ? window : globalThis);
