@@ -1,0 +1,32 @@
+// Drives the installed debug app through the WebView's debug port and checks what only a phone can show.
+const {execSync} = require('child_process'), fs = require('fs'), path = require('path');
+const APP = 'io.github.zonnestralen.weerjaren', OUT = path.join(__dirname, '..', 'results'); fs.mkdirSync(OUT, {recursive:true});
+const adb = c => execSync('adb ' + c, {encoding:'utf8', maxBuffer:5e7}), sleep = ms => new Promise(r => setTimeout(r, ms));
+const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exec-out screencap -p', {maxBuffer:5e7}));
+let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
+(async () => {
+  adb('install -r ' + path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')); adb(`shell pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
+  adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(6000);
+  adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
+  const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'), ws = new WebSocket(page.webSocketDebuggerUrl), wait = new Map(); let id = 0;
+  await new Promise(r => ws.onopen = r); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
+  const run = async js => { const r = await new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({id, method:'Runtime.evaluate', params:{expression:`(async()=>{${js}})()`, awaitPromise:true, returnByValue:true, userGesture:true}})); }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const until = async (js, s = 60) => { for (let i = 0; i < s; i++) { if (await run('return !!(' + js + ')')) return true; await sleep(1000); } return false; };
+
+  is('live KNMI answer through the phone', await until(`store.get('got344', 0) && !data().busy`), await run(`return $('age').textContent + ' failed: ' + data().failed`));
+  is('newest day at most 5 days back', await run(`return today() - Y.lastDay(data().st) <= 5`));
+  console.log('forecast days:', await run(`return Object.keys(data().fc).length`)); shot('1-compare');
+  await run(`$('other').value = '260'; $('other').dispatchEvent(new Event('change'))`);
+  is('De Bilt with its whole history', await until(`data(260).st.days > 45000 && !data(260).busy`, 120), await run(`return data(260).st.days + ' days, saved: ' + (localStorage['w.d260'] || '').length`));
+  shot('2-two-places');
+  for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); shot(`${i + 3}-${t}`); }
+  adb('shell input keyevent 4'); await sleep(700); is('back leaves a tab, not the app', await run(`return tab`) !== 'long' && adb('shell dumpsys activity activities').includes('ResumedActivity') && /ResumedActivity.*weerjaren/.test(adb('shell dumpsys activity activities')));
+  await run(`S.alert.on = true; save(); await sendRecords()`);
+  is('morning check is planned', adb('shell dumpsys alarm').includes(APP + '.CHECK'));
+  let text = ''; try { text = await run(`return (await N.testAlert()).text`); } catch (e) { text = e.message; }
+  if (/answered 429/.test(text)) console.log('forecast limit of this shared address, notification not checked'); else { is('notification', /^Sent/.test(text), text); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('7-notification'); adb('shell cmd statusbar collapse'); await sleep(800); }
+  await run(`showTab('compare'); await share({title:'Test', sub:'Shared from the emulator', svg:$('chart').querySelector('svg'), keys:$('key').items})`); await sleep(3500); shot('8-share');
+  is('Android share sheet', /chooser|ResolverActivity/i.test(adb('shell dumpsys activity activities')), await run(`return $('msg').textContent`));
+  console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*FATAL|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 10).join('\n'));
+  console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+})().catch(e => { console.error(e); try { shot('error'); } catch (x) { /* no emulator left */ } process.exit(1); });

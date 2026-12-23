@@ -64,6 +64,10 @@ const t2 = Y.thisDay(st, 12, 23, {[Y.fromIso('2026-12-23')]:{TG:999, TX:999, TN:
 is('today is expected, never a record', [t2.list[0].est, t2.rec.TX.y], [true, 2025]);
 is('forecast units', Y.forecast({daily:{time:['2026-12-23'], temperature_2m_mean:[5.24], temperature_2m_max:[7], temperature_2m_min:[null], precipitation_sum:[1.2], sunshine_duration:[7200], wind_speed_10m_mean:[18]}})[Y.fromIso('2026-12-23')], {TG:52, TX:70, TN:null, RH:12, SQ:20, FG:50});
 
+const pl = Y.places(st, make('1990-01-01', '2026-12-10', (y, m, d) => d < 4 ? 90 : 50), p);
+is('two places: only days both have', [pl.to, pl.days, pl.warmer, pl.colder], [9, 10, 7, 3]);
+is('two places: values', pl.rows[0], {k:'TG', a:72, b:62});
+
 (async () => {
   if (process.argv.includes('--live')) {
     const yest = Math.floor(Date.now() / Y.DAY) - 1;

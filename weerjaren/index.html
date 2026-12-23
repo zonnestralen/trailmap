@@ -3,176 +3,133 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f5f4" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#10171a" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#192226" media="(prefers-color-scheme:dark)">
 <title>Weerjaren</title>
-<style>
-:root{color-scheme:light dark;
---bg:light-dark(#f3f5f4,#10171a);--card:light-dark(#fff,#1a2428);--ink:light-dark(#17252b,#e9efef);--mute:light-dark(#566870,#9bacb2);
---hair:light-dark(#dde4e4,#2c393e);--track:light-dark(#e7ecec,#243136);
---me:light-dark(#d9480f,#ff8a4c);--sel:light-dark(#1f66c1,#62a5f5);--avg:light-dark(#17252b,#e9efef);--band:light-dark(#8ba3aa2e,#8ba3aa26);
---old:light-dark(#b9c7cb,#3f5057);--new:light-dark(#61808a,#8fabb4);
---nav:calc(60px + env(safe-area-inset-bottom))}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-main{max-width:640px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 14px calc(var(--nav) + 16px)}
-button,select,input{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
-h1,h2,p{margin:0}
-h2{font-size:17px}
-.mute{color:var(--mute)}.small{font-size:13px}
-.card{background:var(--card);border-radius:18px;padding:16px;margin-top:12px}
-.head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
-
-.pick{appearance:none;border:0;background:none;font-weight:700;padding:0 20px 0 0;min-height:44px;max-width:100%;text-overflow:ellipsis;
-background:no-repeat right 2px center/13px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2380939a' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E")}
-.pick option{color:var(--ink);background:var(--card);font-weight:400}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.seg{display:flex;flex:none;background:var(--track);border-radius:12px;padding:3px}
-.seg button{flex:1;min-height:40px;border:0;background:none;padding:0 12px;border-radius:9px;color:var(--mute);font-weight:600;font-size:15px;white-space:nowrap;min-width:max-content}
-.seg button[aria-pressed=true]{background:var(--card);color:var(--ink)}
-.when{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:4px}
-.when .pick{font-size:22px;letter-spacing:-.01em}
-.when div{display:flex;gap:12px;justify-content:center}
-.arrow{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;border-radius:50%;flex:none}
-.arrow:disabled{opacity:.25}
-.scroll{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:6px -14px 0;padding:4px 14px}
-.scroll::-webkit-scrollbar{display:none}
-.chip{flex:none;min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:22px;padding:0 15px;font-weight:600}
-.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-
-#verdict{margin:16px 2px 0}
-#verdict .big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-#value{font-size:58px;font-weight:300;letter-spacing:-.04em;line-height:1;color:var(--me)}
-#label{font-size:17px;font-weight:600}
-#say{font-size:19px;font-weight:600;line-height:1.3;margin-top:8px;text-wrap:pretty}
-#more{margin-top:4px;color:var(--mute);font-size:14px;text-wrap:pretty}
-#msg{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);font-size:14px}
-#upd{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);font-size:14px}
-a{color:var(--sel);font-weight:600}
-
-.read{display:grid;grid-template-columns:repeat(4,1fr);gap:0 8px;min-height:44px;font-size:12px;color:var(--mute);line-height:1.3}
-.read b{display:block;font-size:16px;color:var(--ink)}
-.read .full{grid-column:1/-1;align-self:center;font-size:13px}
-.readday{font-size:13px;font-weight:600;min-height:20px}
-.chart{touch-action:pan-y;margin:4px -6px 0;user-select:none;-webkit-user-select:none}
-.chart svg{display:block;width:100%;height:auto;overflow:visible}
-svg text{font-family:inherit;font-size:12px;fill:var(--mute)}
-svg text.me{fill:var(--ink);font-weight:700;font-size:14px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
-.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin-top:6px}
-.key i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:4px;margin-right:5px}
-.key i.dots{border-top-style:dotted}.key i.fill{height:10px;border:0;background:var(--band);vertical-align:-1px}
-.years{margin:10px -16px 0;padding:4px 16px}
-.year{padding:0 12px;display:flex;align-items:center;gap:7px;background:var(--bg)}
-.year i{width:14px;height:3px;border-radius:2px;flex:none}
-.year[aria-pressed=true]{background:var(--sel);border-color:var(--sel);color:light-dark(#fff,#0b1720)}
-.year.off{color:var(--mute);text-decoration:line-through}.year.off i{opacity:0}
-#picked{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-top:6px;font-size:14px}
-.btn{min-height:40px;border:1px solid var(--hair);background:var(--card);border-radius:11px;padding:0 14px;font-weight:600;flex:none}
-.opts{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--hair);margin-top:8px;padding-top:8px;font-size:14px}
-.opts .pick{font-size:14px}
-
-.rank{width:100%;display:grid;grid-template-columns:22px 62px 1fr 82px;gap:8px;align-items:center;min-height:44px;border:0;border-top:1px solid var(--hair);background:none;padding:0;text-align:left}
-.rank:first-child{border-top:0}
-.rank .v{white-space:nowrap;text-align:right;font-weight:600}
-.rank .t{position:relative;height:16px}
-.rank .t::before{content:"";position:absolute;inset:7px 0;background:var(--track);border-radius:1px}
-.rank .t u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--mute);opacity:.55}
-.rank .t i{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--new)}
-.rank.me .y,.rank.me .v{font-weight:800}.rank.me .t i{background:var(--me)}.rank.sel .t i{background:var(--sel)}
-
-.stripes{display:flex;height:92px;border-radius:8px;overflow:hidden;touch-action:pan-y;user-select:none;margin-top:4px}
-.stripes i{flex:1;position:relative}
-.stripes i.on::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--ink)}
-.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
-
-.recs{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin-top:8px}
-.recs b{display:block;font-size:24px;font-weight:600;line-height:1.15}
-.recs span{font-size:13px;color:var(--mute)}
-.day{display:grid;grid-template-columns:50px 1fr 104px;gap:10px;align-items:center;min-height:40px;border-top:1px solid var(--hair);font-size:14px}
-.day.first{border-top:0}
-.day .t{position:relative;height:20px}
-.day .t i{position:absolute;top:6px;height:8px;border-radius:4px;background:var(--new);min-width:4px}
-.day .t u{position:absolute;top:4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink);border:2px solid var(--card)}
-.day.now .t i{background:var(--me)}.day.now>:first-child{font-weight:800}
-.day.est .t i{opacity:.45}
-.day .v{text-align:right;line-height:1.25}
-.day .v small{display:block;color:var(--mute);font-size:12px}
-.axis{position:relative;height:18px;margin:0 114px 0 60px;font-size:12px;color:var(--mute)}
-.axis span{position:absolute;transform:translateX(-50%)}
-footer{font-size:12px;color:var(--mute);margin:18px 2px 0;text-wrap:pretty}
-footer p+p{margin-top:6px}
-
-nav{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom);background:var(--card);border-top:1px solid var(--hair);display:flex;justify-content:center;z-index:5}
-nav button{flex:1;max-width:200px;border:0;background:none;font-size:12px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-nav button[aria-selected=true]{color:var(--ink)}
-nav svg{width:24px;height:24px}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <div class="top">
-    <select class="pick" id="station" aria-label="Weather station" style="font-size:18px;flex:0 1 auto"></select>
-    <div class="seg" id="kinds" role="group" aria-label="Period"><button data-kind="month">Month</button><button data-kind="season">Season</button><button data-kind="year">Year</button></div>
+<header>
+  <div class="top"><select class="pick" id="station" aria-label="Weather station"></select>
+    <button class="icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button></div>
+  <div class="strip" id="strip" aria-hidden="true"></div>
+</header>
+<div class="note" id="upd" hidden></div>
+<div class="note" id="msg" role="status" hidden></div>
+
+<section id="v-compare" role="tabpanel" aria-label="Compare years">
+  <div class="seg wide" id="kinds" role="group" aria-label="Period"><button type="button" data-v="month">Month</button><button type="button" data-v="season">Season</button><button type="button" data-v="year">Year</button></div>
+  <div class="when"><button class="icon" id="prev" type="button" aria-label="Earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="part" aria-label="Month or season"></select><select class="pick" id="yr" aria-label="Year"></select></div><button class="icon" id="next" type="button" aria-label="Later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="scroll" id="measures" role="group" aria-label="What to compare"></div>
+  <div class="lead"><div class="big"><span class="value" id="value"></span><span id="label"></span></div><p class="say" id="say"></p><p class="more" id="more"></p></div>
+  <div class="card">
+    <div class="head"><h2 id="chartTitle"></h2><button class="icon" id="shareChart" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div>
+    <div class="seg" id="adds" role="group" aria-label="How to draw it" style="margin-bottom:10px"><button type="button" data-v="1">Added up</button><button type="button" data-v="">Per day</button></div>
+    <div class="readday" id="readDay"></div><div class="read" id="read"></div>
+    <div class="chart" id="chart"></div><div class="key" id="key"></div>
+    <div class="scroll years" id="years" role="group" aria-label="Highlight a year"></div><div class="picked" id="picked"></div>
+    <div class="opts"><label for="count" class="mute">Compare with the last</label><select class="pick" id="count"><option value="5">5 years</option><option value="10">10 years</option><option value="20">20 years</option><option value="30">30 years</option></select></div>
+    <div class="opts"><label for="other" class="mute">Put another place beside it</label><select class="pick" id="other"></select></div>
   </div>
-  <div id="upd" hidden></div>
-  <div id="msg" role="status" hidden></div>
+  <div class="card" id="duoCard"><div class="head"><h2 id="duoTitle"></h2></div><p class="say" id="duoSay" style="font-size:16px;margin:0 0 12px"></p><table class="duo" id="duo"></table></div>
+  <div class="card" id="rankCard"><div class="head"><h2>In order</h2><span class="small mute" id="rankWhat"></span></div><div id="ranks"></div></div>
+  <div class="card" id="stripeCard"><div class="head"><h2 id="stripeTitle"></h2><button class="icon" id="shareStripes" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div>
+    <div class="small" id="stripeRead" style="min-height:20px"></div><div class="chart stripes" id="stripes"></div><div class="ends" id="ends"></div><p class="small mute" id="stripeKey" style="margin-top:6px"></p></div>
+</section>
 
-  <section id="v-compare" role="tabpanel" aria-label="Compare years">
-    <div class="when">
-      <button class="arrow" id="prev" aria-label="Earlier"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <div><select class="pick" id="part" aria-label="Month or season"></select><select class="pick" id="yr" aria-label="Year"></select></div>
-      <button class="arrow" id="next" aria-label="Later"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-    </div>
-    <div class="scroll" id="measures" role="group" aria-label="What to compare"></div>
+<section id="v-calendar" role="tabpanel" aria-label="Calendar" hidden>
+  <div class="when"><button class="icon" id="cprev" type="button" aria-label="Year before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="cyr" aria-label="Year"></select></div><button class="icon" id="cnext" type="button" aria-label="Year after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="scroll" id="cmeasures" role="group" aria-label="What to show"></div>
+  <div class="lead"><p class="say" id="calSay" style="margin-top:0"></p><p class="more" id="calMore"></p></div>
+  <div class="card"><div class="head"><h2 id="calTitle"></h2><button class="icon" id="shareCal" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div>
+    <div class="seg" id="calMode" role="group" aria-label="Colours" style="margin-bottom:12px"><button type="button" data-v="">Temperature</button><button type="button" data-v="1">Against usual</button></div>
+    <div class="line" id="calRead"></div>
+    <div class="chart cal" id="cal" data-tap="1"></div>
+    <div class="rampbar" id="calKey"></div>
+    <button class="btn wide" id="calDay" type="button" hidden></button></div>
+</section>
 
-    <div id="verdict">
-      <div class="big"><span id="value"></span><span id="label"></span></div>
-      <p id="say"></p><p id="more"></p>
-    </div>
+<section id="v-day" role="tabpanel" aria-label="One day" hidden>
+  <div class="when"><button class="icon" id="dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="dd" aria-label="Day"></select><select class="pick" id="dm" aria-label="Month"></select></div><button class="icon" id="dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="scroll" id="dates" role="group" aria-label="Your days"></div>
+  <div class="lead"><p class="say" id="daySay" style="margin-top:0"></p></div>
+  <div class="card" id="thatCard"><div class="head"><h2 id="thatTitle"></h2><button class="btn" id="dateDrop" type="button" style="margin-right:8px">Remove</button></div><p class="line" id="thatSay" style="min-height:0"></p><div class="recs" id="that"></div></div>
+  <div class="card"><div class="head"><h2>Records for this date</h2><span class="small mute" id="recSince"></span></div><div class="recs" id="recs"></div></div>
+  <div class="card"><div class="head"><h2>How often on this date</h2></div><div class="odds" id="odds"></div></div>
+  <div class="card"><div class="head"><h2>Year by year</h2></div>
+    <div class="key" style="margin:0 0 8px"><span><i class="fill" style="background:var(--new)"></i>Minimum to maximum</span><span><b style="color:var(--ink)">●</b> Average</span></div>
+    <div class="axis" id="dayAxis"></div><div id="dayList"></div><button class="btn wide" id="dayMore" type="button">Show all years</button></div>
+</section>
 
-    <div class="card">
-      <div class="head"><h2 id="chartTitle"></h2>
-        <div class="seg" id="adds" role="group" aria-label="How to draw it" style="margin:-6px 0"><button data-add="1">Adds up</button><button data-add="">Per day</button></div></div>
-      <div class="readday" id="readDay"></div>
-      <div class="read" id="read"></div>
-      <div class="chart" id="chart"></div>
-      <div class="key" id="key"></div>
-      <div class="scroll years" id="years" role="group" aria-label="Highlight a year"></div>
-      <div id="picked"></div>
-      <div class="opts"><label for="count" class="mute">Compare with the last</label><select class="pick" id="count"><option value="5">5 years</option><option value="10">10 years</option><option value="20">20 years</option><option value="30">30 years</option></select></div>
-    </div>
+<section id="v-count" role="tabpanel" aria-label="Counters" hidden>
+  <div class="seg wide" id="parts" role="group" aria-label="What to count"><button type="button" data-v="days">Days</button><button type="button" data-v="winter">Winter score</button><button type="button" data-v="heat">Heating</button></div>
+  <div class="when"><button class="icon" id="nprev" type="button" aria-label="Year before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="nyr" aria-label="Year"></select></div><button class="icon" id="nnext" type="button" aria-label="Year after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div id="p-days">
+    <div class="lead"><p class="say" id="countSay" style="margin-top:0"></p></div>
+    <div class="card"><div class="head"><h2 id="countTitle"></h2><button class="icon" id="shareCount" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="countRead"></div><div class="chart" id="countChart"></div><div class="key" id="countKey"></div><div class="rows" id="waves" style="margin-top:8px"></div></div>
+    <div class="card" id="counters"></div>
+  </div>
+  <div id="p-winter">
+    <div class="lead"><div class="big"><span class="value" id="hellValue"></span><span id="hellLabel"></span></div><p class="say" id="hellSay"></p><p class="more" id="hellMore"></p></div>
+    <div class="card"><div class="head"><h2>Every winter</h2><button class="icon" id="shareHell" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="hellRead"></div><div class="chart" id="hellChart"></div><div class="key" id="hellKey"></div></div>
+    <div class="card"><div class="head"><h2>Coldest winters</h2></div><div class="rows" id="hellTop"></div></div>
+    <p class="more" style="margin:12px 2px 0">The Hellmann number adds up every daily average below zero from November to March, without the minus sign. KNMI calls 100 to 160 cold, above 160 very cold and above 300 severe.</p>
+  </div>
+  <div id="p-heat">
+    <div class="lead"><div class="big"><span class="value" id="heatValue"></span><span id="heatLabel"></span></div><p class="say" id="heatSay"></p></div>
+    <div class="card"><div class="head"><h2>Heating demand per month</h2><button class="icon" id="shareHeat" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="heatRead"></div><div class="chart" id="heatChart"></div><div class="key" id="heatKey"></div></div>
+    <div class="card"><div class="head"><h2>Was it the cold, or you?</h2></div>
+      <p class="small mute">Fill in what you used for heating, in kWh or m³. The app takes the weather out of the difference.</p>
+      <div class="opts" style="border:0;margin-top:4px;padding:0;justify-content:flex-start"><select class="pick" id="useMonth" aria-label="Month" style="font-size:17px"></select></div>
+      <div class="use"><label><span id="useNowL"></span><input class="field" id="useNow" inputmode="decimal" autocomplete="off"></label><label><span id="useThenL"></span><input class="field" id="useThen" inputmode="decimal" autocomplete="off"></label></div>
+      <p class="say" id="useSay" style="font-size:17px"></p><p class="more" id="useMore"></p></div>
+    <p class="more" style="margin:12px 2px 0">Weighted degree days: how far each day's average stays below 18°, counted 10% heavier from November to February and 20% lighter from April to September. Hot water and cooking don't follow the weather, so leave them out if you can.</p>
+  </div>
+</section>
 
-    <div class="card" id="rankCard"><div class="head"><h2>In order</h2><span class="small mute" id="rankWhat"></span></div><div id="ranks"></div></div>
+<section id="v-long" role="tabpanel" aria-label="Long term" hidden>
+  <div class="scroll" id="longWhen" role="group" aria-label="Part of the year" style="margin-top:12px"></div>
+  <div class="scroll" id="lmeasures" role="group" aria-label="What to show" style="margin-top:0"></div>
+  <div class="lead"><p class="say" id="longSay" style="margin-top:0;font-size:24px;line-height:1.2;font-stretch:90%"></p><p class="more" id="longMore"></p></div>
+  <div class="chart hero" id="hero"></div>
+  <div class="ends" id="heroEnds"></div>
+  <div class="card"><div class="head"><h2 id="trendTitle"></h2><button class="icon" id="shareTrend" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="trendRead"></div><div class="chart" id="trend"></div><div class="key" id="trendKey"></div></div>
+  <div class="card"><div class="head"><h2>Records</h2><select class="pick" id="recMonth" aria-label="Month" style="font-size:15px;margin-right:8px"></select></div><div id="recList"></div></div>
+  <div class="card"><div class="head"><h2>Longest spells</h2></div><div class="rows" id="spells"></div></div>
+  <p class="more" style="margin:12px 2px 0">Stations moved and instruments changed over the years, so a small part of a long trend can come from that.</p>
+</section>
 
-    <div class="card" id="stripeCard"><div class="head"><h2 id="stripeTitle"></h2></div>
-      <div class="small" id="stripeRead" style="min-height:20px"></div>
-      <div class="stripes" id="stripes" role="img"></div><div class="ends" id="ends"></div>
-      <div class="small mute" id="stripeKey" style="margin-top:6px"></div></div>
-  </section>
-
-  <section id="v-day" role="tabpanel" aria-label="This day" hidden>
-    <div class="when">
-      <button class="arrow" id="dprev" aria-label="Day before"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <div><select class="pick" id="dd" aria-label="Day"></select><select class="pick" id="dm" aria-label="Month"></select></div>
-      <button class="arrow" id="dnext" aria-label="Day after"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-    </div>
-    <p id="daySay" style="font-size:19px;font-weight:600;line-height:1.3;margin:12px 2px 0;text-wrap:pretty"></p>
-    <div class="card"><div class="head"><h2>Records for this date</h2><span class="small mute" id="recSince"></span></div><div class="recs" id="recs"></div></div>
-    <div class="card"><div class="head"><h2>Year by year</h2></div>
-      <div class="key" style="margin:0 0 8px"><span><i style="border-color:var(--new);border-top-width:8px;vertical-align:1px"></i>Minimum to maximum</span><span><b style="color:var(--ink)">●</b> Average</span></div>
-      <div class="axis" id="dayAxis"></div><div id="dayList"></div>
-      <button class="btn" id="dayMore" style="width:100%;margin-top:10px">Show all years</button></div>
-  </section>
-
-  <footer><p>Measured by KNMI, per day in GMT. Forecast: Open-Meteo.com. <span id="age"></span></p><p>Stations and instruments changed over the years, so compare long periods with some care.</p><p><span id="ver">Weerjaren build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></p></footer>
+<footer><span id="age"></span></footer>
 </main>
+
 <nav role="tablist" aria-label="Screens">
-  <button role="tab" data-tab="compare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/><path d="M3 12c4 0 5 6 9 6s5-8 9-11" opacity=".45"/></svg>Compare years</button>
-  <button role="tab" data-tab="day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.500" width="16" height="15" rx="3"/><path d="M4 10.500h16M8.500 3v4M15.500 3v4"/><circle cx="12" cy="15.500" r="1.400" fill="currentColor"/></svg>This day</button>
+  <button role="tab" type="button" data-tab="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/><path d="M3 11c4 0 5 7 9 7s5-9 9-12" opacity=".45"/></svg>Compare</button>
+  <button role="tab" type="button" data-tab="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.500h.01M12 5.500h.01M19 5.500h.01M5 12h.01M12 12h.01M19 12h.01M5 18.500h.01M12 18.500h.01M19 18.500h.01" stroke-width="5"/></svg>Calendar</button>
+  <button role="tab" type="button" data-tab="day"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.500" width="16" height="15" rx="3"/><path d="M4 10.500h16M8.500 3v4M15.500 3v4"/><circle cx="12" cy="15.500" r="1.400" fill="currentColor"/></svg>One day</button>
+  <button role="tab" type="button" data-tab="count"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500L12 7l2.500-2.500M9.500 19.500L12 17l2.500 2.500"/></svg>Counters</button>
+  <button role="tab" type="button" data-tab="long"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M9.700 5v14M14.300 5v14M19 5v14" stroke-width="3"/></svg>Long term</button>
 </nav>
-<script src="years.js"></script><script src="stations.js"></script><script src="sources.js"></script><script src="app.js"></script>
+
+<dialog id="dateDlg" class="sheet" aria-labelledby="dateTitle"><form method="dialog" id="dateForm">
+  <h1 id="dateTitle">Add a day</h1><p class="more">A birthday, a wedding, a holiday. With the right year you also see the weather of that very day.</p>
+  <label class="small mute" style="display:block;margin-top:14px">Name<input class="field" id="dateName" maxlength="40" required autocomplete="off"></label>
+  <label class="small mute" style="display:block;margin-top:12px">Date<input class="field" id="dateDate" type="date" required></label>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px"><button class="btn" type="button" id="dateCancel">Cancel</button><button class="btn main" type="submit">Add day</button></div>
+</form></dialog>
+
+<dialog id="setDlg" class="page" aria-labelledby="setTitle"><form method="dialog" id="setForm">
+  <div class="head" style="margin:0"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
+  <div class="card"><div class="head"><h2>Near a record</h2><input class="switch" type="checkbox" role="switch" id="alertOn" aria-label="Tell me when today comes near a record" style="margin-right:8px"></div>
+    <p class="small mute">A morning message when today's forecast comes close to the hottest, coldest, wettest or windiest this date has ever been, or passes it.</p>
+    <div class="row first" style="margin-top:6px"><label for="alertHour">Check at</label><select class="pick" id="alertHour"></select></div>
+    <div class="row"><label for="alertClose">Close means</label><select class="pick" id="alertClose"><option value="0">only a new record</option><option value="10">within 1°</option><option value="20">within 2°</option></select></div>
+    <div class="row"><span class="small mute" id="alertMsg">For rain and wind: from 90% of the record.</span><button class="btn" type="button" id="alertTest">Test</button></div></div>
+  <div class="card"><div class="head"><h2>About the figures</h2></div>
+    <p class="small">Measured by KNMI, per day in GMT. The forecast comes from Open-Meteo.com. “Normal” is the average of 1991 to 2020.</p>
+    <p class="small" id="setAge" style="margin-top:8px"></p><button class="btn wide" type="button" id="again">Get the newest figures</button></div>
+  <footer><span id="ver">Weerjaren build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
+</form></dialog>
+<script src="years.js"></script><script src="climate.js"></script><script src="stations.js"></script><script src="sources.js"></script><script src="core.js"></script><script src="compare.js"></script><script src="calendar.js"></script><script src="day.js"></script><script src="count.js"></script><script src="long.js"></script><script src="main.js"></script>
 </body>
 </html>
