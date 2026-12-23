@@ -302,7 +302,7 @@ function render(){
   const err=s.error;
   let note='';
   if(!err&&s.source&&(s.stale||!navigator.onLine))note=(navigator.onLine?`Couldn't refresh the prices${s.priceErr?' ('+s.priceErr+')':''}.`:`You're offline.`)+` Using prices from ${tfmt(s.source.fetched)}.`;
-  else if(!err&&s.source&&s.source.name!=='jeroen.nl')note='jeroen.nl could not be reached, so later days use a rough own forecast. Advice for those nights is less certain.';
+  else if(!err&&s.source&&s.source.name!=='jeroen.nl')note=s.source.forecastFrom?`jeroen.nl could not be reached, so later days use its forecast from ${tfmt(s.source.forecastFrom)}.`:'jeroen.nl could not be reached, so later days use a rough own forecast. Advice for those nights is less certain.';
   msg(note);
   const ns=s.nights||[];
   // tonight

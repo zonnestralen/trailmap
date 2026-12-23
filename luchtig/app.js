@@ -486,7 +486,7 @@ function windAt(lat, lon, h = wH){
 const windText = p => `<b>${bft(p.s)} Bft</b> from ${comp(p.d)}, ${Math.round(p.s)} km/h, gusts ${Math.round(p.g)} km/h`;
 function showWind(h){
   wH = h; $('windRange').value = h; const t = wind.t[h];
-  $('windTime').textContent = h === 0 ? `Now, ${hm(t)}` : `${dayName(t)} ${hm(t)}`; $('windRange').setAttribute('aria-valuetext', $('windTime').textContent);
+  $('windTime').textContent = h === 0 && Math.abs(now() - t) < 5400 ? `Now, ${hm(t)}` : `${dayName(t)} ${hm(t)}`; $('windRange').setAttribute('aria-valuetext', $('windTime').textContent);
   const p = windAt(here.lat, here.lon); $('windHere').innerHTML = p ? 'At your location: ' + windText(p) : 'Your location is outside this map.';
   // Colour field: one small picture, drawn row by row in Mercator so that it lines up with the map.
   const c = document.createElement('canvas'), n = 96, la0 = G.lat0, la1 = G.lat0 + (G.ny - 1) * G.dy - 1e-6, lo1 = G.lon0 + (G.nx - 1) * G.dx - 1e-6, my = l => Math.log(Math.tan((90 + l) * Math.PI / 360)), inv = m => Math.atan(Math.exp(m)) * 360 / Math.PI - 90;
@@ -552,9 +552,9 @@ function openTab(){
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { const t = b.dataset.tab; if (t === tab) return; if (tab === 'today') history.pushState({tab:t}, ''); else history.replaceState(t === 'today' ? null : {tab:t}, ''); show(t); });
 
 // ---------- refresh ----------
-let busy = false, lastAll = 0;
+let busy = false, again = false, lastAll = 0;
 async function refresh(force){
-  if (busy) return; busy = true;
+  if (busy) { again ||= !!force; return; } busy = true; // new settings or a tap during a refresh: once more afterwards
   try {
     const p = await locate(), moved = !here || km(p.lat, p.lon, here.lat, here.lon) > 1;
     if (moved && here && W) { W = station = radar = null; }
@@ -566,7 +566,7 @@ async function refresh(force){
     if (!W) $('rainLine').textContent = 'No weather data. Check your connection and refresh.';
     if (!W && !station) $('stationLine').textContent = 'No measurement available';
     lastAll = now(); openTab();
-  } finally { busy = false; }
+  } finally { busy = false; if (again) { again = false; refresh(true); } }
 }
 function draw(){ drawNow(); if (W) { drawRain(); drawStrip(); } if (En) drawEnergy(); }
 $('refresh').onclick = () => { $('stationLine').textContent = 'Refreshing…'; refresh(true); };

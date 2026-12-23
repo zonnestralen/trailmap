@@ -63,13 +63,17 @@ public class Alerts extends BroadcastReceiver {
         final Context app = c.getApplicationContext();
         final int attempt = i.getIntExtra("try", 1);
         final long at = i.getLongExtra("at", 0);
+        // Plan the next try first: if Android stops this run halfway (very slow connection), it still happens.
+        final PendingIntent next = attempt < TRIES ? alarm(app, action, attempt + 1, at) : null;
+        if (next != null) set(app, System.currentTimeMillis() / 1000 + 540, next); // 9 minutes: the least that Doze allows
         final PendingResult pr = goAsync();
         new Thread(() -> {
             try {
                 if (COMMUTE.equals(action)) commute(app, at, false); else run(app, at, false);
+                AlarmManager am = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+                if (next != null && am != null) am.cancel(next);
             } catch (Exception e) {
-                if (attempt < TRIES) set(app, System.currentTimeMillis() / 1000 + 540, alarm(app, action, attempt + 1, at)); // 9 minutes: the least that Doze allows
-                else post(app, action, "No weather data", COMMUTE.equals(action) ? "Could not check the weather for your drive home." : "Could not check the weather for your run.");
+                if (next == null) post(app, action, "No weather data", COMMUTE.equals(action) ? "Could not check the weather for your drive home." : "Could not check the weather for your run.");
             } finally {
                 pr.finish();
             }

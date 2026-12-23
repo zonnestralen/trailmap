@@ -105,8 +105,8 @@ public final class Prices {
     /** Sends one JSON-RPC message. Answers come as plain JSON or as a short event stream. */
     static JSONObject rpc(JSONObject msg, String[] session) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(MCP).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(25000);
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(15000);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json");
@@ -186,6 +186,28 @@ public final class Prices {
                 .put("made", o.optString("forecast_made_at_utc", "")).put("rows", out);
     }
 
+    /**
+     * jeroen.nl does not answer and only today's and tomorrow's known prices came in: keep the last real
+     * forecast for the later days (up to a day and a half old), which beats a guess from two days of prices.
+     */
+    static JSONObject keepForecast(JSONObject fresh, JSONObject cached) throws Exception {
+        if ("jeroen.nl".equals(fresh.optString("src")) || !cached.has("rows")) return fresh;
+        long made = "jeroen.nl".equals(cached.optString("src")) ? cached.optLong("fetched") : cached.optLong("forecastFrom");
+        if (made == 0 || System.currentTimeMillis() - made > 36 * 3600000L) return fresh;
+        Map<String, JSONArray> m = new java.util.TreeMap<>(); // the keys sort by time
+        for (JSONObject o : new JSONObject[]{fresh, cached, fresh}) {
+            JSONArray r = o.getJSONArray("rows");
+            for (int i = 0; i < r.length(); i++) {
+                JSONArray x = r.getJSONArray(i), old = m.get(x.getString(0));
+                // Guess first, then the real forecast over it, then the known prices over both.
+                if (old == null || !x.isNull(1) || (o == cached && old.isNull(1))) m.put(x.getString(0), x);
+            }
+        }
+        JSONArray out = new JSONArray();
+        for (JSONArray x : m.values()) out.put(x);
+        return fresh.put("rows", out).put("forecastFrom", made);
+    }
+
     static Object num(double d) { return Double.isNaN(d) ? JSONObject.NULL : d; }
 
     // ---------- EnergyZero fallback ----------
@@ -200,8 +222,8 @@ public final class Prices {
         String url = "https://api.energyzero.nl/v1/energyprices?fromDate=" + iso.format(from) + "&tillDate=" + iso.format(till)
                 + "&interval=4&usageType=1&inclBtw=false";
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(20000);
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(12000);
         if (c.getResponseCode() >= 400) throw new Exception("HTTP " + c.getResponseCode());
         JSONObject o = new JSONObject(read(c.getInputStream()));
         JSONArray p = o.getJSONArray("Prices");
