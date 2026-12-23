@@ -24,6 +24,7 @@ on:
       - 'luchtig/**'
       - '.github/workflows/luchtig.yml'
       - 'meeting/**'
+      - 'car/**'
       - '.github/workflows/meeting.yml'
   workflow_dispatch:
 
