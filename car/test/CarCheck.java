@@ -86,6 +86,19 @@ public final class CarCheck {
         Log.i("Smoke", "tapped " + id + ", voice " + (spoke[0] ? "worked" : "not available here"));
     }
 
+    /** Taps a tile of an app without a voice: the details appear, nothing plays and the music keeps the sound. */
+    public void show(String id) throws Exception {
+        main(() -> control.getTransportControls().playFromMediaId(id, new Bundle()));
+        android.media.AudioManager audio = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        for (int i = 0; i < 30; i++) {
+            SystemClock.sleep(100);
+            assertFalse("plays " + id, state() == PlaybackState.STATE_PLAYING || audio.isMusicActive());
+        }
+        assertEquals(id, control.getMetadata().getString("android.media.metadata.MEDIA_ID"));
+        assertEquals(PlaybackState.STATE_PAUSED, state());
+        Log.i("Smoke", "silent " + id + ": " + control.getMetadata().getString("android.media.metadata.DISPLAY_SUBTITLE"));
+    }
+
     /** Android Auto may press Play when it connects: nothing may start talking. */
     public void quietStart() throws Exception {
         main(() -> control.getTransportControls().play());
