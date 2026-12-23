@@ -75,7 +75,8 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../Dansrooster.apk
           cd ..
-          keytool -printcert -jarfile Dansrooster.apk | grep SHA256: | head -1 | tr -d ' \t' | grep -q "SHA256:7E:F2:30:2D:92:B8:57:E9:2D:6E:B5:3B:7D:69:96:BF:33:71:9B:39:35:00:FB:73:E4:DF:D9:F1:E0:C9:04:67" || { echo "::error::APK is not signed with the private key"; exit 1; }
+          # apksigner, because an app for Android 8 and up has no old-style signature that keytool can read
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs Dansrooster.apk | grep -q "certificate SHA-256 digest: 7ef2302d92b857e92d6eb53b7d6996bf33719b393500fb73e4dfd9f1e0c90467" || { echo "::error::APK is not signed with the private key"; exit 1; }
           rm -f "$RUNNER_TEMP/k.keystore"
 
       - name: Keep the APK of a branch build

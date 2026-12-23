@@ -102,7 +102,7 @@ public class LogicTest {
     static String get(String url, String post) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setRequestProperty("User-Agent", "Dansrooster");
-        if (post != null) { h.setDoOutput(true); h.getOutputStream().write(post.getBytes(StandardCharsets.UTF_8)); }
+        if (post != null) { h.setDoOutput(true); h.setRequestProperty("X-Requested-With", "XMLHttpRequest"); h.getOutputStream().write(post.getBytes(StandardCharsets.UTF_8)); }
         System.out.println(url + " answers " + h.getResponseCode());
         try (InputStream in = h.getInputStream()) { ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] x = new byte[8192]; for (int n; (n = in.read(x)) > 0; ) b.write(x, 0, n); return b.toString("UTF-8"); }
     }
