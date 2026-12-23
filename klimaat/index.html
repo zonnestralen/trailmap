@@ -7,7 +7,7 @@
 <title>Klimaat</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef3fb,#081428);--card:light-dark(#fff,#0f2140);--ink:light-dark(#0c1a33,#eef4ff);--mute:light-dark(#55657f,#9db0d0);--hair:light-dark(#d9e3f2,#1e3560);--track:light-dark(#e4ecf8,#162b50);--ok:light-dark(#1764c4,#5aa9ff);--amber:light-dark(#9c5c00,#ffb340);--red:light-dark(#c80027,#ff7088);
---temp:light-dark(#f47230,#e76624);--hum:light-dark(#257de0,#338ced);--dry:light-dark(#f2a600,#d28e05);--good:light-dark(#00b894,#00a888);--wet:light-dark(#257de0,#338ced)}
+--temp:light-dark(#f47230,#e76624);--hum:light-dark(#257de0,#338ced);--dry:light-dark(#f2a600,#d28e05);--good:light-dark(#00b894,#00a888);--wet:light-dark(#257de0,#338ced);--idx:light-dark(#7446c9,#a583f2);--near:light-dark(#e8602c,#f0713f);--cond:light-dark(#c80027,#e23a55)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 main{max-width:560px;margin:0 auto}
@@ -43,6 +43,10 @@ header h1{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{position:relative;display:flex;gap:2px;height:8px}
 .bar i{border-radius:2px}.bar i:first-child{border-radius:4px 2px 2px 4px}.bar i:nth-child(3){border-radius:2px 4px 4px 2px}
 .bar b{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink);border:3px solid var(--card)}
+.bar b.ring{background:var(--card);border:3px solid var(--ink)}
+.risk i:nth-child(3){border-radius:2px}.risk i:last-of-type{border-radius:2px 4px 4px 2px}
+.idx{display:flex;gap:22px;font-size:14px;color:var(--mute);margin:10px 0 9px}.idx b{color:var(--ink);font-size:17px}.idx i{display:inline-block;width:11px;height:11px;border-radius:50%;border:2.5px solid var(--ink);margin-right:7px}.idx i.on{background:var(--ink)}
+.say{margin-top:10px;font-size:14px;color:var(--mute)}.say.l1{color:var(--ink)}.say.l2,.say.l3{color:var(--amber);font-weight:600}.say.l3{color:var(--red)}
 .barl{display:flex;font-size:12px;color:var(--mute);margin-top:4px}
 .barl span{text-align:center}.barl span.on{color:var(--ink);font-weight:700}
 .batt{display:inline-flex;align-items:center;gap:4px}
@@ -110,6 +114,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
   <div id="rNow"></div>
   <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 h</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button><button type="button" data-r="year">Year</button></div>
+  <div class="card" id="idxCard"><div class="chead"><h3>Condensation index</h3><span id="cIdxS"></span></div><div class="chart" id="cIdx"></div><p class="small mute">Water forms on the glass from 100.</p></div>
   <div class="card"><div class="chead"><h3>Temperature</h3><span id="cTempS"></span></div><div class="chart" id="cTemp"></div></div>
   <div class="card"><div class="chead"><h3>Humidity</h3><span id="cHumS"></span></div><div class="chart" id="cHum"></div></div>
   <details class="card" id="rTable"><summary>Per day</summary><div></div></details>
@@ -171,17 +176,22 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <p class="mute small lead">Leave a limit empty to switch it off. A humidity alert comes after at least 10 minutes past the limit, so a shower doesn't set it off right away.</p>
   <h2>Condensation on windows</h2>
   <div class="card">
-    <label class="sw"><span>Condensation alert<small>From the temperature and humidity in the room, the glazing and the temperature outside</small></span><input type="checkbox" data-c="cond"></label>
-    <div id="condBox">
-      <label class="f">Warn this many % before condensation starts<input type="number" inputmode="numeric" min="0" max="30" data-c="condMargin"></label>
-      <div id="glass"></div>
-      <p class="small mute" id="outNow" style="margin-top:14px"></p>
-      <label class="f">Place for the weather, when the sensor outside isn't in range<input id="plc" autocomplete="off" enterkeyhint="search" data-x></label>
-      <div class="chips" id="plcs"></div>
-      <p class="small mute" style="margin-top:10px">Weather: Open-Meteo.com</p>
-    </div>
+    <p class="small mute">The condensation index shows how close a room is to water on the windows. At 100 the glass gets wet.</p>
+    <div class="two"><label class="f">Watch from index<input type="number" inputmode="numeric" min="45" max="98" data-c="condWatch"></label><label class="f">Almost from index<input type="number" inputmode="numeric" min="46" max="99" data-c="condAlmost"></label></div>
+    <label class="sw" style="margin-top:10px"><span>Evening warning<small>When a room gets to "almost" tonight</small></span><input type="checkbox" data-c="eve"></label>
+    <label class="f" id="eveT" style="margin-bottom:10px">Around<input type="time" data-c="eveAt"></label>
+    <label class="sw"><span>Alert at the moment itself<small>When the air in the room is that humid for 10 minutes</small></span><input type="checkbox" data-c="cond"></label>
+    <label class="f" id="condBox">Warn this many % humidity before condensation starts<input type="number" inputmode="numeric" min="0" max="30" data-c="condMargin"></label>
   </div>
-  <h2>Dry, comfort and wet</h2>
+  <div class="card">
+    <h3 style="margin:0">Glazing</h3>
+    <div id="glass"></div>
+    <p class="small mute" id="outNow" style="margin-top:14px"></p>
+    <label class="f">Place for the weather forecast<input id="plc" autocomplete="off" enterkeyhint="search" data-x></label>
+    <div class="chips" id="plcs"></div>
+    <p class="small mute" style="margin-top:10px">Weather: Open-Meteo.com. The temperature right now comes from your sensor outside when it is in range.</p>
+  </div>
+  <h2>Dry, comfort and wet, for the other rooms</h2>
   <div class="card two"><label class="f" style="margin-top:0">Dry below (%)<input type="number" inputmode="numeric" min="5" max="90" data-c="dry"></label><label class="f" style="margin-top:0">Wet above (%)<input type="number" inputmode="numeric" min="10" max="95" data-c="wet"></label></div>
   <h2>Background checks</h2>
   <div class="card">
@@ -203,7 +213,7 @@ const N=plugin('Climate'), HTTPN=plugin('CapacitorHttp');
 const NAMES=['GYM','slaapkamer','tuin','LIVING ROOM','OFFICE','Koelkast Keuken','Koelkast Garage','Garage'], OUTSIDE=['tuin'];
 const LIMS=[['humHi','Humidity above (%)'],['humLo','Humidity below (%)'],['tempHi','Temp. above (°C)'],['tempLo','Temp. below (°C)']];
 const RANGES={day:{ms:864e5,bucket:9e5,name:'24 hours'},week:{ms:7*864e5,bucket:36e5,name:'week'},month:{ms:30*864e5,bucket:4*36e5,name:'month'},year:{ms:365*864e5,bucket:864e5,name:'year'}};
-let S=null, view='rooms', cur=null, range='day', draft=null, hist=[], days=7, only=null, wasBusy=false;
+let S=null, view='rooms', cur=null, range='day', draft=null, all=[], days=7, only=null, wasBusy=false;
 
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const deg=v=>(Math.round(v*10)/10).toFixed(1).replace('-','−');
@@ -235,14 +245,14 @@ function comfort(h){const {dry,wet}=S.cfg,k=h<dry?0:h>wet?2:1;const w=[dry,wet-d
   const c=['--dry','--good','--wet'],n=['Dry','Comfort','Wet'];
   return `<div class="bar" aria-hidden="true">${w.map((x,i)=>`<i style="flex:${x};background:var(${c[i]})"></i>`).join('')}<b style="left:clamp(7px,${h}%,calc(100% - 7px))"></b></div><div class="barl">${w.map((x,i)=>`<span style="flex:${x}"${i===k?' class="on"':''}>${n[i]}</span>`).join('')}</div>`}
 function limitsOf(s){return s.own||(s.outdoor?S.cfg.out:S.cfg.in)}
-function alertsOf(s){const a=S.alert[s.id]||{},l=limitsOf(s),l0=S.last[s.id],o=[];
+function alertsOf(s){const a=S.alert[s.id]||{},l=limitsOf(s),o=[];
   if(a.humHiOn)o.push(`Humidity above ${l.humHi}%`);if(a.humLoOn)o.push(`Humidity below ${l.humLo}%`);
   if(a.tempHiOn)o.push(`Temperature above ${l.tempHi} °C`);if(a.tempLoOn)o.push(`Temperature below ${String(l.tempLo).replace('-','−')} °C`);
-  if(a.condOn)o.push(l0&&S.wet[s.id]!=null&&l0.hum>=S.wet[s.id]?'Condensation on the windows is likely':'Risk of condensation on the windows');
+  if(a.condOn&&!riskOf(s))o.push('Risk of condensation on the windows');
   if(a.batOn)o.push('Replace the sensor battery soon');if(a.silentOn)o.push('No reading for a day');return o}
 function body(s){const l=S.last[s.id];
   if(!l)return `<p class="mute">No reading yet. Is the sensor within Bluetooth range?</p>`;
-  return `<div class="vals"><span class="t">${deg(l.temp)}<small>°C</small></span><span class="h">${l.hum}<small>%</small></span></div>${comfort(l.hum)}${alertsOf(s).map(t=>`<p class="alert">⚠ ${esc(t)}</p>`).join('')}`}
+  return `<div class="vals"><span class="t">${deg(l.temp)}<small>°C</small></span><span class="h">${l.hum}<small>%</small></span></div>${riskOf(s)?riskBar(s):comfort(l.hum)}${alertsOf(s).map(t=>`<p class="alert">⚠ ${esc(t)}</p>`).join('')}`}
 function age(s){const l=S.last[s.id];return l?`<span class="age">${ago(l.t)}${battery(l.bat)}</span>`:''}
 const stale=s=>{const l=S.last[s.id];return l&&Date.now()-l.t>90*6e4};
 
@@ -287,35 +297,53 @@ async function allowBle(){await call('start',{ask:true});if(S.problem==='permiss
 async function allowNotif(){await call('askNotifications');if(!S.notifications)call('openSettings',{what:'app'})}
 
 // ---------- condensation ----------
-const GLASS={off:'No alert',single:'Single glazing',old:'Old double glazing',hr:'HR++ glazing',triple:'Triple glazing'};
+const GLASS={off:'Not used',single:'Single glazing',old:'Old double glazing',hr:'HR++ glazing',triple:'Triple glazing'};
 const glassOf=s=>s.glass||(['gym','office','slaapkamer'].includes(s.name.trim().toLowerCase())?'old':'off');
-function wetLine(s){if(!(s.id in S.wet))return'';const w=S.wet[s.id],o=S.outside;
-  return `<p class="small mute" style="margin-top:12px">${w==null?'Condensation on the windows: unknown, no temperature outside yet.':(w>=100?'No condensation on the windows possible':`Condensation on the windows from about ${w}%`)+` (${GLASS[glassOf(s)].toLowerCase()}, ${deg(o.temp)} °C outside, ${esc(o.from)}).`}</p>`}
+const LEVEL=['Safe','Watch','Almost condensation','Condensation'];
+const level=i=>i>=100?3:i>=S.cfg.condAlmost?2:i>=S.cfg.condWatch?1:0;
+/** The index of this room, or null where it isn't used or nothing is known yet. */
+const riskOf=s=>{const r=S.risk[s.id];return r&&(r.now!=null||r.night)?r:null};
+function riskBar(s){const r=riskOf(s),{condWatch:w,condAlmost:a}=S.cfg,lo=Math.min(40,w-10),hi=115,at=i=>`left:clamp(7px,${(Math.min(hi,Math.max(lo,i))-lo)/(hi-lo)*100}%,calc(100% - 7px))`;
+  const seg=[[w-lo,'--good','Safe'],[a-w,'--dry','Watch'],[100-a,'--near','Almost'],[hi-100,'--cond','Wet']];
+  // The higher of the two is what matters: that one gets the message
+  const night=r.night&&(r.now==null||r.night.index>=r.now),i=night?r.night.index:r.now,k=level(i),out=night?r.night.out:S.outside.temp;
+  const hum=S.last[s.id].hum,lim=k===1?S.cfg.condWatch:S.cfg.condAlmost;
+  return `<div class="idx"><span><i class="on"></i>Now <b>${r.now??'?'}</b></span><span><i></i>Tonight <b>${r.night?r.night.index:'?'}</b></span></div>
+<div class="bar risk" aria-hidden="true">${seg.map(x=>`<i style="flex:${x[0]};background:var(${x[1]})"></i>`).join('')}${r.night?`<b class="ring" style="${at(r.night.index)}"></b>`:''}${r.now==null?'':`<b style="${at(r.now)}"></b>`}</div><div class="barl">${seg.map((x,j)=>`<span style="flex:${x[0]}"${j===k?' class="on"':''}>${x[2]}</span>`).join('')}</div>
+<p class="say l${k}">${k>1?'⚠ ':''}${LEVEL[k]} ${night?'tonight':'now'}: index ${i} at ${Math.round(out)===0?0:String(Math.round(out)).replace('-','−')} °C outside.${k>1?` Get the humidity below ${Math.floor(hum*lim/i)}% to bring it under ${lim}.`:''}</p>`}
+/** The figures behind the index, on the page of a room. */
+function riskMore(s){if(s.outdoor||glassOf(s)==='off'||!S.last[s.id])return'';const r=S.risk[s.id]||{},n=r.night,o=S.outside;
+  const row=(t,a,b)=>`<tr><td>${t}</td><td>${a}</td><td>${b}</td></tr>`,d=v=>v==null?'?':deg(v)+' °C';
+  return `<div class="card"><h3 style="margin:0 0 6px">Condensation on the window</h3><table><tr><th></th><th>Now</th><th>Tonight</th></tr>${row('Outside',d(o&&o.temp),d(n&&n.out))}${row('Room',d(S.last[s.id].temp),d(n&&n.temp))}${row('Glass, inside',d(r.pane),d(n&&n.pane))}${row('Index',r.now??'?',n?n.index:'?')}</table>
+<p class="small mute" style="margin-top:10px">${GLASS[glassOf(s)]}. ${o?`Outside now from ${esc(o.from)}. `:'The temperature outside is not known yet. '}${n?`Coldest tonight around ${time(n.at)}, forecast for ${esc(S.cfg.place.name)}. ${n.cools==null?'No full night measured in this room yet, so tonight counts on the room staying this warm.':`The room usually cools ${deg(-n.cools)} °C from now until its coldest point at night.`}`:'No forecast for tonight yet: that needs internet.'}${r.wet!=null&&r.wet<100?` Right now condensation starts at about ${r.wet}% humidity.`:''}</p></div>`}
 
 // ---------- one room ----------
 function renderRoom(){const s=room(cur);if(!s)return;const l=S.last[s.id];
   $('rName').textContent=s.name;
-  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>${wetLine(s)}`:''}</div>`);
+  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>${riskMore(s)}`);
+  $('idxCard').hidden=glassOf(s)==='off'||s.outdoor;
   for(const b of $('range').children)b.setAttribute('aria-pressed',b.dataset.r===range);
 }
 let histKey='';
 async function loadHist(){const id=cur,r=RANGES[range],to=Date.now(),key=id+range;
   if(!N)return;
-  try{const x=await N.history({id,from:to-r.ms,bucket:r.bucket});if(id!==cur||key!==cur+range||view!=='room')return;hist=x.points||[];histKey=key;charts(to)}catch(e){toast(e.message||String(e))}}
+  try{const x=await N.history({id,from:to-r.ms,bucket:r.bucket});if(id!==cur||key!==cur+range||view!=='room')return;all=x.points||[];histKey=key;charts(to)}catch(e){toast(e.message||String(e))}}
 $('range').addEventListener('click',e=>{const r=e.target.dataset.r;if(r){range=r;renderRoom();loadHist()}});
 function charts(to){
   const r=RANGES[range];
+  if(!$('idxCard').hidden)chart('cIdx',to-r.ms,to,r,7,'--idx',v=>Math.round(v),20);
   chart('cTemp',to-r.ms,to,r,1,'--temp',v=>deg(v)+' °C',2);
   chart('cHum',to-r.ms,to,r,4,'--hum',v=>Math.round(v)+'%',10);
   const yr=range==='year',per=new Map();
   $('rTable').firstElementChild.textContent=yr?'Per month':'Per day';
-  for(const p of hist){const k=yr?new Date(p[0]).toISOString().slice(0,7):new Date(p[0]).toDateString(),d=per.get(k)||{t:p[0],a:1e9,b:-1e9,c:1e9,d:-1e9};d.a=Math.min(d.a,p[2]);d.b=Math.max(d.b,p[3]);d.c=Math.min(d.c,p[5]);d.d=Math.max(d.d,p[6]);per.set(k,d)}
+  for(const p of all){const k=yr?new Date(p[0]).toISOString().slice(0,7):new Date(p[0]).toDateString(),d=per.get(k)||{t:p[0],a:1e9,b:-1e9,c:1e9,d:-1e9};d.a=Math.min(d.a,p[2]);d.b=Math.max(d.b,p[3]);d.c=Math.min(d.c,p[5]);d.d=Math.max(d.d,p[6]);per.set(k,d)}
   $('rTable').lastElementChild.innerHTML=per.size?`<table><tr><th>${yr?'Month':'Day'}</th><th>Temperature</th><th>Humidity</th></tr>${[...per.values()].reverse().map(d=>`<tr><td>${yr?new Date(d.t).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):day(d.t)}</td><td>${deg(d.a)} to ${deg(d.b)} °C</td><td>${Math.round(d.c)} to ${Math.round(d.d)}%</td></tr>`).join('')}</table>`:'<p class="mute small">No readings in this period.</p>';
 }
 /** o = offset of [avg,min,max] in a history point; minSpan = smallest height of the value axis. */
 function chart(id,from,to,r,o,color,fmt,minSpan){
+  const hist=o===7?all.filter(p=>p[7]!=null).map(p=>[p[0],0,0,0,0,0,0,p[7],p[7],p[7]]):all;
   const el=$(id),sum=$(id+'S');
-  if(!hist.length){sum.textContent='';el.innerHTML=`<p class="empty">No readings in this period yet.</p>`;el.onpointermove=el.onpointerdown=null;return}
+  if(!hist.length){sum.textContent='';el.innerHTML=`<p class="empty">${o===7&&all.length?'No temperature outside known for this period yet.':'No readings in this period yet.'}</p>`;el.onpointermove=el.onpointerdown=null;return}
   const W=Math.max(260,el.clientWidth||320),H=170,L=34,R=6,T=8,B=22;
   let lo=Math.min(...hist.map(p=>p[o+1])),hi=Math.max(...hist.map(p=>p[o+2]));
   const summary=`<b>${fmt(lo)}</b> to <b>${fmt(hi)}</b>`;sum.innerHTML=summary;
@@ -325,6 +353,7 @@ function chart(id,from,to,r,o,color,fmt,minSpan){
   const x=t=>L+(t-from)/(to-from)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
   let g='';
   for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hair)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${String(Math.round(v*10)/10).replace('-','−')}</text>`;
+  if(o===7)for(const [v,c] of [[S.cfg.condAlmost,'--near'],[100,'--cond']])if(v>=lo&&v<=hi)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(${c})" stroke-dasharray="4 3"/><text x="${W-R}" y="${y(v)-4}" text-anchor="end">${v===100?'condensation':'almost'}</text>`;
   const d=new Date(from);d.setMinutes(0,0,0);
   if(range==='day'){d.setHours(Math.ceil((d.getHours()+1)/6)*6);for(;d<=to;d.setHours(d.getHours()+6))tick(+d,time(d))}
   else if(range==='year'){d.setHours(0);d.setDate(1);for(d.setMonth(d.getMonth()+1);d<=to;d.setMonth(d.getMonth()+2))tick(+d,d.toLocaleDateString('en-GB',{month:'short'}))}
@@ -340,7 +369,7 @@ function chart(id,from,to,r,o,color,fmt,minSpan){
     if(range!=='day')m+=`<polygon points="${P(o+2,u)} ${P(o+1,[...u].reverse())}" fill="var(${color})" opacity=".18"/>`;
     m+=`<polyline points="${P(o,u)}" fill="none" stroke="var(${color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o===1?'Temperature':'Humidity'}, last ${r.name}: ${fmt(Math.min(...hist.map(p=>p[o+1])))} to ${fmt(Math.max(...hist.map(p=>p[o+2])))}" font-size="11" fill="var(--mute)">${g}${m}<g class="x" visibility="hidden"><line y1="${T}" y2="${H-B}" stroke="var(--mute)"/><circle r="5" fill="var(${color})" stroke="var(--card)" stroke-width="2"/></g></svg>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o===1?'Temperature':o===7?'Condensation index':'Humidity'}, last ${r.name}: ${fmt(Math.min(...hist.map(p=>p[o+1])))} to ${fmt(Math.max(...hist.map(p=>p[o+2])))}" font-size="11" fill="var(--mute)">${g}${m}<g class="x" visibility="hidden"><line y1="${T}" y2="${H-B}" stroke="var(--mute)"/><circle r="5" fill="var(${color})" stroke="var(--card)" stroke-width="2"/></g></svg>`;
   const c=el.querySelector('.x');
   const at=e=>{const b=el.getBoundingClientRect(),X=(e.clientX-b.left)*W/b.width;let p=hist[0];for(const q of hist)if(Math.abs(x(q[0])-X)<Math.abs(x(p[0])-X))p=q;
     c.setAttribute('visibility','visible');const l=c.firstChild,k=c.lastChild;l.setAttribute('x1',x(p[0]));l.setAttribute('x2',x(p[0]));k.setAttribute('cx',x(p[0]));k.setAttribute('cy',y(p[o]));
@@ -428,10 +457,10 @@ function renderSet(){const c=S.cfg;
   for(const i of $('vSet').querySelectorAll('[data-c]'))if(i!==document.activeElement){if(i.type==='checkbox')i.checked=!!c[i.dataset.c];else i.value=c[i.dataset.c]}
   $('quietT').hidden=!c.quiet;
   if(!$('vSet').querySelector('.two [data-l]:focus')){$('limIn').innerHTML=limitFields(c.in,'in');$('limOut').innerHTML=limitFields(c.out,'out')}
-  $('condBox').hidden=!c.cond;
+  $('condBox').hidden=!c.cond;$('eveT').hidden=!c.eve;
   const ins=S.sensors.filter(s=>!s.outdoor);
   if(!$('glass').contains(document.activeElement))put('glass',ins.length?ins.map(s=>`<label class="f">${esc(s.name)}<select data-g="${esc(s.id)}">${Object.entries(GLASS).map(([k,n])=>`<option value="${k}"${glassOf(s)===k?' selected':''}>${n}</option>`).join('')}</select></label>`).join(''):'<p class="small mute" style="margin-top:10px">Add your rooms first, then set the glazing here.</p>');
-  $('outNow').textContent=S.outside?`Outside now: ${deg(S.outside.temp)} °C (${S.outside.from}, ${ago(S.outside.t)}).`:'No temperature outside yet, so no condensation alerts.';
+  $('outNow').textContent=S.outside?`Outside now: ${deg(S.outside.temp)} °C (${S.outside.from}, ${ago(S.outside.t)}).`:'No temperature outside yet.';
   if(document.activeElement!==$('plc')&&!$('plcs').children.length)$('plc').value=c.place.name;
   const k=S.check;
   $('chk').textContent=(k.t?`Last check ${ago(k.t)}: `+(k.problem?({off:'Bluetooth was off',permission:'no Bluetooth permission'}[k.problem]||'the scan did not start ('+k.problem+')'):`heard ${k.heard} of ${k.of} sensors`)+'. ':'No background check yet. ')+'Readings only come in while the phone is within Bluetooth range.';
@@ -442,6 +471,7 @@ function diag(){const all=[...S.sensors.map(s=>({...S.last[s.id],ble:s.ble,name:
 function saveCfg(){const c={...S.cfg};
   for(const i of $('vSet').querySelectorAll('[data-c]'))c[i.dataset.c]=i.type==='checkbox'?i.checked:i.type==='time'?(i.value||c[i.dataset.c]):+i.value;
   if(!(c.dry>=5&&c.wet<=95&&c.dry<c.wet)){toast('"Dry below" has to be lower than "Wet above".');c.dry=S.cfg.dry;c.wet=S.cfg.wet}
+  if(!(c.condWatch>=45&&c.condWatch<c.condAlmost&&c.condAlmost<100)){toast('"Watch" has to be lower than "Almost", between 45 and 99.');c.condWatch=S.cfg.condWatch;c.condAlmost=S.cfg.condAlmost}
   if(!(c.condMargin>=0&&c.condMargin<=30)){toast('Choose a margin from 0 to 30%.');c.condMargin=S.cfg.condMargin}
   c.in=readLimits($('limIn'));c.out=readLimits($('limOut'));
   return call('setConfig',{cfg:JSON.stringify(c)})}
@@ -467,12 +497,12 @@ function home(){view='rooms';cur=null}
 function go(v,id){view=v;if(id)cur=id;
   for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet',hist:'vHist',cal:'vCal'}))$(e).hidden=k!==v;
   if(v==='edit')renderEdit();
-  if(v==='room'){if(histKey!==cur+range){for(const c of ['cTemp','cHum']){$(c).innerHTML='<p class="empty">Loading…</p>';$(c+'S').textContent=''}}loadHist()}
+  if(v==='room'){if(histKey!==cur+range){for(const c of ['cIdx','cTemp','cHum']){$(c).innerHTML='<p class="empty">Loading…</p>';$(c+'S').textContent=''}}loadHist()}
   render();scrollTo(0,0)}
 window.addEventListener('popstate',e=>{const s=e.state||{v:'rooms'};if(s.v==='edit'&&(!draft||draft.id!==s.id)){history.back();return}if(s.id&&s.v==='room'&&!room(s.id)){history.back();return}go(s.v||'rooms',s.id)});
 for(const b of document.querySelectorAll('.back'))b.addEventListener('click',()=>history.back());
 function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet();else if(view==='hist')renderHist();else if(view==='cal')renderCal()}
-window.addEventListener('resize',()=>{if(view==='room'&&hist.length)charts(Date.now())});
+window.addEventListener('resize',()=>{if(view==='room'&&all.length)charts(Date.now())});
 setInterval(()=>{if(!document.hidden){render();if(view==='room')loadHist()}},6e4);
 // ---------- update check (same approach as the other apps in this repo) ----------
 const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build

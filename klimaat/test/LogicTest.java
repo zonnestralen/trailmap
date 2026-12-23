@@ -79,6 +79,49 @@ public class LogicTest {
         return b.toString().trim();
     }
 
+    static void risk() throws Exception {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Amsterdam"));
+        long H = Risk.HOUR, D = Risk.DAY;
+        eq(Math.round(Risk.index(2.8, 19, 55, -2)), 90L, "19 C, 55%, -2 C outside, old double glazing");
+        eq(Math.round(Risk.index(2.8, 20, Rules.wetFrom(2.8, 20, 0), 0)), 100L, "100 is where condensation starts");
+        eq(Math.round(Risk.index(2.8, 19, 55, 19, -2)), 90L, "no cooling: the same");
+        eq(Math.round(Risk.index(2.8, 19, 55, 17, -2)), 98L, "a room that cools 2 degrees");
+        int b = Risk.below(55, 90, 85);
+        eq(b, 51, "advice"); eq(Risk.index(2.8, 19, b, -2) < 85, true, "advice holds");
+        // 23 December 2026 17:30 local, then 02:00
+        long now = java.time.ZonedDateTime.of(2026, 12, 23, 17, 30, 0, 0, java.time.ZoneId.of("Europe/Amsterdam")).toInstant().toEpochMilli();
+        long[] n = Risk.night(now);
+        eq((n[0] - now) / 60000 + " " + (n[1] - now) / 60000, "150 930", "tonight 20:00 to 09:00");
+        n = Risk.night(now + 17 * H / 2);
+        eq((n[1] - n[0]) / H, 7L, "in the night: until 09:00");
+        n = Risk.night(now);
+        double[][] f = new double[40][];
+        for (int i = 0; i < 40; i++) f[i] = new double[] { now - 30 * 60000 + i * H, i == 13 ? -2 : i == 30 ? -9 : 3 };
+        double[] cold = Risk.coldest(f, n);
+        eq(cold[0] + " " + ((long) cold[1] - now) / 60000, "-2.0 750", "lowest of tonight only");
+        eq(Risk.coldest(java.util.Arrays.copyOf(f, 10), n), null, "forecast too short");
+        // A room at 19 in the evening that cools 1, 2 .. 7 degrees on the seven nights before
+        java.util.List<long[]> l = new java.util.ArrayList<>();
+        for (long t = now - 8 * D; t < now; t += 15 * 60000) {
+            long k = (now - t + D - 1) / D; // nights ago, counted from this time of day
+            l.add(new long[] { t, t - (now - k * D) > 12 * H && t - (now - k * D) < 13 * H ? 190 - 10 * k : 190 });
+        }
+        long[] t = new long[l.size()]; double[] v = new double[t.length];
+        for (int i = 0; i < t.length; i++) { t[i] = l.get(i)[0]; v[i] = l.get(i)[1] / 10.0; }
+        eq(Risk.cooling(t, v, now, n), -4.0, "the usual cooling");
+        eq(Double.isNaN(Risk.cooling(new long[] { now - 1000 }, new double[] { 19 }, now, n)), true, "no nights measured yet");
+        eq(Double.isNaN(Risk.cooling(new long[0], new double[0], now, n)), true, "nothing measured");
+        eq(Risk.near(new long[] { 10, 20, 40 }, 28, 10) + " " + Risk.near(new long[] { 10, 20, 40 }, 60, 10) + " " + Risk.near(new long[] { 10, 20, 40 }, 45, 10), "1 -1 2", "nearest");
+        JSONObject cfg = Rules.config("{\"every\":30}");
+        eq(Risk.evening(cfg, 1199) + " " + Risk.evening(cfg, 1200) + " " + Risk.evening(cfg, 1379) + " " + Risk.evening(cfg, 1380) + " " + Risk.evening(cfg.put("eve", false), 1210), "false true true false false", "evening warning");
+        java.util.List<JSONObject> r = new java.util.ArrayList<>();
+        r.add(new JSONObject().put("name", "GYM").put("index", 90).put("hum", 55));
+        Rules.Event e = Risk.warning(r, -2.2, 85);
+        eq(e.title + "|" + e.text, "Almost condensation tonight: GYM|index 90, get the humidity from 55% to below 51%. Down to \u22122 \u00b0C outside. Air the room now or keep it warmer.", "one room");
+        r.add(0, new JSONObject().put("name", "OFFICE").put("index", 104).put("hum", 60));
+        eq(Risk.warning(r, -2.2, 85).title, "Condensation tonight: OFFICE, GYM", "two rooms");
+    }
+
     static void condensation() throws Exception {
         // Chris's table: humidity at which condensation starts, room at 20 C, outside 10, 0 and -10 C
         double[] u = { 5.8, 2.8, 1.1, 0.6 };
@@ -205,6 +248,7 @@ public class LogicTest {
         history();
         match();
         condensation();
+        risk();
         System.out.println(n + " checks passed");
     }
 }
