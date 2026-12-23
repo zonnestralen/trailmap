@@ -19,7 +19,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`$('other').value = '260'; $('other').dispatchEvent(new Event('change'))`);
   is('De Bilt with its whole history', await until(`data(260).st.days > 45000 && !data(260).busy`, 120), await run(`return data(260).st.days + ' days, saved: ' + (localStorage['w.d260'] || '').length`));
   shot('2-two-places');
-  for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); shot(`${i + 3}-${t}`); }
+  for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
   adb('shell input keyevent 4'); await sleep(700); is('back leaves a tab, not the app', await run(`return tab`) !== 'long' && adb('shell dumpsys activity activities').includes('ResumedActivity') && /ResumedActivity.*weerjaren/.test(adb('shell dumpsys activity activities')));
   await run(`S.alert.on = true; save(); await sendRecords()`);
   is('morning check is planned', adb('shell dumpsys alarm').includes(APP + '.CHECK'));

@@ -112,6 +112,13 @@ jobs:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 35, gpu: swiftshader_indirect}
+          - {api: 35, gpu: lavapipe}
+          - {api: 34, gpu: swiftshader_indirect}
     steps:
       - uses: actions/checkout@v5
 
@@ -138,15 +145,22 @@ jobs:
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim -memory 4096
           target: google_apis
           arch: x86_64
           profile: pixel_6
           script: node weerjaren/android-test/phone.js
 
+      - name: Small pictures in the log, for reviewers who can't open artifacts
+        if: always()
+        run: |
+          command -v convert >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) >/dev/null 2>&1
+          for f in weerjaren/results/*.png; do convert "$f" -resize 360x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"; done
+
       - name: Keep pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phone-results
+          name: phone-results-${{ matrix.api }}-${{ matrix.gpu }}
           path: weerjaren/results
