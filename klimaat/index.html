@@ -114,7 +114,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
   <div id="rNow"></div>
   <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 h</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button><button type="button" data-r="year">Year</button></div>
-  <div class="card" id="idxCard"><div class="chead"><h3>Condensation index</h3><span id="cIdxS"></span></div><div class="chart" id="cIdx"></div><p class="small mute">Water forms on the glass from 100.</p></div>
+  <div class="card" id="idxCard"><div class="chead"><h3>Condensation risk</h3><span id="cIdxS"></span></div><div class="chart" id="cIdx"></div><p class="small mute">The condensation index: water forms on the glass from 100.</p></div>
   <div class="card"><div class="chead"><h3>Temperature</h3><span id="cTempS"></span></div><div class="chart" id="cTemp"></div></div>
   <div class="card"><div class="chead"><h3>Humidity</h3><span id="cHumS"></span></div><div class="chart" id="cHum"></div></div>
   <details class="card" id="rTable"><summary>Per day</summary><div></div></details>
@@ -369,7 +369,7 @@ function chart(id,from,to,r,o,color,fmt,minSpan){
     if(range!=='day')m+=`<polygon points="${P(o+2,u)} ${P(o+1,[...u].reverse())}" fill="var(${color})" opacity=".18"/>`;
     m+=`<polyline points="${P(o,u)}" fill="none" stroke="var(${color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o===1?'Temperature':o===7?'Condensation index':'Humidity'}, last ${r.name}: ${fmt(Math.min(...hist.map(p=>p[o+1])))} to ${fmt(Math.max(...hist.map(p=>p[o+2])))}" font-size="11" fill="var(--mute)">${g}${m}<g class="x" visibility="hidden"><line y1="${T}" y2="${H-B}" stroke="var(--mute)"/><circle r="5" fill="var(${color})" stroke="var(--card)" stroke-width="2"/></g></svg>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o===1?'Temperature':o===7?'Condensation risk':'Humidity'}, last ${r.name}: ${fmt(Math.min(...hist.map(p=>p[o+1])))} to ${fmt(Math.max(...hist.map(p=>p[o+2])))}" font-size="11" fill="var(--mute)">${g}${m}<g class="x" visibility="hidden"><line y1="${T}" y2="${H-B}" stroke="var(--mute)"/><circle r="5" fill="var(${color})" stroke="var(--card)" stroke-width="2"/></g></svg>`;
   const c=el.querySelector('.x');
   const at=e=>{const b=el.getBoundingClientRect(),X=(e.clientX-b.left)*W/b.width;let p=hist[0];for(const q of hist)if(Math.abs(x(q[0])-X)<Math.abs(x(p[0])-X))p=q;
     c.setAttribute('visibility','visible');const l=c.firstChild,k=c.lastChild;l.setAttribute('x1',x(p[0]));l.setAttribute('x2',x(p[0]));k.setAttribute('cx',x(p[0]));k.setAttribute('cy',y(p[o]));
