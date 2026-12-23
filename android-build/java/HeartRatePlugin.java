@@ -221,6 +221,20 @@ public class HeartRatePlugin extends Plugin {
         call.resolve();
     }
 
+    /** trainStart({t}) – the Start button: a session runs from t. No "start" event follows, the screen already knows. */
+    @PluginMethod
+    public void trainStart(PluginCall call) {
+        synchronized (auto) { auto.begin(call.getLong("t", System.currentTimeMillis())); }
+        call.resolve();
+    }
+
+    /** trainStop() – the Finish button; the screen asks whether to save. */
+    @PluginMethod
+    public void trainStop(PluginCall call) {
+        synchronized (auto) { auto.finish(); }
+        call.resolve();
+    }
+
     /**
      * autoEvents({after}) -> {events: [...]} newer than after, oldest first:
      * {seq, type:"start", t}, {seq, type:"end", id, t, ask}, {seq, type:"answer", id, save}.
@@ -558,7 +572,7 @@ public class HeartRatePlugin extends Plugin {
             lastNote = now;
             int h = alarm.holding(now);
             String t = (h > 0 ? "▲ " : h < 0 ? "▼ " : "♥ ") + bpm + " bpm" + (h > 0 ? " – " + hiText : h < 0 ? " – " + loText : "") + (contact ? "" : " (no skin contact)");
-            synchronized (auto) { if (auto.enabled && !auto.active && auto.startAbove() > 0) t += " · session starts above " + auto.startAbove(); }
+            synchronized (auto) { if (auto.enabled && !auto.active && auto.start > 0) t += " · training starts above " + auto.start; }
             try { HrService.update(t); } catch (Exception ignored) {}
         }
         JSObject o = new JSObject();
