@@ -212,10 +212,10 @@ public class SmokeTest {
             js(s, "document.querySelector('[data-r=year]').click()");
             until(s, "document.querySelector('#rTable summary').textContent==='Per month'&&!!document.querySelector('#cTemp svg')");
             js(s, "document.getElementById('rHist').click()");
-            until(s, "document.querySelectorAll('.hrow').length===1&&document.getElementById('hGo').textContent==='Download'");
+            until(s, "document.querySelectorAll('.hrow').length===1&&document.getElementById('hLabel').textContent==='Download last week'");
             // No such sensor around here: has to end in a clear message by itself
             js(s, "document.getElementById('hGo').click()");
-            until(s, "document.getElementById('hGo').textContent==='Stop'");
+            until(s, "document.getElementById('hLabel').textContent==='Stop'");
             SystemClock.sleep(27000);
             until(s, "document.getElementById('hList').innerText.includes('out of range')");
             save("5-download", ui.takeScreenshot());

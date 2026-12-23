@@ -91,6 +91,10 @@ details[open] summary::after{transform:rotate(225deg)}
 code{font-size:11px;word-break:break-all}
 .hrow{padding:10px 0}.hrow+.hrow{border-top:1px solid var(--hair)}
 .hrow .bad{color:var(--red)}
+.days{display:grid;grid-template-columns:1fr 1fr;gap:8px}.days button{min-height:52px}.days button[aria-pressed=true]{border:2px solid var(--ok);color:var(--ok)}
+.big{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;margin-top:12px;padding:12px 18px;border-radius:18px;text-align:left}.big svg{flex:none}.big b{display:block;font-size:19px;line-height:1.25}.big small{display:block;font-size:14px;font-weight:500;line-height:1.35;margin-top:2px}
+.big.stop{border:2px solid var(--red);color:var(--red)}#hProg:not(:empty){margin-top:14px}#hProg .prog{height:12px;border-radius:6px}#hList:not(:empty){margin-top:8px}
+.hrow .good{color:light-dark(#007a62,#2fcfae);font-weight:700}.hrow button{margin-left:auto;flex:none}
 .prog{height:6px;border-radius:3px;background:var(--track);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;border-radius:3px;background:var(--ok)}
 footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -133,15 +137,14 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
     <div id="eLimits"></div>
   </div>
   <div class="row"><button class="primary" id="eSave" type="button">Save</button></div>
+  <p class="mute small lead" id="eHint"></p>
   <div class="row" id="eMore"><button id="eUp" type="button">Move up</button><button id="eDown" type="button">Move down</button><button class="danger" id="eDel" type="button">Remove room</button></div>
 </section>
 
 <section id="vHist" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Download history</h1></header>
   <p class="mute small lead" id="hInfo"></p>
-  <div class="seg" id="hDays" role="group" aria-label="How far back"><button type="button" data-d="7">Last week</button><button type="button" data-d="30">Last month</button><button type="button" data-d="400">Everything</button></div>
-  <div class="card" id="hList"></div>
-  <div class="row"><button class="primary" id="hGo" type="button">Download</button></div>
+  <div id="dlRoom"></div>
   <p class="mute small lead">The sensors keep their own log: a TP357 the last 24 hours per minute and a year per hour, a TP357S about 20 days. Stay within a few metres and close the TempPro app, because a sensor talks to one app at a time. Readings already on your phone stay as they are.</p>
 </section>
 
@@ -156,10 +159,19 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 
 <section id="vSet" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
-  <h2>History</h2>
-  <div class="card"><p class="small mute">Fill in what your phone missed from the memory of the sensors. The last 24 hours come in by themselves when you open the app near the sensors. For more, use this button.</p><div class="row"><button id="toHist" type="button">Download history</button></div></div>
+  <h2>Download history</h2>
+  <div id="dlSet">
+  <div class="card" id="dl">
+    <div class="days" id="hDays" role="group" aria-label="How far back"><button type="button" data-d="1">24 hours</button><button type="button" data-d="7">Week</button><button type="button" data-d="30">Month</button><button type="button" data-d="400">Everything</button></div>
+    <div id="hProg"></div>
+    <button class="big primary" id="hGo" type="button"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="hIcon" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span><b id="hLabel"></b><small id="hStat"></small></span></button>
+    <div id="hList"></div>
+  </div>
+  </div>
+  <p class="mute small lead">The last 24 hours come in by themselves when you open the app near the sensors. For more: stay within a few metres and close the TempPro app.</p>
   <h2>Sensors and rooms</h2>
   <div class="card"><p class="small mute">Finds the room of each sensor by comparing it with your TempPro readings of 22 December.</p><div class="row"><button id="toCal" type="button">Which sensor is where</button></div></div>
+  <div class="card"><label class="sw"><span>Highest condensation risk on top<small>Off: your own order, which you set with Edit in a room</small></span><input type="checkbox" data-c="byRisk"></label></div>
   <h2>Alerts</h2>
   <div class="card">
     <label class="sw"><span>Alerts</span><input type="checkbox" data-c="alerts"></label>
@@ -257,6 +269,16 @@ function age(s){const l=S.last[s.id];return l?`<span class="age">${ago(l.t)}${ba
 const stale=s=>{const l=S.last[s.id];return l&&Date.now()-l.t>90*6e4};
 
 // ---------- rooms ----------
+let order=[];try{order=JSON.parse(localStorage.getItem('order'))||[]}catch(e){}
+/** Highest condensation index first, the others after that in their own order. */
+function ordered(){if(!S.cfg.byRisk)return S.sensors;
+  const idx=s=>{const r=riskOf(s);return Math.max(r.now??0,r.night?r.night.index:0)},A=S.sensors.filter(riskOf);
+  // Start from the order of last time and only swap neighbours that differ more than 3 points, so rooms don't jump around
+  const was=s=>order.indexOf(s.id),known=A.filter(s=>was(s)>=0).sort((a,b)=>was(a)-was(b));
+  for(const s of A.filter(s=>was(s)<0)){const i=known.findIndex(k=>idx(s)>idx(k));known.splice(i<0?known.length:i,0,s)}
+  for(let go=true;go;){go=false;for(let i=1;i<known.length;i++)if(idx(known[i])-idx(known[i-1])>3){[known[i-1],known[i]]=[known[i],known[i-1]];go=true}}
+  const ids=known.map(s=>s.id);if(ids.join()!==order.join()){order=ids;try{localStorage.setItem('order',JSON.stringify(order))}catch(e){}}
+  return [...known.filter(s=>!stale(s)),...known.filter(stale),...S.sensors.filter(s=>!riskOf(s))]}
 function renderRooms(){
   const n=[],add=(t,b,id)=>n.push(`<div class="note">${t}${b?`<br><button type="button" data-act="${id}">${b}</button>`:''}</div>`);
   if(S.problem==='permission')add('Klimaat needs Bluetooth to hear your sensors. It does not connect to anything or use your location.','Allow Bluetooth','ble');
@@ -276,7 +298,7 @@ function renderRooms(){
   put('notes',n.join(''));
   const j=S.job&&S.job.busy&&!S.job.calib&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
   $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching the last 24 hours from ${j.name}…`;
-  put('rooms',S.sensors.map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
+  put('rooms',ordered().map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
   const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
   let h='';
   if(f.length)h=`<h2>${S.sensors.length?'New sensors':'Sensors found'}</h2>`+f.map(x=>`<div class="card found"><div><b>${x.temp==null?'No reading':deg(x.temp)+' °C · '+x.hum+'%'}</b><br><span class="mute small">${esc(x.ble)}</span></div>${x.temp==null?'':`<button type="button" data-add="${esc(x.id)}">Add</button>`}</div>`).join('');
@@ -288,7 +310,7 @@ $('vRooms').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   else if(b.dataset.add)edit(b.dataset.add);
   else if(b.dataset.act==='ble')allowBle();
   else if(b.dataset.act==='cal')show('cal');
-  else if(b.dataset.act==='hist'){only=null;show('hist');call('download',{days:1})}
+  else if(b.dataset.act==='hist'){days=1;show('set');call('download',{days})}
   else if(b.dataset.act==='bt')call('openSettings',{what:'bluetooth'});
   else if(b.dataset.act==='notif')allowNotif();
   else if(b.dataset.act==='bg')call('allowBackground');
@@ -403,23 +425,38 @@ $('kCheck').addEventListener('click',async e=>{if(e.target.id!=='kSave')return;c
 $('toCal').addEventListener('click',()=>show('cal'));
 
 // ---------- history from the sensors ----------
-function histState(s){const j=S.job&&!S.job.calib&&S.job.rooms.find(r=>r.id===s.id),d=S.download[s.id];
-  const back=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
-  if(j&&(S.job.busy||j.step==='done'||j.step==='fail')){
-    if(j.step==='wait')return `<span class="mute small">${S.job.rooms.some(r=>r.step!=='wait')?'Waiting for its turn':'Looking for the sensor…'}</span>`;
-    if(j.step==='connect')return '<span class="mute small">Connecting…</span>';
-    if(j.step==='read')return `<span class="mute small">Reading, ${Math.round((j.part||0)*100)}%</span><div class="prog"><i style="width:${Math.round((j.part||0)*100)}%"></i></div>`;
-    if(j.step==='fail')return `<span class="small bad">Not downloaded: ${esc(j.why||'unknown problem')}</span>`;
-    return `<span class="small">${j.added?j.added.toLocaleString('en-GB')+' readings added':'Nothing was missing'}${j.oldest?`, back to ${back(j.oldest)}`:''}${j.short?'. This sensor keeps no more than 20 days.':''}</span>`}
-  return `<span class="mute small">${d&&d.t?`Last download ${ago(d.t)}${d.oldest?`, back to ${back(d.oldest)}`:''}`:'Not downloaded yet'}</span>${d&&d.why?`<br><span class="small bad">Last try failed: ${esc(d.why)}</span>`:''}`}
-function renderHist(){const list=S.sensors.filter(s=>!only||s.id===only),busy=!!(S.job&&S.job.busy);
-  $('hInfo').textContent=only?`From the sensor in ${list[0]?list[0].name:''}.`:'From all your sensors, one after the other.';
+/** The room in the running or last download, if it was in it. */
+const jobOf=s=>S.job&&!S.job.calib?S.job.rooms.find(r=>r.id===s.id):null;
+/** Why the last try for this room failed, or '' when it didn't. */
+function failOf(s){const j=jobOf(s),d=S.download[s.id];return j&&j.step==='fail'?j.why||'unknown problem':j&&j.step==='done'?'':d&&d.why||''}
+function histRow(s){const j=jobOf(s),d=S.download[s.id],busy=!!(S.job&&S.job.busy),why=failOf(s);
+  const back=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}),row=(mark,t,b)=>`<div class="hrow top"><span><b>${mark}${esc(s.name)}</b><br><span class="small mute">${t}</span></span>${b||''}</div>`;
+  if(j&&busy&&j.step==='wait')return row('',S.job.rooms.some(r=>r.step!=='wait')?'Waiting for its turn':'Looking for the sensor…');
+  if(j&&j.step==='connect')return row('','Connecting…');
+  if(j&&j.step==='read')return row('',`Reading, ${Math.round((j.part||0)*100)}%`);
+  if(why)return row(why==='stopped'?'':'<span class="bad" aria-hidden="true">✕ </span>',why==='stopped'?'Stopped':`<span class="bad">Not downloaded: ${esc(why)}</span>`,busy?'':`<button type="button" data-retry="${esc(s.id)}">Try again</button>`);
+  const ok='<span class="good" aria-hidden="true">✓ </span>';
+  if(j&&j.step==='done')return row(ok,`${j.added?j.added.toLocaleString('en-GB')+' readings added':'Nothing was missing'}${j.oldest?`, back to ${back(j.oldest)}`:''}${j.short?'. This sensor keeps no more than 20 days.':''}`);
+  return d&&d.t?row(ok,`Last download ${ago(d.t)}${d.oldest?`, back to ${back(d.oldest)}`:''}`):row('','Not downloaded yet')}
+const SPAN={1:'last 24 hours',7:'last week',30:'last month',400:'everything'};
+function renderDl(){const mine=S.sensors.filter(s=>!only||s.id===only),J=S.job,busy=!!(J&&J.busy);
   for(const b of $('hDays').children){b.setAttribute('aria-pressed',+b.dataset.d===days);b.disabled=busy}
-  put('hList',list.length?list.map(s=>`<div class="hrow"><b>${esc(s.name)}</b><br>${histState(s)}</div>`).join(''):'<p class="mute">Add your sensors first.</p>');
-  $('hGo').textContent=busy?'Stop':'Download';$('hGo').className=busy?'':'primary';$('hGo').disabled=!list.length}
-$('hDays').addEventListener('click',e=>{if(e.target.dataset.d){days=+e.target.dataset.d;renderHist()}});
+  let p='';
+  if(busy&&J.calib)p=calBusy();
+  else if(busy){const n=J.rooms.findIndex(r=>r.step==='connect'||r.step==='read'),part=J.rooms.reduce((a,r)=>a+(r.step==='done'||r.step==='fail'?1:r.step==='read'?r.part||0:0),0)/(J.rooms.length||1);
+    p=`<b>${n<0?'Looking for your sensors…':`${esc(J.rooms[n].name)}, ${n+1} of ${J.rooms.length}`}</b><div class="prog" role="progressbar" aria-valuenow="${Math.round(part*100)}"><i style="width:${Math.round(part*100)}%"></i></div>`}
+  put('hProg',p);
+  const last=Math.max(0,...mine.map(s=>(S.download[s.id]||{}).t||0)),bad=mine.filter(s=>{const w=failOf(s);return w&&w!=='stopped'}).length;
+  $('hGo').className=busy?'big stop':'big primary';$('hGo').disabled=!mine.length;
+  $('hIcon').setAttribute('d',busy?'M6 6h12v12H6z':'M12 4v11m-5-5 5 5 5-5M5 20h14');
+  $('hLabel').textContent=busy?'Stop':`Download ${SPAN[days]}`;
+  $('hStat').textContent=!mine.length?'Add your sensors first':busy?'What has come in stays':(last?`Last download ${ago(last).replace(/^now$/,'just now')}`:'Not downloaded yet')+(bad?only?', last try failed':`, ${bad} ${bad===1?'room':'rooms'} failed`:'');
+  // In Settings the rooms only take up space when there is something to tell
+  put('hList',(only||J&&!J.calib&&(busy||!J.auto)?mine:mine.filter(failOf)).map(histRow).join(''))}
+function renderHist(){const s=room(only);$('hInfo').textContent=s?`From the sensor in ${s.name}.`:'';renderDl()}
+$('hDays').addEventListener('click',e=>{if(e.target.dataset.d){days=+e.target.dataset.d;renderDl()}});
 $('hGo').addEventListener('click',()=>S.job&&S.job.busy?call('cancelDownload'):call('download',only?{days,id:only}:{days}));
-$('toHist').addEventListener('click',()=>{only=null;show('hist')});
+$('hList').addEventListener('click',e=>{const id=e.target.dataset.retry;if(id)call('download',{days,id})});
 $('rHist').addEventListener('click',()=>{only=cur;show('hist')});
 
 // ---------- add or edit a room ----------
@@ -436,6 +473,7 @@ function renderEdit(){const d=draft,c=code(d.ble);
   const used=S.sensors.filter(s=>s.id!==d.id).map(s=>s.name);
   $('eChips').innerHTML=d.isNew?NAMES.filter(n=>!used.includes(n)).map(n=>`<button type="button">${n}</button>`).join(''):'';
   $('eMore').hidden=!!d.isNew;const i=S.sensors.findIndex(s=>s.id===d.id);$('eUp').disabled=i<=0;$('eDown').disabled=i===S.sensors.length-1;
+  $('eHint').hidden=!!d.isNew||!S.cfg.byRisk||!S.sensors.some(riskOf);$('eHint').textContent='Rooms with a condensation index come first, by risk. Moving a room changes your own order, for the other rooms and for when you switch that off in Settings.';
   $('eDel').textContent='Remove room';delete $('eDel').dataset.sure;
   ownFields()}
 function ownFields(){const on=$('eAlerts').checked;$('eOwnRow').hidden=!on;$('eLimits').hidden=!on||!$('eOwn').checked;
@@ -454,6 +492,7 @@ $('eDel').addEventListener('click',async e=>{const b=e.currentTarget;if(!b.datas
 
 // ---------- settings ----------
 function renderSet(){const c=S.cfg;
+  renderDl();
   for(const i of $('vSet').querySelectorAll('[data-c]'))if(i!==document.activeElement){if(i.type==='checkbox')i.checked=!!c[i.dataset.c];else i.value=c[i.dataset.c]}
   $('quietT').hidden=!c.quiet;
   if(!$('vSet').querySelector('.two [data-l]:focus')){$('limIn').innerHTML=limitFields(c.in,'in');$('limOut').innerHTML=limitFields(c.out,'out')}
@@ -496,6 +535,8 @@ function show(v,id){history.pushState({v,id:id||null},'');go(v,id)}
 function home(){view='rooms';cur=null}
 function go(v,id){view=v;if(id)cur=id;
   for(const [k,e] of Object.entries({rooms:'vRooms',room:'vRoom',edit:'vEdit',set:'vSet',hist:'vHist',cal:'vCal'}))$(e).hidden=k!==v;
+  if(v==='set')only=null;
+  if(v==='set'||v==='hist')$(v==='set'?'dlSet':'dlRoom').append($('dl'));
   if(v==='edit')renderEdit();
   if(v==='room'){if(histKey!==cur+range){for(const c of ['cIdx','cTemp','cHum']){$(c).innerHTML='<p class="empty">Loading…</p>';$(c+'S').textContent=''}}loadHist()}
   render();scrollTo(0,0)}

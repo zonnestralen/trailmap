@@ -26,7 +26,7 @@ class Rules {
     static final String DEFAULTS = "{\"in\":{\"humHi\":70,\"humLo\":null,\"tempHi\":null,\"tempLo\":null},"
         + "\"out\":{\"humHi\":null,\"humLo\":null,\"tempHi\":null,\"tempLo\":0},"
         + "\"alerts\":true,\"battery\":true,\"silent\":true,\"quiet\":true,\"quietFrom\":\"22:30\",\"quietTo\":\"07:00\","
-        + "\"cond\":true,\"condMargin\":5,\"condWatch\":70,\"condAlmost\":85,\"eve\":true,\"eveAt\":\"20:00\",\"place\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
+        + "\"cond\":true,\"condMargin\":5,\"condWatch\":70,\"condAlmost\":85,\"eve\":true,\"eveAt\":\"20:00\",\"byRisk\":true,\"place\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
         + "\"dry\":40,\"wet\":60,\"every\":15}";
 
     /** The saved settings on top of the defaults. */
