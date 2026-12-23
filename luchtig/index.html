@@ -11,7 +11,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#eaf2fb,#0a1626);--card:light-dark(#fff,#13233a);--ink:light-dark(#12243b,#eaf1fa);--mute:light-dark(#56687f,#9db0c8);
 --hair:light-dark(#dbe5f0,#233853);--track:light-dark(#e6eef7,#1b3049);--blue:light-dark(#2a78d6,#4a9bf0);--blue2:light-dark(#9dc8f7,#24568f);
---sun:light-dark(#f2a600,#d28e05);--warm:light-dark(#eb6834,#f08050);--band:light-dark(#eb683426,#f0805033);--good:light-dark(#006c10,#53c556);--bad:light-dark(#c22b2c,#ff8182);--amber:light-dark(#8a5a00,#fbb315);
+--sun:light-dark(#f2a600,#d28e05);--warm:light-dark(#eb6834,#f08050);--band:light-dark(#eb683426,#f0805033);--sunband:light-dark(#f2a60033,#d28e0540);--blueband:light-dark(#2a78d62b,#4a9bf038);--good:light-dark(#006c10,#53c556);--bad:light-dark(#c22b2c,#ff8182);--amber:light-dark(#8a5a00,#fbb315);
 --nav:calc(62px + env(safe-area-inset-bottom))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -115,6 +115,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--blue);margin:0}
 .pagehead h1{font-size:26px;margin:0;letter-spacing:-.01em}
 .pagehead p{margin:6px 0 0;font-size:17px;text-wrap:pretty}
 .sure{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 16px;font-size:12px;color:var(--mute);margin-top:8px}
+.sure i.dash{height:0;border-top:2px dashed var(--ink);border-radius:0;vertical-align:4px}
 .sure i{display:inline-block;width:16px;height:8px;border-radius:2px;margin-right:5px}
 
 /* settings */
@@ -218,6 +219,19 @@ footer a{color:inherit}
     <div class="chart" id="plumeR"></div>
     <div class="sure"><span><i style="background:var(--blue)"></i>Middle</span><span><i style="background:var(--blue2)"></i>8 in 10 runs</span></div>
   </div>
+  <div class="card" id="plumeSCard" hidden>
+    <div class="head"><h2>Sunshine per day, hours</h2></div>
+    <div class="read" id="plumeSRead"></div>
+    <div class="chart" id="plumeS"></div>
+    <div class="sure"><span><i style="background:var(--sun);height:3px;vertical-align:3px"></i>Middle</span><span><i style="background:var(--sunband)"></i>8 in 10 runs</span><span><i style="background:var(--mute);opacity:.6;height:1px;vertical-align:4px"></i>Each run</span><span style="grid-column:1/-1"><i class="dash"></i>Longest possible, from sunrise to sunset</span></div>
+  </div>
+  <div class="card" id="plumeWCard" hidden>
+    <div class="head" style="align-items:center"><h2 id="plumeWHead">Wind, Bft</h2><span class="seg" role="group" aria-label="Show"><button type="button" id="pAvg" aria-pressed="true">Wind</button><button type="button" id="pGust" aria-pressed="false">Gusts</button></span></div>
+    <div class="read" id="plumeWRead"></div>
+    <div class="chart" id="plumeW"></div>
+    <div class="sure"><span><i style="background:var(--blue);height:3px;vertical-align:3px"></i>Middle</span><span><i style="background:var(--blueband)"></i>8 in 10 runs</span><span><i style="background:var(--mute);opacity:.6;height:1px;vertical-align:4px"></i>Each run</span><span style="grid-column:1/-1"><i class="dash"></i><span id="plumeWLimit"></span></span><span style="grid-column:1/-1">Arrows show where the wind blows to, on days when the runs agree.</span></div>
+  </div>
+  <div class="card"><div class="row first" style="padding:0;min-height:44px"><span class="small mute" id="yearsMsg">How does this month compare with earlier years?</span><button type="button" id="yearsBtn">Open Weerjaren</button></div></div>
   <footer>The ECMWF computer model runs 51 times with slightly different starts. Lines close together mean a certain forecast, lines far apart an uncertain one. Data: Open-Meteo.com, ECMWF.</footer>
 </section>
 
@@ -286,6 +300,7 @@ footer a{color:inherit}
 
 <script src="leaflet.js"></script>
 <script src="energy.js"></script>
+<script src="plume.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

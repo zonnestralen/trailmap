@@ -317,6 +317,11 @@ $('chargeBtn').onclick = async () => {
   try { if (!(await N.openCharge()).opened) $('chargeMsg').innerHTML = link; } catch (e) { $('chargeMsg').innerHTML = link; }
 };
 
+$('yearsBtn').onclick = async () => {
+  const link = 'Weerjaren is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/weerjaren/Weerjaren.apk" target="_blank" rel="noopener" style="color:var(--blue)">Download it</a>';
+  try { if (!(await N.openYears()).opened) $('yearsMsg').innerHTML = link; } catch (e) { $('yearsMsg').innerHTML = link; }
+};
+
 // ---------- radar ----------
 // Buienradar's own map frames: Web Mercator pictures with fixed corners, past hour and two hours ahead.
 const BR_BOUNDS = [[49.5, 0], [54.8, 10]];
@@ -386,20 +391,25 @@ $('radarRange').oninput = e => { stopRadar(); showFrame(+e.target.value); };
 // ---------- plume ----------
 let P = null, pGot = 0;
 async function openPlume(){
-  if (P && now() - pGot < 3600) return;
+  if (P && now() - pGot < 3600) { drawPlumeW(); return; } // the wind limit may have changed in Settings
   const c = store.get('plume', null);
-  if (!P && c && c.lat === here.lat && c.lon === here.lon && now() - c.got < 43200) { P = c; pGot = c.got; drawPlume(); if (now() - pGot < 3600) return; }
-  const u = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${here.lat}&longitude=${here.lon}&hourly=temperature_2m,precipitation&models=ecmwf_ifs025_ensemble&timeformat=unixtime&timezone=Europe%2FAmsterdam&forecast_days=15`;
+  if (!P && c && c.D && c.lat === here.lat && c.lon === here.lon && now() - c.got < 43200) { P = c; pGot = c.got; drawPlume(); if (now() - pGot < 3600) return; }
+  const u = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${here.lat}&longitude=${here.lon}&hourly=temperature_2m,precipitation,sunshine_duration,wind_speed_10m,wind_gusts_10m,wind_direction_10m&models=ecmwf_ifs025_ensemble&timeformat=unixtime&timezone=Europe%2FAmsterdam&forecast_days=15`;
   try {
     const h = (await get(u)).hourly;
     const mem = v => Object.keys(h).filter(k => k === v || k.startsWith(v + '_member')).map(k => h[k]);
-    const T = mem('temperature_2m'), R = mem('precipitation'), t0 = now() - 3600;
+    const T = mem('temperature_2m'), R = mem('precipitation'), Su = mem('sunshine_duration'), V = mem('wind_speed_10m'), G3 = mem('wind_gusts_10m'), Di = mem('wind_direction_10m'), t0 = now() - 3600;
     // One point per 3 hours is all a phone screen can show.
     const keep = h.time.map((t, i) => i).filter(i => h.time[i] >= t0 && h.time[i] % 10800 === 0 && T.filter(m => ok(m[i])).length > 10);
     const days = [];
     h.time.forEach((t, i) => { const k = dkey(t - 1); let d = days.find(x => x.k === k); if (!d) days.push(d = {k, t:t - 1, i:[]}); d.i.push(i); });
+    const full = (M, d) => M.filter(m => ok(m[d.i[d.i.length - 1]])), use = days.filter(d => d.i.length >= 20 && d.t >= now() - 86400 && full(R, d).length > 10).slice(0, 14);
+    // Wind: the strongest of the 3 hours up to each point, and per day of the hours still to come.
+    const peak = (m, I) => { const v = I.map(i => m[i]).filter(ok); return v.length ? Math.round(Math.max(...v) * 10) / 10 : null; }, three = M => M.map(m => keep.map(i => peak(m, [i - 2, i - 1, i])));
     P = {lat:here.lat, lon:here.lon, got:now(), t:keep.map(i => h.time[i]), T:T.map(m => keep.map(i => ok(m[i]) ? Math.round(m[i] * 10) / 10 : null)),
-      R:days.filter(d => d.i.length >= 20 && d.t >= now() - 86400 && R.filter(m => ok(m[d.i[d.i.length - 1]])).length > 10).slice(0, 14).map(d => ({t:d.t, s:R.map(m => d.i.reduce((s, i) => s + (m[i] || 0), 0)).sort((a, b) => a - b)}))};
+      R:use.map(d => ({t:d.t, s:R.map(m => d.i.reduce((s, i) => s + (m[i] || 0), 0)).sort((a, b) => a - b)})),
+      V:three(V), G:three(G3), D:use.map(d => { const I = d.i.filter(i => h.time[i] > t0 + 1800), of = M => M.map(m => peak(m, I)).filter(ok); return {t:d.t,
+        sun:full(Su, d).map(m => Math.round(d.i.reduce((s, i) => s + (m[i] || 0), 0) / 36) / 100), v:of(V), g:of(G3), dir:Plume.agreed(Di.map((m, k) => Plume.mean(I.map(i => m[i]), I.map(i => V[k]?.[i]))))}; })};
     if (!P.t.length || !P.R.length) throw new Error('empty');
     pGot = P.got; store.set('plume', P); drawPlume();
   } catch (e) { if (pGot) $('plumeLine').textContent = `Could not refresh. This is from ${hm(pGot)}.`; else { P = null; $('plumeLine').textContent = 'Could not load the 14 day forecast. Open this screen again to retry.'; } }
@@ -411,11 +421,11 @@ function drawPlume(){
   const pts = f => S.map(s => x(s.t).toFixed(1) + ' ' + y(f(s)).toFixed(1));
   let g = '';
   for (let v = lo; v <= hi; v += 5) g += `<line x1="${L0}" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? 'var(--hair)' : 'var(--mute)'}"/><text x="${L0 - 5}" y="${y(v) + 4}" text-anchor="end" font-size="11">${String(v).replace('-', '−')}</text>`;
-  const mids = P.R.filter(d => d.t > t0 && d.t < t1), dayTicks = (list, X) => list.map((d, i) => i % 2 ? '' : `<text x="${X(d, i)}" y="${H - 8}" text-anchor="middle" font-size="11">${wd(d.t)} ${dnum(d.t)}</text>`).join('');
+  const mids = P.R.filter(d => d.t > t0 && d.t < t1);
   const noon = d => { const m = P.t.filter(t => dkey(t) === dkey(d.t)); return m.length ? x((m[0] + m[m.length - 1]) / 2) : -99; };
   g += `<path d="M${pts(s => s.hi).join('L')}L${pts(s => s.lo).reverse().join('L')}Z" fill="var(--band)"/>`;
   g += P.T.map(m => `<path d="${m.map((v, i) => ok(v) ? (i && ok(m[i - 1]) ? 'L' : 'M') + x(P.t[i]).toFixed(1) + ' ' + y(v).toFixed(1) : '').join('')}" fill="none" stroke="var(--mute)" stroke-width=".6" opacity=".35"/>`).join('');
-  g += `<path d="M${pts(s => s.mid).join('L')}" fill="none" stroke="var(--warm)" stroke-width="2.200" stroke-linejoin="round"/>` + dayTicks(mids.filter(d => noon(d) > L0 + 12 && noon(d) < w - 12), noon);
+  g += `<path d="M${pts(s => s.mid).join('L')}" fill="none" stroke="var(--warm)" stroke-width="2.200" stroke-linejoin="round"/>` + dayTicks(mids.filter(d => noon(d) > L0 + 12 && noon(d) < w - 12), noon, H - 8);
   $('plumeT').innerHTML = `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="Temperature plume for 14 days">${g}<line id="pCur" y1="${top}" y2="${base}" stroke="var(--ink)" visibility="hidden"/></svg>`;
   const idle = 'Slide along the chart to read a moment'; $('plumeTRead').textContent = idle;
   scrub($('plumeT'), f => {
@@ -432,7 +442,7 @@ function drawPlume(){
   D.forEach((d, i) => { const cx = L0 + (i + .5) * bw;
     if (d.hi >= .1) g += `<rect x="${cx - 7}" y="${ry(d.hi)}" width="14" height="${ry(d.lo) - ry(d.hi)}" rx="3" fill="var(--blue2)"/>`;
     g += `<rect x="${cx - 8}" y="${ry(d.mid) - 1.5}" width="16" height="3" rx="1.500" fill="var(--blue)"/>`; });
-  g += dayTicks(D, (d, i) => L0 + (i + .5) * bw);
+  g += dayTicks(D, (d, i) => L0 + (i + .5) * bw, H - 8);
   $('plumeR').innerHTML = `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="Rain per day for 14 days">${g}<rect id="rCur" y="${top}" width="${bw}" height="${base - top}" fill="var(--ink)" opacity=".1" visibility="hidden"/></svg>`;
   const idleR = 'Slide along the chart to read a day'; $('plumeRRead').textContent = idleR;
   scrub($('plumeR'), f => {
@@ -444,7 +454,62 @@ function drawPlume(){
   const spread = D.map(d => { const s = S.filter(q => dkey(q.t) === dkey(d.t)); return s.length ? s.reduce((a, q) => a + q.hi - q.lo, 0) / s.length : 0; });
   const k = spread.findIndex(v => v > 6), last = Math.max(...S.slice(-8).map(s => s.hi)) - Math.min(...S.slice(-8).map(s => s.lo));
   $('plumeLine').textContent = k < 0 ? 'Fairly certain temperatures for the whole period.' : k === 0 ? 'Uncertain from today on.' : `Fairly certain until ${wdl(D[k - 1].t)} ${dnum(D[k - 1].t)}. After that the runs drift up to ${Math.round(last)}° apart.`;
+  drawPlumeS(); drawPlumeW();
 }
+const dayTicks = (list, X, y) => list.map((d, i) => i % 2 ? '' : `<text x="${X(d, i)}" y="${y}" text-anchor="middle" font-size="11">${wd(d.t)} ${dnum(d.t)}</text>`).join('');
+const gridLine = (v, y, L0, w) => `<line x1="${L0}" x2="${w}" y1="${y}" y2="${y}" stroke="${v ? 'var(--hair)' : 'var(--mute)'}"/><text x="${L0 - 5}" y="${y + 4}" text-anchor="end" font-size="11">${v}</text>`;
+/** Band of 8 in 10 runs, a thin line per run and a thick middle line. S = [{x, lo, mid, hi}], runs = lists of values along S. */
+function plumeLines(S, runs, y, color, band){
+  const p = f => S.map(s => s.x.toFixed(1) + ' ' + y(f(s)).toFixed(1));
+  return `<path d="M${p(s => s.hi).join('L')}L${p(s => s.lo).reverse().join('L')}Z" fill="${band}"/>`
+    + runs.map(m => `<path d="${S.map((s, i) => ok(m[i]) ? (i && ok(m[i - 1]) ? 'L' : 'M') + s.x.toFixed(1) + ' ' + y(m[i]).toFixed(1) : '').join('')}" fill="none" stroke="var(--mute)" stroke-width=".6" opacity=".35"/>`).join('')
+    + `<path d="M${p(s => s.mid).join('L')}" fill="none" stroke="${color}" stroke-width="2.500" stroke-linejoin="round"/>`;
+}
+function drawPlumeS(){
+  const D = P.D.filter(d => d.sun.length > 10); $('plumeSCard').hidden = D.length < 2; if (D.length < 2) return;
+  const w = 340, L0 = 26, H = 210, top = 22, base = H - 26, bw = (w - L0) / D.length, X = i => L0 + (i + .5) * bw;
+  const S = D.map((d, i) => ({t:d.t, x:X(i), ...Plume.sun(d.sun, Plume.daylight(P.lat, d.t))}));
+  const hi = Math.ceil(Math.max(...S.map(s => s.max)) / 2) * 2, y = v => base - v / hi * (base - top), st = hi > 10 ? 4 : 2, best = Plume.sunniest(S);
+  let g = ''; for (let v = 0; v <= hi; v += st) g += gridLine(v, y(v), L0, w);
+  // Runs that are missing on some day would shift along: draw them only when every day has them all.
+  const n = Math.min(...D.map(d => d.sun.length)), same = D.every(d => d.sun.length === n);
+  g += plumeLines(S, same ? [...Array(n).keys()].map(k => D.map((d, i) => Math.min(d.sun[k], S[i].max))) : [], y, 'var(--sun)', 'var(--sunband)');
+  g += `<path d="M${S.map(s => s.x.toFixed(1) + ' ' + y(s.max).toFixed(1)).join('L')}" fill="none" stroke="var(--ink)" stroke-width="1.500" stroke-dasharray="5 4"/>` + dayTicks(D, (d, i) => X(i), H - 8);
+  if (best >= 0) g += `<circle cx="${S[best].x}" cy="${y(S[best].mid)}" r="5" fill="var(--sun)" stroke="var(--card)" stroke-width="2"/><text class="ink" x="${Math.min(w - 26, Math.max(L0 + 24, S[best].x))}" y="12" text-anchor="middle" font-size="12" font-weight="700">sunniest</text>`;
+  $('plumeS').innerHTML = `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="Hours of sunshine per day for 14 days">${g}<rect id="sCur" y="${top}" width="${bw}" height="${base - top}" fill="var(--ink)" opacity=".1" visibility="hidden"/></svg>`;
+  const idle = 'Slide along the chart to read a day'; $('plumeSRead').textContent = idle;
+  scrub($('plumeS'), f => {
+    const i = Math.min(D.length - 1, Math.max(0, Math.floor((f * w - L0) / bw))), s = S[i], c = $('sCur'), a = Math.round(s.lo), b = Math.round(s.hi); c.setAttribute('x', L0 + i * bw); c.setAttribute('visibility', 'visible');
+    $('plumeSRead').innerHTML = `<b>${wd(s.t)} ${dnum(s.t)}</b> ${a === b ? `about ${a}` : `${a} to ${b}`} of ${s.max.toFixed(1)} hours, ${s.sunny}% chance of a sunny day`;
+  }, () => { $('sCur').setAttribute('visibility', 'hidden'); $('plumeSRead').textContent = idle; });
+}
+let pMode = 'avg';
+function drawPlumeW(){
+  const gust = pMode === 'gust', M = gust ? P.G : P.V, key = gust ? 'g' : 'v', D = P.D.filter(d => d[key].length > 10), idx = P.t.map((t, i) => i).filter(i => M.filter(m => ok(m[i])).length > 10);
+  $('plumeWCard').hidden = !P.D.some(d => d.v.length > 10); if ($('plumeWCard').hidden) return;
+  $('plumeWHead').textContent = gust ? 'Gusts, km/h' : 'Wind, Bft'; $('pAvg').setAttribute('aria-pressed', !gust); $('pGust').setAttribute('aria-pressed', gust);
+  const limit = gust ? Plume.HEAVY : cfg.windBft || 6; $('plumeWLimit').textContent = gust ? `${limit} km/h, heavy gusts` : `${limit} Bft, your limit for the drive home`;
+  if (!D.length || idx.length < 2) { $('plumeW').innerHTML = ''; $('plumeWRead').textContent = 'The model has no gusts right now.'; return; }
+  // The same time scale as the temperature graph, so the days line up. Bft lines sit where that force begins.
+  const w = 340, L0 = 26, H = 226, top = 8, base = H - 44, t0 = P.t[0], t1 = P.t[P.t.length - 1], x = t => L0 + (t - t0) / (t1 - t0) * (w - L0), val = gust ? v => v : Plume.force;
+  const S = idx.map(i => { const s = M.map(m => m[i]).filter(ok).sort((a, b) => a - b); return {x:x(P.t[i]), lo:val(quant(s, .1)), mid:val(quant(s, .5)), hi:val(quant(s, .9)), b:val(s[s.length - 1])}; });
+  const st = gust ? 25 : 2, hi = Math.min(gust ? 999 : 12, Math.ceil(Math.max(limit + (gust ? 5 : .5), ...S.map(s => s.b)) / st) * st), y = v => base - v / hi * (base - top);
+  let g = ''; for (let v = 0; v <= hi; v += st) g += gridLine(v, y(v), L0, w);
+  g += plumeLines(S, M.map(m => idx.map(i => ok(m[i]) ? val(m[i]) : null)), y, 'var(--blue)', 'var(--blueband)');
+  g += `<line x1="${L0}" x2="${w}" y1="${y(limit)}" y2="${y(limit)}" stroke="var(--ink)" stroke-width="1.500" stroke-dasharray="5 4"/>`;
+  const span = d => { const m = P.t.filter(t => dkey(t) === dkey(d.t)); return m.length ? [x(m[0]), x(m[m.length - 1])] : [-99, -99]; }, noon = d => (span(d)[0] + span(d)[1]) / 2;
+  D.forEach(d => { const cx = noon(d); if (ok(d.dir) && cx > L0 && cx < w) g += `<path transform="translate(${cx.toFixed(1)} ${base + 14}) rotate(${d.dir + 180})" d="M0-8L5 6 0 3-5 6z" fill="var(--ink)"/>`; });
+  g += dayTicks(D.filter(d => noon(d) > L0 + 12 && noon(d) < w - 12), noon, H - 6);
+  $('plumeW').innerHTML = `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="${gust ? 'Gusts' : 'Wind'} for 14 days">${g}<rect id="wCur" y="${top}" height="${base - top}" fill="var(--ink)" opacity=".1" visibility="hidden"/></svg>`;
+  const idle = 'Slide along the chart to read a day'; $('plumeWRead').textContent = idle;
+  scrub($('plumeW'), f => {
+    const at = f * w, d = D.reduce((a, b) => Math.abs(noon(b) - at) < Math.abs(noon(a) - at) ? b : a), [a, b] = span(d), c = $('wCur');
+    c.setAttribute('x', a); c.setAttribute('width', Math.max(4, b - a)); c.setAttribute('visibility', 'visible');
+    const s = Plume.wind(d[key], gust ? limit : Plume.LIMITS[limit - 1]), n = gust ? v => Math.round(v / 5) * 5 : bft, lo = n(s.lo), up = n(s.hi), u = gust ? 'km/h' : 'Bft';
+    $('plumeWRead').innerHTML = `<b>${wd(d.t)} ${dnum(d.t)}</b> max ${lo === up ? lo : `${lo} to ${up}`} ${u}${ok(d.dir) ? ' from ' + comp(d.dir) : ''}, ${s.strong}% chance of ${limit} or more`;
+  }, () => { $('wCur').setAttribute('visibility', 'hidden'); $('plumeWRead').textContent = idle; });
+}
+$('pAvg').onclick = () => { pMode = 'avg'; drawPlumeW(); }; $('pGust').onclick = () => { pMode = 'gust'; drawPlumeW(); };
 
 // ---------- wind map ----------
 // A 0.4 by 0.6 degree grid over the Netherlands and the coast, one Open-Meteo call for all points.

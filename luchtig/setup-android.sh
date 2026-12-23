@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p www
-cp index.html app.js energy.js icon-192.png ../leaflet.js ../leaflet.css www/
+cp index.html app.js energy.js plume.js icon-192.png ../leaflet.js ../leaflet.css www/
 sed -i "s/__BUILD__/$1/" www/index.html www/app.js
 npm init -y >/dev/null
 npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6

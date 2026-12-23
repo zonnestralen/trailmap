@@ -211,7 +211,10 @@ public class ClimatePlugin extends Plugin {
         try {
             JSObject o = new JSObject();
             // Not call.getLong: that ignores numbers small enough to be an int, such as bucket
-            o.put("points", History.get(getContext()).read(call.getString("id", ""), call.getData().optLong("from"), Math.max(60000L, call.getData().optLong("bucket", 900000L))));
+            String id = call.getString("id", "");
+            long from = call.getData().optLong("from"), bucket = Math.max(60000L, call.getData().optLong("bucket", 900000L));
+            JSONArray p = History.get(getContext()).read(id, from, bucket);
+            o.put("points", Engine.withIndex(getContext(), id, p, from, bucket));
             call.resolve(o);
         } catch (Exception e) { call.reject("Could not read the history: " + e.getMessage()); }
     }

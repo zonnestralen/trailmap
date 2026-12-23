@@ -247,16 +247,45 @@ public class SmokeTest {
         assertEquals(2, count());
         Engine.advert(c, gym, null, adv(18.5, 75, 2), -60, now + 12 * min);
         assertEquals(3, count());
-        Log.i("Smoke", "condensation from " + Engine.state(c).getJSONObject("wet"));
+
+        // The index: with a forecast of -4 C tonight, and the graph with the temperature outside
+        JSONObject cfg = Engine.cfg(c), place = cfg.getJSONObject("place");
+        JSONArray at = new JSONArray(), temps = new JSONArray(); // an answer like the weather service gives: a month back, two days on
+        for (long h = now / 3600000 - 31 * 24; h < now / 3600000 + 55; h++) { at.put(h * 3600); temps.put(h * 3600000 > now ? -4 : 3); }
+        Weather.store(c, place, new JSONObject().put("current", new JSONObject().put("time", now / 1000).put("temperature_2m", 1))
+            .put("hourly", new JSONObject().put("time", at).put("temperature_2m", temps)), now, true);
+        assertEquals(31 * 24 + 1, History.get(c).times(Weather.PAST, 0).length);
+        assertEquals(55, Weather.hours(c).length);
+        JSONObject risk = Engine.state(c).getJSONObject("risk").getJSONObject(gym);
+        Log.i("Smoke", "risk: " + risk);
+        assertTrue(risk.getInt("now") > 100);
+        assertTrue(risk.getJSONObject("night").getInt("index") > risk.getInt("now"));
+        assertTrue("cooled on recent nights", risk.getJSONObject("night").has("cools"));
+        JSONArray pts = Engine.withIndex(c, gym, History.get(c).read(gym, now - 7 * 86400000L, 60 * min), now - 7 * 86400000L, 60 * min);
+        assertTrue(pts.length() > 100);
+        assertTrue(pts.getJSONArray(50).getInt(7) > 40);
+
+        // The evening warning comes once
+        java.util.Calendar eve = java.util.Calendar.getInstance();
+        cfg.put("eveAt", String.format(java.util.Locale.ROOT, "%02d:%02d", eve.get(java.util.Calendar.HOUR_OF_DAY), eve.get(java.util.Calendar.MINUTE)));
+        Engine.prefs(c).edit().putString("cfg", cfg.toString()).commit();
+        if (eve.get(java.util.Calendar.HOUR_OF_DAY) < 21) { // it does not run past midnight
+            Engine.evening(c, System.currentTimeMillis());
+            assertEquals(4, count());
+            Engine.nm(c).cancel("alleve", 1);
+            Engine.evening(c, System.currentTimeMillis());
+            assertEquals(3, count());
+        }
 
         // Removing a room takes its history and alert along
         Engine.remove(c, tuin);
         SystemClock.sleep(500);
         assertEquals(2, count());
         // Without the sensor outside it comes from the weather service. Only logged: that may be busy
+        Engine.prefs(c).edit().remove("weather").commit();
         Weather.refresh(c, null);
         for (int i = 0; i < 28 && Weather.busy(); i++) SystemClock.sleep(500);
-        Log.i("Smoke", "weather: " + Weather.outside(c, System.currentTimeMillis()));
+        Log.i("Smoke", "weather: " + Weather.outside(c, System.currentTimeMillis()) + ", " + Weather.hours(c).length + " hours, tonight " + Engine.risk(c, System.currentTimeMillis()));
         assertEquals(0, History.get(c).read(tuin, 0, min).length());
         assertNotNull(Engine.sensor(c, gym));
     }
