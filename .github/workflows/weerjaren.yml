@@ -36,7 +36,8 @@ jobs:
         run: |
           node test/years.test.js
           node test/climate.test.js
-          curl -sSfo "$RUNNER_TEMP/json.jar" https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          # Google's mirror of Maven Central, because Central itself answers 429 to GitHub's runners at times
+          curl -sSfo "$RUNNER_TEMP/json.jar" https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar
           javac -d "$RUNNER_TEMP/out" -cp "$RUNNER_TEMP/json.jar" android-build/java/Logic.java test/LogicTest.java
           java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.weerjaren.LogicTest
 
