@@ -168,13 +168,13 @@ async function round(stn, d, force){
       if (l.length) { d.st = Y.merge(d.st, l); keep(stn, d.st); onData(stn); }
       store.set('from' + stn, done);
     }
-  } catch (e) { bad.push('KNMI'); }
+  } catch (e) { bad.push('KNMI'); console.warn('KNMI:', e.message); }
   try {
     if (force || Date.now() - store.get('fgot' + stn, 0) > 3600e3) {
       const last = Y.lastDay(d.st), f = Y.forecast(await http(Sources.forecastUrl(lat, lon, last === null ? 7 : t - last)));
       d.fc = f; store.set('f' + stn, f); store.set('fgot' + stn, Date.now());
     }
-  } catch (e) { bad.push('the forecast'); }
+  } catch (e) { bad.push('the forecast'); console.warn('forecast:', e.message); }
   d.failed = bad.join(' and ');
 }
 

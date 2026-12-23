@@ -6,11 +6,14 @@ const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exe
 let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
 (async () => {
   adb('install -r ' + path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')); adb(`shell pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
-  adb('shell settings put global hide_error_dialogs 1'); // the emulator's own launcher can hang and its message then takes the back key
+  // The emulator's own launcher can hang while it starts; its "isn't responding" message would take the back key.
+  adb('shell settings put global hide_error_dialogs 1');
+  const clear = async () => { for (let i = 0; i < 10 && /mCurrentFocus.*(Not Responding|Error)/i.test(adb('shell dumpsys window')); i++) { console.log('closing a message of the emulator'); adb('shell am force-stop com.google.android.apps.nexuslauncher'); await sleep(1500); } };
   let ws, id = 0; const wait = new Map();
   const start = async () => {
     ws?.close();
     adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(6000);
+    await clear();
     adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
     const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise(r => ws.onopen = r); ws.onclose = () => { console.log('FAIL the app or the emulator stopped'); process.exit(1); }; ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
@@ -29,14 +32,14 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
   // Back, with real taps on a freshly started app.
   const tap = async sel => { const [x, y] = await run(`const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`); await cdp('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x, y}]}); await cdp('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); await sleep(900); };
-  const back = async () => { adb('shell input keyevent 4'); await sleep(1200); return run(`return tab + (document.querySelector('dialog[open]') ? ' with a dialog' : '')`); };
+  const back = async () => { await clear(); adb('shell input keyevent 4'); await sleep(1200); return run(`return tab + (document.querySelector('dialog[open]') ? ' with a dialog' : '')`); };
   const front = () => /ResumedActivity.*weerjaren/.test(adb('shell dumpsys activity activities')), at = [];
   ws.onclose = null; adb(`shell am force-stop ${APP}`); await sleep(1000); await start();
   for (let i = 0; i < 3; i++) {
     await tap('[data-tab=count]'); await tap('[data-tab=long]'); at.push(await run(`return tab`)); await tap('#gear'); at.push(await run(`return $('setDlg').open`)); at.push(await back()); at.push(await back());
   }
   is('back closes the settings, then returns to Compare, three times', at.join() === Array(3).fill('long,true,long,compare').join() && front(), at.join());
-  adb('shell input keyevent 4'); await sleep(1500); is('back on Compare leaves the app', !front()); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500);
+  await clear(); adb('shell input keyevent 4'); await sleep(1500); is('back on Compare leaves the app', !front()); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500);
   adb('shell svc wifi disable'); adb('shell svc data disable'); await sleep(3000);
   is('no connection is said', await run(`store.set('got344', 0); store.set('fgot344', 0); await update(344); return !!data().failed && $('msg').textContent.includes('last saved')`));
   adb('shell svc wifi enable'); adb('shell svc data enable');
@@ -48,6 +51,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`showTab('compare'); await share({title:'Test', sub:'Shared from the emulator', svg:$('chart').querySelector('svg'), keys:$('key').items})`); await sleep(3500); shot('8-share');
   is('Android share sheet', /chooser|ResolverActivity/i.test(adb('shell dumpsys activity activities')), await run(`return $('msg').textContent`));
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*FATAL|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 10).join('\n'));
+  console.log(adb('logcat -d').split('\n').filter(l => /Capacitor\/Console.*(KNMI|forecast):/.test(l)).join('\n'));
   is('the app never hung', !adb('logcat -d').includes('ANR in ' + APP));
   console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); try { shot('error'); } catch (x) { /* no emulator left */ } process.exit(1); });
