@@ -32,12 +32,12 @@ public class HrService extends Service {
     static void ask(Context c, long id, String detail) {
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         if (nm == null) return;
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH_ASK, "Session ended", NotificationManager.IMPORTANCE_HIGH));
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH_ASK, "Training ended", NotificationManager.IMPORTANCE_HIGH));
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH_ASK) : new Notification.Builder(c);
         Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         int ic = c.getResources().getIdentifier("ic_stat_heart", "drawable", c.getPackageName());
         b.setSmallIcon(ic != 0 ? ic : c.getApplicationInfo().icon)
-         .setContentTitle("Session ended, save?")
+         .setContentTitle("Training ended, save?")
          .setContentText(detail)
          .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
          .addAction(new Notification.Action.Builder(null, "Save", answer(c, ACTION_SAVE, id)).build())
