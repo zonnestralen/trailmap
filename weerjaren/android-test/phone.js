@@ -19,7 +19,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`$('other').value = '260'; $('other').dispatchEvent(new Event('change'))`);
   is('De Bilt with its whole history', await until(`data(260).st.days > 45000 && !data(260).busy`, 120), await run(`return data(260).st.days + ' days, saved: ' + (localStorage['w.d260'] || '').length`));
   shot('2-two-places');
-  for (const [i, t] of (process.env.TABS || 'calendar day count long').split(' ').entries()) { if (process.env.STILL) await run(`document.head.append(el('style', '', 'section{animation:none!important}'))`); await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
+  for (const [i, t] of ['calendar', 'day', 'count', 'long'].entries()) { await run(`showTab('${t}', true)`); await sleep(700); console.log(t, 'draws in', await run(`const a = performance.now(); draw(); document.body.offsetHeight; return Math.round(performance.now() - a) + ' ms'`)); shot(`${i + 3}-${t}`); }
   adb('shell input keyevent 4'); await sleep(700); is('back goes to the tab before', await run(`return tab`) === 'count');
   await run(`$('gear').click()`); await sleep(500); adb('shell input keyevent 4'); await sleep(700); is('back closes the settings', await run(`return tab === 'count' && !document.querySelector('dialog[open]')`));
   await run(`S.alert.on = true; save(); await sendRecords()`);
