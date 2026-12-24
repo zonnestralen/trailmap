@@ -45,6 +45,26 @@ const t = C.trend(C.series(r, 'TG', 'year', 1));
 is(`Rotterdam warms by 0.2 to 0.5 degrees per decade (${t.per10.toFixed(2)})`, t.per10 > 2 && t.per10 < 5 && t.clear, true);
 is('Rotterdam: heating demand between 1900 and 3000 in 2020', (d => d > 1900 && d < 3000)(C.heating(r, 2020).dd), true);
 is('Rotterdam: summer days exceed tropical days', C.counter(r, 'summer', {m:12, d:31}).every((o, i) => o.n >= C.counter(r, 'tropical', {m:12, d:31})[i].n), true);
+// What is worth telling: the monthly summary and the stories on the start screen
+const M = require('../moments.js'), l3 = [{y:1, v:5}, {y:2, v:9}, {y:3, v:9}, {y:4, v:1}];
+is('rank from the top, shared', (o => [o.rank, o.high, o.tie, o.share])(M.rank(l3, 2)), [1, true, true, .5]);
+is('rank from the bottom', (o => [o.rank, o.high, o.tie])(M.rank(l3, 4)), [1, false, false]);
+is('last whole month', M.lastMonth(st), {y:2026, m:11});
+is('last whole month on its last day', M.lastMonth(make('2026-01-01', '2026-04-30', () => ({}))), {y:2026, m:4});
+is('last whole month in January', M.lastMonth(make('2025-11-01', '2026-01-05', () => ({}))), {y:2025, m:12});
+const jan = M.month(st, 2026, 1), dec = M.month(st, 2026, 12);
+is('month: counts, coldest night, whole', [jan.n.frost, jan.n.ice, Y.iso(jan.cold.n), jan.done, jan.days.length], [3, 1, '2026-01-10', true, 31]);
+is('month: the running one stops at the last day', [dec.upto, dec.done, dec.days[21].TG], [21, false, null]);
+is('month: nothing for a month to come', M.month(st, 2027, 1), null);
+is('the run up to today', M.running(st, 'RH', v => v >= 10) > 200, true);
+const nov = M.month(r, 2026, 11), t24 = Y.fromIso('2026-12-24'), tales = M.stories(r, {}, t24);
+is('Rotterdam: November 2026 was the sunniest', (o => [o.k, o.r.rank, o.r.high])(M.standout(nov)), ['SQ', 1, true]);
+is('stories: the rarest first, one per subject', [tales.every((o, i) => !i || o.score <= tales[i - 1].score), new Set(tales.map(o => o.group)).size === tales.length], [true, true]);
+is('stories: most summer days ever', (o => [o.v, o.r.rank])(tales.find(o => o.c === 'summer')), [51, 1]);
+is('stories: a record ahead comes first', (o => [o.id, o.over])(M.stories(r, {[t24 + 3]:{TX:152, TN:80}}, t24)[0]), ['ahead', 20]);
+is('stories: a mild forecast is no news', M.stories(r, {[t24 + 3]:{TX:80, TN:40}}, t24).some(o => o.id === 'ahead'), false);
+is('stories: every month of the history tells something', Array.from({length:24}, (_, i) => Y.num(2024, 1 + i, 15)).every(d => M.stories(r, {}, d).length > 0), true);
+is('another story tomorrow', M.turn(tales, t24)[0].id !== M.turn(tales, t24 + 1)[0].id, true);
 if (process.argv.includes('--show')) {
   console.log('waves', C.heatwaves(r).map(w => Y.iso(w.a) + ' ' + w.days).join(', ')); console.log(C.hellmann(r).slice(-12).map(o => [o.y, o.s / 10, o.sofar / 10])); console.log(C.spells(r).map(o => [o.name, o.r.days, Y.iso(o.r.a)]));
   for (const x of C.RECORDS) console.log(x.name, C.top(r, x.id).slice(0, 3).map(o => Y.iso(o.n) + ' ' + Y.show(x.k, o.v, true)).join(', ')); console.log(C.heating(r, 2026)); console.log(C.COUNTERS.map(q => [q.id, C.counter(r, q.id, C.cutoff(r, 2026)).slice(-6).map(o => o.n)])); 

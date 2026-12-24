@@ -28,7 +28,7 @@ function newMeeting() {
   const now = Date.now();
   return { id: String(now), title: '', notes: '', started: now, ended: null, durationSec: 0,
     language: settings.language || 'auto', speakers: {}, segments: [], chat: [], summary: '',
-    usage: { sttSec: 0, inTok: 0, cacheWrite: 0, cacheRead: 0, outTok: 0 }, audioFile: null };
+    usage: { sttSec: 0, inTok: 0, cacheWrite: 0, cacheRead: 0, outTok: 0 }, audioFile: null, marks: [], actionsDone: {} };
 }
 
 // ---------- helpers ----------
@@ -105,9 +105,15 @@ function renderTranscript() {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const lines = $('lines');
   lines.textContent = '';
-  for (const b of blocks()) {
+  const all = blocks();
+  const marks = meeting.marks || [];
+  all.forEach((b, i) => {
+    const next = all[i + 1];
+    b.marked = marks.some((k) => k.t >= b.t - 1500 && (!next || k.t < next.t - 1500));
+  });
+  for (const [i, b] of all.entries()) {
     const row = document.createElement('div');
-    row.className = 'line';
+    row.className = 'line' + (b.marked ? ' marked' : '') + (i < all.length - 3 ? ' old' : '');
     const who = document.createElement('div');
     who.className = 'who';
     const chip = document.createElement('button');
@@ -129,6 +135,59 @@ function renderTranscript() {
   $('empty').hidden = meeting.segments.length > 0 || !!$('partial').textContent;
   if (atBottom) box.scrollTop = box.scrollHeight;
   renderMeta();
+  renderTalk();
+  updateJump();
+}
+// While people talk, scrolling up to read back must not be undone by every new line; this brings you back.
+function updateJump() {
+  const box = $('transcript');
+  $('jump').hidden = !live() || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+}
+// Who has talked how much, by number of words: one glance shows who has not been heard yet.
+function renderTalk() {
+  const bar = $('talk');
+  bar.textContent = '';
+  const words = new Map();
+  let total = 0;
+  for (const s of meeting.segments) {
+    const n = s.text.split(/\s+/).filter(Boolean).length;
+    const p = person(s.sp) || '?';
+    words.set(p, (words.get(p) || 0) + n); total += n;
+  }
+  if (total < 20 || words.size < 2) return;
+  for (const [sp, n] of [...words].sort((a, b) => b[1] - a[1])) {
+    const c = document.createElement('span');
+    const [bg, fg] = speakerColor(sp);
+    c.style.background = bg; c.style.color = fg;
+    c.textContent = `${speakerName(sp)} ${Math.round(n / total * 100)}%`;
+    bar.append(c);
+  }
+}
+function updateLivebar() {
+  $('livebar').hidden = !(live() || (meeting.segments.length > 0 && document.body.classList.contains('focus')));
+  $('btnMark').hidden = !live();
+  $('btnFocusExit').hidden = !document.body.classList.contains('focus');
+}
+// ---------- mark a moment ----------
+function markMoment() {
+  if (!live()) return;
+  meeting.marks = meeting.marks || [];
+  // At the start of what is being said now: the words being spoken are a few seconds behind.
+  const t = Math.max(0, Math.round(elapsed()) - 4000);
+  if (meeting.marks.some((k) => Math.abs(k.t - t) < 5000)) return;
+  meeting.marks.push({ t });
+  $('btnMark').classList.add('flash');
+  $('btnMark').textContent = '★ Marked';
+  setTimeout(() => { $('btnMark').classList.remove('flash'); $('btnMark').textContent = '★ Mark moment'; }, 1500);
+  renderTranscript(); scheduleSave(300);
+}
+// ---------- focus view ----------
+function setFocus(on) {
+  document.body.classList.toggle('focus', !!on);
+  if (on) { $('history').hidden = true; closeActions(); }
+  updateLivebar();
+  const box = $('transcript');
+  box.scrollTop = box.scrollHeight;
 }
 let renaming = false; // a name is being typed in the transcript
 function renameSpeaker(chip, sp) {
@@ -374,6 +433,7 @@ function setRec(state) {
   showTime();
   if (state === 'rec') tick = setInterval(showTime, 500);
   if (state !== 'idle') $('history').hidden = true;
+  updateLivebar(); updateJump();
 }
 
 async function start() {
@@ -397,6 +457,8 @@ async function begin() {
   if (settings.keepAudio) { await api.audioBegin(meeting.id); meeting.audioFile = meeting.id + '.wav'; }
   elapsedBefore = meeting.segments.length ? elapsedBefore : 0; runStart = performance.now();
   setRec('rec');
+  $('notesBox').open = false;
+  if (settings.autoFocus) setFocus(true);
   wantStt = true; reconnects = 0;
   if (!(await startStt())) { await stop(true); return; }
   banner('Recording. Tell the people in the room that this meeting is being transcribed.');
@@ -441,13 +503,21 @@ async function stop(failed) {
   if (meeting.segments.length || meeting.chat.length || meeting.audioFile) await saveNow();
   else await api.deleteMeeting(meeting.id); // nothing was said: don't leave an empty meeting in the history
   updateSummaryButtons();
+  setFocus(false);
   if (!failed && meeting.segments.length) { showTab('summary'); writeSummary(); }
 }
 
 // ---------- Claude ----------
 function transcriptForAI(fromMs) {
-  return blocks().filter((b) => fromMs === undefined || b.end >= fromMs)
-    .map((b) => `[${mmss(b.t)}] ${speakerName(b.sp)}: ${b.text}`).join('\n');
+  const out = [];
+  const marks = (meeting.marks || []).slice().sort((a, b) => a.t - b.t);
+  let k = 0;
+  for (const b of blocks()) {
+    for (; k < marks.length && marks[k].t < b.t - 1500; k++) if (fromMs === undefined || marks[k].t >= fromMs) out.push(`[${mmss(marks[k].t)}] ★ The user marked this moment as important.`);
+    if (fromMs === undefined || b.end >= fromMs) out.push(`[${mmss(b.t)}] ${speakerName(b.sp)}: ${b.text}`);
+  }
+  for (; k < marks.length; k++) if (fromMs === undefined || marks[k].t >= fromMs) out.push(`[${mmss(marks[k].t)}] ★ The user marked this moment as important.`);
+  return out.join('\n');
 }
 api.onClaudeDelta(({ reqId, text }) => {
   const el = answerEls.get(reqId);
@@ -540,6 +610,11 @@ async function writeSummary() {
   summarizing.delete(mt); work(mt, -1);
   if (r.ok) {
     mt.summary = r.text;
+    // A rewritten summary keeps the action points that were already ticked off.
+    for (const [i, l] of mt.summary.split('\n').entries()) {
+      const x = TASK.exec(l);
+      if (x && x[2] === ' ' && (mt.actionsDone || {})[x[4].trim()]) tickTask(mt, i, true, x[4].trim());
+    }
     // Untitled meeting: take the title Claude gave it.
     const t = /^\s*#\s+(.+)$/m.exec(r.text);
     if (t && !mt.title) { mt.title = t[1].trim().slice(0, 120); if (mt === meeting) $('title').value = mt.title; }
@@ -553,7 +628,7 @@ async function writeSummary() {
 function renderSummary() {
   const el = $('summary');
   if (summarizing.has(meeting)) el.innerHTML = '<p class="muted">Writing the summary…</p>';
-  else if (meeting.summary) el.innerHTML = window.renderMarkdown(meeting.summary);
+  else if (meeting.summary) el.innerHTML = window.renderMarkdown(meeting.summary, { tasks: true });
   else el.innerHTML = '<p class="muted">After you press Stop, the summary with decisions and action points is written here automatically. You can also write one in between.</p>';
   updateSummaryButtons();
 }
@@ -605,6 +680,7 @@ async function openMeeting(id) {
   if (!m || live()) return;
   meeting = w ? w.mt : Object.assign(newMeeting(), m);
   meeting.usage = Object.assign({ sttSec: 0, inTok: 0, cacheWrite: 0, cacheRead: 0, outTok: 0 }, m.usage || {});
+  closeActions();
   elapsedBefore = (m.durationSec || 0) * 1000;
   showMeeting();
   setRec('done');
@@ -634,6 +710,8 @@ async function openSettings() {
   $('claudeHint').textContent = settings.hasClaudeKey ? `Saved (${settings.claudeHint}). Leave empty to keep it.` : 'Not set.';
   $('setLang').value = settings.language || 'auto';
   $('setAudio').checked = !!settings.keepAudio;
+  $('setFocus').checked = settings.autoFocus !== false;
+  $('setName').value = settings.myName || '';
   const sel = $('setMic');
   sel.textContent = '';
   const def = document.createElement('option'); def.value = ''; def.textContent = 'Windows default microphone'; sel.append(def);
@@ -652,7 +730,8 @@ async function openSettings() {
   $('modal').hidden = false;
 }
 async function saveSettings() {
-  const patch = { language: $('setLang').value, keepAudio: $('setAudio').checked, micId: $('setMic').value };
+  const patch = { language: $('setLang').value, keepAudio: $('setAudio').checked, micId: $('setMic').value,
+    autoFocus: $('setFocus').checked, myName: $('setName').value.trim().slice(0, 40) };
   if ($('setEleven').value.trim()) patch.elevenKey = $('setEleven').value.trim();
   if ($('setClaude').value.trim()) patch.claudeKey = $('setClaude').value.trim();
   settings = await api.setSettings(patch);
@@ -680,7 +759,7 @@ $('btnPause').addEventListener('click', pause);
 $('btnResume').addEventListener('click', resume);
 $('btnStop').addEventListener('click', () => stop(false));
 $('btnNew').addEventListener('click', async () => { closeEditor(); await saveNow(); startFresh(); });
-$('btnHistory').addEventListener('click', () => { $('history').hidden = !$('history').hidden; if (!$('history').hidden) refreshHistory(); });
+$('btnHistory').addEventListener('click', () => { closeActions(); $('history').hidden = !$('history').hidden; if (!$('history').hidden) refreshHistory(); });
 $('search').addEventListener('input', drawHistory);
 $('btnSettings').addEventListener('click', openSettings);
 $('setCancel').addEventListener('click', () => { $('modal').hidden = true; });
@@ -733,6 +812,224 @@ window.addEventListener('beforeunload', () => {
   api.saveMeetingNow(meeting);
 });
 api.onProblem((t) => banner(t, 'error'));
+
+// ---------- ticking action points ----------
+const TASK = /^(\s*[-*]\s+\[)( |x|X)(\]\s+)(.*)$/;
+// Ticks an action point in a meeting's summary (the summary is where it lives, so exports show it too).
+function tickTask(mt, line, done, text) {
+  const lines = (mt.summary || '').split('\n');
+  let n = line;
+  if (!TASK.test(lines[n] || '') || (text !== undefined && TASK.exec(lines[n])[4].trim() !== text)) {
+    n = lines.findIndex((l) => TASK.test(l) && TASK.exec(l)[4].trim() === text); // the summary changed since
+  }
+  if (n < 0) return false;
+  const x = TASK.exec(lines[n]);
+  lines[n] = x[1] + (done ? 'x' : ' ') + x[3] + x[4];
+  mt.summary = lines.join('\n');
+  mt.actionsDone = mt.actionsDone || {};
+  if (done) mt.actionsDone[x[4].trim()] = Date.now(); else delete mt.actionsDone[x[4].trim()];
+  return true;
+}
+$('summary').addEventListener('change', async (e) => {
+  const box = e.target.closest('input[data-line]');
+  if (!box || summarizing.has(meeting)) return;
+  if (tickTask(meeting, Number(box.dataset.line), box.checked)) { await saveNow(); renderSummary(); }
+});
+
+// ---------- action points from all meetings ----------
+let avData = [];   // [{ meeting summary info }]
+let avState = 'open';
+function parseActions(m) {
+  const out = [];
+  (m.summary || '').split('\n').forEach((l, line) => {
+    const x = TASK.exec(l);
+    if (!x) return;
+    const text = x[4].trim();
+    let rest = text.replace(/\*\*/g, ''), who = '', due = '';
+    const c = /^([^:]{1,48}):\s+(.*)$/.exec(rest);
+    if (c) { who = c[1].trim(); rest = c[2]; }
+    const d = /\s*\(([^()]{1,60})\)\s*$/.exec(rest);
+    if (d) { due = d[1].trim(); rest = rest.slice(0, d.index); }
+    if (!rest || /^(none recorded|geen)\b/i.test(rest) || /^(none recorded|geen)\b/i.test(text)) return;
+    out.push({ mt: m, line, text, who: who || 'Unassigned', what: rest.trim(), due, done: x[2] !== ' ', doneAt: (m.actionsDone || {})[text] });
+  });
+  return out;
+}
+async function openActions() {
+  closeEditor();
+  if (meeting && !live()) await saveNow();
+  $('history').hidden = true;
+  $('actionsView').hidden = false;
+  document.querySelector('.body').classList.add('show-actions');
+  $('btnActions').classList.add('on');
+  avData = await api.actionMeetings();
+  // A meeting on screen, or one Claude is still writing for, is newer than what is on disk.
+  for (const mt of [meeting, ...[...working.values()].map((w) => w.mt)]) {
+    if (!mt || !mt.summary) continue;
+    const at = avData.findIndex((x) => x.id === mt.id);
+    const v = { id: mt.id, title: mt.title, started: mt.started, summary: mt.summary, actionsDone: mt.actionsDone || {} };
+    if (at >= 0) avData[at] = v; else avData.unshift(v);
+  }
+  fillWho();
+  drawActions();
+}
+function closeActions() {
+  $('actionsView').hidden = true;
+  document.querySelector('.body').classList.remove('show-actions');
+  $('btnActions').classList.remove('on');
+}
+function allActions() { return avData.flatMap(parseActions); }
+function isMine(a) {
+  const me = (settings.myName || '').trim().toLowerCase();
+  return !!me && a.who.toLowerCase().split(/\s*(?:,|&|\band\b|\ben\b)\s*/).some((w) => w === me || w.split(/\s+/)[0] === me);
+}
+function fillWho() {
+  const sel = $('avWho'), keep = sel.value;
+  sel.textContent = '';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
+  add('', 'Everyone');
+  if (settings.myName) add('\u0000me', `Mine (${settings.myName})`);
+  const counts = new Map();
+  for (const a of allActions()) counts.set(a.who, (counts.get(a.who) || 0) + (a.done ? 0 : 1));
+  for (const [w, n] of [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) add(w, n ? `${w} (${n} open)` : w);
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '';
+}
+function filteredActions() {
+  const who = $('avWho').value, days = Number($('avWhen').value) || 0;
+  const q = $('avSearch').value.trim().toLowerCase();
+  const since = days ? Date.now() - days * 86400000 : 0;
+  return allActions().filter((a) =>
+    (avState === 'all' || (avState === 'done') === a.done) &&
+    (!who || (who === '\u0000me' ? isMine(a) : a.who === who)) &&
+    (!since || (a.mt.started || 0) >= since) &&
+    (!q || q.split(/\s+/).every((w) => `${a.text} ${a.mt.title || ''}`.toLowerCase().includes(w))));
+}
+const dateOf = (t) => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+function groupActions(items) {
+  const byWho = $('avGroup').value === 'who';
+  const groups = new Map();
+  for (const a of items) {
+    const k = byWho ? a.who : a.mt.id;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(a);
+  }
+  const list = [...groups.values()];
+  if (byWho) list.sort((a, b) => (a[0].who === 'Unassigned') - (b[0].who === 'Unassigned') || b.length - a.length);
+  return { byWho, list };
+}
+function drawActions() {
+  const list = $('avList');
+  list.textContent = '';
+  const items = filteredActions();
+  const all = allActions();
+  const open = all.filter((a) => !a.done).length;
+  $('avCount').textContent = all.length ? `· ${open} open of ${all.length}` : '';
+  for (const b of ['avCopy', 'avMd', 'avDocx']) $(b).disabled = !items.length;
+  if (!items.length) {
+    const p = document.createElement('div'); p.className = 'av-empty muted';
+    p.textContent = !avData.length ? 'Action points appear here once a meeting has a summary.'
+      : !all.length ? 'None of your meeting summaries has action points yet.'
+      : avState === 'open' && !$('avWho').value && !$('avSearch').value ? 'Everything is done. Nice.' : 'No action point matches these filters.';
+    list.append(p);
+    return;
+  }
+  const { byWho, list: groups } = groupActions(items);
+  for (const g of groups) {
+    const h = document.createElement('div'); h.className = 'av-group';
+    const b = document.createElement('b'); const s = document.createElement('span'); s.className = 'muted small';
+    if (byWho) { b.textContent = g[0].who; s.textContent = `${g.filter((a) => !a.done).length} open`; }
+    else { b.textContent = g[0].mt.title || 'Untitled meeting'; s.textContent = dateOf(g[0].mt.started); }
+    h.append(b, s);
+    if (!byWho) {
+      const go = document.createElement('button'); go.className = 'link small'; go.textContent = 'Open meeting';
+      go.disabled = live(); go.title = live() ? 'Available after the recording' : '';
+      go.addEventListener('click', () => openMeeting(g[0].mt.id));
+      h.append(go);
+    }
+    list.append(h);
+    for (const a of g) list.append(actionRow(a, byWho));
+  }
+}
+function actionRow(a, byWho) {
+  const row = document.createElement('div');
+  row.className = 'av-item' + (a.done ? ' done' : '');
+  const box = document.createElement('input'); box.type = 'checkbox'; box.checked = a.done;
+  box.title = a.done ? 'Mark as open again' : 'Mark as done';
+  box.addEventListener('change', () => toggleAction(a, box.checked));
+  const what = document.createElement('div'); what.className = 'what';
+  if (!byWho) {
+    const chip = document.createElement('span'); chip.className = 'spk';
+    chip.style.background = '#eceff3'; chip.style.color = '#3d4651';
+    if (isMine(a)) { chip.style.background = 'var(--accent-soft)'; chip.style.color = 'var(--accent)'; }
+    chip.textContent = a.who;
+    what.append(chip);
+  }
+  what.append(document.createTextNode(a.what));
+  if (a.due) { const d = document.createElement('span'); d.className = 'due'; d.textContent = a.due; what.append(d); }
+  const from = document.createElement('div'); from.className = 'from';
+  if (byWho) {
+    const go = document.createElement('button'); go.className = 'link'; go.textContent = a.mt.title || 'Untitled meeting';
+    go.title = 'Open this meeting'; go.disabled = live();
+    go.addEventListener('click', () => openMeeting(a.mt.id));
+    from.append(go, document.createElement('br'));
+  }
+  from.append(document.createTextNode(a.done && a.doneAt ? `done ${dateOf(a.doneAt)}` : byWho ? dateOf(a.mt.started) : ''));
+  row.append(box, what, from);
+  return row;
+}
+async function toggleAction(a, done) {
+  // The meeting on screen, or one Claude still writes for, is changed in memory; others on disk.
+  const w = working.get(a.mt.id);
+  let mt = meeting && meeting.id === a.mt.id ? meeting : w ? w.mt : await api.getMeeting(a.mt.id);
+  if (!mt || !tickTask(mt, a.line, done, a.text)) { banner('This action point could not be found in its meeting any more.', 'error'); return openActions(); }
+  if (mt === meeting) { await saveNow(); renderSummary(); } else await api.saveMeeting(mt);
+  Object.assign(a.mt, { summary: mt.summary, actionsDone: mt.actionsDone });
+  fillWho(); drawActions();
+}
+function actionsMarkdown() {
+  const items = filteredActions();
+  const { byWho, list: groups } = groupActions(items);
+  const out = [`# Action points`, '', `${items.filter((a) => !a.done).length} open, ${items.filter((a) => a.done).length} done · ${dateOf(Date.now())}`, ''];
+  for (const g of groups) {
+    out.push(byWho ? `## ${g[0].who}` : `## ${g[0].mt.title || 'Untitled meeting'} (${dateOf(g[0].mt.started)})`, '');
+    for (const a of g) out.push(`- [${a.done ? 'x' : ' '}] ${byWho ? '' : `**${a.who}**: `}${a.what}${a.due ? ` (${a.due})` : ''}${byWho ? ` · ${a.mt.title || 'Untitled meeting'}, ${dateOf(a.mt.started)}` : ''}`);
+    out.push('');
+  }
+  return out.join('\n');
+}
+$('btnActions').addEventListener('click', () => { if ($('actionsView').hidden) openActions(); else closeActions(); });
+$('avClose').addEventListener('click', closeActions);
+document.querySelectorAll('#avState button').forEach((b) => b.addEventListener('click', () => {
+  avState = b.dataset.v;
+  document.querySelectorAll('#avState button').forEach((x) => x.classList.toggle('on', x === b));
+  drawActions();
+}));
+for (const id of ['avWho', 'avWhen', 'avGroup']) $(id).addEventListener('change', drawActions);
+$('avSearch').addEventListener('input', drawActions);
+$('avCopy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(actionsMarkdown());
+  $('avCopy').textContent = 'Copied'; setTimeout(() => { $('avCopy').textContent = 'Copy'; }, 1500);
+});
+const exportActions = async (fmt) => { const r = await api.exportActions(actionsMarkdown(), fmt); if (r && r.error) banner(r.error, 'error'); };
+$('avMd').addEventListener('click', () => exportActions('md'));
+$('avDocx').addEventListener('click', () => exportActions('docx'));
+
+// ---------- focus view and live bar wiring ----------
+$('btnFocus').addEventListener('click', () => setFocus(!document.body.classList.contains('focus')));
+$('btnFocusExit').addEventListener('click', () => setFocus(false));
+$('btnMark').addEventListener('click', markMoment);
+$('jump').addEventListener('click', () => { const b = $('transcript'); b.scrollTop = b.scrollHeight; updateJump(); });
+$('transcript').addEventListener('scroll', updateJump);
+document.addEventListener('keydown', (e) => {
+  const modal = !$('modal').hidden || !$('confirm').hidden || !$('upd').hidden;
+  if (modal) return;
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFocus(!document.body.classList.contains('focus')); }
+  else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); markMoment(); }
+  else if (e.key === 'Escape' && !renaming) {
+    if (!$('actionsView').hidden) closeActions();
+    else if (document.body.classList.contains('focus')) setFocus(false);
+  }
+});
 
 // ---------- update pop-up (once per launch) ----------
 async function checkUpdate() {

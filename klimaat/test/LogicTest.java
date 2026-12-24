@@ -122,6 +122,41 @@ public class LogicTest {
         eq(Risk.warning(r, -2.2, 85).title, "Condensation tonight: OFFICE, GYM", "two rooms");
     }
 
+    static void air() throws Exception {
+        java.time.ZoneId z = java.time.ZoneId.of("Europe/Amsterdam");
+        long now = java.time.ZonedDateTime.of(2026, 12, 24, 11, 30, 0, 0, z).toInstant().toEpochMilli(), H = Risk.HOUR;
+        eq(Math.round(Air.after(18.5, 75, -0.6, 91)), 50L, "cold air at 91% dries a room at 75%");
+        eq(Math.round(Air.after(20, 50, 20, 50)), 50L, "the same air changes nothing");
+        eq(Air.after(20, 50, 22, 80) > 60, true, "muggy air makes it worse");
+        eq(Air.after(10, 90, 20, 95), 100.0, "never above 100");
+        eq(Air.minutes(-3) + " " + Air.minutes(7) + " " + Air.minutes(12) + " " + Air.minutes(20), "5 10 15 30", "colder is shorter");
+        eq(Air.on(new JSONObject().put("name", "GYM")) + " " + Air.on(new JSONObject().put("name", "Koelkast Keuken")) + " " + Air.on(new JSONObject().put("name", "Garage"))
+            + " " + Air.on(new JSONObject().put("name", "Garage").put("air", true)) + " " + Air.on(new JSONObject().put("name", "tuin").put("outdoor", true)), "true false false true false", "which rooms");
+        JSONObject cfg = Rules.config(null), wet = new JSONObject().put("now", 92).put("night", new JSONObject().put("index", 104)), dry = new JSONObject().put("now", 50);
+        double[][] none = new double[0][];
+        JSONObject a = Air.advice(18.5, 75, wet, -0.6, 91, none, cfg, now);
+        eq(a.getString("say") + " " + a.getInt("after") + " " + a.getInt("min") + " " + a.getInt("index") + " " + a.getInt("indexAfter") + " " + a.has("better"), "now 50 5 104 69 false", "air now");
+        eq(Air.advice(18.5, 50, dry, -0.6, 91, none, cfg, now).getString("say"), "ok", "low index: no need");
+        eq(Air.advice(20, 66, null, 2, 90, none, cfg, now).getString("say"), "now", "no glazing: by humidity");
+        eq(Air.advice(20, 58, null, 2, 90, none, cfg, now).getString("say"), "ok", "no glazing, comfortable");
+        // Mild and wet until it clears up at 16:00; colder still at 03:00, but then everyone sleeps
+        double[][] f = new double[24][];
+        for (int i = 0; i < 24; i++) f[i] = new double[] { now - 30 * 60000 + i * H, i == 16 ? -8 : i >= 5 && i < 8 ? 4 : 16, i >= 5 && i < 8 ? 70 : 95, i == 1 ? 1.2 : 0 };
+        a = Air.advice(18, 72, wet, 16, 95, f, cfg, now);
+        eq(a.getString("say") + " " + (a.getJSONObject("better").getLong("t") - now) / 60000 + " " + a.getBoolean("rain"), "wait 270 true", "wait for 16:00");
+        eq(Air.advice(18, 72, wet, 16, 95, java.util.Arrays.copyOf(f, 4), cfg, now).getString("say"), "no", "not today");
+        a = Air.advice(18, 72, wet, 8, 95, f, cfg, now);
+        eq(a.getString("say") + " " + a.has("better"), "now true", "helps now, better later");
+        eq(Air.worth(a, wet, 72, Double.NaN, cfg, now), false, "no notification yet: better soon");
+        eq(Air.worth(a, new JSONObject().put("now", 101), 72, Double.NaN, cfg, now), true, "wet right now: don't wait");
+        a.remove("better");
+        eq(Air.worth(a, wet, 72, Double.NaN, cfg, now) + " " + Air.worth(a, dry, 72, Double.NaN, cfg, now) + " " + Air.worth(a, null, 72, 70, cfg, now), "true false true", "only rooms that need it");
+        java.util.List<JSONObject> l = new java.util.ArrayList<>();
+        l.add(new JSONObject().put("name", "GYM").put("hum", 75).put("after", 41)); l.add(new JSONObject().put("name", "OFFICE").put("hum", 68).put("after", 44));
+        Rules.Event e = Air.tell(l, 5, -0.6, false);
+        eq(e.title + "|" + e.text, "Good moment to air GYM and OFFICE|Open the window wide for 5 minutes. GYM: 75% to about 41%. OFFICE: 68% to about 44%. It is \u22121 \u00b0C outside.", "notification");
+    }
+
     static void condensation() throws Exception {
         // Chris's table: humidity at which condensation starts, room at 20 C, outside 10, 0 and -10 C
         double[] u = { 5.8, 2.8, 1.1, 0.6 };
@@ -249,6 +284,7 @@ public class LogicTest {
         match();
         condensation();
         risk();
+        air();
         System.out.println(n + " checks passed");
     }
 }

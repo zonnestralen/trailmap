@@ -1,5 +1,7 @@
 package io.github.zonnestralen.luchtig;
 
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -44,7 +46,28 @@ public class LuchtigPlugin extends Plugin {
         try { new JSONObject(cfg); } catch (Exception e) { call.reject("Invalid settings"); return; }
         Engine.prefs(getContext()).edit().putString("cfg", cfg).apply();
         Alerts.schedule(getContext());
+        Widget.nudge(getContext(), true);
         call.resolve();
+    }
+
+    /** Where the phone is, for the widget: that has no location permission of its own while the app is closed. */
+    @PluginMethod
+    public void seen(PluginCall call) {
+        Double lat = call.getDouble("lat"), lon = call.getDouble("lon");
+        if (lat != null && lon != null) try {
+            Engine.prefs(getContext()).edit().putString("here", new JSONObject().put("lat", lat).put("lon", lon).put("t", Widget.now()).toString()).apply();
+        } catch (Exception ignored) { } // not a number: the fixed place will do
+        Widget.nudge(getContext(), false);
+        call.resolve();
+    }
+
+    /** Asks the home screen to add the widget; asked = false when it can't do that. */
+    @PluginMethod
+    public void addWidget(PluginCall call) {
+        AppWidgetManager m = AppWidgetManager.getInstance(getContext());
+        JSObject o = new JSObject();
+        o.put("asked", m != null && Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(getContext(), Widget.class), null, null));
+        call.resolve(o);
     }
 
     @PluginMethod

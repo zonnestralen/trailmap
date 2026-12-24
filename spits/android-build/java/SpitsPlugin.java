@@ -32,6 +32,14 @@ public class SpitsPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** Travel times measured by the widget, the alert and the car screen (see SpitsLog). */
+    @PluginMethod
+    public void log(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("log", getContext().getSharedPreferences(SpitsWidget.PREFS, Context.MODE_PRIVATE).getString(SpitsLog.KEY, "[]"));
+        call.resolve(o);
+    }
+
     /** Saves the commute-alert settings and (re)schedules the background check. */
     @PluginMethod
     public void alert(PluginCall call) {

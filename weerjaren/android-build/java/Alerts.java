@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -19,7 +20,7 @@ import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Once a morning: compares today's forecast with the records of this date and speaks up when it comes close. */
+/** Once a morning: compares today's forecast with the records of this date and speaks up when it comes close. Early in a month it also announces the monthly summary. */
 public class Alerts extends BroadcastReceiver {
     static final String CHECK = "io.github.zonnestralen.weerjaren.CHECK";
     static final int TRIES = 3;
@@ -38,14 +39,16 @@ public class Alerts extends BroadcastReceiver {
         if (am == null) return;
         JSONObject cfg = cfg(c);
         // a few minutes early or late is fine here, so no exact alarm and no extra permission
-        if (cfg.optBoolean("on")) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Logic.next(Calendar.getInstance(), cfg.optInt("hour", 8)), alarm(c, 1));
+        if (cfg.optBoolean("on") || cfg.optBoolean("monthly")) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Logic.next(Calendar.getInstance(), cfg.optInt("hour", 8)), alarm(c, 1));
         else { am.cancel(alarm(c, 1)); am.cancel(alarm(c, 2)); }
     }
 
     @Override
     public void onReceive(Context c, Intent i) {
         schedule(c);
-        if (!CHECK.equals(i.getAction()) || !cfg(c).optBoolean("on")) return; // boot, update or clock change: only plan
+        if (!CHECK.equals(i.getAction())) return; // boot, update or clock change: only plan
+        if (cfg(c).optBoolean("monthly")) summary(c, Calendar.getInstance());
+        if (!cfg(c).optBoolean("on")) return;
         final Context app = c.getApplicationContext();
         final int attempt = i.getIntExtra("try", 1);
         final PendingResult pr = goAsync();
@@ -58,6 +61,16 @@ public class Alerts extends BroadcastReceiver {
                 if (attempt < TRIES && am != null) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 15 * 60_000L, alarm(app, attempt + 1));
             } finally { pr.finish(); }
         }).start();
+    }
+
+    /** Once a month: last month's summary can be made. Needs no connection; the app gets the figures when it opens. */
+    static void summary(Context c, Calendar now) {
+        SharedPreferences p = c.getSharedPreferences("weerjaren", Context.MODE_PRIVATE);
+        String month = Logic.summary(now, p.getString("told", ""));
+        if (month == null) return;
+        String name = Logic.MONTHS[Integer.parseInt(month.substring(5)) - 1], place = cfg(c).optString("name", "your station");
+        Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open", "summary");
+        if (send(c, "summary", "Monthly summary", "When last month's summary is ready", 2, open, "Your " + name + " summary is ready", "See how " + name + " went in " + place + ", with a picture to share.")) p.edit().putString("told", month).apply();
     }
 
     /** Asks Open-Meteo for today. Days run in GMT, like KNMI's. */
@@ -91,21 +104,27 @@ public class Alerts extends BroadcastReceiver {
     }
 
     static void post(Context c, Logic.Result r) {
+        Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        send(c, "record", "Near a record", "When today comes close to the hottest, coldest, wettest or windiest this date has been", 1, open, r.title, r.text);
+    }
+
+    /** false when notifications are not allowed. */
+    private static boolean send(Context c, String channel, String name, String about, int id, Intent open, String title, String text) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
-            NotificationChannel ch = new NotificationChannel("record", "Near a record", NotificationManager.IMPORTANCE_DEFAULT);
-            ch.setDescription("When today comes close to the hottest, coldest, wettest or windiest this date has been");
+            NotificationChannel ch = new NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setDescription(about);
             nm.createNotificationChannel(ch);
         }
-        Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, "record")
+        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return false;
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, channel)
                 .setSmallIcon(R.drawable.ic_weerjaren_notif)
                 .setColor(0xFFD5450C)
-                .setContentTitle(r.title)
-                .setContentText(r.text)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(r.text))
-                .setContentIntent(PendingIntent.getActivity(c, 20, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(PendingIntent.getActivity(c, 19 + id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true);
-        try { NotificationManagerCompat.from(c).notify(1, b.build()); } catch (SecurityException ignored) { } // notifications not allowed
+        try { NotificationManagerCompat.from(c).notify(id, b.build()); return true; } catch (SecurityException e) { return false; }
     }
 }

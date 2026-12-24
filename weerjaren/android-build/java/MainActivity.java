@@ -1,5 +1,6 @@
 package io.github.zonnestralen.weerjaren;
 
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.webkit.WebView;
@@ -22,6 +23,13 @@ public class MainActivity extends BridgeActivity {
                 if (w != null && w.canGoBack()) w.goBack(); else moveTaskToBack(true);
             }
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i); // opened() in the plugin reads it
+        if (getBridge() != null) getBridge().eval("window.dispatchEvent(new Event('weerjaren-open'))", null); // the app can already be in front; at a cold start the page asks by itself
     }
 
     @Override

@@ -191,6 +191,16 @@ public class ClimatePlugin extends Plugin {
         answer(call);
     }
 
+    /** air({ids, min}): the windows of these rooms are open, tell when to close them. air({}): they are closed. */
+    @PluginMethod public void air(PluginCall call) {
+        try {
+            long now = System.currentTimeMillis();
+            if (call.getArray("ids") == null) Engine.airStop(getContext(), now);
+            else Engine.airStart(getContext(), call.getArray("ids"), Math.max(1, Math.min(60, call.getInt("min", 10))), now);
+        } catch (Exception e) { call.reject("Timer not changed: " + e.getMessage()); return; }
+        answer(call);
+    }
+
     @PluginMethod public void removeSensor(PluginCall call) {
         try { Engine.remove(getContext(), call.getString("id", "")); } catch (Exception e) { call.reject("Not removed: " + e.getMessage()); return; }
         ClimateWidget.update(getContext());

@@ -56,6 +56,16 @@ final class Logic {
         return new Result(true, (broken ? "Record possible: " : "Close to a record: ") + kind + " " + date + " in " + name, String.join("\n", lines));
     }
 
+    /** The month whose summary may be announced on this day, "2026-11", or null. From the 3rd, because KNMI is up to two days behind; told = the last one announced. */
+    static String summary(java.util.Calendar now, String told) {
+        int d = now.get(java.util.Calendar.DAY_OF_MONTH);
+        if (d < 3 || d > 10) return null; // after a phone that was off for days it is still news, later it isn't
+        java.util.Calendar c = (java.util.Calendar) now.clone();
+        c.add(java.util.Calendar.MONTH, -1);
+        String m = String.format(Locale.US, "%04d-%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1);
+        return m.equals(told) ? null : m;
+    }
+
     /** Milliseconds from now until the next time it is hour:00 in this calendar's time zone. */
     static long next(java.util.Calendar now, int hour) {
         java.util.Calendar c = (java.util.Calendar) now.clone();

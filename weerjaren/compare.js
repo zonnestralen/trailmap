@@ -1,5 +1,6 @@
 'use strict';
 // Compare: a month, season or year next to the same days in earlier years, or next to another place.
+let openCompare; // the start screen jumps here
 {
 let p = Y.current(S.kind, today()), sel = null, hidden = [], C = null, C2 = null, cross = null, G = null, stripeAt = null, seen = today();
 const label = (y, q = p) => yearLabel(y, q.kind === 'season' && q.m === 12);
@@ -168,5 +169,6 @@ $('other').onchange = async e => { S.other = +e.target.value; save(); cross = nu
 $('shareChart').onclick = e => share({title:`${cap(MEASURES[S.k].long)}, ${title()}${C2 ? `: ${place()[1]} and ${otherName()}` : ` in ${place()[1]}`}`, sub:has(C.value) ? `${show(S.k, C.value)}${C.done ? '' : ' so far'}. ${$('say').textContent}` : '', svg:$('chart').querySelector('svg'), keys:$('key').items}, e.currentTarget);
 $('shareStripes').onclick = e => share({title:`${$('stripeTitle').textContent} in ${place()[1]}`, sub:`${cap(MEASURES[S.k].long)}. ${$('stripeRead').textContent}.`, svg:$('stripes').querySelector('svg'), tall:.42}, e.currentTarget);
 
+openCompare = (k, q) => { S.k = k; S.kind = q.kind; save(); go(q); showTab('compare', true); };
 Views.compare = {draw, reset(){ sel = cross = stripeAt = null; hidden = []; }, newDay(){ if (JSON.stringify(p) === JSON.stringify(Y.current(p.kind, seen))) p = Y.current(p.kind, today()); seen = today(); cross = null; }};
 }
