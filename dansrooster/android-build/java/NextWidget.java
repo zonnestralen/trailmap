@@ -56,7 +56,7 @@ public class NextWidget extends AppWidgetProvider {
     private static Map<SizeF, RemoteViews> sizes(Context c, List<Logic.Due> next, LocalDateTime now) throws Exception {
         Map<SizeF, RemoteViews> v = new HashMap<>();
         List<int[]> all = new ArrayList<>();
-        for (int[] s : new int[][]{{100, 40}, {100, TALL}, {WIDE, 40}, {WIDE, THREE}}) all.add(s);
+        for (int[] s : new int[][]{{100, 40}, {145, 40}, {100, TALL}, {100, 140}, {WIDE, 40}, {WIDE, THREE}, {WIDE, 96}}) all.add(s);
         for (int n = 1; n <= ROWS; n++) all.add(new int[]{WIDE, HERO + n * ROW});
         for (int[] s : all) v.put(new SizeF(s[0], s[1]), build(c, next, now, s[0], s[1]));
         return v;
@@ -79,9 +79,13 @@ public class NextWidget extends AppWidgetProvider {
             Logic.Due d = next.get(0);
             long days = ChronoUnit.DAYS.between(now.toLocalDate(), d.starts.toLocalDate());
             JSONArray breaks = Store.data(c).optJSONArray("breaks");
+            String day = Logic.day(d.starts, now, true);
+            if (wide && days > 1) day += ", in " + days + " days";
+            else if (width < 145 && !tall && days > 1) day = day.substring(4); // only "11 Jan" fits
             h.setTextViewText(R.id.d_time, d.lesson.getString("time"));
             h.setTextViewText(R.id.d_title, d.lesson.getString("title"));
-            h.setTextViewText(R.id.d_day, Logic.day(d.starts, now, !wide) + (wide && days > 1 ? ", in " + days + " days" : ""));
+            h.setTextViewText(R.id.d_day, day);
+            if (height >= (wide ? 96 : 140)) { h.setInt(R.id.d_title, "setMaxLines", 2); if (!wide) h.setInt(R.id.d_place, "setMaxLines", 2); } // long names of workshops and parties
             line(h, Logic.place(d, breaks == null ? new JSONArray() : breaks), place);
             colour(c, h, R.id.d_back, "setColorFilter", style(d.lesson));
             v.setOnClickPendingIntent(R.id.d_hero, tap(c, d.lesson.getString("id")));
