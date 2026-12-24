@@ -583,7 +583,7 @@ async function action(){
     $('hint').style.display=off?'block':'none';
   }catch(e){}
 }
-window.addEventListener('online',()=>load(1));
+window.addEventListener('online',()=>{if(S)render();setTimeout(()=>load(1),2000)});   // the first seconds the connection often does not work yet
 window.addEventListener('offline',()=>S&&render());
 let lastLoad=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){action();if(Date.now()-lastLoad>5*60e3){lastLoad=Date.now();load(1)}}});

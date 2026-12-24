@@ -2,7 +2,8 @@
 import sys
 p = sys.argv[1]
 m = open(p).read()
-perms = ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION',
+# Without ACCESS_NETWORK_STATE the web page always believes it is online and never hears that the connection is back.
+perms = ['ACCESS_NETWORK_STATE', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION',
          'POST_NOTIFICATIONS']
 add = ''.join(f'    <uses-permission android:name="android.permission.{x}" />\n' for x in perms if f'permission.{x}"' not in m)
 add += '''    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />

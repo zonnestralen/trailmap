@@ -875,7 +875,7 @@ setTimeout(updAuto,3000);
 let tick=null;
 function timer(){clearInterval(tick);tick=setInterval(()=>{if(document.visibilityState==='visible')load()},S.every*60000)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>60000)load()});
-window.addEventListener('online',()=>{if(Date.now()-last>60000)load()});
+window.addEventListener('online',()=>setTimeout(()=>{if(Date.now()-last>60000)load()},2000));   // the first seconds the connection often does not work yet
 // "Arrive at" = leave now: keep it moving with the clock between refreshes (not when the data is old).
 setInterval(()=>{stamp();paintUse();if(shown&&last&&!$('hero').classList.contains('stale'))$('fArr').textContent=hhmm(new Date(Date.now()+shown.travelTimeInSeconds*1000))},30000);
 
