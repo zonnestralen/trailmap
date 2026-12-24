@@ -39,6 +39,13 @@ tap "Open the player" && shot "$n-full-player"
 n=$((n+1))
 car --ez playing true; shot "$n-car-playing"; n=$((n+1))
 car --ei tab 2; shot "$n-car-most-read-playing"; n=$((n+1))
+# the morning mix: one tap on the ListenList page
+adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page later >/dev/null; sleep 3
+shot "$n-mix-card"; n=$((n+1))
+tap "Play my morning mix" && sleep 10 && shot "$n-mix-playing"; n=$((n+1))
+car --ez playing true; shot "$n-car-mix-playing"; n=$((n+1))
+car --ei tab 0; shot "$n-car-foryou-mix"; n=$((n+1))
+echo "===== MIX LOG"; adb logcat -d -s VistaNyt | grep -iE "mix|headline|Play:|Next in" | cut -c1-200 | tail -20
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page top >/dev/null; sleep 2
 # --- swipes in Most read: left hides (with Undo), right adds to ListenList
 center_y() { # y of the element whose content-desc starts with $1

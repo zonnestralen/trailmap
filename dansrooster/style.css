@@ -28,15 +28,16 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .note b{display:block;font-size:16px}.note .btn{margin-top:10px}.note p+p{margin-top:8px}
 
 /* what is next, in the colour of that lesson */
-.next{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;width:100%;border:0;text-align:left;margin-top:8px;padding:15px 16px;border-radius:18px;background:var(--c);color:var(--on)}
+.next{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;width:100%;border:0;text-align:left;margin-top:8px;padding:11px 16px;border-radius:18px;background:var(--c);color:var(--on)}
 .next span{font-size:14px;font-weight:600}.next b{font-size:21px;font-weight:750;line-height:1.2}
-.next time{grid-row:1/4;grid-column:2;font-size:44px;font-weight:700;font-stretch:78%;letter-spacing:-.03em;line-height:1}
+.next time{grid-row:1/3;grid-column:2;font-size:38px;font-weight:700;font-stretch:78%;letter-spacing:-.03em;line-height:1}
 
-.chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:8px -14px 0;padding:3px 14px}
-.chips::-webkit-scrollbar{display:none}
+.wrap{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
 .chip{flex:none;min-height:42px;border:1px solid var(--hair);background:var(--card);border-radius:21px;padding:0 14px;font-weight:600;font-size:15px;display:flex;align-items:center;gap:7px}
-.chip i{width:10px;height:10px;border-radius:3px;background:var(--c)}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#only .chip{max-width:100%;gap:9px}#only span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#only svg{width:12px;height:12px;flex:none}
+#filter{margin-left:auto;padding:0 12px}#filter svg{width:18px;height:18px}
+#filterN:empty{display:none}#filterN{min-width:20px;height:20px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:13px;line-height:20px;text-align:center}
 
 /* the week in one look: a column per day, a row per hour */
 .grid{display:grid;gap:4px;margin-top:12px}
@@ -79,7 +80,6 @@ h2 small{font-size:14px;font-weight:500;font-stretch:100%;letter-spacing:0;color
 .upd h1{text-wrap:balance}.upd h2{margin:18px 0 6px}.upd ul{padding-left:20px}.upd li{margin:5px 0}.upd li::marker{color:var(--go)}
 
 /* the calendar: dots for lessons, a ring on the first and last one, a diamond for parties */
-.pickst{border-color:var(--ink)}.pickst svg{width:12px;height:12px}
 .seg{display:flex;background:var(--track);border-radius:13px;padding:3px;margin-top:8px}
 .seg button{flex:1;min-height:42px;border:0;background:none;border-radius:10px;font-weight:650;color:var(--mute)}
 .seg button[aria-pressed=true]{background:light-dark(#fff,#4a4060);color:var(--ink);box-shadow:0 1px 3px #0000001f}
@@ -102,7 +102,12 @@ h2 small{font-size:14px;font-weight:500;font-stretch:100%;letter-spacing:0;color
 .key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 2px 0;font-size:13.5px;color:var(--mute)}.key span{display:flex;align-items:center;gap:7px}
 .open em{font-style:normal;font-weight:700;color:var(--c)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--c);margin-right:9px}
-.row label:has(.dot) small{margin-left:21px}
+.pick.wide{width:100%;margin-top:0}
+.styles{padding:2px 16px;margin-top:10px}.styles label{display:flex;align-items:center;min-height:48px;border-top:1px solid var(--hair);cursor:pointer}.styles label:first-child{border-top:0}
+.styles input{appearance:none;flex:none;width:24px;height:24px;margin:0 14px 0 0;border:2px solid var(--mute);border-radius:7px;background:none}.styles input:checked{border-color:var(--ink);background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.500 10.500l4 4 7-8.500'/%3E%3C/svg%3E")}
+@media(prefers-color-scheme:dark){.styles input:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2315111d' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.500 10.500l4 4 7-8.500'/%3E%3C/svg%3E")}}
+.styles small{margin-left:auto;color:var(--mute);font-size:15px}
+.foot{position:sticky;bottom:0;margin:0 -18px -22px;padding:2px 18px 18px;background:var(--bg)}.foot .btn{min-height:52px}
 
 footer{font-size:13px;color:var(--mute);margin:22px 2px 0}
 nav{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom);background:var(--card);border-top:1px solid var(--hair);display:flex;justify-content:center;z-index:5}
@@ -118,14 +123,14 @@ dialog.page form{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area
 .card{background:var(--card);border-radius:18px;padding:6px 16px 14px;margin-top:14px}
 .card>p:first-child{padding-top:10px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;border-top:1px solid var(--hair);padding:8px 0}
-.row:first-child{border-top:0}.row label{flex:1}.row small{display:block;font-size:13.5px;color:var(--mute);line-height:1.35}.row .pick{margin:0;flex:none}
+.row:first-child{border-top:0}.row label,.row>span{flex:1}.row small{display:block;font-size:13.5px;color:var(--mute);line-height:1.35}.row .pick{margin:0;flex:none}
 .switch{appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:var(--track);border:1px solid var(--mute);position:relative;margin:0;cursor:pointer}
 .switch::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--mute);transition:transform .15s}
 .switch:checked{background:var(--la);border-color:var(--la)}
 .switch:checked::after{transform:translateX(20px);background:var(--on)}
 
 dialog.sheet{margin:auto auto 0;max-width:640px;max-height:90dvh;border-radius:24px 24px 0 0;overscroll-behavior:contain}
-#lBody,#pBody,.upd{padding:18px 18px calc(22px + env(safe-area-inset-bottom))}
+#lBody,#fBody,.upd{padding:18px 18px calc(22px + env(safe-area-inset-bottom))}
 .lhead{display:grid;grid-template-columns:1fr auto auto;align-items:start;gap:2px}
 .lhead h1{font-size:25px;text-wrap:balance;padding-top:6px}
 .lhead .icon{background:var(--track);margin-left:6px}

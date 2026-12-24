@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView android:id="@+id/d_back" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/dans_widget_hero" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical" android:paddingStart="12dp" android:paddingEnd="8dp">
+        <TextView android:id="@+id/d_day" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/d_on" android:includeFontPadding="false" android:ellipsize="end" android:textSize="14sp" android:maxLines="1" />
+        <TextView android:id="@+id/d_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/d_on" android:includeFontPadding="false" android:ellipsize="end" android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:textSize="34sp" android:maxLines="1" />
+        <TextView android:id="@+id/d_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/d_on" android:includeFontPadding="false" android:ellipsize="end" android:layout_marginTop="1dp" android:layout_marginBottom="2dp" android:textStyle="bold" android:textSize="16sp" android:maxLines="1" />
+        <TextView android:id="@+id/d_place" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/d_on" android:includeFontPadding="false" android:ellipsize="end" android:textSize="13sp" android:maxLines="1" />
+    </LinearLayout>
+</FrameLayout>

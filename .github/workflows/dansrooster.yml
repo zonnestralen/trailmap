@@ -129,6 +129,9 @@ jobs:
       - name: Build test APK
         run: |
           bash dansrooster/setup-android.sh 1 # older than every release, so the update message must appear
+          # only in this test build: draws the widget at several sizes
+          cp dansrooster/android-test/WidgetShots.java dansrooster/android/app/src/main/java/io/github/zonnestralen/dansrooster/
+          sed -i 's#</application>#<receiver android:name=".WidgetShots" android:exported="false" /></application>#' dansrooster/android/app/src/main/AndroidManifest.xml
           cd dansrooster/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
       - uses: actions/download-artifact@v4
@@ -157,7 +160,7 @@ jobs:
         if: always()
         run: |
           command -v convert >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) >/dev/null 2>&1
-          for f in dansrooster/results/*.png; do convert "$f" -resize 360x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)" || true; done
+          for f in dansrooster/results/*.png; do case "$f" in */w-*) s=1000;; *) s=360;; esac; convert "$f" -resize ${s}x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)" || true; done
 
       - name: Keep pictures
         if: always()

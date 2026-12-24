@@ -1,4 +1,3 @@
-- Looks for an update every time you open the app or come back to it
-- Clear update message, with what is new
-- A bar at the top until you have updated
-- Big update button in Settings
+- The timetable starts higher: level, styles and season are behind one Filters button
+- Widget for your home screen with your next lesson; add it in Settings
+- Tap a lesson on the widget to open it

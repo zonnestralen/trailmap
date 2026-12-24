@@ -29,6 +29,7 @@ public class Alerts extends BroadcastReceiver {
 
     /** Plans the next check and the next reminder. A few minutes early or late is fine, so no exact alarms and no extra permission. */
     static void schedule(Context c) {
+        NextWidget.update(c); // everything that changes the planning also changes the widget
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         try {

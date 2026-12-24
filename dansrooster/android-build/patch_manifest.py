@@ -1,4 +1,4 @@
-"""Registers the reminders, the timetable check, the calendar and its permissions in the generated AndroidManifest."""
+"""Registers the reminders, the timetable check, the calendar, the widget and its permissions in the generated AndroidManifest."""
 import sys
 p = sys.argv[1]
 m = open(p).read()
@@ -9,6 +9,12 @@ receiver = '''        <receiver android:name=".Alerts" android:exported="false">
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
+        </receiver>
+        <receiver android:name=".NextWidget" android:exported="false" android:label="Next lesson">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dans_widget_info" />
         </receiver>
 '''
 m = m.replace('</application>', receiver + '    </application>', 1)
