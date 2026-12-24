@@ -1145,8 +1145,8 @@ $('find').onclick = () => showSearch($('srch').hidden);
 $('qx').onclick = () => showSearch(false);
 $('q').oninput = () => { clearTimeout(qT); qT = setTimeout(() => setQ($('q').value), 180); };
 $('q').onkeydown = e => { if (e.key === 'Escape'){ e.stopPropagation(); showSearch(false); } else if (e.key === 'Enter') $('q').blur(); };
-// back online: fetch what was missed
-addEventListener('online', () => { if (Date.now() - store.get('fetched', 0) > 15 * 60e3) refresh(false); else stamp(); });
+// back online: fetch what was missed, after 2 seconds because the first seconds the connection often does not work yet
+addEventListener('online', () => setTimeout(() => { if (Date.now() - store.get('fetched', 0) > 15 * 60e3) refresh(false); else if (!busy) stamp(); }, 2000));
 addEventListener('offline', () => { if (!busy) $('upd').textContent = 'Geen internet. Je ziet de opgeslagen berichten.'; });
 
 // ---------- start ----------

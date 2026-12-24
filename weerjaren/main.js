@@ -24,7 +24,7 @@ function retry(failed){
   if (!failed) { if (!data().failed && !(S.other && data(S.other).failed)) { tries = 0; clearTimeout(later); later = 0; } return; }
   if (!later && tries < 4) later = setTimeout(() => { later = 0; tries++; if (!document.hidden) refresh(false); }, [5, 15, 40, 120][tries] * 1000);
 }
-addEventListener('online', () => { if (data().failed || S.other && data(S.other).failed) { tries = 0; refresh(false); } });
+addEventListener('online', () => setTimeout(() => { if (data().failed || S.other && data(S.other).failed) { tries = 0; refresh(false); } }, 2000)); // the first seconds the connection often does not work yet
 function refresh(force){ update(S.stn, force); if (S.other) update(S.other, force); }
 
 function showTab(t, push){

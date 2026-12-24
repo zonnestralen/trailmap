@@ -2179,7 +2179,9 @@ const photoWpts = list => list.filter(p => p.lat != null).map(p => `<wpt lat="${
 
 // ---------- online indicator & start ----------
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
-addEventListener('online', () => { net(); if (enlarged){ enlarged = false; baseLayers[baseId].redraw(); overOn.forEach(id => overLayers[id].redraw()); } }); addEventListener('offline', net); net();
+addEventListener('offline', net); net();
+// the first seconds the connection often does not work yet
+addEventListener('online', () => { net(); setTimeout(() => { if (enlarged && navigator.onLine){ enlarged = false; baseLayers[baseId].redraw(); overOn.forEach(id => overLayers[id].redraw()); } }, 2000); });
 
 applyLayers(); applyFade(); renderAreas(); updateGpsBox();
 const stopped = store.get('importing', null);

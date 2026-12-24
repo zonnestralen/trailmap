@@ -1,0 +1,78 @@
+name: Offline test
+
+# Runs the real apps on an Android 15 emulator with the connection off and on again (.github/offline-test.js).
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '**/patch_manifest.py'
+      - '.github/workflows/offline.yml'
+      - '.github/offline-test.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [trailmap, evidesnieuws, spits, charge, weerjaren]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build test APK
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          # Build 999999 is newer than every release, so no update message gets in the way
+          case "$APP" in trailmap) cd "$GITHUB_WORKSPACE";; evidesnieuws) cd nieuws;; *) cd "$APP";; esac
+          if [ -f setup-android.sh ]; then bash setup-android.sh 999999; else
+            mkdir -p www
+            case "$APP" in
+              trailmap) cp index.html sw.js manifest.webmanifest leaflet.js leaflet.css icon-*.png www/; MORE="@capacitor/filesystem@6 @capacitor/share@6 @capacitor-community/background-geolocation@1 @capacitor/local-notifications@6 @capacitor/haptics@6";;
+              evidesnieuws) cp index.html icon-192.png xlsx.mini.min.js ../leaflet.js ../leaflet.css www/; MORE="@capacitor/filesystem@6 @capacitor/share@6";;
+              *) cp index.html icon-192.png www/; MORE="";;
+            esac
+            sed -i "s/__BUILD__/999999/" www/index.html
+            npm init -y >/dev/null
+            npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 $MORE
+            npx cap add android
+            python3 android-build/patch_manifest.py android/app/src/main/AndroidManifest.xml
+            cp android-build/java/*.java android/app/src/main/java/io/github/zonnestralen/$APP/
+            cp -r android-build/res/* android/app/src/main/res/
+            if [ "$APP" = charge ]; then bash ../tile/add.sh io.github.zonnestralen.charge ChargeTile; fi
+            if [ "$APP" = trailmap ]; then mkdir -p www/look && bash look/add.sh www/look; else bash ../look/add.sh www; fi
+            npx cap sync android
+          fi
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app.apk"
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          # lavapipe, because the default software renderer crashed the emulator in the Weerjaren test
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim -memory 4096 -dns-server 8.8.8.8,1.1.1.1
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: node .github/offline-test.js ${{ matrix.app }} "$RUNNER_TEMP/app.apk"

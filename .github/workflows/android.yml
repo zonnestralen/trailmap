@@ -34,6 +34,8 @@ on:
       - 'vandaag/**'
       - '.github/workflows/vandaag.yml'
       - '.github/workflows/meeting.yml'
+      - '.github/workflows/offline.yml'
+      - '.github/offline-test.js'
   workflow_dispatch:
 
 permissions:
