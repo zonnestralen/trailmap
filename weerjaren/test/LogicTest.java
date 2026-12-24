@@ -35,6 +35,11 @@ public class LogicTest {
         Calendar t = (Calendar) now.clone(); t.setTimeInMillis(Logic.next(now, 8));
         is("next morning, also over summer time", t.get(Calendar.DAY_OF_MONTH) + " " + t.get(Calendar.HOUR_OF_DAY), "29 8");
         t.setTimeInMillis(Logic.next(now, 10)); is("later today", t.get(Calendar.DAY_OF_MONTH) + " " + t.get(Calendar.HOUR_OF_DAY), "28 10");
+        Calendar s = Calendar.getInstance(TimeZone.getTimeZone("Europe/Amsterdam")); s.clear();
+        s.set(2026, Calendar.DECEMBER, 2, 8, 0); is("summary: not before the 3rd", Logic.summary(s, ""), null);
+        s.set(2026, Calendar.DECEMBER, 3, 8, 0); is("summary of November", Logic.summary(s, "2026-10"), "2026-11"); is("only once", Logic.summary(s, "2026-11"), null);
+        s.set(2027, Calendar.JANUARY, 9, 8, 0); is("a week late, over the year", Logic.summary(s, "2026-11"), "2026-12");
+        s.set(2027, Calendar.JANUARY, 11, 8, 0); is("too late", Logic.summary(s, "2026-11"), null);
         System.out.println((n - bad) + " of " + n + " checks passed"); if (bad > 0) System.exit(1);
     }
 }

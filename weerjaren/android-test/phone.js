@@ -25,7 +25,8 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 
   is('live KNMI answer through the phone', await until(`store.get('got344', 0) && !data().busy`), await run(`return $('age').textContent + ' failed: ' + data().failed`));
   is('newest day at most 5 days back', await run(`return today() - Y.lastDay(data().st) <= 5`));
-  console.log('forecast days:', await run(`return Object.keys(data().fc).length`)); shot('1-compare');
+  console.log('forecast days:', await run(`return Object.keys(data().fc).length`)); shot('0-start'); console.log('stories:', await run(`return Moments.stories(data().st, data().fc, today()).map(o => o.id + ' ' + o.score.toFixed(2)).join(', ')`));
+  await run(`showTab('compare', true)`); await sleep(700); shot('1-compare');
   await run(`$('other').value = '260'; $('other').dispatchEvent(new Event('change'))`);
   is('De Bilt with its whole history', await until(`data(260).st.days > 45000 && !data(260).busy`, 120), await run(`return data(260).st.days + ' days, saved: ' + (localStorage['w.d260'] || '').length`));
   shot('2-two-places');
@@ -38,8 +39,10 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   for (let i = 0; i < 3; i++) {
     await tap('[data-tab=count]'); await tap('[data-tab=long]'); at.push(await run(`return tab`)); await tap('#gear'); at.push(await run(`return $('setDlg').open`)); at.push(await back()); at.push(await back());
   }
-  is('back closes the settings, then returns to Compare, three times', at.join() === Array(3).fill('long,true,long,compare').join() && front(), at.join());
-  await clear(); adb('shell input keyevent 4'); await sleep(1500); is('back on Compare leaves the app', !front()); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500);
+  is('back closes the settings, then returns to the start screen, three times', at.join() === Array(3).fill('long,true,long,home').join() && front(), at.join());
+  await clear(); adb('shell input keyevent 4'); await sleep(1500); is('back on the start screen leaves the app', !front()); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500);
+  adb(`shell am start -n ${APP}/.MainActivity --es open summary`); await sleep(2500); shot('9-summary');
+  is('the monthly message opens the summary', await run(`return $('sumDlg').open && !$('sumShare').disabled`)); is('back closes it', await back() === 'home');
   adb('shell svc wifi disable'); adb('shell svc data disable'); await sleep(3000);
   is('no connection is said', await run(`store.set('got344', 0); store.set('fgot344', 0); await update(344); return !!data().failed && $('msg').textContent.includes('last saved')`));
   adb('shell svc wifi enable'); adb('shell svc data enable');
@@ -50,6 +53,10 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   if (/answered 429/.test(text)) console.log('forecast limit of this shared address, notification not checked'); else { await sleep(1500); is('notification', /^Sent/.test(text) && adb('shell dumpsys notification').includes('pkg=' + APP), text); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('7-notification'); adb('shell cmd statusbar collapse'); await sleep(800); }
   await run(`showTab('compare'); await share({title:'Test', sub:'Shared from the emulator', svg:$('chart').querySelector('svg'), keys:$('key').items})`); await sleep(3500); shot('8-share');
   is('Android share sheet', /chooser|ResolverActivity/i.test(adb('shell dumpsys activity activities')), await run(`return $('msg').textContent`));
+  // The 3rd of January, on the phone's own clock: the message about December.
+  await run(`S.alert.monthly = true; save(); await sendRecords()`); await sleep(500); ws.onclose = null;
+  adb('root'); await sleep(4000); adb('wait-for-device'); adb('shell settings put global auto_time 0'); adb('shell date 010312002027.00'); adb(`shell am broadcast -n ${APP}/.Alerts -a ${APP}.CHECK`); await sleep(4000);
+  is('message on the 3rd: the summary is ready', /Your December summary is ready/.test(adb('shell dumpsys notification --noredact')));
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*FATAL|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 10).join('\n'));
   console.log(adb('logcat -d').split('\n').filter(l => /Capacitor\/Console.*(KNMI|forecast):/.test(l)).join('\n'));
   is('the app never hung', !adb('logcat -d').includes('ANR in ' + APP));

@@ -1,6 +1,6 @@
 'use strict';
 // One day: a date through all the years, with your own days (birthdays, holidays) to choose from.
-let openDay; // the calendar jumps here too
+let openDay; // the start screen and the calendar jump here
 {
 let day = Y.parts(today()), mine = null, all = false, seen = today();
 const VERB = {TX:'Warmest', TN:'Coldest', RH:'Most rain', SQ:'Most sun', FG:'Most wind'};
@@ -59,6 +59,6 @@ $('dateForm').onsubmit = () => {
   const n = Y.fromIso($('dateDate').value), q = Y.parts(n), o = {name:$('dateName').value.trim() || dmy(n), y:q.y, m:q.m, d:q.d};
   S.dates.push(o); save(); day = {m:o.m, d:o.d}; mine = o; all = false; draw(); $('dates').scrollLeft = 1e4;
 };
-openDay = (m, d) => { go(m, d); showTab('day', true); };
+openDay = (m, d, own) => { go(m, d); mine = S.dates.includes(own) ? own : null; showTab('day', true); };
 Views.day = {draw, reset(){}, newDay(){ const o = Y.parts(seen); if (!mine && o.m === day.m && o.d === day.d) day = Y.parts(today()); seen = today(); }};
 }
