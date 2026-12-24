@@ -34,20 +34,24 @@ header .hbtn{display:flex;gap:8px}
 .seg{display:flex;gap:4px;margin:12px 0 0;padding:4px;background:var(--track);border-radius:14px}
 .seg button{flex:1;border:0;background:none;border-radius:10px;color:var(--mute);min-height:40px;transition:background .15s,color .15s}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
-#dir{margin-top:8px}
+/* One row picks the trip: where (Evides / ISH) and which way (the round-trip button) */
+.trip{display:flex;gap:8px;margin-top:12px;align-items:stretch}
+.trip .seg{flex:1;margin:0}
+#swap{flex:none;display:flex;align-items:center;gap:6px;border:0;border-radius:14px;background:var(--track);padding:0 14px 0 12px;min-height:48px;color:var(--ink)}
+#swap svg{flex:none;transition:transform .25s}
+#swap[data-d=home] svg{transform:rotate(180deg)}
 </style>
 <header>
   <h1><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#ffb340"/><stop offset="1" stop-color="#ff3b5c"/></linearGradient></defs><path d="M13.4 34.6a14.5 14.5 0 1 1 21.2 0" fill="none" stroke="url(#lg)" stroke-width="5" stroke-linecap="round"/><path d="M22.6 27.2 33 20.6l-8.2 9.2z" fill="#f3f3f1"/><circle cx="24" cy="28.5" r="3.2" fill="#f3f3f1"/><circle cx="24" cy="28.5" r="1.3" fill="#0e0e10"/></svg>SpitsTracker</h1>
   <span class="hbtn"><button id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></span>
 </header>
-<div class="seg" id="rt" role="group" aria-label="Route">
-  <button id="r1" aria-pressed="true">Evides</button>
-  <button id="r2" aria-pressed="false">ISH</button>
-</div>
-<div class="seg" id="dir" role="group" aria-label="Direction">
-  <button id="toWork" aria-pressed="true">To work</button>
-  <button id="toHome" aria-pressed="false">To home</button>
+<div class="trip">
+  <div class="seg" id="rt" role="group" aria-label="Work place">
+    <button id="r1" aria-pressed="true">Evides</button>
+    <button id="r2" aria-pressed="false">ISH</button>
+  </div>
+  <button id="swap" data-d="work" aria-label="Direction"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/></svg><span id="swapTxt">To work</span></button>
 </div>
 
 <style>
@@ -140,15 +144,41 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 .col.now .t,.col.now .v{color:var(--ink)}.col.now .t{font-weight:800}
 #laterNote{font-size:13px;color:var(--mute);margin:12px 4px 0}
 footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
+.sub{font-size:13px;color:var(--mute);margin:-4px 4px 10px}.sub:empty{display:none}
+#week{padding:4px 8px}
+.wd{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--hair);border-radius:0;background:none;padding:10px 6px;min-height:56px;font-weight:600}
+.wd:first-child{border-top:0}
+.wd .dn{font-weight:800;font-stretch:112%;font-size:15px;color:var(--mute)}
+.wd.today .dn{color:var(--ink)}
+.wd[aria-expanded=true]{background:linear-gradient(var(--track),var(--track)) padding-box;border-radius:12px}
+.wd[aria-expanded=true]+.wdet{margin-bottom:4px}
+.wd .strip{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;height:22px}
+.wd .strip i{border-radius:3px;background:var(--barn)}
+.wd .strip i.mid{background:color-mix(in srgb,var(--amber) 75%,transparent)}
+.wd .strip i.hi{background:color-mix(in srgb,var(--red) 80%,transparent)}
+.wd .strip i.best{background:var(--ok)}
+.wd .strip i.gone{background:transparent;border:1px dashed var(--hair)}
+.wd .strip i.own{box-shadow:inset 0 -4px 0 #0005}
+.wd .bt{text-align:right;font-size:13px;color:var(--mute);line-height:1.25;white-space:nowrap}
+.wd .bt b{display:block;font-size:20px;color:var(--ink);font-weight:800;font-stretch:112%}
+.wd .bt small{display:block;font-size:11px;font-weight:600}
+.wd .bt small.gain{color:var(--ok)}
+.wdet{padding:12px 4px 6px}
+.wdet .cols{cursor:default}.wdet .col{cursor:default}.wdet .col .bar{height:110px}
+.odot{position:absolute;top:-2px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--ink)}
+.wnote{font-size:13px;color:var(--mute);margin:10px 2px 4px}
 </style>
 <div id="more" hidden>
+<h2>Leave later?</h2>
+<div id="laterBox" class="card"><div id="later" class="cols"></div></div>
+<div id="laterNote" aria-live="polite"></div>
 <h2>Routes</h2>
 <div id="routes" class="card"></div>
 <h2 id="jamsH">On the route</h2>
 <div id="jams" class="card"><div class="none">–</div></div>
-<h2>Leave later?</h2>
-<div id="laterBox" class="card"><div id="later" class="cols"></div></div>
-<div id="laterNote" aria-live="polite"></div>
+<h2 id="weekH">Best time to leave</h2>
+<div id="weekSub" class="sub"></div>
+<div id="week" class="card"></div>
 </div>
 <footer>Traffic data: TomTom<span id="wHint"> · Long-press your home screen to add the SpitsTracker widget</span></footer>
 
@@ -192,6 +222,10 @@ dialog h1:focus{outline:none}
     <label>Leave out of descriptions<input id="sIgn" placeholder="N446" spellcheck="false"></label>
     <div class="hint">Roads to skip in route descriptions, e.g. access roads. Separate with commas.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
+    <h3 class="sec">Best time to leave</h3>
+    <div class="trio"><label>To work from<input id="wWf" type="time"></label><label>until<input id="wWt" type="time"></label><label>I usually leave<input id="wWu" type="time"></label></div>
+    <div class="trio"><label>Home from<input id="wHf" type="time"></label><label>until<input id="wHt" type="time"></label><label>I usually leave<input id="wHu" type="time"></label></div>
+    <div class="hint">The window searched for each weekday (5 hours at most). With your usual time filled in, the app shows how much an earlier or later start saves. Checked with TomTom once a week, about 85 to 220 calls per trip.</div>
     <h3 class="sec">Commute alert</h3>
     <label class="chk"><input type="checkbox" id="aOn"> Notify me on weekdays</label>
     <div class="trio"><label>From<input id="aFrom" type="time"></label><label>Until<input id="aTo" type="time"></label><label>Faster by<input id="aGain" type="number" min="2" max="30" inputmode="numeric"></label></div>
@@ -218,7 +252,7 @@ const DEF1='A20-A13 = Rotterdam The Hague Airport\nN219-A12 = Capelle aan den IJ
 const OLD_DEF1=['A20-A13 = Rotterdam The Hague Airport\nN210-A12 = Krimpen aan den IJssel / Gouda / Zoetermeer\nN210-N11 = Krimpen aan den IJssel / Gouda / Hazerswoude-Rijndijk\nA20-A12 = Moordrecht / Zoetermeer'];
 const DEF2='N211-A4 = Wippolderlaan, Wateringen @700\nHubertustunnel = 52.1078,4.3247,400\nTomTom = auto';
 const OLD_DEF2=['Hubertustunnel = 52.1078,4.3247,400\nTomTom = auto'];
-let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},ignore:'N446',roadCache:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null,alert:{on:false,from:'15:30',to:'18:30',gain:5}},store.get());
+let S=Object.assign({key:'',home:'Leiderdorp',work:'Schaardijk 150, Rotterdam',work2:'Wijndaelerduin 1, Den Haag',n1:'Evides',n2:'ISH',route:1,routes1:DEF1,routes2:DEF2,geo:{},ignore:'N446',roadCache:{},every:5,homePos:null,workPos:null,work2Pos:null,homeName:'',workName:'',work2Name:'',dir:null,alert:{on:false,from:'15:30',to:'18:30',gain:5},win:{work:['05:00','09:00'],home:['15:00','19:00']},usualDep:{work:'05:30',home:''},open:{}},store.get());
 if(OLD_DEF1.includes(S.routes1))S.routes1=DEF1;
 if(OLD_DEF2.includes(S.routes2))S.routes2=DEF2;
 const W=()=>S.route===2?{pos:S.work2Pos,name:S.n2}:{pos:S.workPos,name:S.n1};
@@ -237,10 +271,11 @@ function dir(){if(S.dir&&Date.now()-(S.dirAt||0)>3*3600e3)S.dir=null;return S.di
 function setDir(d){if(dir()===d)return;S.dir=d;S.dirAt=Date.now();store.set(S);reset();load()}
 function setRoute(n){if(S.route===n)return;S.route=n;store.set(S);reset();load()}
 // Clears the screen for another trip: no old numbers under a new label while it loads.
-function reset(){for(const f of ['fTime','fArr','fUsual'])$(f).textContent='–';last=0;shown=null;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
-function paintDir(){const d=dir(),w=W().name;$('toWork').setAttribute('aria-pressed',d==='work');$('toHome').setAttribute('aria-pressed',d==='home');
+function reset(){dropBg();wk.cur=null;wk.inflight.clear();for(const f of ['fTime','fArr','fUsual'])$(f).textContent='–';last=0;shown=null;R=[];FC=null;fcTok++;dropLow();$('more').hidden=true;$('hero').classList.remove('stale');msg('');paintDir();idle('Loading…');stamp()}
+function paintDir(){const d=dir(),w=W().name,sw=$('swap');
   $('r1').textContent=S.n1;$('r2').textContent=S.n2;$('r1').setAttribute('aria-pressed',S.route!==2);$('r2').setAttribute('aria-pressed',S.route===2);
-  $('toWork').textContent='To '+w;
+  sw.dataset.d=d;$('swapTxt').textContent=d==='work'?'To work':'To home';
+  sw.setAttribute('aria-label',`Direction: ${d==='work'?'to '+w:'home'}. Tap to turn around`);
   $('routeLab').textContent=d==='work'?`${short(S.homeName||S.home)} → ${w}`:`${w} → home`}
 
 // Error box under the hero; act = {label, fn} adds a button (Try again / Open settings).
@@ -257,12 +292,14 @@ function check(status){
   if(status>=400)throw new Error('TomTom answered '+status+'.');
 }
 // All TomTom calls go through one queue: max 3 at a time, ~4 per second, priority for the main screen.
-const Q={hi:[],lo:[],active:0,next:0};
-function getJSON(url,prio){return new Promise((res,rej)=>{(prio==='lo'?Q.lo:Q.hi).push({url,res,rej});pump()})}
+// 'bg' (the weekday profile) only runs when nothing else waits, and survives refreshes; a trip switch drops it.
+const Q={hi:[],lo:[],bg:[],active:0,next:0};
+function getJSON(url,prio){return new Promise((res,rej)=>{(prio==='lo'?Q.lo:prio==='bg'?Q.bg:Q.hi).push({url,res,rej});pump()})}
 function dropLow(){const l=Q.lo.splice(0);for(const j of l)j.rej(new Error('cancelled'))}
+function dropBg(){const l=Q.bg.splice(0);for(const j of l)j.rej(new Error('cancelled'))}
 function pump(){
-  while(Q.active<3&&(Q.hi.length||Q.lo.length)){
-    const job=Q.hi.shift()||Q.lo.shift(),wait=Math.max(0,Q.next-Date.now());
+  while(Q.active<3&&(Q.hi.length||Q.lo.length||Q.bg.length)){
+    const job=Q.hi.shift()||Q.lo.shift()||Q.bg.shift(),wait=Math.max(0,Q.next-Date.now());
     Q.active++;Q.next=Math.max(Date.now(),Q.next)+240;
     setTimeout(async()=>{try{job.res(await rawJSON(job.url))}catch(e){job.rej(e)}finally{Q.active--;pump()}},wait);
   }
@@ -273,10 +310,10 @@ async function rawJSON(url,retry=1){
 }
 const utcDay=()=>new Date().toISOString().slice(0,10);
 function countCall(){const d=utcDay();if(!S.use||S.use.day!==d)S.use={day:d,n:0};S.use.n++;if(S.use.n%5===0)store.set(S)}
-let widgetUse=0;
+let widgetUse=0,usePct=0;
 async function paintUse(){
   try{if(NATIVE&&NATIVE.usage){const u=await NATIVE.usage();widgetUse=u&&u.day===utcDay()?u.count||0:0}}catch(e){}
-  const app=S.use&&S.use.day===utcDay()?S.use.n:0,tot=app+widgetUse,pct=Math.round(tot/2500*100);
+  const app=S.use&&S.use.day===utcDay()?S.use.n:0,tot=app+widgetUse,pct=Math.round(tot/2500*100);usePct=pct;
   const t=`TomTom today: ${tot.toLocaleString('nl-NL')} of 2.500 (${pct}%)`;
   $('use').textContent=t;$('use').className=pct>=80?'bad':pct>=50?'warn':'';
   $('useSet').textContent=`${t} · app ${app}, widget ${widgetUse}. Counted on this phone, per UTC day.`;
@@ -517,6 +554,9 @@ async function load(){
           reg:t=>routeUrlVia(a,b,order(regDef),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),
           alts:defs.filter(f=>f!==regDef).map(f=>({name:f.name,url:t=>routeUrlVia(a,b,order(f),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))}))});
         enrichRoads(R,false);
+        const regR=R.find(x=>x.regular);if(regR)logAdd(d,W().name,regR.s.travelTimeInSeconds,R[0].s.travelTimeInSeconds,R[0]===regR?'':R[0].name);
+        weekFetch({key,regName:regDef.name,sig:JSON.stringify([a,b,defs.map(f=>[f.name,f.pts])]),reg:t=>routeUrlVia(a,b,order(regDef),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),
+          alts:defs.filter(f=>f!==regDef).map(f=>({name:f.name,url:t=>routeUrlVia(a,b,order(f),'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t)))}))});
       }
     }
     if(!fixedDone){
@@ -529,6 +569,8 @@ async function load(){
       msg(warn);
       forecast({key:key+'|auto',now,regName:'',reg:t=>routeUrl(a,b,'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),alts:[]});
       enrichRoads(R,true);
+      logAdd(d,W().name,R[0].s.travelTimeInSeconds,R[0].s.travelTimeInSeconds,'');
+      weekFetch({key:key+'|auto',regName:'',sig:JSON.stringify([a,b]),reg:t=>routeUrl(a,b,'&routeRepresentation=summaryOnly&departAt='+encodeURIComponent(isoLocal(t))),alts:[]});
     }
     const s=R[sel].s;
     S.diag=(diag.length?diag.join('\n'):'TomTom alternatives (no fixed routes)')+'\n'+new Date().toLocaleString('nl-NL');store.set(S);
@@ -611,9 +653,11 @@ function paintLater(){
   }else if(!ok.length)note=waiting?'Calculating…':'No forecast available.';
   else{
     const nowV=list[0].s?tt(list[0]):min;
-    note=`${name?name+': ':''}${max-min<120?'no real difference in the next two hours':`quickest if you leave ${best.t?'at '+hhmm(new Date(best.t)):'now'} (${mins(min)} min${best.t?`, ${mins(nowV-min)} less than now`:''})`}.`
+    const quick=best.t&&mins(nowV-min)<1;
+    note=`${name?name+': ':''}${max-min<120?'no real difference in the next two hours':quick?`leaving now is as quick as it gets (${mins(min)} min)`:`quickest if you leave ${best.t?'at '+hhmm(new Date(best.t)):'now'} (${mins(min)} min${best.t?`, ${mins(nowV-min)} less than now`:''})`}.`
       +(FC.hasAlts?' Green dot: an alternative is at least 3 min faster. Tap a column for details.':' Tap a column for details.')+(waiting?' Still filling in…':'');
   }
+  if(picked<0&&ok.length)note+=todayHint();
   $('laterNote').textContent=note;
 }
 // Columns are only ~11 px wide: a tap anywhere in the chart picks the nearest column; keyboard uses the button itself.
@@ -628,7 +672,7 @@ function stamp(){
   $('when').textContent=stale?`Last update ${hhmm(new Date(last))} · ${m<120?m+' min':Math.round(m/60)+' h'} ago`:`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`;
 }
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open){$('dlg').showModal();history.pushState({dlg:1},'')}}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const wn=S.win||{},ud=S.usualDep||{},ww=wn.work||['05:00','09:00'],wh=wn.home||['15:00','19:00'];$('wWf').value=ww[0];$('wWt').value=ww[1];$('wHf').value=wh[0];$('wHt').value=wh[1];$('wWu').value=ud.work||'';$('wHu').value=ud.home||''}{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open){$('dlg').showModal();history.pushState({dlg:1},'')}}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -640,6 +684,7 @@ $('frm').addEventListener('submit',async e=>{
     if(work!==old.work||!S.workPos||key!==old.key){const g=await geocode(work);S.workPos=g.pos;S.workName=g.name}
     if(work2!==old.work2||!S.work2Pos||key!==old.key){const g=await geocode(work2);S.work2Pos=g.pos;S.work2Name=g.name}
     S.home=home;S.work=work;S.work2=work2;S.n1=n1;S.n2=n2;S.routes1=$('sR1').value.trim();S.routes2=$('sR2').value.trim();S.ignore=$('sIgn').value.trim().toUpperCase();slotCache=null;
+    S.win={work:[$('wWf').value||'05:00',$('wWt').value||'09:00'],home:[$('wHf').value||'15:00',$('wHt').value||'19:00']};S.usualDep={work:$('wWu').value,home:$('wHu').value};wk.open=null;
     S.alert={on:$('aOn').checked,from:$('aFrom').value||'15:30',to:$('aTo').value||'18:30',gain:Math.min(30,Math.max(2,+$('aGain').value||5))};
     if(S.resolved)delete S.resolved[S.route===2?1:2];   // may have changed: looked up again
     store.set(S);toWidget(true);paintDir();alertNote(await toAlert());
@@ -655,10 +700,120 @@ $('dlg').addEventListener('close',()=>{if(history.state&&history.state.dlg)histo
 window.addEventListener('popstate',()=>{if($('dlg').open)$('dlg').close()});
 $('gear').addEventListener('click',openSettings);
 $('refresh').addEventListener('click',load);
-$('toWork').addEventListener('click',()=>setDir('work'));
-$('toHome').addEventListener('click',()=>setDir('home'));
+$('swap').addEventListener('click',()=>setDir(dir()==='work'?'home':'work'));
 $('r1').addEventListener('click',()=>setRoute(1));
 $('r2').addEventListener('click',()=>setRoute(2));
+
+// ---------- Best time to leave, per weekday ----------
+// TomTom's typical traffic for each weekday (asked for next week's dates, every 15 min for the regular route,
+// every 30 min for the others), replaced by your own measured median where you drove/checked at least 3 times
+// (app, widget, alert and car screen all log what they see). Stored per trip, refreshed weekly.
+const WKEY='spits.week',LKEY='spits.log';
+const jget=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DAYL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const tmin=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?+m[1]*60+ +m[2]:null};
+const mm=m=>pad(m/60|0)+':'+pad(m%60);
+function winOf(d){const def=d==='work'?['05:00','09:00']:['15:00','19:00'],x=(S.win||{})[d]||def;let a=tmin(x[0]),b=tmin(x[1]);
+  if(a==null||b==null||b<=a){a=tmin(def[0]);b=tmin(def[1])}a=Math.floor(a/15)*15;b=Math.min(a+300,Math.ceil(b/15)*15);return{from:a,to:b}}
+function usualOf(d){const m=tmin((S.usualDep||{})[d]);return m==null?null:Math.round(m/15)*15}
+// The next date (1-7 days ahead) on this weekday, at m minutes after midnight.
+function dayDate(dow,m){const d=new Date();d.setHours(0,0,0,0);let k=(dow-d.getDay()+7)%7;if(!k)k=7;d.setDate(d.getDate()+k);d.setHours(m/60|0,m%60,0,0);return d}
+function easter(y){const a=y%19,b=y/100|0,c=y%100,d=b/4|0,e=b%4,f=(b+8)/25|0,g=(b-f+1)/3|0,h=(19*a+b-d-g+15)%30,i=c/4|0,k=c%4,l=(32+2*e+2*i-h-k)%7,m=(a+11*h+22*l)/451|0,n=h+l-7*m+114;return new Date(y,(n/31|0)-1,n%31+1)}
+// Public holidays and the Christmas week don't count towards your own weekday pattern.
+function offDay(t){const y=t.getFullYear(),md=(t.getMonth()+1)*100+t.getDate();
+  if(md>=1224||md<=101||md===427||(md===505&&y%5===0))return true;
+  const e=Math.round((new Date(y,t.getMonth(),t.getDate())-easter(y))/864e5);return e===1||e===39||e===50}
+let nlog=[];
+async function readNativeLog(){try{if(NATIVE&&NATIVE.log){const r=await NATIVE.log();nlog=JSON.parse(r.log||'[]')||[]}}catch(e){}}
+function logAdd(d,trip,reg,best,bestName){if(!(reg>0))return;
+  const l=jget(LKEY)||[],now=Date.now()/1000|0,dd=d==='work'?'w':'h';
+  const out=l.filter(x=>!(now-x[0]<240&&x[1]===dd&&x[2]===trip)).slice(-2999);
+  out.push([now,dd,trip,reg,Math.min(best||reg,reg),best<reg?bestName:'']);jset(LKEY,out)}
+function allLog(){const l=[...(jget(LKEY)||[]),...nlog].filter(x=>Array.isArray(x)&&x[3]>0).sort((a,b)=>a[0]-b[0]),out=[],lastAt={};
+  for(const x of l){const k=x[1]+x[2];if(lastAt[k]!=null&&x[0]-lastAt[k]<240)continue;lastAt[k]=x[0];out.push(x)}return out}
+const median=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n%2?s[n>>1]:(s[n/2-1]+s[n/2])/2};
+const wk={cur:null,inflight:new Set(),tok:0,open:null,regName:''};
+function weekFetch(o){
+  wk.cur=o.key;wk.regName=o.regName;
+  const all=jget(WKEY)||{},w=winOf(dir());let e=all[o.key];
+  if(!e||e.sig!==o.sig)e=all[o.key]={sig:o.sig,reg:{},alt:{}};
+  e.alts=o.alts.map(a=>a.name);jset(WKEY,all);
+  const now=Date.now()/1000|0,old=x=>!x||now-x[1]>7*86400,jobs=[];
+  for(let dow=1;dow<=5;dow++)for(let m=w.from;m<=w.to;m+=15){const k=dow+'|'+m;
+    if(old(e.reg[k]))jobs.push({k,u:()=>o.reg(dayDate(dow,m))});
+    if(m%30===0)for(const a of o.alts){const ka=k+'|'+a.name;if(old(e.alt[ka]))jobs.push({k:ka,alt:1,u:()=>a.url(dayDate(dow,m))})}}
+  readNativeLog().then(paintWeek);
+  const todo=jobs.filter(j=>!wk.inflight.has(o.key+'#'+j.k));
+  // Weekly profile: ~85-220 calls once a week. Skipped while the day's TomTom budget is past 60%.
+  if(!todo.length||usePct>=60)return;
+  const tok=++wk.tok;let pend=todo.length,raf=0;
+  const save=()=>{const a=jget(WKEY)||{};a[o.key]=e;jset(WKEY,a)};
+  for(const j of todo){const id=o.key+'#'+j.k;wk.inflight.add(id);
+    getJSON(j.u(),'bg').then(r=>{(j.alt?e.alt:e.reg)[j.k]=[r.routes[0].summary.travelTimeInSeconds,Date.now()/1000|0]}).catch(()=>{})
+      .finally(()=>{wk.inflight.delete(id);pend--;if(pend%15===0)save();if(wk.cur===o.key&&!raf)raf=setTimeout(()=>{raf=0;paintWeek()},400);if(!pend&&tok===wk.tok)paintUse()})}
+  paintWeek();
+}
+// For each weekday: every 15-min slot in the window with its travel time, where it comes from and the fastest way.
+function weekModel(){
+  if(!wk.cur)return null;
+  const d=dir(),w=winOf(d),e=(jget(WKEY)||{})[wk.cur]||{reg:{},alt:{},alts:[]},trip=W().name,dd=d==='work'?'w':'h',since=Date.now()/1000-56*86400,own={};
+  for(const x of allLog()){if(x[0]<since||x[1]!==dd||x[2]!==trip)continue;const t=new Date(x[0]*1000),dow=t.getDay();
+    if(dow<1||dow>5||offDay(t))continue;const m=Math.round((t.getHours()*60+t.getMinutes())/15)*15;if(m<w.from||m>w.to)continue;(own[dow+'|'+m]=own[dow+'|'+m]||[]).push(x)}
+  const days=[];let ownSlots=0,ownTrips=0,missing=0;
+  for(let dow=1;dow<=5;dow++){
+    const slots=[];
+    for(let m=w.from;m<=w.to;m+=15){const k=dow+'|'+m,r=e.reg[k]?e.reg[k][0]:null;let v=r,via='',src='tt',n=0;
+      if(r==null)missing++;
+      for(const a of e.alts||[]){const x=e.alt[k+'|'+a];if(x&&(v==null||x[0]<v-60)){v=x[0];via=a}}
+      const o=own[k];
+      if(o&&o.length>=3){v=median(o.map(x=>x[4]));src='own';n=o.length;ownSlots++;ownTrips+=n;
+        const f=o.filter(x=>x[5]).map(x=>x[5]),c={};for(const nm of f)c[nm]=(c[nm]||0)+1;via=f.length>o.length/2?Object.keys(c).sort((p,q)=>c[q]-c[p])[0]:''}
+      slots.push({m,v,via,src,n})}
+    const ok=slots.filter(x=>x.v!=null),u=usualOf(d);let best=null;
+    for(const x of ok){const a=Math.round(x.v/60),b=best&&Math.round(best.v/60);
+      if(!best||a<b||(a===b&&u!=null&&Math.abs(x.m-u)<Math.abs(best.m-u)))best=x}
+    days.push({dow,slots,best,min:ok.length?Math.min(...ok.map(x=>x.v)):0,max:ok.length?Math.max(...ok.map(x=>x.v)):0,atUsual:u==null?null:slots.find(x=>x.m===u&&x.v!=null)})}
+  return{d,w,days,ownSlots,ownTrips,missing,regName:wk.regName||((R.find(x=>x.regular)||R[0]||{}).name||'')};
+}
+function paintWeek(){
+  const M=weekModel(),el=$('week');
+  if(!M){el.innerHTML='';$('weekSub').textContent='';return}
+  const today=new Date().getDay(),u=usualOf(M.d);
+  if(wk.open==null)wk.open=today>=1&&today<=5?today:1;
+  const cls=(x,day)=>x.v==null?'gone':x===day.best&&day.max-day.min>=120?'best':x.v>day.min+600?'hi':x.v>day.min+240?'mid':'';
+  $('weekSub').textContent=`${M.d==='work'?'To '+W().name:'Home from '+W().name}, leaving between ${mm(M.w.from)} and ${mm(M.w.to)}. `+
+    (M.ownSlots?`Your own trips count where you have 3 or more at that time (${M.ownSlots} time${M.ownSlots>1?'s':''} of day so far); the rest is TomTom's typical traffic.`:`TomTom's typical traffic for each weekday. Your own trips take over once you have 3 at the same time.`)+(M.missing?' Still filling in…':'');
+  el.innerHTML=M.days.map(day=>{
+    const b=day.best,open=wk.open===day.dow,isT=day.dow===today;
+    let right='<span class="bt">–</span>';
+    if(b){const gain=day.atUsual&&day.atUsual!==b?Math.round((day.atUsual.v-b.v)/60):0;
+      right=`<span class="bt"><b>${mm(b.m)}</b> ${Math.round(b.v/60)} min${b.via?`<small>via ${esc(b.via)}</small>`:''}${gain>=2?`<small class="gain">−${gain} vs ${mm(u)}</small>`:u!=null&&day.atUsual&&!gain?'<small>your usual time is fine</small>':''}</span>`}
+    const strip=day.slots.map(x=>`<i class="${cls(x,day)}${x.src==='own'?' own':''}"></i>`).join('');
+    const lab=b?`${DAYL[day.dow]}: best to leave at ${mm(b.m)}, ${Math.round(b.v/60)} minutes`:`${DAYL[day.dow]}: no data yet`;
+    let det='';
+    if(open){
+      const mx=day.max||1;
+      det=`<div class="wdet"><div class="cols" style="--n:${day.slots.length}">`+day.slots.map(x=>{const hr=x.m%60===0,lbl=hr||x===b;
+        return `<span class="col${x===b?' pk':''}"><span class="v">${lbl&&x.v!=null?Math.round(x.v/60):''}</span><span class="bar">${x.src==='own'?'<b class="odot"></b>':''}<i class="${x.v==null?'gone':cls(x,day)}" style="height:${x.v==null?30:Math.max(6,x.v/mx*100)}%"></i></span><span class="t">${hr?mm(x.m):''}</span></span>`}).join('')+'</div>';
+      if(b){const worst=day.slots.filter(x=>x.v!=null).sort((p,q)=>q.v-p.v)[0];
+        det+=`<p class="wnote">Leave at <b>${mm(b.m)}</b>: ${Math.round(b.v/60)} min${b.via?` via ${esc(b.via)}`:M.regName?` via ${esc(M.regName)}`:''}${b.src==='own'?` (your own median of ${b.n} trips)`:''}.`+
+          (day.atUsual&&day.atUsual!==b?` At ${mm(u)}, your usual time: ${Math.round(day.atUsual.v/60)} min.`:'')+
+          (worst&&worst.v-b.v>=120?` Worst at ${mm(worst.m)}: ${Math.round(worst.v/60)} min.`:'')+
+          (day.slots.some(x=>x.src==='own')?' Dark dot: your own trips.':'')+'</p>'}
+      det+='</div>'}
+    return `<button type="button" class="wd${isT?' today':''}" data-dow="${day.dow}" aria-expanded="${open}" aria-label="${esc(lab)}"><span class="dn">${isT?'Today':DAY[day.dow]}</span><span class="strip" style="--n:${day.slots.length}">${strip}</span>${right}</button>${det}`}).join('');
+  for(const bt of el.querySelectorAll('.wd'))bt.addEventListener('click',()=>{const n=+bt.dataset.dow;wk.open=wk.open===n?0:n;paintWeek()});
+  hintAt=0;paintLater();
+}
+// Today's usual best moment, for the "Leave later" note.
+let hintAt=0,hintTxt='';
+function todayHint(){if(Date.now()-hintAt<20000)return hintTxt;hintAt=Date.now();return hintTxt=todayHint1()}
+function todayHint1(){
+  const t=new Date(),dow=t.getDay();if(dow<1||dow>5)return'';
+  const M=weekModel();if(!M)return'';const day=M.days[dow-1],b=day&&day.best,now=t.getHours()*60+t.getMinutes();
+  return b&&b.m>now+5?` On ${DAYL[dow]}s it's usually quickest to leave at ${mm(b.m)} (${Math.round(b.v/60)} min).`:'';
+}
 
 const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build
 async function ghJSON(url){
