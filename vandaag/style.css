@@ -67,7 +67,7 @@ h2{font-size:18px;font-weight:700;margin:24px 4px 10px}
 .app.miss{color:var(--mute)}.app.miss .pic{border:2px dashed var(--hair);background:none}
 
 /* screens */
-dialog .l-top{margin-bottom:14px}
+dialog{outline:0}dialog .l-top{margin-bottom:14px}
 .card{background:var(--card);border-radius:var(--round);padding:4px 16px;margin-bottom:12px}.card>h2{margin:12px 0 10px;font-size:17px}.card>.btn{margin:0 0 12px}.card>[data-appearance]{padding-bottom:12px}
 #allow{padding:16px}#allow .btn{margin-top:12px}
 .btn{border:0;background:var(--track);border-radius:14px;min-height:48px;padding:0 16px;font-weight:650}

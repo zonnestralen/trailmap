@@ -22,7 +22,7 @@
 <section id="apps" aria-label="Your apps"></section>
 </main>
 
-<dialog id="updates" class="l-set" aria-labelledby="uTitle">
+<dialog id="updates" class="l-set" tabindex="-1" aria-labelledby="uTitle">
   <div class="l-top"><h1 id="uTitle">Updates</h1><button class="btn main" id="uClose" type="button">Done</button></div>
   <div class="card" id="allow" hidden>
     <p><b>Android wants your permission once</b><br>Switch on "Allow from this source" for Vandaag, then come back here.</p>
@@ -33,7 +33,7 @@
   <div id="uList"></div>
 </dialog>
 
-<dialog id="set" class="l-set" aria-labelledby="sTitle">
+<dialog id="set" class="l-set" tabindex="-1" aria-labelledby="sTitle">
   <div class="l-top"><h1 id="sTitle">Settings</h1><button class="btn main" id="sClose" type="button">Done</button></div>
   <div class="card"><h2>Appearance</h2><div data-appearance></div></div>
   <div class="card"><h2>Tiles</h2><div id="which"></div>
