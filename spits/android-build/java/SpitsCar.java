@@ -64,6 +64,11 @@ public class SpitsCar extends CarMediaService {
                 }
                 JSONObject t = trips.getJSONObject(i);
                 if (ways.isEmpty()) continue;
+                if (ways.size() == asked.get(i).size()) { // all answered, so the first is the regular route
+                    SpitsTalk.Way fast = ways.get(0);
+                    for (SpitsTalk.Way w : ways) if (w.travel < fast.travel) fast = w;
+                    SpitsLog.add(p, toWork, t.optString("name", "work"), ways.get(0).travel, fast.travel, fast.name);
+                }
                 Tile tile = SpitsTalk.trip("trip" + i, t.optString("name", "work"), toWork, ways, now, zone);
                 boolean isMain = t.optBoolean("main");
                 out.add(isMain ? 0 : out.size(), tile);

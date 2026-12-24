@@ -174,6 +174,7 @@ public class SpitsWidget extends AppWidgetProvider {
                         bestPts = ptsUsed;
                     }
                 }
+                boolean regOk = route != null;
                 if (route == null) { route = best; via = bestName; routePts = bestPts; }
                 int gain = 0;
                 if (route != null && best != null && best != route) {
@@ -186,6 +187,8 @@ public class SpitsWidget extends AppWidgetProvider {
                 }
                 JSONObject s = route.getJSONObject("summary");
                 long now = System.currentTimeMillis();
+                if (regOk) SpitsLog.add(p, toWork, cfg.optString("workName", "work"), s.optInt("travelTimeInSeconds", 0),
+                        best.getJSONObject("summary").optInt("travelTimeInSeconds", 0), bestName);
                 p.edit()
                         .putInt("delay", Math.max(0, s.optInt("travelTimeInSeconds", 0) - s.optInt("noTrafficTravelTimeInSeconds", s.optInt("travelTimeInSeconds", 0))))
                         .putInt("travel", s.optInt("travelTimeInSeconds", 0))
