@@ -2158,7 +2158,7 @@ function photoGroups(){
   const by = new Map(); photos.forEach(p => { const k = p.track ?? ''; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
   return [...by.entries()].map(([k, list]) => {
     list.sort((a, b) => a.time - b.time); const t = tracks.find(x => x.id === k);
-    return {k, list, name:t ? t.name : rec && k === 'rec-' + rec.start ? 'Current recording' : 'Photo spots', when:list[list.length - 1].time};
+    return {k, list, name:t ? t.name : rec && k === 'rec-' + rec.start ? 'Current recording' : 'Photo spots', when:list[list.length - 1].time, day:t ? tWhen(t) : list[0].time};
   }).sort((a, b) => b.when - a.when);
 }
 function renderPhotoSheet(){
@@ -2166,7 +2166,7 @@ function renderPhotoSheet(){
   const mb = photos.reduce((a, p) => a + (p.blob?.size || 0) + (p.thumb?.size || 0), 0) / 1048576;
   $('photoNote').textContent = photos.length ? `${plural(photos.length, 'photo')}, ${mb.toFixed(1)} MB. Tap one to see it full size.`
     : 'No photos yet. While you record or follow a route, tap the camera button on the map. To add photos from your gallery, open a track and tap ＋ Photos.';
-  $('photoGrid').innerHTML = photoGroups().map(g => `<div class="ph"><b>${esc(g.name)}</b><small>${new Date(g.list[0].time).toLocaleDateString()} · ${g.list.length}</small></div>
+  $('photoGrid').innerHTML = photoGroups().map(g => `<div class="ph"><b>${esc(g.name)}</b><small>${new Date(g.day).toLocaleDateString()} · ${plural(g.list.length, 'photo')}</small></div>
     <div class="pgrid">${g.list.map((p, i) => `<button data-g="${esc(g.k)}" data-i="${i}" style="background-image:url('${thumbUrl(p)}')" aria-label="${esc(p.caption || 'Photo ' + (i + 1))}"></button>`).join('')}</div>`).join('');
 }
 $('photoGrid').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const g = photoGroups().find(x => String(x.k) === b.dataset.g); if (g) openViewer(g.list, +b.dataset.i); };
