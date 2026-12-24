@@ -1,28 +1,38 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="meeting">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' mediastream:">
 <title>AI Meeting assist</title>
+<script src="look/look.js"></script>
+<link rel="stylesheet" href="look/look.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <button id="btnHistory" class="icon" title="Meeting history">☰</button>
-  <button id="btnActions" class="icon" title="Action points from all meetings">☑</button>
-  <input id="title" class="title" placeholder="Meeting title" maxlength="120">
-  <div id="status" class="status idle"><span class="dot"></span><span id="statusText">Ready</span><span id="timer"></span></div>
-  <div class="meter" title="Microphone level"><div id="meterFill"></div></div>
-  <div class="controls">
-    <button id="btnStart" class="primary">● Start</button>
-    <button id="btnPause" hidden>Pause</button>
-    <button id="btnResume" class="primary" hidden>● Resume</button>
-    <button id="btnStop" class="danger" hidden>■ Stop</button>
-    <button id="btnNew" hidden>+ New meeting</button>
-  </div>
-  <button id="btnFocus" class="icon" title="Focus view: only the transcript and the questions (Ctrl+Shift+F)">⛶</button>
-  <button id="btnSettings" class="icon" title="Settings">⚙</button>
+<header class="head">
+  <h1 class="l-title">AI Meeting assist</h1>
+  <span class="grow"></span>
+  <button id="btnHistory" class="l-icon" title="Meeting history" aria-label="Meeting history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></svg></button>
+  <button id="btnActions" class="l-icon" title="Action points from all meetings" aria-label="Action points from all meetings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l1.500 1.500L8 6M4 16l1.500 1.500L8 15M12 7.500h8M12 16.500h8"/></svg></button>
+  <button id="btnSettings" class="l-icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="3"/><circle cx="8" cy="16" r="3"/></svg></button>
 </header>
+<div id="updBar" class="l-bar" hidden></div>
+
+<section class="hero l-hero">
+  <div id="timer" class="l-num"></div>
+  <div class="now">
+    <input id="title" class="title" placeholder="Meeting title" aria-label="Meeting title" maxlength="120">
+    <div id="status" class="status idle"><span class="dot"></span><span id="statusText">Ready</span><div class="meter" title="Microphone level"><div id="meterFill"></div></div></div>
+  </div>
+  <div class="controls">
+    <button id="btnStart" class="l-btn main">Start</button>
+    <button id="btnPause" class="l-btn" hidden>Pause</button>
+    <button id="btnResume" class="l-btn main" hidden>Resume</button>
+    <button id="btnStop" class="l-btn main" hidden>Stop</button>
+    <button id="btnNew" class="l-btn" hidden>New meeting</button>
+    <button id="btnFocus" class="l-icon" title="Focus view: only the transcript and the questions (Ctrl+Shift+F)" aria-label="Focus view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
+  </div>
+</section>
 
 <div id="banner" class="banner" hidden><span id="bannerText"></span><button id="bannerClose" class="link">Dismiss</button></div>
 
@@ -39,7 +49,7 @@
     </details>
     <div id="transcript" class="transcript">
       <div id="empty" class="empty">
-        <h2>Ready when you are</h2>
+        <h2 class="l-title">Ready when you are</h2>
         <p>Press <b>Start</b> and the transcript appears here as people talk, in Dutch and English, with speakers told apart.</p>
         <p class="muted">Tip: tell the room the meeting is being transcribed. Click a speaker label to rename it.</p>
       </div>
@@ -57,7 +67,7 @@
 
   <section id="actionsView" class="actions-view" hidden>
     <div class="av-head">
-      <h2>Action points <span id="avCount" class="muted"></span></h2>
+      <h2 class="l-title">Action points <span id="avCount" class="muted"></span></h2>
       <span class="grow"></span>
       <button id="avCopy">Copy</button>
       <button id="avMd">Markdown</button>
@@ -65,8 +75,8 @@
       <button id="avClose" class="link">Close</button>
     </div>
     <div class="av-filters">
-      <div class="seg" id="avState">
-        <button data-v="open" class="on">Open</button><button data-v="done">Done</button><button data-v="all">All</button>
+      <div class="l-seg" id="avState">
+        <button data-v="open" class="on" aria-pressed="true">Open</button><button data-v="done">Done</button><button data-v="all">All</button>
       </div>
       <select id="avWho"></select>
       <select id="avWhen">
@@ -85,9 +95,9 @@
   </section>
 
   <section class="panel">
-    <nav class="tabs">
-      <button data-tab="ask" class="tab active">Ask</button>
-      <button data-tab="summary" class="tab">Summary</button>
+    <nav class="tabs l-seg">
+      <button data-tab="ask" class="tab active" aria-pressed="true">Ask</button>
+      <button data-tab="summary" class="tab" aria-pressed="false">Summary</button>
     </nav>
     <div id="tab-ask" class="tabpane">
       <div class="quick">
@@ -120,15 +130,9 @@
 
 <div id="modal" class="modal" hidden>
   <div class="sheet">
-    <h2>Settings</h2>
-    <label>ElevenLabs API key <span class="muted">(live transcription)</span>
-      <input id="setEleven" type="password" autocomplete="off" placeholder="Paste key">
-    </label>
-    <div class="hint"><span id="elevenHint"></span> <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank">Get a key</a> · needs speech-to-text access</div>
-    <label>Claude API key <span class="muted">(side panel and summary)</span>
-      <input id="setClaude" type="password" autocomplete="off" placeholder="Paste key">
-    </label>
-    <div class="hint"><span id="claudeHint"></span> <a href="https://platform.claude.com/settings/keys" target="_blank">Get a key</a> · billed separately from a Claude subscription</div>
+    <h2 class="l-title">Settings</h2>
+    <section class="l-group"><h3>Appearance</h3><div data-appearance></div></section>
+    <section class="l-group"><h3>This app</h3>
     <label>Microphone
       <select id="setMic"></select>
     </label>
@@ -142,10 +146,24 @@
     <label>Your name <span class="muted">(as people call you in meetings; for "Mine" in the action points)</span>
       <input id="setName" maxlength="40" placeholder="e.g. Chris">
     </label>
-    <label class="check"><input id="setFocus" type="checkbox"> Switch to the focus view when a recording starts</label>
-    <label class="check"><input id="setAudio" type="checkbox"> Keep the audio recording of each meeting <span class="muted">(off: only the text is kept)</span></label>
+    <label class="check"><span>Switch to the focus view when a recording starts</span><input id="setFocus" class="l-switch" type="checkbox"></label>
+    <label class="check"><span>Keep the audio recording of each meeting<small class="muted">Off: only the text is kept</small></span><input id="setAudio" class="l-switch" type="checkbox"></label>
+    </section>
+    <section class="l-group"><h3>Updates</h3>
+      <div class="updrow"><div><div id="version"></div><div id="updState" class="muted small"></div></div><button id="updCheck" class="l-btn">Check for updates</button></div>
+    </section>
+    <section class="l-group"><h3>Keys and privacy</h3>
+    <label>ElevenLabs API key <span class="muted">(live transcription)</span>
+      <input id="setEleven" type="password" autocomplete="off" placeholder="Paste key">
+    </label>
+    <div class="hint"><span id="elevenHint"></span> <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank">Get a key</a> · needs speech-to-text access</div>
+    <label>Claude API key <span class="muted">(side panel and summary)</span>
+      <input id="setClaude" type="password" autocomplete="off" placeholder="Paste key">
+    </label>
+    <div class="hint"><span id="claudeHint"></span> <a href="https://platform.claude.com/settings/keys" target="_blank">Get a key</a> · billed separately from a Claude subscription</div>
     <p class="muted small">Keys are stored encrypted on this PC. Meetings are stored only on this PC. Audio goes to ElevenLabs and text to Claude while you use the app.</p>
-    <div class="sheet-foot"><span id="version" class="muted small"></span><span class="grow"></span><button id="setCancel">Cancel</button><button id="setSave" class="primary">Save</button></div>
+    </section>
+    <div class="sheet-foot"><span class="grow"></span><button id="setCancel" class="l-btn">Cancel</button><button id="setSave" class="l-btn main">Save</button></div>
   </div>
 </div>
 
@@ -153,15 +171,7 @@
   <div class="sheet small-sheet">
     <h2 id="confirmTitle"></h2>
     <p id="confirmText"></p>
-    <div class="sheet-foot"><span class="grow"></span><button id="confirmNo">Cancel</button><button id="confirmYes" class="danger">OK</button></div>
-  </div>
-</div>
-
-<div id="upd" class="modal" hidden>
-  <div class="sheet small-sheet">
-    <h2>Update available</h2>
-    <p id="updText"></p>
-    <div class="sheet-foot"><span class="grow"></span><button id="updLater">Later</button><button id="updGo" class="primary">Download</button></div>
+    <div class="sheet-foot"><span class="grow"></span><button id="confirmNo" class="l-btn">Cancel</button><button id="confirmYes" class="l-btn danger">OK</button></div>
   </div>
 </div>
 

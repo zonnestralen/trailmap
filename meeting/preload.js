@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('api', {
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   openExternal: (url) => ipcRenderer.invoke('open:external', url),
 
+  theme: (t) => ipcRenderer.send('theme', t),
+
   sttStart: (opts) => ipcRenderer.invoke('stt:start', opts),
   sttStop: () => ipcRenderer.invoke('stt:stop'),
   sttAudio: (buf) => ipcRenderer.send('stt:audio', buf),

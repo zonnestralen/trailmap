@@ -22,7 +22,7 @@ android {
     sourceSets {
         main {
             java.srcDirs += '../../look/native/java'
-            assets.srcDirs += '../../look/native/assets'
+            assets.srcDirs += '../../look/native/font'
         }
     }
 

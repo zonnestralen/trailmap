@@ -6,8 +6,9 @@
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win nsis --publish never"
+    "look": "node build/look.js",
+    "start": "npm run look && electron .",
+    "dist": "npm run look && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",

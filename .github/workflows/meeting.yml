@@ -7,6 +7,8 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'meeting/**'
+      - 'look/look.*'
+      - 'look/archivo.woff2'
       - '.github/workflows/meeting.yml'
   workflow_dispatch:
 
@@ -34,6 +36,9 @@ jobs:
       - name: Set the build number (shown in the app, used by the update check)
         shell: bash
         run: npm pkg set version=1.0.${{ github.run_number }}
+
+      - name: Add the look all apps share
+        run: npm run look
 
       - name: Build the installer
         shell: bash

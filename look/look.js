@@ -4,7 +4,7 @@
   const root = document.documentElement, system = matchMedia('(prefers-color-scheme:dark)');
   const nl = root.lang === 'nl', T = nl
     ? { title: 'Uiterlijk', light: 'Licht', dark: 'Donker', auto: 'Automatisch', hint: 'Automatisch volgt je telefoon.', ready: n => `Build ${n} staat klaar`, now: 'Nu bijwerken', later: 'Later' }
-    : { title: 'Appearance', light: 'Light', dark: 'Dark', auto: 'Automatic', hint: 'Automatic follows your phone.', ready: n => `Build ${n} is ready`, now: 'Update now', later: 'Later' };
+    : { title: 'Appearance', light: 'Light', dark: 'Dark', auto: 'Automatic', hint: `Automatic follows your ${root.dataset.app === 'meeting' ? 'computer' : 'phone'}.`, ready: n => `Build ${n} is ready`, now: 'Update now', later: 'Later' };
   const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const ICON = {
     light: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>'),
