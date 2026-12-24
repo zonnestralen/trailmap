@@ -93,13 +93,13 @@ final class WidgetArt {
         deg.setTextAlign(Paint.Align.CENTER);
         deg.setTypeface(Typeface.DEFAULT_BOLD);
         boolean low = h < 62 * u; // no room for three lines: the temperature goes beside the icon
-        float size = Math.min(low ? h - 16 * u : h - 34 * u, 38 * u), top = (h - size - (low ? 16 : 34) * u) / 2;
+        float size = Math.min(low ? Math.min(h - 16 * u, w / (float) Math.max(1, n) - 28 * u) : h - 34 * u, 38 * u), pair = (size + 26 * u) / 2, top = (h - size - (low ? 16 : 34) * u) / 2;
         for (int i = 0; i < n; i++) {
             JSONObject s = a.optJSONObject(i);
             float x = (i + .5f) * w / n;
             c.drawText(Logic.clock(s.optLong("t")), x, top + 12 * u, hour);
-            icon(c, s.optInt("code"), s.optBoolean("day"), low ? x - size + 2 * u : x - size / 2, top + 15 * u, size);
-            if (low) c.drawText(Board.degrees(s.optDouble("temp")), x + 13 * u, top + 15 * u + size / 2 + 5 * u, deg);
+            icon(c, s.optInt("code"), s.optBoolean("day"), low ? x - pair : x - size / 2, top + 15 * u, size);
+            if (low) c.drawText(Board.degrees(s.optDouble("temp")), x - pair + size + 14 * u, top + 15 * u + size / 2 + 5 * u, deg);
             else c.drawText(Board.degrees(s.optDouble("temp")), x, top + 15 * u + size + 14 * u, deg);
         }
         return b;

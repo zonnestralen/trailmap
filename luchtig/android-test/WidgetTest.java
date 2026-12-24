@@ -86,7 +86,7 @@ public class WidgetTest {
         picture("w3-rain-4x3", sample(now, false, 80, false), now, 340, 240);
         picture("w4-dry-4x3", sample(now, true, 2, false), now, 340, 240);
         picture("w5-rain-2x2", sample(now, false, 61, true), now, 160, 170);
-        picture("w6-dry-2x2", sample(now, true, 0, true), now, 150, 150);
+        picture("w6-dry-2x2", sample(now, true, 0, true), now, 160, 190);
         picture("w7-4x1", sample(now, false, 3, true), now, 340, 92);
         picture("w8-old", sample(now - 9000, true, 0, true), now, 340, 150);
         picture("w9-empty", new JSONObject(), now, 340, 150);
