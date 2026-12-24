@@ -1,3 +1,4 @@
 - The timetable starts higher: level, styles and season are behind one Filters button
 - Widget for your home screen with your next lesson; add it in Settings
 - Tap a lesson on the widget to open it
+- Shows your next lesson in Vandaag, the new app with all your apps on one screen
