@@ -73,6 +73,28 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const alarms = adb('shell dumpsys alarm'); is('check and reminder planned', alarms.includes(APP + '.CHECK') && alarms.includes(APP + '.REMIND'));
   await run('await N.testReminder()'); await sleep(1500); is('reminder shows', adb('shell dumpsys notification --noredact').includes(pick.title)); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('9-reminder'); adb('shell cmd statusbar collapse'); await sleep(800);
 
+  // The filters behind one button, and the widget: put it on the home screen the way a person does, tap it, and tap it again after Android has ended the app.
+  await run(`F.styles = SALSA; F.level = 0; keep(); goTab('week')`); await sleep(500);
+  is('the timetable starts high', await run(`return $('grid').getBoundingClientRect().top < innerHeight * .3`), await run(`return Math.round($('grid').getBoundingClientRect().top) + ' of ' + innerHeight`));
+  await run(`$('filter').click()`); await sleep(700); shot('92-filters'); await run(`document.querySelector('#filters [data-level="1"]').click()`);
+  adb('shell input keyevent 4'); await sleep(1200); is('back closes the filters, the level is shown', await run(`return !document.querySelector('dialog[open]') && $('only').textContent === 'Beginner'`)); shot('93-filtered'); await run(`F.level = 0; keep()`);
+  const drawn = adb(`shell am broadcast -n ${APP}/.WidgetShots`); is('widget drawn at every size', drawn.includes('data="drawn"'), drawn.slice(0, 1500));
+  fs.writeFileSync(path.join(OUT, 'w-sizes.png'), execSync(`adb exec-out cat /data/data/${APP}/files/widget.png`, {maxBuffer:5e7}));
+  const find = async (re, s = 20) => { for (let i = 0; i < s; i++) { try { adb('shell uiautomator dump /sdcard/ui.xml'); const n = adb('shell cat /sdcard/ui.xml').match(/<node [^>]*>/g).find(x => re.test(x)), b = n?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (b) return [(+b[1] + +b[3]) / 2 | 0, (+b[2] + +b[4]) / 2 | 0]; } catch (e) { /* the screen was still moving */ } await sleep(1000); } return null; };
+  const press = at => adb(`shell input tap ${at[0]} ${at[1]}`), named = new RegExp(`text="${pick.title}"`);
+  await run(`await N.addWidget()`); const add = await find(/text="Add to home screen"/i); shot('94-add'); is('Android offers to add the widget', !!add);
+  if (add) {
+    press(add); await sleep(3000); adb('shell input keyevent 3'); await sleep(2000); let at = await find(named); shot('w-home'); is('widget on the home screen shows the lesson', !!at);
+    if (at) {
+      press(at); await sleep(3000); is('tapping it opens that lesson', await run('return shown?.id') === pick.id); shot('95-tapped');
+      adb('shell input keyevent 3'); await sleep(2000); adb(`shell am kill ${APP}`); await sleep(2000); is('Android ended the app', !adb(`shell "pidof ${APP} || true"`).trim());
+      at = await find(named); press(at); await connect(); is('tapping it also starts the app at that lesson', await until(`shown?.id === '${pick.id}'`, 20)); await run(`$('lesson').close()`); await sleep(800);
+      adb('shell cmd uimode night yes'); adb('shell input keyevent 3'); await sleep(3000); shot('w-night'); adb('shell cmd uimode night no');
+      adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(3000); await run(`await star('${pick.id}'); const p = D.lessons.find(l => l.kind === 'party' && ahead(l).length); if (p) await star(p.id)`); await sleep(1000); adb('shell input keyevent 3'); await sleep(2500);
+      is('widget follows the stars', !await find(named, 1)); shot('w-other'); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(3000); await run(`await star('${pick.id}')`); await sleep(1000);
+    }
+  }
+
   // The background check with the app closed: pretend the starred lesson used to be in another room.
   await run(`localStorage.done = 1`); adb(`shell am force-stop ${APP}`); ws.onmessage = null; ws.close();
   const prefs = `/data/data/${APP}/shared_prefs/dansrooster.xml`, xml = adb(`shell cat ${prefs}`), at = xml.indexOf(`&quot;id&quot;:&quot;${pick.id}&quot;`);

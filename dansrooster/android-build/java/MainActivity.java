@@ -1,5 +1,6 @@
 package io.github.zonnestralen.dansrooster;
 
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.webkit.WebView;
@@ -9,9 +10,26 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    /** The lesson to open, tapped on the widget; the screen collects it with tapped(). */
+    static volatile String tapped = "";
+
+    private static void note(Intent i) {
+        String id = i == null ? null : i.getStringExtra(NextWidget.LESSON);
+        if (id == null) return;
+        tapped = id;
+        i.removeExtra(NextWidget.LESSON); // not again when Android rebuilds this screen
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        note(i);
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DansroosterPlugin.class);
+        if (savedInstanceState == null) note(getIntent());
         super.onCreate(savedInstanceState);
         colourBars(getResources().getConfiguration());
         // Capacitor on its own closes the app on "back"; first go back through the tabs and close settings.

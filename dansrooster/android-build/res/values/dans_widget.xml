@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the colours of style.css, for the widget -->
+<resources>
+    <color name="d_card">#FFFFFF</color>
+    <color name="d_ink">#20142E</color>
+    <color name="d_mute">#655B72</color>
+    <color name="d_on">#FFFFFF</color>
+    <color name="d_la">#C2185B</color>
+    <color name="d_cuban">#0B6F86</color>
+    <color name="d_rueda">#4A58C4</color>
+    <color name="d_lady">#8A3FB0</color>
+    <color name="d_gold">#8A5A00</color>
+    <color name="d_fusion">#B84A00</color>
+    <color name="d_domin">#A3262A</color>
+    <color name="d_kizomba">#22743C</color>
+    <color name="d_zouk">#1F66B0</color>
+    <color name="d_brazil">#656A00</color>
+    <color name="d_belly">#7A5140</color>
+    <color name="d_other">#596170</color>
+    <string name="dans_widget_desc">Your next starred lesson or party</string>
+    <dimen name="d_corner">22dp</dimen>
+</resources>

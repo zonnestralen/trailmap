@@ -351,6 +351,56 @@ final class Logic {
         return best;
     }
 
+    // ---------- the widget ----------
+    /** Official school holidays for region Midden, which Leiderdorp is in (rijksoverheid.nl). The breaks of the dance school itself come from its own page. */
+    static final String HOLIDAYS = "[[\"2026-10-17\",\"2026-10-25\"],[\"2026-12-19\",\"2027-01-03\"],[\"2027-02-20\",\"2027-02-28\"],[\"2027-04-24\",\"2027-05-02\"],[\"2027-07-17\",\"2027-08-29\"],[\"2027-10-16\",\"2027-10-24\"],[\"2027-12-25\",\"2028-01-09\"],[\"2028-02-26\",\"2028-03-05\"],[\"2028-04-29\",\"2028-05-07\"],[\"2028-07-08\",\"2028-08-20\"]]";
+    /** A lesson stays in view until an hour after its start. */
+    static final int STAYS = 60;
+
+    /** The starred lessons and parties to come, soonest first. */
+    static List<Due> coming(JSONObject data, JSONArray stars, LocalDateTime now, int max) throws JSONException {
+        List<Due> out = new ArrayList<>();
+        Set<String> s = set(stars);
+        for (JSONObject l : byId(data).values()) if (s.contains(l.getString("id"))) {
+            JSONArray d = l.getJSONArray("dates");
+            for (int i = 0; i < d.length(); i++) {
+                Due x = new Due(l, LocalDateTime.of(LocalDate.parse(d.getString(i)), LocalTime.parse(l.getString("time"))), 0);
+                if (x.starts.plusMinutes(STAYS).isAfter(now)) out.add(x);
+            }
+        }
+        out.sort((x, y) -> x.starts.equals(y.starts) ? x.lesson.optString("id").compareTo(y.lesson.optString("id")) : x.starts.compareTo(y.starts));
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
+
+    /** When the widget has to be drawn again: a lesson starts or is over, or a new day begins. */
+    static LocalDateTime redraw(List<Due> coming, LocalDateTime now) {
+        LocalDateTime t = now.toLocalDate().plusDays(1).atStartOfDay();
+        for (Due d : coming) for (LocalDateTime x : new LocalDateTime[]{d.starts, d.starts.plusMinutes(STAYS)}) if (x.isAfter(now) && x.isBefore(t)) t = x;
+        return t;
+    }
+
+    /** "Now", "Today", "Tomorrow", "Monday 11 January" or, where there is little room, "Mon 11 Jan". */
+    static String day(LocalDateTime starts, LocalDateTime now, boolean brief) {
+        long n = ChronoUnit.DAYS.between(now.toLocalDate(), starts.toLocalDate());
+        if (!starts.isAfter(now)) return "Now";
+        if (n < 2) return n == 0 ? "Today" : "Tomorrow";
+        String[] w = say(starts.toLocalDate().toString()).split(" ");
+        return brief ? w[0].substring(0, 3) + " " + w[1] + " " + w[2].substring(0, 3) : String.join(" ", w);
+    }
+
+    /** "Studio 2 Black, lesson 3 of 10", or a warning when the school may be closed that day. */
+    static String place(Due d, JSONArray breaks) throws JSONException {
+        JSONObject l = d.lesson;
+        JSONArray dates = l.getJSONArray("dates");
+        String room = l.optString("room"), nth = "";
+        if (l.getString("kind").equals("lesson") && dates.length() > 1) {
+            LocalDate day = d.starts.toLocalDate();
+            if (off(day, new JSONArray(HOLIDAYS)) && !off(day, breaks)) return "School holiday: check with the school";
+            for (int i = 0; i < dates.length(); i++) if (dates.getString(i).equals(day.toString())) nth = "lesson " + (i + 1) + " of " + dates.length();
+        }
+        return room + (room.isEmpty() || nth.isEmpty() ? "" : ", ") + nth;
+    }
+
     /** All starred lessons whose reminder falls in (from, to]. */
     static List<Due> due(JSONObject data, JSONArray stars, int lead, LocalDateTime from, LocalDateTime to) throws JSONException {
         List<Due> out = new ArrayList<>();
