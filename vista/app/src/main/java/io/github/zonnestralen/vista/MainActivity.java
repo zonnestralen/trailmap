@@ -364,7 +364,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         t.setTypeface(BOLD);
         t.setSingleLine();
         t.setPadding(0, dp(3), 0, 0);
-        cell.addView(t);
+        cell.addView(t, lp(WRAP, WRAP, 0));
         cell.setOnClickListener(v -> tab(id));
         cell.setSelected(on);
         cell.setContentDescription(name);

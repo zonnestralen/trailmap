@@ -456,7 +456,7 @@ public class MainActivity extends Activity {
         TextView t = text(name, 12, on ? R.color.accent : R.color.dim, true);
         t.setSingleLine();
         t.setPadding(0, dp(3), 0, 0);
-        cell.addView(t);
+        cell.addView(t, lp(WRAP, WRAP, 0));
         View.OnClickListener go = v -> tab(id);
         cell.setOnClickListener(go);
         t.setOnClickListener(go);
