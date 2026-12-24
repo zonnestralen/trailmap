@@ -9,7 +9,7 @@ const big = (id, v, label) => fill($(id), el('span', 'value', v), el('span', '',
 function range(rec, o){
   if (!rec.TN || !rec.TX || !has(o.TN) || !has(o.TX)) return '';
   const W = widthOf($('hToday')) - 32, lo = Math.min(rec.TN.TN, o.TN), hi = Math.max(rec.TX.TX, o.TX), x = v => 5 + (W - 10) * (v - lo) / (hi - lo || 1), a = x(o.TN), b = Math.max(a + 8, x(o.TX)), mid = Math.max(74, Math.min(W - 74, (a + b) / 2));
-  return `<svg viewBox="0 0 ${W} 62" aria-hidden="true"><path d="M5 27H${W - 5}" stroke="var(--track)" stroke-width="10" stroke-linecap="round"/><path d="M${f1(a)} 27H${f1(b)}" stroke="var(--me)" stroke-width="10" stroke-linecap="round"/>`
+  return `<svg viewBox="0 0 ${W} 62" aria-hidden="true"><path d="M5 27H${W - 5}" stroke="var(--track)" stroke-width="10" stroke-linecap="round"/><path d="M${f1(a)} 27H${f1(b)}" stroke="var(--acc)" stroke-width="10" stroke-linecap="round"/>`
     + `<text class="me" x="${f1(mid)}" y="14" text-anchor="middle">${show('TN', o.TN)} to ${show('TX', o.TX)}</text><text x="0" y="54">${show('TN', rec.TN.TN)} in ${rec.TN.y}</text><text x="${W}" y="54" text-anchor="end">${show('TX', rec.TX.TX)} in ${rec.TX.y}</text></svg>`;
 }
 function today1(){
@@ -40,9 +40,9 @@ function spark(C){
   const lo = Math.min(...vals), hi = Math.max(...vals), x = i => 4 + (W - 10) * i / (n - 1), y = v => 6 + (H - 12) * (1 - (v - lo) / (hi - lo || 1));
   const path = (a, i0, i1) => { let d = '', pen = false; for (let i = i0; i <= i1; i++) { if (!has(a[i])) { pen = false; continue; } d += (pen ? 'L' : 'M') + f1(x(i)) + ' ' + f1(y(a[i])); pen = true; } return d; };
   const line = (d, c, w, o = '') => d ? `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${o}/>` : '', b = C.band.map((o, i) => o && [i, o]).filter(Boolean);
-  const e = C.upto >= 0 && has(C.mine[C.upto]) ? `<circle cx="${f1(x(C.upto))}" cy="${f1(y(C.mine[C.upto]))}" r="5" fill="var(--me)" stroke="var(--card)" stroke-width="2"/>` : '';
+  const e = C.upto >= 0 && has(C.mine[C.upto]) ? `<circle cx="${f1(x(C.upto))}" cy="${f1(y(C.mine[C.upto]))}" r="5" fill="var(--acc)" stroke="var(--card)" stroke-width="2"/>` : '';
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Each day of this month between the lowest and highest of earlier years">${b.length > 1 ? `<path fill="var(--band)" d="M${b.map(([i, o]) => `${f1(x(i))} ${f1(y(o.hi.v))}`).join('L')}L${b.slice().reverse().map(([i, o]) => `${f1(x(i))} ${f1(y(o.lo.v))}`).join('L')}Z"/>` : ''}`
-    + line(path(C.band.map(o => o && o.avg), 0, n - 1), 'var(--ink)', 1.6) + line(path(C.mine, 0, C.upto), 'var(--me)', 3) + (C.fcTo > C.upto ? line(path(C.mine, Math.max(0, C.upto), C.fcTo), 'var(--me)', 2.8, 'stroke-dasharray="0.1 6"') : '') + e + '</svg>';
+    + line(path(C.band.map(o => o && o.avg), 0, n - 1), 'var(--ink)', 1.6) + line(path(C.mine, 0, C.upto), 'var(--acc)', 3) + (C.fcTo > C.upto ? line(path(C.mine, Math.max(0, C.upto), C.fcTo), 'var(--acc)', 2.8, 'stroke-dasharray="0.1 6"') : '') + e + '</svg>';
 }
 
 // ---------- worth knowing ----------

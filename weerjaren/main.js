@@ -45,7 +45,7 @@ $('station').onchange = async e => {
   await open(S.stn); draw(); update(S.stn);
 };
 let width = innerWidth; addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; draw(); } });
-darkQ.addEventListener('change', draw);
+addEventListener('lookchange', draw);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (today() !== seenDay) { seenDay = today(); Views.compare.newDay(); Views.day.newDay(); draw(); }

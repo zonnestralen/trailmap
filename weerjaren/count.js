@@ -27,7 +27,7 @@ function days(st){
     G = barsSvg(list.map(o => ({y:o.y, v:o.n})), W, {on:at ?? y, avg, whole:true, aria:`${c.name} per year`}); $('countChart').innerHTML = G.svg;
     const o = list.find(q => q.y === (at ?? y));
     fill($('countRead'), el('b', '', `${at ?? y}: ${o ? plural(o.n, c.name.toLowerCase()) : 'too many days missing'}`), el('br'), o && prev.length ? `${o.n > avg ? 'Above' : o.n < avg ? 'Below' : 'Equal to'} the average of ${avg.toFixed(1)}. ${rankOf(list, o)}` : c.def);
-    legend($('countKey'), [['fill', 'var(--me)', String(at ?? y)], ['fill', 'var(--bar)', 'Other years'], ...(prev.length ? [['', 'var(--ink)', `Average of the ${prev.length} years before ${y}`]] : [])]);
+    legend($('countKey'), [['fill', 'var(--acc)', String(at ?? y)], ['fill', 'var(--bar)', 'Other years'], ...(prev.length ? [['', 'var(--ink)', `Average of the ${prev.length} years before ${y}`]] : [])]);
   } else { G = null; $('countChart').textContent = ''; fill($('countRead'), 'This station has no figures for this.'); legend($('countKey'), []); }
   const w = c.id === 'heat' ? K.heatwaves(st).filter(o => Y.parts(o.a).y === (at ?? y)) : []; $('waves').hidden = c.id !== 'heat';
   fill($('waves'), ...(w.length ? w.map(o => el('div', '', el('span', '', `${dm(o.a)} to ${dm(o.b)}, ${o.days} days`), el('b', '', `up to ${show('TX', o.top)}`))) : c.id === 'heat' ? [el('span', 'mute', `No heat wave in ${at ?? y}${K.heatwaves(st).length ? `. The last one before it: ${(q => q ? dmy(q.a) : 'none')(K.heatwaves(st).filter(o => Y.parts(o.a).y < (at ?? y)).pop())}.` : '.'}`)] : []));
@@ -43,7 +43,7 @@ function rankOf(list, o){ const r = 1 + list.filter(q => q.n > o.n).length, l = 
 /** Twenty small bars. */
 function spark(l, y){
   const hi = Math.max(1, ...l.map(o => o.n)), w = 74 / 20;
-  return `<svg viewBox="0 0 74 32" aria-hidden="true">${l.map(o => { const h = o.n ? Math.max(2, 30 * o.n / hi) : 1; return `<rect x="${f1((o.y - y + 19) * w)}" y="${f1(32 - h)}" width="${f1(w - 1.2)}" height="${f1(h)}" rx=".8" fill="${o.y === y ? 'var(--me)' : 'var(--bar)'}"/>`; }).join('')}</svg>`;
+  return `<svg viewBox="0 0 74 32" aria-hidden="true">${l.map(o => { const h = o.n ? Math.max(2, 30 * o.n / hi) : 1; return `<rect x="${f1((o.y - y + 19) * w)}" y="${f1(32 - h)}" width="${f1(w - 1.2)}" height="${f1(h)}" rx=".8" fill="${o.y === y ? 'var(--acc)' : 'var(--bar)'}"/>`; }).join('')}</svg>`;
 }
 touch($('countChart'), x => { if (!G) return; const n = G.yearAt(x); if (n !== at) { at = n; days(data().st); } });
 
@@ -60,7 +60,7 @@ function hell(st){
   if (!list.length) return;
   const sel = hellAt ?? y, q = list.find(z => z.y === sel); GH = barsSvg(list.map(z => ({y:z.y, v:z.s / 10})), widthOf($('hellChart')), {on:sel, H:190, aria:'Winter score per winter'}); $('hellChart').innerHTML = GH.svg;
   fill($('hellRead'), el('b', '', `${lab(sel)}: ${q ? sc(q.s) : 'too many days missing'}${q?.open ? ' so far' : ''}`), el('br'), q?.cold ? `Coldest day ${dm(q.cold.n)}, ${show('TG', q.cold.v)}` : 'Slide over the bars to read a winter.');
-  legend($('hellKey'), [['fill', 'var(--me)', lab(sel)], ['fill', 'var(--bar)', 'Other winters']]);
+  legend($('hellKey'), [['fill', 'var(--acc)', lab(sel)], ['fill', 'var(--bar)', 'Other winters']]);
   fill($('hellTop'), ...list.slice().sort((a, b) => b.s - a.s).slice(0, 8).map((z, i) => el('div', '', el('span', '', `${i + 1}. ${lab(z.y)}${K.winterName(z.s) ? ', ' + K.winterName(z.s).replace(/^a | winter$/g, '') : ''}`), el('b', '', sc(z.s)))));
 }
 touch($('hellChart'), x => { if (!GH) return; const n = GH.yearAt(x); if (n !== hellAt) { hellAt = n; hell(data().st); } });
@@ -76,10 +76,10 @@ function heat(st){
   D.months.forEach((o, i) => {
     const x = L + i * w, bar = (x, v, c) => v > 0 ? `<rect x="${f1(x)}" y="${f1(yy(v))}" width="${f1(w * .38)}" height="${f1(yy(0) - yy(v))}" rx="2" fill="${c}"/>` : '';
     if (heatAt === i) s += `<rect x="${f1(x)}" y="${T}" width="${f1(w)}" height="${H - T - B}" rx="6" fill="var(--track)"/>`;
-    s += bar(x + w * .1, o.whole, 'var(--bar)') + bar(x + w * .52, o.dd, 'var(--me)') + `<text x="${f1(x + w / 2)}" y="${H - 5}" text-anchor="middle">${w < 25 ? MON[i][0] : MO[i]}</text>`;
+    s += bar(x + w * .1, o.whole, 'var(--bar)') + bar(x + w * .52, o.dd, 'var(--acc)') + `<text x="${f1(x + w / 2)}" y="${H - 5}" text-anchor="middle">${w < 25 ? MON[i][0] : MO[i]}</text>`;
   });
   $('heatChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Degree days per month in ${y} and on average">${s}</svg>`; GT = {L, w};
-  legend($('heatKey'), [['fill', 'var(--me)', String(y)], ['fill', 'var(--bar)', 'Average of the 10 years before, whole month']]);
+  legend($('heatKey'), [['fill', 'var(--acc)', String(y)], ['fill', 'var(--bar)', 'Average of the 10 years before, whole month']]);
   const o = heatAt === null ? null : D.months[heatAt];
   if (!o) fill($('heatRead'), 'Tap a month to read it. Twice the degree days means about twice the heating.');
   else fill($('heatRead'), el('b', '', `${MON[heatAt]} ${y}: ${has(o.dd) ? Math.round(o.dd) + ' degree days' + (o.open ? ' so far' : '') : 'not measured yet'}`), el('br'), has(o.dd) && o.avg > 0 ? `${cap(moreLess((o.dd / o.avg - 1) * 100))} average${o.open ? ' up to this day' : ''}${o.prev > 0 ? `, ${moreLess((o.dd / o.prev - 1) * 100)} ${y - 1}` : ''}.` : has(o.whole) ? `${Math.round(o.whole)} on average.` : '');

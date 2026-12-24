@@ -23,7 +23,7 @@ function facts(M){
 }
 /** The poster as an SVG with every colour in place, so the same drawing serves the screen and the picture. */
 function poster(M){
-  const c = {card:resolved('var(--card)'), ink:resolved('var(--ink)'), mute:resolved('var(--mute)'), hair:resolved('var(--hair)'), me:resolved('var(--me)'), track:resolved('var(--track)')};
+  const c = {card:resolved('var(--card)'), ink:resolved('var(--ink)'), mute:resolved('var(--mute)'), hair:resolved('var(--hair)'), me:resolved('var(--acc)'), track:resolved('var(--track)')};
   const e = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), T = (x, y, px, w, fill, text, more = '') => `<text x="${x}" y="${y}" font-size="${px}" font-weight="${w}" ${more} style="font-size:${px}px;fill:${fill}${more.includes('narrow') ? ';font-stretch:74%;letter-spacing:-.03em' : ''}">${e(text)}</text>`;
   let s = `<rect width="${W}" height="${H}" fill="${c.card}"/>`;
   // every such month since the start, along the top edge, this one marked
@@ -40,7 +40,7 @@ function poster(M){
   ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => { s += T(gx + i * (cw + gap) + cw / 2, gy - 14, 23, 500, c.mute, d, 'text-anchor="middle"'); });
   for (const o of M.days) {
     const i = first + o.d - 1, x = gx + i % 7 * (cw + gap), y = gy + Math.floor(i / 7) * (cw + gap), t = has(o.TG) ? (o.TG + 100) / 400 : null, strong = t !== null && Math.abs(t - .5) > .27;
-    s += `<rect x="${x}" y="${y}" width="${cw}" height="${cw}" rx="10" fill="${t === null ? c.track : ramp('temp', t)}"/>` + T(x + cw / 2, y + cw / 2 + 9, 25, 600, t === null ? c.mute : strong !== darkQ.matches ? '#ffffff' : '#15232a', has(o.TG) ? minus(Math.round(o.TG / 10)) : o.d, 'text-anchor="middle"' + (t === null ? ' opacity=".6"' : ''));
+    s += `<rect x="${x}" y="${y}" width="${cw}" height="${cw}" rx="10" fill="${t === null ? c.track : ramp('temp', t)}"/>` + T(x + cw / 2, y + cw / 2 + 9, 25, 600, t === null ? c.mute : strong !== Look.isDark() ? '#ffffff' : '#15232a', has(o.TG) ? minus(Math.round(o.TG / 10)) : o.d, 'text-anchor="middle"' + (t === null ? ' opacity=".6"' : ''));
   }
   const weeks = Math.ceil((first + M.days.length) / 7); let y = Math.max(650, gy + weeks * (cw + gap) + 24);
   s += T(W - P, gy + weeks * (cw + gap) + 22, 23, 500, c.mute, 'Average of each day', 'text-anchor="end"'); y += 40;

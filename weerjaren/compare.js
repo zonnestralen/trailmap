@@ -59,16 +59,16 @@ function chart(){
   if (chosen) s += g(path(chosen.draw), 'var(--card)', 5) + g(path(chosen.draw), 'var(--sel)', 2.6);
   const mine = (Q, c, w) => g(path(Q.mine, 0, Q.upto), 'var(--card)', w + 2.8) + g(path(Q.mine, 0, Q.upto), c, w) + (Q.fcTo > Q.upto ? g(path(Q.mine, Math.max(0, Q.upto), Q.fcTo), c, w - .2, 'stroke-dasharray="0.1 6"') : '');
   if (C2) s += mine(C2, 'var(--two)', 2.6);
-  s += mine(C, 'var(--me)', 3.2);
+  s += mine(C, 'var(--acc)', 3.2);
   let e = C.upto; while (e >= 0 && !has(C.mine[e])) e--;
-  if (e >= 0) { const far = x(e) > W - 70, up = y(C.mine[e]) > 40; s += `<circle cx="${f1(x(e))}" cy="${f1(y(C.mine[e]))}" r="5" fill="var(--me)" stroke="var(--card)" stroke-width="2"/><text class="me" x="${f1(x(e) - (far ? 2 : 0))}" y="${f1(y(C.mine[e]) + (up ? -12 : 22))}" text-anchor="${far ? 'end' : 'middle'}">${label(p.y)}</text>`; }
+  if (e >= 0) { const far = x(e) > W - 70, up = y(C.mine[e]) > 40; s += `<circle cx="${f1(x(e))}" cy="${f1(y(C.mine[e]))}" r="5" fill="var(--acc)" stroke="var(--card)" stroke-width="2"/><text class="me" x="${f1(x(e) - (far ? 2 : 0))}" y="${f1(y(C.mine[e]) + (up ? -12 : 22))}" text-anchor="${far ? 'end' : 'middle'}">${label(p.y)}</text>`; }
   if (cross !== null && cross < n) {
     const dot = (a, c) => has(a[cross]) ? `<circle cx="${f1(x(cross))}" cy="${f1(y(a[cross]))}" r="4.500" fill="${c}" stroke="var(--card)" stroke-width="2"/>` : '';
-    s += `<path class="cross" d="M${f1(x(cross))} ${T}V${H - B}" stroke="var(--ink)" stroke-width="1"/>` + (C2 ? dot(C2.mine, 'var(--two)') : '') + (chosen ? dot(chosen.draw, 'var(--sel)') : '') + dot(C.mine, 'var(--me)');
+    s += `<path class="cross" d="M${f1(x(cross))} ${T}V${H - B}" stroke="var(--ink)" stroke-width="1"/>` + (C2 ? dot(C2.mine, 'var(--two)') : '') + (chosen ? dot(chosen.draw, 'var(--sel)') : '') + dot(C.mine, 'var(--acc)');
   }
   $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${cap(MEASURES[S.k].long)} in ${title()} compared with ${vis.length} earlier years. The list below has the figures.">${s}</svg>`;
   G = {W, x, y, L, R, n, vis};
-  legend($('key'), [['', 'var(--me)', C2 ? `${place()[1]} ${label(p.y)}` : label(p.y)], C2 && ['', 'var(--two)', `${otherName()} ${label(p.y)}`], C.fcTo > C.upto && ['dots', 'var(--me)', 'Forecast'], chosen && ['', 'var(--sel)', label(chosen.y)],
+  legend($('key'), [['', 'var(--acc)', C2 ? `${place()[1]} ${label(p.y)}` : label(p.y)], C2 && ['', 'var(--two)', `${otherName()} ${label(p.y)}`], C.fcTo > C.upto && ['dots', 'var(--acc)', 'Forecast'], chosen && ['', 'var(--sel)', label(chosen.y)],
     vis.length > 1 && ['', 'var(--ink)', C2 ? `Average of ${place()[1]}` : 'Average'], vis.length > 1 && ['fill', '', 'Lowest to highest'], !C2 && vis.length && ['', 'var(--new)', 'Earlier years, older is paler']].filter(Boolean));
   read(chosen);
 }
@@ -113,7 +113,7 @@ function duo(){
   if (D.to < 0 || !D.days) { $('duoSay').textContent = `No shared days in ${title()}.`; return; }
   $('duoSay').textContent = D.warmer >= D.colder ? `${a} was the warmer one on ${D.warmer} of ${D.days} days.` : `${b} was the warmer one on ${D.colder} of ${D.days} days.`;
   const th = (t, c) => { const i = c && el('i'); if (i) i.style.background = c; return el('th', '', i || null, t); };
-  $('duo').append(el('tr', '', th(title()), th(a, 'var(--me)'), th(b, 'var(--two)'), th('Differs')));
+  $('duo').append(el('tr', '', th(title()), th(a, 'var(--acc)'), th(b, 'var(--two)'), th('Differs')));
   for (const r of D.rows) { const d = has(r.a) && has(r.b) ? r.a - r.b : null, t = has(d) ? show(r.k, d) : '–'; $('duo').append(el('tr', '', el('td', '', MEASURES[r.k].name), el('td', '', show(r.k, r.a)), el('td', '', show(r.k, r.b)), el('td', '', d > 0 && /[1-9]/.test(t) ? '+' + t : t))); }
 }
 function ranks(){
