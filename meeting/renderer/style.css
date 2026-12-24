@@ -107,3 +107,58 @@ button.link { border: none; background: none; color: var(--accent); padding: 2px
 .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .hint a { color: var(--accent); }
 .sheet-foot { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
+
+/* ---------- live bar: mark a moment, who talks how much ---------- */
+.transcript { position: relative; }
+.jump { position: sticky; bottom: 4px; float: right; border-radius: 99px; font-size: 12px; padding: 4px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.livebar { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.livebar #btnMark { font-size: 12px; padding: 4px 10px; border-radius: 99px; }
+.livebar #btnMark.flash { background: #fff3c4; border-color: #e7c84b; }
+.talk { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.talk span { font-size: 12px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.line.marked .who::after { content: "★"; color: #d4a500; font-size: 13px; margin-top: 2px; }
+.line.marked { background: #fffbea; border-radius: 6px; }
+.md li.task input[data-line] { cursor: pointer; }
+.md li.task.done { color: var(--muted); text-decoration: line-through; }
+
+/* ---------- focus view: only what matters while people talk ---------- */
+body.focus .notes, body.focus .history, body.focus .meta, body.focus #btnHistory, body.focus #btnActions { display: none !important; }
+body.focus .top { padding: 6px 14px; }
+body.focus .title { font-size: 15px; }
+body.focus .center { padding: 10px 18px 8px; }
+body.focus .transcript { font-size: 18px; line-height: 1.6; padding: 18px 26px; }
+body.focus .line { grid-template-columns: 150px 1fr; padding: 9px 0; }
+body.focus .line.old { opacity: .62; }
+body.focus .line + .line { border-top-color: transparent; }
+body.focus .spk { font-size: 13px; max-width: 148px; }
+body.focus .partial { padding-left: 162px; }
+body.focus .panel { width: 380px; }
+body.focus #btnFocus { color: var(--accent); }
+
+/* ---------- action points from all meetings ---------- */
+.body.show-actions > .center, .body.show-actions > .panel, .body.show-actions > .history { display: none; }
+.actions-view { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 14px 20px; gap: 10px; }
+.av-head { display: flex; align-items: center; gap: 6px; }
+.av-head h2 { margin: 0; font-size: 18px; }
+.av-head button { padding: 5px 10px; }
+.av-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.av-filters select, .av-filters input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.av-filters input { flex: 1; min-width: 180px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: none; border-radius: 0; padding: 6px 12px; background: var(--card); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.av-list { flex: 1; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 0; }
+.av-group { padding: 10px 18px 4px; display: flex; align-items: baseline; gap: 10px; }
+.av-group b { font-size: 14px; }
+.av-group + .av-item { border-top: none; }
+.av-item { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: start; padding: 8px 18px; border-top: 1px solid #f0f2f5; }
+.av-item input { margin-top: 3px; cursor: pointer; }
+.av-item .what { line-height: 1.45; }
+.av-item.done .what { color: var(--muted); text-decoration: line-through; }
+.av-item .spk { cursor: default; margin-right: 6px; vertical-align: 1px; }
+.av-item .due { font-size: 12px; color: #9a4a12; background: #fdeee3; border-radius: 99px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.av-item .from { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.av-item .from button { font-size: 12px; }
+.av-empty { padding: 40px 20px; text-align: center; }
+button.icon.on { color: var(--accent); }
