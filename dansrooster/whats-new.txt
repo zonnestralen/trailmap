@@ -1,0 +1,4 @@
+- Looks for an update every time you open the app or come back to it
+- Clear update message, with what is new
+- A bar at the top until you have updated
+- Big update button in Settings

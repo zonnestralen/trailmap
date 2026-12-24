@@ -5,7 +5,7 @@
 --hair:light-dark(#e4dfeb,#342c43);--track:light-dark(#eae6f0,#2a2338);
 --la:light-dark(#c2185b,#ff6f9f);--cuban:light-dark(#0b6f86,#4cc9e0);--rueda:light-dark(#4a58c4,#98a5ff);--lady:light-dark(#8a3fb0,#d592f5);--gold:light-dark(#8a5a00,#f2bd52);
 --fusion:light-dark(#b84a00,#ffa05c);--domin:light-dark(#a3262a,#ff8c82);--kizomba:light-dark(#22743c,#6fd487);--zouk:light-dark(#1f66b0,#7cbcff);--brazil:light-dark(#656a00,#d0d34c);--belly:light-dark(#7a5140,#d9ab94);--other:light-dark(#596170,#b4bccb);
---on:light-dark(#fff,#15111d);--nav:calc(62px + env(safe-area-inset-bottom))}
+--go:light-dark(#1f66c4,#7db8ff);--ongo:light-dark(#fff,#0b1a30);--on:light-dark(#fff,#15111d);--nav:calc(62px + env(safe-area-inset-bottom))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -71,6 +71,13 @@ h2 small{font-size:14px;font-weight:500;font-stretch:100%;letter-spacing:0;color
 .btn:disabled{opacity:.6}
 .pick{border:1px solid var(--hair);background:var(--card);border-radius:12px;min-height:44px;padding:0 10px;font-weight:600;max-width:100%;margin-top:8px}
 
+/* updates */
+.btn.go{background:var(--go);border-color:var(--go);color:var(--ongo);min-height:56px;font-size:18px;font-weight:750}
+.updbar{position:sticky;top:calc(6px + env(safe-area-inset-top));z-index:4;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;margin-top:8px;padding:8px 8px 8px 16px;border:0;border-radius:16px;background:var(--go);color:var(--ongo);text-align:left;font-weight:600;line-height:1.25;box-shadow:0 3px 12px #0003}
+.updbar b{flex:none;background:var(--ongo);color:var(--go);border-radius:11px;padding:9px 13px}
+.upcard{padding-top:4px}.upcard .quiet{text-align:center}
+.upd h1{text-wrap:balance}.upd h2{margin:18px 0 6px}.upd ul{padding-left:20px}.upd li{margin:5px 0}.upd li::marker{color:var(--go)}
+
 /* the calendar: dots for lessons, a ring on the first and last one, a diamond for parties */
 .pickst{border-color:var(--ink)}.pickst svg{width:12px;height:12px}
 .seg{display:flex;background:var(--track);border-radius:13px;padding:3px;margin-top:8px}
@@ -118,7 +125,7 @@ dialog.page form{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area
 .switch:checked::after{transform:translateX(20px);background:var(--on)}
 
 dialog.sheet{margin:auto auto 0;max-width:640px;max-height:90dvh;border-radius:24px 24px 0 0;overscroll-behavior:contain}
-#lBody,#pBody{padding:18px 18px calc(22px + env(safe-area-inset-bottom))}
+#lBody,#pBody,.upd{padding:18px 18px calc(22px + env(safe-area-inset-bottom))}
 .lhead{display:grid;grid-template-columns:1fr auto auto;align-items:start;gap:2px}
 .lhead h1{font-size:25px;text-wrap:balance;padding-top:6px}
 .lhead .icon{background:var(--track);margin-left:6px}
