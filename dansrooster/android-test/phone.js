@@ -22,6 +22,10 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const until = async (js, s = 60) => { for (let i = 0; i < s; i++) { if (await run('return !!(' + js + ')')) return true; await sleep(1000); } return false; };
   const events = () => (adb(`shell content query --uri content://com.android.calendar/events --projection title:dtstart:deleted`).match(/^Row.*deleted=0/gm) || []);
 
+  // Just after booting the emulator has no internet yet; Android marks a network VALIDATED once it has.
+  const t0 = Date.now(); let online = false; while (!online && Date.now() - t0 < 120e3) { online = /NetworkAgentInfo.*VALIDATED/.test(adb('shell dumpsys connectivity').replace(/NOT_VALIDATED/g, '')); if (!online) await sleep(1000); }
+  is('emulator is online', online, Math.round((Date.now() - t0) / 1000) + ' s');
+
   // ---------- updating for real: the first release, then the newest release from the link in its pop-up, then this build ----------
   const get = async (url, name) => { const r = await fetch(url), f = path.join(require('os').tmpdir(), name); if (!r.ok) throw new Error(url + ' ' + r.status); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return f; };
   install(await get('https://github.com/zonnestralen/trailmap/releases/download/dansrooster-4/Dansrooster.apk', 'old.apk')); await open();
