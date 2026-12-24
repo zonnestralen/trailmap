@@ -24,7 +24,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .note b{display:block;font-size:16px}.note .btn{margin-top:10px}.note p+p{margin-top:8px}
 
 /* what is next, in the colour of that lesson */
-.next{--fill:light-dark(var(--c),oklch(from var(--c) .42 max(c,.13) h));display:block;width:100%;text-align:left;margin-top:8px;padding:16px 18px 18px}
+.next{--fill:light-dark(var(--c),color-mix(in oklab,var(--c) 55%,#000));display:block;width:100%;text-align:left;margin-top:8px;padding:16px 18px 18px}
 .next span{display:block;font-size:15px;font-weight:600}.next b{display:block;font-size:20px;font-weight:700;line-height:1.2;margin-top:8px}
 .next time{display:block;font-size:clamp(76px,22vw,104px);margin-top:6px}
 

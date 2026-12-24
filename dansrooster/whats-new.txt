@@ -1,3 +1,2 @@
-- The timetable starts higher: level, styles and season are behind one Filters button
-- Widget for your home screen with your next lesson; add it in Settings
-- Tap a lesson on the widget to open it
+- New look, the same in all your apps
+- Light, dark or automatic: pick it in Settings
