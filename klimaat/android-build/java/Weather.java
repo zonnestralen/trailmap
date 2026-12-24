@@ -13,8 +13,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The temperature outside, for the condensation alert: the outdoor sensor while it comes in, otherwise
- * the current temperature from Open-Meteo for the place in Settings. Also the forecast for tonight and, for the
+ * The temperature and humidity outside, for the condensation index and the airing advice: the outdoor sensor while it comes in, otherwise
+ * the current weather from Open-Meteo for the place in Settings. Also the forecast for tonight and, for the
  * graph of the condensation index, the temperature of the past weeks. Kept in the preference "weather"; the past
  * hours go into the history under the name PAST.
  */
@@ -25,7 +25,7 @@ class Weather {
     static String base = "https://api.open-meteo.com/v1/forecast";
     private static Thread busy;
 
-    /** {temp, t, from}, or null when unknown. */
+    /** {temp, hum, t, from}, or null when unknown. */
     static JSONObject outside(Context c, long now) throws JSONException {
         JSONObject o = sensor(c, now);
         if (o != null) return o;
@@ -40,20 +40,20 @@ class Weather {
             JSONObject r = a.getJSONObject(i), l = last.optJSONObject(r.getString("id"));
             if (!r.optBoolean("outdoor") || l == null || now - l.optLong("t") >= SENSOR) continue;
             if (best == null || l.optLong("t") > best.getLong("t"))
-                best = new JSONObject().put("temp", l.getDouble("temp")).put("t", l.getLong("t")).put("from", r.optString("name"));
+                best = new JSONObject().put("temp", l.getDouble("temp")).put("hum", l.opt("hum")).put("t", l.getLong("t")).put("from", r.optString("name"));
         }
         return best;
     }
 
     private static boolean same(JSONObject w, JSONObject p) { return w.optDouble("lat") == p.optDouble("lat") && w.optDouble("lon") == p.optDouble("lon"); }
 
-    /** The forecast per hour: [[t, temp], ...]; empty when there is none for this place. */
+    /** The forecast per hour: [[t, temp, humidity, rain in the hour before], ...]; empty when there is none for this place. */
     static double[][] hours(Context c) throws JSONException {
         JSONObject w = Engine.obj(c, "weather");
         JSONArray h = w.optJSONArray("hours");
         if (h == null || !same(w, Engine.cfg(c).getJSONObject("place"))) return new double[0][];
         double[][] a = new double[h.length()][];
-        for (int i = 0; i < a.length; i++) a[i] = new double[] { h.getJSONArray(i).getDouble(0), h.getJSONArray(i).getDouble(1) };
+        for (int i = 0; i < a.length; i++) { JSONArray x = h.getJSONArray(i); a[i] = new double[] { x.getDouble(0), x.getDouble(1), x.optDouble(2), x.optDouble(3, 0) }; }
         return a;
     }
 
@@ -61,8 +61,14 @@ class Weather {
         JSONObject cfg = Engine.cfg(c), w = Engine.obj(c, "weather");
         JSONArray a = Engine.sensors(c);
         boolean any = false;
-        for (int i = 0; i < a.length(); i++) if (Rules.glass(a.getJSONObject(i)) > 0) any = true;
-        return any && !(same(w, cfg.getJSONObject("place")) && w.has("hours") && now >= w.optLong("t") && now - w.optLong("t") < (sensor(c, now) == null ? RENEW : FORECAST));
+        for (int i = 0; i < a.length(); i++) if (Rules.glass(a.getJSONObject(i)) > 0 || Air.on(a.getJSONObject(i))) any = true;
+        return any && !(same(w, cfg.getJSONObject("place")) && full(w) && now >= w.optLong("t") && now - w.optLong("t") < (sensor(c, now) == null ? RENEW : FORECAST));
+    }
+
+    /** An earlier version of the app stored the temperature only. */
+    private static boolean full(JSONObject w) {
+        JSONArray h = w.optJSONArray("hours"), x = h == null ? null : h.optJSONArray(0);
+        return x != null && x.length() > 3;
     }
 
     /** Fetches the weather in the background if it is needed; done runs on that thread after it came in. */
@@ -73,7 +79,7 @@ class Weather {
             try {
                 JSONObject p = Engine.cfg(c).getJSONObject("place");
                 boolean first = !same(Engine.obj(c, "weather"), p) || !Engine.obj(c, "weather").has("hours");
-                JSONObject j = new JSONObject(get(base + String.format(Locale.US, "?latitude=%.3f&longitude=%.3f&current=temperature_2m&hourly=temperature_2m&timeformat=unixtime&forecast_days=3&past_days=%d",
+                JSONObject j = new JSONObject(get(base + String.format(Locale.US, "?latitude=%.3f&longitude=%.3f&current=temperature_2m,relative_humidity_2m&hourly=temperature_2m,relative_humidity_2m,precipitation&timeformat=unixtime&forecast_days=3&past_days=%d",
                     p.getDouble("lat"), p.getDouble("lon"), first ? 31 : 3)));
                 store(c, p, j, System.currentTimeMillis(), first);
                 if (done != null) done.run();
@@ -84,17 +90,18 @@ class Weather {
 
     /** Keeps an answer of the weather service. first: the first one for this place, so what is stored of another place goes. */
     static void store(Context c, JSONObject p, JSONObject j, long now, boolean first) throws JSONException {
-        JSONArray at = j.getJSONObject("hourly").getJSONArray("time"), temp = j.getJSONObject("hourly").getJSONArray("temperature_2m"), hours = new JSONArray();
+        JSONArray at = j.getJSONObject("hourly").getJSONArray("time"), temp = j.getJSONObject("hourly").getJSONArray("temperature_2m"), hours = new JSONArray(),
+            hum = j.getJSONObject("hourly").optJSONArray("relative_humidity_2m"), rain = j.getJSONObject("hourly").optJSONArray("precipitation");
         List<SensorLog.Sample> past = new ArrayList<>();
         for (int i = 0; i < at.length(); i++) {
             if (temp.isNull(i)) continue;
             long t = at.getLong(i) * 1000;
             if (t <= now) past.add(new SensorLog.Sample(t, temp.getDouble(i), 0));
-            if (t > now - 3600000L) hours.put(new JSONArray().put(t).put(temp.getDouble(i)));
+            if (t > now - 3600000L) hours.put(new JSONArray().put(t).put(temp.getDouble(i)).put(hum == null ? JSONObject.NULL : hum.get(i)).put(rain == null ? JSONObject.NULL : rain.get(i)));
         }
         if (first) History.get(c).forget(PAST); // another place
         History.get(c).fill(PAST, past, 30 * 60000L);
-        JSONObject w = new JSONObject().put("hours", hours).put("temp", j.getJSONObject("current").getDouble("temperature_2m")).put("t", now).put("lat", p.getDouble("lat")).put("lon", p.getDouble("lon"));
+        JSONObject w = new JSONObject().put("hours", hours).put("temp", j.getJSONObject("current").getDouble("temperature_2m")).put("hum", j.getJSONObject("current").opt("relative_humidity_2m")).put("t", now).put("lat", p.getDouble("lat")).put("lon", p.getDouble("lon"));
         Engine.prefs(c).edit().putString("weather", w.toString()).apply();
     }
 

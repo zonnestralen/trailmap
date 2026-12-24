@@ -81,6 +81,11 @@ label.f input,label.f select,label.f .inp{display:block;width:100%;min-height:46
 .row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .row button{flex:1 1 auto}
 .lead{padding:10px 2px 0}
+.rows{padding:0;overflow:hidden}
+.rr{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 16px;border:0;border-radius:0;background:none;text-align:left;font-weight:400}.rr+.rr{border-top:1px solid var(--hair)}.rr:active{transform:none;background:var(--track)}
+.rr .dot{flex:none;width:12px;height:12px;border-radius:50%}.rr .nm{flex:1}.rr .name{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rr small{display:block;font-size:13px;line-height:1.35;color:var(--mute)}.rr small.warn{color:var(--amber);font-weight:600}
+.rr .rt{font-size:20px;font-weight:700}.rr .rh{font-size:16px;font-weight:600;color:var(--mute);width:44px;text-align:right}.rr.old .rt,.rr.old .rh,.rr.old .dot{opacity:.5}
+.air h3{font-size:19px;line-height:1.3;margin-bottom:4px}.air p+p{margin-top:8px}.air table{margin-bottom:10px}.air .go{width:100%;min-height:52px;margin-top:12px}.air .left{font-size:34px;font-weight:750;line-height:1.2}.air .big-ok{color:light-dark(#007a62,#2fcfae)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:88vw;z-index:9}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 th{text-align:left;font-weight:600;color:var(--mute)}td,th{padding:5px 0;border-bottom:1px solid var(--hair)}td+td,th+th{text-align:right}
@@ -110,6 +115,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   </header>
   <div id="notes"></div>
   <p class="mute small lead" id="auto" role="status" hidden></p>
+  <div id="airAll"></div>
   <div id="rooms"></div>
   <div id="found"></div>
 </section>
@@ -117,6 +123,8 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 <section id="vRoom" hidden>
   <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
   <div id="rNow"></div>
+  <div id="rAir"></div>
+  <div id="rMore"></div>
   <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 h</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button><button type="button" data-r="year">Year</button></div>
   <div class="card" id="idxCard"><div class="chead"><h3>Condensation risk</h3><span id="cIdxS"></span></div><div class="chart" id="cIdx"></div><p class="small mute">The condensation index: water forms on the glass from 100.</p></div>
   <div class="card"><div class="chead"><h3>Temperature</h3><span id="cTempS"></span></div><div class="chart" id="cTemp"></div></div>
@@ -132,6 +140,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
     <label class="f" style="margin-top:0">Room name<input id="eName" maxlength="24" autocomplete="off"></label>
     <div class="chips" id="eChips"></div>
     <label class="sw" style="margin-top:10px"><span>Outside<small>Uses the outdoor limits, for frost for example</small></span><input type="checkbox" id="eOut"></label>
+    <label class="sw" id="eAirRow"><span>Airing advice<small>Tells when opening the window makes this room drier</small></span><input type="checkbox" id="eAir"></label>
     <label class="sw"><span>Alerts for this room</span><input type="checkbox" id="eAlerts"></label>
     <label class="sw" id="eOwnRow"><span>Own limits<small>Instead of the ones in Settings</small></span><input type="checkbox" id="eOwn"></label>
     <div id="eLimits"></div>
@@ -195,6 +204,9 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
     <label class="sw"><span>Alert at the moment itself<small>When the air in the room is that humid for 10 minutes</small></span><input type="checkbox" data-c="cond"></label>
     <label class="f" id="condBox">Warn this many % humidity before condensation starts<input type="number" inputmode="numeric" min="0" max="30" data-c="condMargin"></label>
   </div>
+  <h2>Airing</h2>
+  <div class="card"><label class="sw"><span>Tell me when to air<small>Once a day at most, at a good moment, for rooms close to condensation or above their humidity limit</small></span><input type="checkbox" data-c="airAlert"></label></div>
+  <h2>Glazing and weather</h2>
   <div class="card">
     <h3 style="margin:0">Glazing</h3>
     <div id="glass"></div>
@@ -268,6 +280,40 @@ function body(s){const l=S.last[s.id];
 function age(s){const l=S.last[s.id];return l?`<span class="age">${ago(l.t)}${battery(l.bat)}</span>`:''}
 const stale=s=>{const l=S.last[s.id];return l&&Date.now()-l.t>90*6e4};
 
+// ---------- airing ----------
+/** Water in the air, grams per cubic metre. */
+const grams=(t,h)=>216.7*6.112*h/100*Math.exp(17.62*t/(243.12+t))/(273.15+t);
+const airOn=s=>!s.outdoor&&(s.air??!/koelkast|vriezer|fridge|freezer|garage/i.test(s.name));
+const REST=36e5,airEnd=()=>Math.max(0,...S.sensors.map(s=>(S.airing[s.id]||{}).until||0));
+const minSec=ms=>{const x=Math.max(0,Math.ceil(ms/1000));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+const when=t=>(new Date(t).getDate()===new Date().getDate()?'':'tomorrow ')+'around '+time(t);
+/** The airing card for these rooms; one: on the page of a room, with the figures behind it. */
+function airCard(L,one){
+  const now=Date.now(),R=L.filter(airOn),log=s=>S.airing[s.id]||{},hum=s=>S.last[s.id]?S.last[s.id].hum:null;
+  const open=R.filter(s=>log(s).until>now),done=R.filter(s=>log(s).until<=now&&now-log(s).until<REST),rest=R.filter(s=>!open.includes(s)&&!done.includes(s)&&S.air[s.id]);
+  const say=k=>rest.filter(s=>S.air[s.id].say===k).sort((a,b)=>(S.air[b.id].index??0)-(S.air[a.id].index??0)),names=a=>list(a.map(s=>esc(s.name))),h=[];
+  const card=x=>h.push(`<div class="card air">${x}</div>`),change=a=>`<table>${a.map(s=>`<tr><td>${esc(s.name)}</td><td>${log(s).hum}% → <b>${hum(s)}%</b></td></tr>`).join('')}</table>`;
+  if(open.length)card(`<h3>Airing ${names(open)}</h3><p class="left" id="${one?'left1':'left'}" role="timer" data-until="${Math.max(...open.map(s=>log(s).until))}"></p>${change(open)}<p class="small mute">You get a notification when it is time to close the window.</p><button type="button" class="go" data-air="stop">Windows are closed</button>`);
+  if(done.length)card(`<h3>Aired ${names(done)}</h3>${change(done)}<p class="small mute">Humidity when you opened the window, and now. It settles as the room warms up again.</p>`);
+  const go=say('now'),wait=say('wait'),no=say('no'),o=S.outside,A=s=>S.air[s.id];
+  if(go.length){const m=A(go[0]).min,b=go.map(s=>A(s).better).find(Boolean),idx=go.some(s=>A(s).index!=null),wet=go.filter(s=>A(s).indexAfter>=S.cfg.condAlmost);
+    card(`<h3>Air ${names(go)} now</h3><p>Open the window wide for ${m} minutes. It is ${String(Math.round(o.temp)||0).replace('-','−')} °C outside, and that air is much drier once it warms up.</p>
+<table><tr><th>${one?'':'Room'}</th><th>Now</th><th>After, about</th></tr>${one?`<tr><td>Humidity</td><td>${hum(go[0])}%</td><td><b>${A(go[0]).after}%</b></td></tr>${idx?`<tr><td>Condensation index</td><td>${A(go[0]).index}</td><td><b>${A(go[0]).indexAfter}</b></td></tr>`:''}`:go.map(s=>`<tr><td>${esc(s.name)}</td><td>${hum(s)}%${A(s).index==null?'':`, index ${A(s).index}`}</td><td><b>${A(s).after}%${A(s).index==null?'':`, index ${A(s).indexAfter}`}</b></td></tr>`).join('')}</table>
+${wet.length?`<p class="small mute">${one?'That is':`For ${names(wet)} that is`} still close to condensation, so air again later or heat the room a little.</p>`:''}${A(go[0]).rain?'<p class="small mute">Rain is expected this hour, so mind the window sill.</p>':''}${b?`<p class="small mute">Even better ${when(b.t)}, down to about ${b.after}%.</p>`:''}
+<button type="button" class="primary go" data-air="${esc(JSON.stringify(go.map(s=>s.id)))}" data-min="${m}">Start ${m}-minute timer</button>`)}
+  if(wait.length){const b=A(wait[0]).better;card(`<h3>Wait with airing ${names(wait)}</h3><p class="small mute">The air outside is too damp to help now. Better ${when(b.t)}: down to about ${b.after}%.</p>`)}
+  if(no.length)card(`<h3>Airing won't dry ${names(no)}</h3><p class="small mute">The air outside stays too damp for the coming hours. Heating the room a little does help against wet windows.</p>`);
+  if(!h.length&&rest.length)h.push(one?`<div class="card air"><h3>No need to air</h3><p class="small mute">${S.air[rest[0].id].index==null?'The humidity is fine':'The windows stay dry'}.</p></div>`:'<p class="lead small mute"><b class="big-ok" aria-hidden="true">✓</b> No room needs airing for moisture now.</p>');
+  if(one&&rest.length&&o&&o.hum!=null&&S.last[rest[0].id]){const l=S.last[rest[0].id];h[h.length-1]=h.at(-1).replace(/(<button|<\/div>$)/,`<p class="small mute">Water in the air: ${grams(l.temp,l.hum).toFixed(1)} g per m³ inside, ${grams(o.temp,o.hum).toFixed(1)} outside. The figures for after airing are an estimate.</p>$1`)}
+  return h.join('')}
+async function airTap(e){const b=e.target.closest('[data-air]');if(!b)return;
+  if(b.dataset.air==='stop')call('air');
+  else{if(!S.notifications)await allowNotif();call('air',{ids:JSON.parse(b.dataset.air),min:+b.dataset.min})}}
+$('airAll').addEventListener('click',airTap);$('rAir').addEventListener('click',airTap);
+// The countdown changes by itself; the card is only redrawn when the time is up
+function tick(){for(const id of ['left','left1']){const e=$(id);if(e)e.textContent=minSec(e.dataset.until-Date.now())}}
+let ran=false;setInterval(()=>{if(!S||document.hidden)return;const on=airEnd()>Date.now();if(on)tick();else if(ran)render();ran=on},1000);
+
 // ---------- rooms ----------
 let order=[];try{order=JSON.parse(localStorage.getItem('order'))||[]}catch(e){}
 /** Highest condensation index first, the others after that in their own order. */
@@ -279,6 +325,14 @@ function ordered(){if(!S.cfg.byRisk)return S.sensors;
   for(let go=true;go;){go=false;for(let i=1;i<known.length;i++)if(idx(known[i])-idx(known[i-1])>3){[known[i-1],known[i]]=[known[i],known[i-1]];go=true}}
   const ids=known.map(s=>s.id);if(ids.join()!==order.join()){order=ids;try{localStorage.setItem('order',JSON.stringify(order))}catch(e){}}
   return [...known.filter(s=>!stale(s)),...known.filter(stale),...S.sensors.filter(s=>!riskOf(s))]}
+/** Only a room at risk gets the large card, the others share a list. */
+const worst=s=>{const r=riskOf(s);return r?Math.max(r.now??0,r.night?r.night.index:0):0};
+const large=s=>!stale(s)&&(riskOf(s)?level(worst(s))>1:!!(S.alert[s.id]||{}).humHiOn);
+function rowOf(s){const l=S.last[s.id],r=riskOf(s),a=alertsOf(s),{dry,wet}=S.cfg;
+  const c=r?['--good','--dry','--near','--cond'][level(worst(s))]:!l||s.outdoor?'--mute':l.hum<dry?'--dry':l.hum>wet?'--wet':'--good';
+  const old=l&&Date.now()-l.t>30*6e4?[ago(l.t)]:[],t=r?[...old,`Index ${r.now??'?'} now${r.night?`, ${r.night.index} tonight`:''}`]:[...old,!l?'No reading yet':s.outdoor?'Outside':l.hum<dry?'Dry':l.hum>wet?'Wet':'Comfort'];
+  return `<button type="button" class="rr${stale(s)?' old':''}" data-room="${esc(s.id)}"><i class="dot" style="background:var(${c})"></i><span class="nm"><b class="name">${esc(s.name)}</b><small>${t.join(' · ')}</small>${a.map(x=>`<small class="warn">⚠ ${esc(x)}</small>`).join('')}</span>${l?`<span class="rt">${deg(l.temp)}°</span><span class="rh">${l.hum}%</span>`:''}</button>`}
+const bigOf=s=>`<button type="button" class="card" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`;
 function renderRooms(){
   const n=[],add=(t,b,id)=>n.push(`<div class="note">${t}${b?`<br><button type="button" data-act="${id}">${b}</button>`:''}</div>`);
   if(S.problem==='permission')add('Klimaat needs Bluetooth to hear your sensors. It does not connect to anything or use your location.','Allow Bluetooth','ble');
@@ -298,7 +352,10 @@ function renderRooms(){
   put('notes',n.join(''));
   const j=S.job&&S.job.busy&&!S.job.calib&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
   $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching the last 24 hours from ${j.name}…`;
-  put('rooms',ordered().map(s=>`<button type="button" class="card${stale(s)?' old':''}" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`).join(''));
+  put('airAll',airCard(ordered()));tick();
+  let H='',rows='';const flush=()=>{if(rows)H+=`<div class="card rows">${rows}</div>`;rows=''};
+  for(const s of ordered())if(large(s)){flush();H+=bigOf(s)}else rows+=rowOf(s);
+  flush();put('rooms',H);
   const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
   let h='';
   if(f.length)h=`<h2>${S.sensors.length?'New sensors':'Sensors found'}</h2>`+f.map(x=>`<div class="card found"><div><b>${x.temp==null?'No reading':deg(x.temp)+' °C · '+x.hum+'%'}</b><br><span class="mute small">${esc(x.ble)}</span></div>${x.temp==null?'':`<button type="button" data-add="${esc(x.id)}">Add</button>`}</div>`).join('');
@@ -342,7 +399,7 @@ function riskMore(s){if(s.outdoor||glassOf(s)==='off'||!S.last[s.id])return'';co
 // ---------- one room ----------
 function renderRoom(){const s=room(cur);if(!s)return;const l=S.last[s.id];
   $('rName').textContent=s.name;
-  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>${riskMore(s)}`);
+  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>`);put('rAir',airCard([s],true));tick();put('rMore',riskMore(s));
   $('idxCard').hidden=glassOf(s)==='off'||s.outdoor;
   for(const b of $('range').children)b.setAttribute('aria-pressed',b.dataset.r===range);
 }
@@ -469,20 +526,21 @@ function renderEdit(){const d=draft,c=code(d.ble);
   $('eTitle').textContent=d.isNew?'Add sensor':'Edit room';
   const l=S.last[d.id]||S.found.find(x=>x.id===d.id);
   $('eInfo').textContent=(d.ble||'Sensor')+(l&&l.temp!=null?` shows ${deg(l.temp)} °C and ${l.hum}%`:'');
-  $('eName').value=d.name;$('eOut').checked=d.outdoor;$('eAlerts').checked=d.alerts!==false;$('eOwn').checked=!!d.own;
+  $('eName').value=d.name;$('eOut').checked=d.outdoor;$('eAir').checked=airOn(d);d.airSet='air' in d;$('eAlerts').checked=d.alerts!==false;$('eOwn').checked=!!d.own;
   const used=S.sensors.filter(s=>s.id!==d.id).map(s=>s.name);
   $('eChips').innerHTML=d.isNew?NAMES.filter(n=>!used.includes(n)).map(n=>`<button type="button">${n}</button>`).join(''):'';
   $('eMore').hidden=!!d.isNew;const i=S.sensors.findIndex(s=>s.id===d.id);$('eUp').disabled=i<=0;$('eDown').disabled=i===S.sensors.length-1;
   $('eHint').hidden=!!d.isNew||!S.cfg.byRisk||!S.sensors.some(riskOf);$('eHint').textContent='Rooms with a condensation index come first, by risk. Moving a room changes your own order, for the other rooms and for when you switch that off in Settings.';
   $('eDel').textContent='Remove room';delete $('eDel').dataset.sure;
   ownFields()}
-function ownFields(){const on=$('eAlerts').checked;$('eOwnRow').hidden=!on;$('eLimits').hidden=!on||!$('eOwn').checked;
+function ownFields(){$('eAirRow').hidden=$('eOut').checked;const on=$('eAlerts').checked;$('eOwnRow').hidden=!on;$('eLimits').hidden=!on||!$('eOwn').checked;
   $('eLimits').innerHTML=limitFields(draft.own||($('eOut').checked?S.cfg.out:S.cfg.in),'e')}
-$('eChips').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;$('eName').value=e.target.textContent;$('eOut').checked=OUTSIDE.includes(e.target.textContent);ownFields()});
+$('eChips').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;$('eName').value=e.target.textContent;$('eOut').checked=OUTSIDE.includes(e.target.textContent);$('eAir').checked=airOn({name:e.target.textContent});ownFields()});
 for(const i of ['eOut','eAlerts','eOwn'])$(i).addEventListener('change',()=>{if($('eOwn').checked&&$('eLimits').children.length&&!$('eLimits').hidden)draft.own=readLimits($('eLimits'));ownFields()});
 $('eSave').addEventListener('click',async()=>{const name=$('eName').value.trim();if(!name){toast('Give the room a name first.');$('eName').focus();return}
   const s={id:draft.id,ble:draft.ble,name,outdoor:$('eOut').checked,alerts:$('eAlerts').checked,own:$('eAlerts').checked&&$('eOwn').checked?readLimits($('eLimits')):draft.alerts!==false&&!$('eAlerts').checked?draft.own:null};
   if(draft.glass)s.glass=draft.glass;
+  if(!s.outdoor&&(draft.airSet||$('eAir').checked!==airOn(s)))s.air=$('eAir').checked; // otherwise it goes by the name
   const first=!S.sensors.length,list=draft.isNew?[...S.sensors,s]:S.sensors.map(x=>x.id===s.id?s:x);
   if(await call('saveSensors',{sensors:JSON.stringify(list)})){history.back();if(first&&!S.notifications)call('askNotifications')}});
 function move(by){const a=[...S.sensors],i=a.findIndex(s=>s.id===draft.id),[s]=a.splice(i,1);a.splice(i+by,0,s);call('saveSensors',{sensors:JSON.stringify(a)}).then(()=>{const j=S.sensors.findIndex(x=>x.id===draft.id);$('eUp').disabled=j<=0;$('eDown').disabled=j===S.sensors.length-1;toast(`${s.name} is now number ${j+1}`)})}

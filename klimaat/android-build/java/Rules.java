@@ -26,7 +26,7 @@ class Rules {
     static final String DEFAULTS = "{\"in\":{\"humHi\":70,\"humLo\":null,\"tempHi\":null,\"tempLo\":null},"
         + "\"out\":{\"humHi\":null,\"humLo\":null,\"tempHi\":null,\"tempLo\":0},"
         + "\"alerts\":true,\"battery\":true,\"silent\":true,\"quiet\":true,\"quietFrom\":\"22:30\",\"quietTo\":\"07:00\","
-        + "\"cond\":true,\"condMargin\":5,\"condWatch\":70,\"condAlmost\":85,\"eve\":true,\"eveAt\":\"20:00\",\"byRisk\":true,\"place\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
+        + "\"cond\":true,\"condMargin\":5,\"condWatch\":70,\"condAlmost\":85,\"eve\":true,\"eveAt\":\"20:00\",\"byRisk\":true,\"airAlert\":true,\"place\":{\"name\":\"Leiderdorp\",\"lat\":52.158,\"lon\":4.529},"
         + "\"dry\":40,\"wet\":60,\"every\":15}";
 
     /** The saved settings on top of the defaults. */
@@ -137,7 +137,10 @@ class Rules {
     static double pane(double u, double in, double out) { return in - u * 0.13 * (in - out); }
 
     /** The condensation alert for one new reading; null when nothing changes. out: temperature outside, NaN = unknown. */
-    static Event condensation(JSONObject sensor, JSONObject cfg, JSONObject st, long now, Thermo.Reading r, double out) {
+    static Event condensation(JSONObject sensor, JSONObject cfg, JSONObject st, long now, Thermo.Reading r, double out) { return condensation(sensor, cfg, st, now, r, out, true); }
+
+    /** airing: false when the air outside is too damp for that to help. */
+    static Event condensation(JSONObject sensor, JSONObject cfg, JSONObject st, long now, Thermo.Reading r, double out, boolean airing) {
         double u = glass(sensor, cfg);
         boolean firing = st.optBoolean("condOn"), gap = now - st.optLong("condT") > GAP;
         if (u == 0) {
@@ -158,15 +161,17 @@ class Rules {
         if (now - since < HOLD_HUM) return null;
         put(st, "condOn", true);
         return new Event("cond", true, sensor.optString("name") + ": " + (r.hum >= wet ? "windows are probably wet" : "windows may get wet"),
-            "Humidity " + r.hum + "%, condensation from about " + Math.round(wet) + "% with " + num(Math.round(out)) + " \u00b0C outside. Air the room or heat it a little.");
+            "Humidity " + r.hum + "%, condensation from about " + Math.round(wet) + "% with " + num(Math.round(out)) + " \u00b0C outside. " + (airing ? "Air the room or heat it a little." : "Heat the room a little: the air outside is too damp for airing."));
     }
 
     /** m = minutes since midnight. The period may run past midnight. */
     static boolean quiet(JSONObject cfg, int m) {
         if (!cfg.optBoolean("quiet", true)) return false;
         int a = minutes(cfg.optString("quietFrom"), 1350), b = minutes(cfg.optString("quietTo"), 420);
-        return a <= b ? m >= a && m < b : m >= a || m < b;
+        return between(m, a, b);
     }
+
+    static boolean between(int m, int a, int b) { return a <= b ? m >= a && m < b : m >= a || m < b; }
 
     static int minutes(String s, int fallback) {
         try { String[] x = s.split(":"); return Integer.parseInt(x[0]) * 60 + Integer.parseInt(x[1]); }
