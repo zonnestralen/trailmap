@@ -39,7 +39,7 @@ final class Db extends SQLiteOpenHelper {
     private final File audio;
 
     private Db(Context c) {
-        super(c, "podcasts.db", null, 7);
+        super(c, "podcasts.db", null, 8);
         setWriteAheadLoggingEnabled(true);
         audio = new File(c.getFilesDir(), "audio");
         audio.mkdirs();
@@ -51,7 +51,7 @@ final class Db extends SQLiteOpenHelper {
                 + " pub INTEGER, dur INTEGER DEFAULT 0, pos INTEGER DEFAULT 0, last INTEGER DEFAULT 0, played INTEGER DEFAULT 0,"
                 + " fresh INTEGER DEFAULT 0, dl INTEGER DEFAULT 0, UNIQUE(show, guid))");
         d.execSQL("CREATE INDEX ep_pub ON ep(show, pub)");
-        onUpgrade(d, 1, 7);
+        onUpgrade(d, 1, 8);
     }
 
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
@@ -79,6 +79,154 @@ final class Db extends SQLiteOpenHelper {
             d.execSQL("ALTER TABLE show ADD COLUMN lang TEXT");
             d.execSQL("UPDATE show SET etag=NULL, modified=NULL"); // read every feed once more, for its language
         }
+        if (a < 8) {
+            // the podcast's own transcript (Podcasting 2.0): address and type
+            d.execSQL("ALTER TABLE ep ADD COLUMN transcript TEXT");
+            d.execSQL("ALTER TABLE ep ADD COLUMN ttype TEXT");
+            // what was said in episodes, in pieces of about 20 s, for search: text, episode, start (ms, -1 unknown), source
+            d.execSQL("CREATE VIRTUAL TABLE said USING fts4(body, ep, at, src, notindexed=ep, notindexed=at, notindexed=src)");
+            // which episodes have been put in it, from which source, and how many pieces (0: nothing usable, -1: failed)
+            d.execSQL("CREATE TABLE heard(ep INTEGER, src INTEGER, n INTEGER, made INTEGER, PRIMARY KEY(ep, src))");
+            if (a > 1) d.execSQL("UPDATE show SET etag=NULL, modified=NULL"); // read every feed once more, for transcripts
+        }
+    }
+
+    // ---------- search inside episodes
+
+    /** Where a piece of text comes from: the phone's transcript, the podcast's own transcript, or a chapter title. */
+    static final int PHONE = 1, PODCAST = 2, CHAPTER = 3;
+
+    static final class Hit {
+        long ep, at;
+        int src;
+        String snip;
+    }
+
+    /** Puts an episode's pieces from one source in the search index, in place of what was there. */
+    void said(long ep, int src, List<Transcript.Seg> l, int n) {
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransaction();
+        try {
+            d.execSQL("DELETE FROM said WHERE docid IN (SELECT docid FROM said WHERE ep=" + ep + " AND src=" + src + ")");
+            if (l != null) {
+                android.database.sqlite.SQLiteStatement st = d.compileStatement("INSERT INTO said(body, ep, at, src) VALUES (?,?,?,?)");
+                for (Transcript.Seg x : l) {
+                    st.clearBindings();
+                    st.bindString(1, x.text); st.bindLong(2, ep); st.bindLong(3, x.at); st.bindLong(4, src);
+                    st.executeInsert();
+                }
+            }
+            ContentValues v = new ContentValues();
+            v.put("ep", ep); v.put("src", src); v.put("n", l == null ? n : l.size()); v.put("made", System.currentTimeMillis());
+            d.insertWithOnConflict("heard", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    boolean indexed(long ep, int src) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM heard WHERE ep=" + ep + " AND src=" + src, null)) { return c.moveToNext(); }
+    }
+
+    /** Episodes with a transcript or chapters file that is not in the index yet, newest first: {id, address, type}. */
+    List<String[]> toIndex(int src, int limit) {
+        String col = src == PODCAST ? "transcript" : "chapters";
+        List<String[]> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id," + col + ",ttype FROM ep WHERE " + col + " IS NOT NULL AND " + col + "<>'' AND hidden=0"
+                + " AND id NOT IN (SELECT ep FROM heard WHERE src=" + src + ") ORDER BY pub DESC LIMIT " + limit, null)) {
+            while (c.moveToNext()) l.add(new String[]{c.getString(0), c.getString(1), c.getString(2)});
+        }
+        return l;
+    }
+
+    /** Downloaded episodes the phone has transcribed but whose words are not in the index yet. */
+    List<Long> heardNotIndexed() {
+        List<Long> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT ep FROM scan WHERE method=3 AND state=3"
+                + " AND ep NOT IN (SELECT ep FROM heard WHERE src=" + PHONE + ")", null)) {
+            while (c.moveToNext()) l.add(c.getLong(0));
+        }
+        return l;
+    }
+
+    /** How many episodes can be searched inside: {own transcript or phone transcript, chapters only, still to fetch}. */
+    int[] coverage() {
+        int[] r = new int[3];
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(DISTINCT ep) FROM heard WHERE n>0 AND src IN (1,2)", null)) { if (c.moveToNext()) r[0] = c.getInt(0); }
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM heard h WHERE src=3 AND n>0 AND NOT EXISTS (SELECT 1 FROM heard g WHERE g.ep=h.ep AND g.src IN (1,2) AND g.n>0)", null)) { if (c.moveToNext()) r[1] = c.getInt(0); }
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM ep WHERE hidden=0 AND transcript IS NOT NULL AND transcript<>''"
+                + " AND id NOT IN (SELECT ep FROM heard WHERE src=2)", null)) { if (c.moveToNext()) r[2] = c.getInt(0); }
+        return r;
+    }
+
+    /** Moments that match: in all episodes (onlyEp 0) or in one, best first in all, in time order in one. Marks around matches: \u0001 and \u0002. */
+    List<Hit> find(String q, long onlyEp, int limit) {
+        List<Hit> l = new ArrayList<>();
+        String m = Transcript.match(q);
+        if (m.isEmpty()) return l;
+        String sql = "SELECT ep, at, src, snippet(said, '\u0001', '\u0002', '…', 0, 18) FROM said WHERE said MATCH ?"
+                + (onlyEp > 0 ? " AND ep=" + onlyEp + " ORDER BY CAST(at AS INTEGER)" : " ORDER BY CAST(src AS INTEGER) DESC") + " LIMIT " + limit;
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{m})) {
+            while (c.moveToNext()) {
+                Hit h = new Hit();
+                h.ep = c.getLong(0); h.at = c.getLong(1); h.src = c.getInt(2); h.snip = c.getString(3);
+                l.add(h);
+            }
+        } catch (android.database.SQLException ignored) {
+            // a search the index can't read
+        }
+        return l;
+    }
+
+    /** All of an episode's transcript, in time order: the podcast's own when there is one, else the phone's. */
+    List<Hit> transcript(long ep) {
+        List<Hit> l = new ArrayList<>();
+        for (int src : new int[]{PODCAST, PHONE}) {
+            try (Cursor c = getReadableDatabase().rawQuery("SELECT at, body FROM said WHERE docid IN (SELECT docid FROM said WHERE ep=" + ep + " AND src=" + src + ")"
+                    + " ORDER BY CAST(at AS INTEGER), docid", null)) {
+                while (c.moveToNext()) {
+                    Hit h = new Hit();
+                    h.ep = ep; h.at = c.getLong(0); h.src = src; h.snip = c.getString(1);
+                    l.add(h);
+                }
+            }
+            if (!l.isEmpty()) break;
+        }
+        return l;
+    }
+
+    /** Whether an episode has a transcript in the index: 0 none, else the source (the podcast's own first). */
+    int transcriptOf(long ep) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT src FROM heard WHERE ep=" + ep + " AND src IN (1,2) AND n>0 ORDER BY src DESC", null)) {
+            return c.moveToNext() ? c.getInt(0) : 0;
+        }
+    }
+
+    /** Episodes whose title or show notes have all the words, titles first, newest first. */
+    List<Ep> findEps(String q, int limit) {
+        List<String> words = new ArrayList<>();
+        for (String w : Text.words(q).trim().split(" ")) if (!w.isEmpty()) words.add(w);
+        List<Ep> out = new ArrayList<>();
+        if (words.isEmpty()) return out;
+        StringBuilder where = new StringBuilder("e.hidden=0");
+        for (String w : words) {
+            String like = android.database.DatabaseUtils.sqlEscapeString("%" + w + "%");
+            where.append(" AND (e.title LIKE ").append(like).append(" OR e.descr LIKE ").append(like).append(" OR s.title LIKE ").append(like).append(')');
+        }
+        List<Ep> inTitle = new ArrayList<>(), inNotes = new ArrayList<>();
+        for (Ep e : query(where.toString(), "e.pub DESC", 400)) {
+            String t = Text.words(e.title + " " + e.showTitle), all = t + Text.words(e.desc);
+            boolean title = true, any = true;
+            for (String w : words) {
+                if (!t.contains(" " + w)) title = false;
+                if (!all.contains(" " + w)) any = false;
+            }
+            if (title) inTitle.add(e); else if (any) inNotes.add(e);
+        }
+        out.addAll(inTitle);
+        out.addAll(inNotes);
+        return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
     }
 
     /** Whether the English speech model makes sense for a podcast (also when the feed doesn't say). */
@@ -306,6 +454,7 @@ final class Db extends SQLiteOpenHelper {
             for (Feed.Item i : f.items) {
                 ContentValues e = new ContentValues();
                 e.put("title", i.title); e.put("url", i.url); e.put("image", i.image); e.put("descr", i.desc); if (i.pub > 0) e.put("pub", i.pub); e.put("chapters", i.chapters);
+                e.put("transcript", i.transcript); e.put("ttype", i.transcriptType);
                 if (d.update("ep", e, "show=? AND guid=?", new String[]{"" + id, i.guid}) == 0) {
                     if (i.pub == 0) e.put("pub", first ? 0 : System.currentTimeMillis()); // no readable date: new since the last check
                     e.put("show", id); e.put("guid", i.guid); e.put("dur", i.durMs);
@@ -330,6 +479,8 @@ final class Db extends SQLiteOpenHelper {
         d.delete("opening", "show=" + show, null);
         d.execSQL("DELETE FROM upnext WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.execSQL("DELETE FROM bookmark WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
+        d.execSQL("DELETE FROM said WHERE docid IN (SELECT docid FROM said WHERE ep IN (SELECT id FROM ep WHERE show=" + show + "))");
+        d.execSQL("DELETE FROM heard WHERE ep IN (SELECT id FROM ep WHERE show=" + show + ")");
         d.delete("ep", "show=" + show, null);
         d.delete("show", "id=" + show, null);
     }
@@ -398,6 +549,14 @@ final class Db extends SQLiteOpenHelper {
         if (best != null) for (Ep e : list("show:" + best.id, 30)) found.put(e.id, e);
         for (Ep e : query("e.title LIKE " + android.database.DatabaseUtils.sqlEscapeString("%" + q.trim() + "%"), "e.pub DESC", 200))
             if (found.size() < 60 && Text.words(e.title).contains(k)) found.put(e.id, e);
+        // then episodes where it is in the show notes or was said ("play the one about Nvidia")
+        if (found.size() < 10) for (Ep e : findEps(q, 20)) if (found.size() < 30) found.put(e.id, e);
+        if (found.size() < 10) for (Hit h : find(q, 0, 60)) {
+            if (found.size() >= 30) break;
+            if (found.containsKey(h.ep)) continue;
+            Ep e = ep(h.ep);
+            if (e != null && !e.hidden) found.put(e.id, e);
+        }
         return new ArrayList<>(found.values());
     }
 
