@@ -17,7 +17,9 @@ receiver += '''        <receiver android:name=".SpitsAlert" android:exported="fa
         </receiver>
 '''
 m = m.replace('</application>', receiver + '    </application>', 1)
-extra = '''    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+# Without ACCESS_NETWORK_STATE the web page always believes it is online and never hears that the connection is back.
+extra = '''    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries><package android:name="com.google.android.apps.maps" /></queries>
 '''
