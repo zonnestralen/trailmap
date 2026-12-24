@@ -129,3 +129,4 @@ dialog.sheet{margin:auto auto 0;max-width:640px;max-height:90dvh;border-radius:2
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.acts .btn{padding:8px 10px;line-height:1.2}.acts .main{grid-column:1/-1;min-height:52px}
 .about{white-space:pre-line;margin-top:18px;font-size:15.5px;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference){dialog.sheet[open]{animation:up .24s cubic-bezier(.2,.8,.3,1)}@keyframes up{from{transform:translateY(50px);opacity:.3}}}
+@media (max-width:360px){#title{font-size:19px}}
