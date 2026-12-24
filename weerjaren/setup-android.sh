@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p www/data
-cp index.html style.css *.js archivo.woff2 archivo-LICENSE.txt icon-192.png www/
+cp index.html style.css *.js icon-192.png www/
 cp data/*.json www/data/
 sed -i "s/__BUILD__/$1/" www/index.html www/main.js
 npm init -y >/dev/null
@@ -13,6 +13,7 @@ M=android/app/src/main
 python3 android-build/patch_manifest.py $M/AndroidManifest.xml
 cp android-build/java/*.java $M/java/io/github/zonnestralen/weerjaren/
 cp -r android-build/res/* $M/res/
+bash ../look/add.sh www # the one look of all apps
 npx cap sync android
 # Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
 R="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"

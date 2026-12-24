@@ -1,39 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="spits">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0c">
+<script src="look.js"></script>
 <title>SpitsTracker</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f4f1,#0b0b0c);--card:light-dark(#fff,#161618);--ink:light-dark(#141414,#f3f3f1);--mute:light-dark(#76766f,#8e8e93);--hair:light-dark(#e6e6e1,#262629);--track:light-dark(#efefeb,#1f1f22);--barn:light-dark(#d6d6cf,#3a3a3f);--red:light-dark(#d7002a,#ff3b5c);--amber:light-dark(#b86e00,#ffb340);--ok:light-dark(#1d8a45,#3ddc84)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{--barn:color-mix(in srgb,var(--ink) 15%,var(--card))}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 main{max-width:540px;margin:0 auto}
-h1,.big{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h1,.big{font-family:var(--font);font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
 button,input{font:inherit;color:inherit}
-button{min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:0 16px;cursor:pointer;font-weight:600}
+button{min-height:48px;border:0;background:var(--track);border-radius:14px;padding:0 16px;cursor:pointer;font-weight:600}
 button:active{transform:scale(.98)}
-button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
-.card{background:var(--card);border:1px solid var(--hair);border-radius:20px}
+.card{background:var(--card);border-radius:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <main>
 
 <style>
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 2px}
-header h1{font-size:26px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
-header h1 svg{flex:none;width:34px;height:34px;border-radius:10px;background:#0e0e10;box-shadow:0 0 0 1px var(--hair)}
+header h1{font-size:26px;letter-spacing:-.02em}
 header .hbtn{display:flex;gap:8px}
-#gear{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 .seg{display:flex;gap:4px;margin:12px 0 0;padding:4px;background:var(--track);border-radius:14px}
-.seg button{flex:1;border:0;background:none;border-radius:10px;color:var(--mute);min-height:40px;transition:background .15s,color .15s}
-.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.seg button{flex:1;border:0;background:none;border-radius:11px;color:var(--ink);min-height:42px;transition:background .15s,color .15s}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--on)}
 /* One row picks the trip: where (Evides / ISH) and which way (the round-trip button) */
 .trip{display:flex;gap:8px;margin-top:12px;align-items:stretch}
 .trip .seg{flex:1;margin:0}
@@ -42,10 +38,11 @@ header .hbtn{display:flex;gap:8px}
 #swap[data-d=home] svg{transform:rotate(180deg)}
 </style>
 <header>
-  <h1><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#ffb340"/><stop offset="1" stop-color="#ff3b5c"/></linearGradient></defs><path d="M13.4 34.6a14.5 14.5 0 1 1 21.2 0" fill="none" stroke="url(#lg)" stroke-width="5" stroke-linecap="round"/><path d="M22.6 27.2 33 20.6l-8.2 9.2z" fill="#f3f3f1"/><circle cx="24" cy="28.5" r="3.2" fill="#f3f3f1"/><circle cx="24" cy="28.5" r="1.3" fill="#0e0e10"/></svg>SpitsTracker</h1>
-  <span class="hbtn"><button id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
-  <button id="gear" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></span>
+  <h1>SpitsTracker</h1>
+  <span class="hbtn"><button id="refresh" class="l-icon" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+  <button id="gear" class="l-icon" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></svg></button></span>
 </header>
+<div id="updBanner" hidden></div>
 <div class="trip">
   <div class="seg" id="rt" role="group" aria-label="Work place">
     <button id="r1" aria-pressed="true">Evides</button>
@@ -55,39 +52,33 @@ header .hbtn{display:flex;gap:8px}
 </div>
 
 <style>
-#hero{--st:var(--hair);position:relative;overflow:hidden;margin-top:16px;padding:20px 20px 4px;
-  background:radial-gradient(130% 90% at 0% 0%,color-mix(in srgb,var(--st) 13%,var(--card)) 0%,var(--card) 62%);transition:background .4s}
-#hero::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:4px;border-radius:0 4px 4px 0;background:var(--st);transition:background .4s}
-#hero[data-st=ok]{--st:var(--ok)}#hero[data-st=warn]{--st:var(--amber)}#hero[data-st=bad]{--st:var(--red)}
-#hero.stale{--st:var(--hair)}
+#hero{margin-top:12px;padding:18px 18px 16px;display:flex;flex-direction:column}
 #hero .lab{color:var(--mute);font-size:14px;font-weight:600}
-#delay{font-size:clamp(80px,26vw,140px);letter-spacing:-.03em;margin-top:2px}
-#delay small{font-size:.28em;font-weight:700;margin-left:.12em;letter-spacing:0;color:var(--mute)}
+#delay{font-size:clamp(88px,27vw,132px);margin-top:4px}
 #verdict{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;margin-top:4px}
-#extra{font-size:14px;color:var(--mute);margin-top:4px}#extra:empty{display:none}
-#tip{font-size:14px;font-weight:600;color:var(--ok);margin-top:6px}#tip:empty{display:none}
-#nav{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:14px;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#extra{font-size:15px;color:var(--mute);margin-top:2px}#extra:empty{display:none}
+#tip{font-size:14px;font-weight:600;color:var(--good);margin-top:6px}#tip:empty{display:none}
+#nav{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:14px;background:var(--acc);color:var(--on);order:1}
 #nav[hidden]{display:none}
 #verdict::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
-.ok{color:var(--ok)}.warn{color:var(--amber)}.bad{color:var(--red)}
-#facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;padding:14px 0 16px;border-top:1px solid var(--hair)}
-#facts div{font-size:12px;color:var(--mute);font-weight:600}
-#facts b{display:block;font-size:22px;color:var(--ink);font-stretch:112%;font-weight:800;margin-top:2px}
-#use.warn{color:var(--amber)}#use.bad{color:var(--red)}
+.ok{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+#facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+#facts div{font-size:13px;color:var(--mute)}
+#facts b{display:block;font-size:22px;color:var(--ink);font-stretch:85%;font-weight:700;margin-top:1px}
+#use.warn{color:var(--warn)}#use.bad{color:var(--bad)}
 #stamp{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px 0;color:var(--mute);font-size:13px}
-#refresh{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
 #refresh:disabled svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#delay.empty{font-size:clamp(56px,16vw,84px);color:var(--mute);opacity:.5}
+#delay.empty{opacity:.55}
 #hero.stale #delay,#hero.stale #verdict{opacity:.45}
 #verdict.idle{color:var(--mute)}#verdict.idle::before{display:none}
 #more[hidden]{display:none}
 #msg button{margin-top:10px;min-height:40px}
-#msg{padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--red);border-radius:12px;margin-top:12px;display:none;font-size:15px}
+#msg{padding:14px 16px;background:var(--card);box-shadow:inset 0 0 0 2px var(--bad);border-radius:16px;margin-top:12px;display:none;font-size:15px}
 </style>
-<section id="hero" class="card" aria-labelledby="routeLab">
+<section id="hero" class="l-hero" aria-labelledby="routeLab">
   <div class="lab"><span id="routeLab">Leiderdorp → work</span><span id="via"></span></div>
-  <div class="big" id="delay">–</div>
+  <div class="l-num" id="delay">–</div>
   <div id="verdict" role="status">Loading…</div>
   <div id="extra"></div>
   <div id="tip"></div>
@@ -100,29 +91,28 @@ header .hbtn{display:flex;gap:8px}
 </section>
 <div id="stamp"><span id="when">Not updated yet</span><span id="use"></span></div>
 <div id="msg" role="alert"></div>
-<div id="updBanner"></div>
 
 <style>
-h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
+h2{font-size:17px;margin:24px 4px 8px;font-weight:700}
 #jams{padding:4px 16px}
 .jam{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
 .jam:first-child{border-top:0}
-.jam .d{min-width:56px;text-align:center;font-size:16px;font-weight:800;font-stretch:112%;padding:6px 8px;border-radius:10px;color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
-.jam .d.r{color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}
+.jam .d{min-width:56px;text-align:center;font-size:16px;font-weight:700;padding:6px 8px;border-radius:10px;color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.jam .d.r{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .jam .w{font-size:13px;color:var(--mute)}
 #jams .none{color:var(--mute);padding:10px 0}
 #routes{padding:6px}
 .rr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;text-align:left;border:0;border-radius:14px;background:none;padding:10px 12px;min-height:56px}
 .rr+.rr{margin-top:2px}
-.rr[aria-pressed=true]{background:var(--track);box-shadow:inset 3px 0 0 var(--ink)}
-.rr .n{font-weight:800;font-stretch:112%;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rr[aria-pressed=true]{background:var(--soft);box-shadow:none}
+.rr .n{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rr .m{grid-column:1;font-size:13px;color:var(--mute);font-weight:500}
-.rr .tt{grid-row:1/3;grid-column:2;font-size:24px;font-weight:800;font-stretch:112%;text-align:right;line-height:1}
+.rr .tt{grid-row:1/3;grid-column:2;font-size:26px;font-weight:650;font-stretch:80%;text-align:right;line-height:1}
 .rr .tt small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-top:4px}
 .rk{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;background:var(--track);color:var(--mute)}
-.rr[aria-pressed=true] .rk{background:var(--ink);color:var(--bg)}
+.rr[aria-pressed=true] .rk{background:var(--acc);color:var(--on)}
 .chip.reg{color:var(--mute);background:var(--track)}
-.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}
+.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;color:var(--good);background:color-mix(in srgb,var(--good) 15%,transparent)}
 #via{color:var(--ink)}
 .col .g{font-size:10px;line-height:1.15;text-align:center;font-weight:700;color:var(--mute);white-space:nowrap;margin-top:-3px;overflow:hidden;max-width:100%}
 #laterBox{padding:16px 12px 12px;cursor:pointer}
@@ -131,15 +121,15 @@ h2{font-size:17px;margin:26px 4px 8px;font-stretch:112%;font-weight:800}
 .col .bar{position:relative}
 .col .bar i.wait{background:var(--track);animation:pulse 1.2s ease-in-out infinite}.col .bar i.gone{background:transparent;border:1px dashed var(--hair)}
 @keyframes pulse{50%{opacity:.4}}
-.dot{position:absolute;top:-2px;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ok)}
+.dot{position:absolute;top:-2px;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--good)}
 .col.pk .bar i{outline:2px solid var(--ink);outline-offset:1px}
-.col .v{font-weight:700;font-size:12px;font-stretch:112%;height:16px;white-space:nowrap;overflow:visible}
+.col .v{font-weight:700;font-size:13px;font-stretch:80%;height:16px;white-space:nowrap;overflow:visible}
 .col .bar{width:100%;height:140px;display:flex;align-items:flex-end}
 .col .bar i{display:block;width:100%;border-radius:3px;background:var(--barn)}
-.col .bar i.hi{background:color-mix(in srgb,var(--red) 80%,transparent)}
-.col .bar i.mid{background:color-mix(in srgb,var(--amber) 75%,transparent)}
+.col .bar i.hi{background:color-mix(in srgb,var(--bad) 80%,transparent)}
+.col .bar i.mid{background:color-mix(in srgb,var(--warn) 75%,transparent)}
 .col .bar i{border-radius:4px 4px 2px 2px}
-.col .bar i.best{background:var(--ok)}
+.col .bar i.best{background:var(--good)}
 .col .t{height:14px;overflow:visible;font-size:11px;color:var(--mute);font-weight:600;white-space:nowrap}
 .col.now .t,.col.now .v{color:var(--ink)}.col.now .t{font-weight:800}
 #laterNote{font-size:13px;color:var(--mute);margin:12px 4px 0}
@@ -148,21 +138,21 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 #week{padding:4px 8px}
 .wd{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--hair);border-radius:0;background:none;padding:10px 6px;min-height:56px;font-weight:600}
 .wd:first-child{border-top:0}
-.wd .dn{font-weight:800;font-stretch:112%;font-size:15px;color:var(--mute)}
+.wd .dn{font-weight:700;font-size:15px;color:var(--mute)}
 .wd.today .dn{color:var(--ink)}
 .wd[aria-expanded=true]{background:linear-gradient(var(--track),var(--track)) padding-box;border-radius:12px}
 .wd[aria-expanded=true]+.wdet{margin-bottom:4px}
 .wd .strip{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;height:22px}
 .wd .strip i{border-radius:3px;background:var(--barn)}
-.wd .strip i.mid{background:color-mix(in srgb,var(--amber) 75%,transparent)}
-.wd .strip i.hi{background:color-mix(in srgb,var(--red) 80%,transparent)}
-.wd .strip i.best{background:var(--ok)}
+.wd .strip i.mid{background:color-mix(in srgb,var(--warn) 75%,transparent)}
+.wd .strip i.hi{background:color-mix(in srgb,var(--bad) 80%,transparent)}
+.wd .strip i.best{background:var(--good)}
 .wd .strip i.gone{background:transparent;border:1px dashed var(--hair)}
 .wd .strip i.own{box-shadow:inset 0 -4px 0 #0005}
 .wd .bt{text-align:right;font-size:13px;color:var(--mute);line-height:1.25;white-space:nowrap}
-.wd .bt b{display:block;font-size:20px;color:var(--ink);font-weight:800;font-stretch:112%}
+.wd .bt b{display:block;font-size:22px;color:var(--ink);font-weight:650;font-stretch:80%}
 .wd .bt small{display:block;font-size:11px;font-weight:600}
-.wd .bt small.gain{color:var(--ok)}
+.wd .bt small.gain{color:var(--good)}
 .wdet{padding:12px 4px 6px}
 .wdet .cols{cursor:default}.wdet .col{cursor:default}.wdet .col .bar{height:110px}
 .odot{position:absolute;top:-2px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--ink)}
@@ -183,61 +173,74 @@ footer{color:var(--mute);font-size:12px;margin:28px 4px 0;text-align:center}
 <footer>Traffic data: TomTom<span id="wHint"> · Long-press your home screen to add the SpitsTracker widget</span></footer>
 
 <style>
-dialog{border:1px solid var(--hair);border-radius:24px;background:var(--bg);color:var(--ink);padding:22px 18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
-dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
 label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:14px}
-label textarea{display:block;width:100%;margin-top:6px;overflow-x:auto;font:13px/1.6 ui-monospace,Menlo,monospace;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
-label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);color:var(--ink)}
-.hint{font-size:12px;color:var(--mute);margin-top:6px}
+label textarea{display:block;width:100%;margin-top:6px;overflow-x:auto;font:13px/1.6 ui-monospace,Menlo,monospace;padding:10px 12px;border:0;border-radius:12px;background:var(--track);color:var(--ink);resize:vertical}
+label input{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;padding:10px 12px;border:0;border-radius:12px;background:var(--track);color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin-top:6px}
 .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
 .acts button{flex:1}
-.acts .pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts .pri{background:var(--acc);color:var(--on)}
 #setMsg{font-size:13px;margin-top:10px;min-height:1.4em}
 .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin-top:10px}
-.sec{font-size:13px;font-weight:800;font-stretch:112%;text-transform:uppercase;letter-spacing:.06em;color:var(--ink);margin:26px 0 -4px;padding-top:16px;border-top:1px solid var(--hair)}
-#frm>.sec:first-child{margin-top:8px;border-top:0;padding-top:0}
 dialog h1:focus{outline:none}
-.sbar{position:sticky;bottom:-22px;margin:18px -18px -22px;padding:10px 18px 18px;background:var(--bg);border-top:1px solid var(--hair)}
+.sbar{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));margin:12px -16px calc(-24px - env(safe-area-inset-bottom));padding:10px 16px calc(16px + env(safe-area-inset-bottom));background:var(--bg)}
 .sbar .acts{margin-top:6px}
 #setMsg:empty{display:none}
-.chk input{width:22px;height:22px;accent-color:var(--red)}
+.chk input{min-height:0;width:52px;height:32px;margin:0;padding:0}
+.trio input{padding:10px 8px;font-size:15px}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,5fr);gap:10px}
-.upd{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--hair);margin-top:16px;padding-top:14px;font-size:14px;font-weight:600;color:var(--mute)}
-#updResult a,#updBanner a{color:var(--red);font-weight:700}
-#updBanner{display:none;margin-top:12px;padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--ok);border-radius:12px;font-size:15px}
+.upd{font-size:15px;color:var(--mute)}.upd button{display:flex;width:100%;margin-top:10px}
+#updResult a{color:var(--acc);font-weight:700}
 </style>
-<dialog id="dlg">
-  <h1 style="font-size:24px" tabindex="-1" autofocus>Settings</h1>
+<dialog id="dlg" class="l-set">
+  <div class="l-top"><h1 tabindex="-1" autofocus>Settings</h1></div>
   <form id="frm">
-    <h3 class="sec">Places</h3>
+    <section class="l-group">
+    <h3>Appearance</h3>
+    <div data-appearance></div>
+    </section>
+    <section class="l-group">
+    <h3>Best time to leave</h3>
+    <div class="trio"><label>To work from<input id="wWf" type="time"></label><label>until<input id="wWt" type="time"></label><label>I usually leave<input id="wWu" type="time"></label></div>
+    <div class="trio"><label>Home from<input id="wHf" type="time"></label><label>until<input id="wHt" type="time"></label><label>I usually leave<input id="wHu" type="time"></label></div>
+    <div class="hint">The window searched for each weekday (5 hours at most). With your usual time filled in, the app shows how much an earlier or later start saves. Checked with TomTom once a week, about 85 to 220 calls per trip.</div>
+    </section>
+    <section class="l-group">
+    <h3>Commute alert</h3>
+    <label class="chk"><input class="l-switch" type="checkbox" id="aOn"> Notify me on weekdays</label>
+    <div class="trio"><label>From<input id="aFrom" type="time"></label><label>Until<input id="aTo" type="time"></label><label>Faster by<input id="aGain" type="number" min="2" max="30" inputmode="numeric"></label></div>
+    <div class="hint">Weekdays. Checks every 10 minutes in the background and only notifies when something changes: an alternative is this many minutes faster, your regular route is 10+ min slower than usual, or it's back to normal. The notification has a Navigate button. About 4 TomTom calls per check.</div>
+    <div class="hint"><button type="button" id="aTest" style="min-height:36px">Check now</button> <span id="aMsg"></span></div>
+    </section>
+    <section class="l-group">
+    <h3>Updates</h3>
+    <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" class="l-btn main" id="updCheck">Check for updates</button></div>
+    <div id="updResult" class="hint"></div>
+    </section>
+    <section class="l-group">
+    <h3>Places</h3>
     <label>Home<input id="sHome" required></label>
     <div class="pair"><label>Route 1<input id="sN1" required maxlength="14"></label><label>Address<input id="sWork" required></label></div>
     <div class="pair"><label>Route 2<input id="sN2" required maxlength="14"></label><label>Address<input id="sWork2" required></label></div>
     <div class="hint">Street + town is enough. Checked against TomTom when you save.</div>
-    <h3 class="sec">Routes</h3>
+    </section>
+    <section class="l-group">
+    <h3>Routes</h3>
     <label><span id="lR1">Ways home from route 1</span><textarea id="sR1" rows="4" spellcheck="false" wrap="off"></textarea></label>
     <label><span id="lR2">Ways home from route 2</span><textarea id="sR2" rows="3" spellcheck="false" wrap="off"></textarea></label>
     <div class="hint">One route per line, written from work to home: <b>name = via / via</b>. A via is a place name (passes within 2.5 km; add @1500 for a tighter circle in metres) or lat,lon[,metres]. <b>name = auto</b> adds TomTom's own fastest. The first line is your regular route: the big delay number follows it. Leave empty for TomTom's alternatives.</div>
     <label>Leave out of descriptions<input id="sIgn" placeholder="N446" spellcheck="false"></label>
     <div class="hint">Roads to skip in route descriptions, e.g. access roads. Separate with commas.</div>
     <label>Refresh every (minutes)<input id="sEvery" type="number" min="2" max="60" inputmode="numeric"></label>
-    <h3 class="sec">Best time to leave</h3>
-    <div class="trio"><label>To work from<input id="wWf" type="time"></label><label>until<input id="wWt" type="time"></label><label>I usually leave<input id="wWu" type="time"></label></div>
-    <div class="trio"><label>Home from<input id="wHf" type="time"></label><label>until<input id="wHt" type="time"></label><label>I usually leave<input id="wHu" type="time"></label></div>
-    <div class="hint">The window searched for each weekday (5 hours at most). With your usual time filled in, the app shows how much an earlier or later start saves. Checked with TomTom once a week, about 85 to 220 calls per trip.</div>
-    <h3 class="sec">Commute alert</h3>
-    <label class="chk"><input type="checkbox" id="aOn"> Notify me on weekdays</label>
-    <div class="trio"><label>From<input id="aFrom" type="time"></label><label>Until<input id="aTo" type="time"></label><label>Faster by<input id="aGain" type="number" min="2" max="30" inputmode="numeric"></label></div>
-    <div class="hint">Weekdays. Checks every 10 minutes in the background and only notifies when something changes: an alternative is this many minutes faster, your regular route is 10+ min slower than usual, or it's back to normal. The notification has a Navigate button. About 4 TomTom calls per check.</div>
-    <div class="hint"><button type="button" id="aTest" style="min-height:36px">Check now</button> <span id="aMsg"></span></div>
-    <h3 class="sec">TomTom</h3>
+    </section>
+    <section class="l-group">
+    <h3>TomTom</h3>
     <label>TomTom API key<input id="sKey" autocomplete="off" spellcheck="false" required></label>
     <div class="hint">Free at developer.tomtom.com (2,500 requests a day). Stays on this phone.</div>
     <div class="hint" id="useSet"></div>
-    <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" id="updCheck">Check for updates</button></div>
-    <div id="updResult" class="hint"></div>
     <details class="hint" style="margin-top:10px"><summary>Last route check</summary><pre id="diag" style="white-space:pre-wrap;font-size:12px;margin:6px 0 0"></pre></details>
+    </section>
     <div class="sbar"><div id="setMsg" role="status"></div><div class="acts"><button type="button" id="cancel">Cancel</button><button class="pri" type="submit">Save</button></div></div>
   </form>
 </dialog>
@@ -281,7 +284,7 @@ function paintDir(){const d=dir(),w=W().name,sw=$('swap');
 // Error box under the hero; act = {label, fn} adds a button (Try again / Open settings).
 function msg(t,act){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none';
   if(t&&act){const b=document.createElement('button');b.type='button';b.textContent=act.label;b.onclick=act.fn;m.append(document.createElement('br'),b)}}
-function idle(text){$('hero').dataset.st='';$('delay').textContent='–';$('delay').className='big empty';$('verdict').className='idle';$('verdict').textContent=text;$('extra').textContent='';$('tip').textContent='';$('nav').hidden=true}
+function idle(text){$('hero').dataset.st='';$('delay').textContent='–';$('delay').className='l-num empty';$('verdict').className='idle';$('verdict').textContent=text;$('extra').textContent='';$('tip').textContent='';$('nav').hidden=true}
 
 const Cap=window.Capacitor;
 const plugin=n=>{try{return Cap?.isNativePlatform?.()?(Cap.registerPlugin?Cap.registerPlugin(n):Cap.Plugins?.[n]):null}catch(e){return null}};
@@ -589,7 +592,7 @@ function paintMain(s,now){shown=s;
   $('extra').textContent=[vu===null?'':vu>0?`+${vu} vs usual`:vu<0?`${vu} vs usual`.replace('-','−'):'same as usual',jm?`${jm} min in jams`:'no jams'].filter(Boolean).join(' · ');
   $('delay').innerHTML=`+${dm}<small>min</small>`;
   const cls=dm<5?'ok':dm<15?'warn':'bad';
-  $('delay').className='big '+cls;$('hero').dataset.st=cls;
+  $('delay').className='l-num';$('hero').dataset.st=cls;
   $('verdict').className=cls;
   $('verdict').textContent=dm<1?'Clear road':dm<5?'Minor delay':dm<15?'Busy':dm<30?'Heavy traffic':'Gridlock';
   $('fTime').textContent=fmtDur(s.travelTimeInSeconds);
@@ -831,8 +834,8 @@ async function checkUpdate(manual){
     try{localStorage.setItem('spits.updChecked',String(Date.now()))}catch(e){}
     if(n>BUILD){
       const html=`Build ${n} is available (you have ${BUILD}). <a href="https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk" target="_blank" rel="noopener">Download Spits.apk</a>`;
-      out.innerHTML=html;$('updBanner').innerHTML=html;$('updBanner').style.display='block';
-      if(!manual)updPopup({title:'Update available',text:`SpitsTracker build ${n} is ready (you have ${BUILD}).`,url:`https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk`,install:'Install',later:'Later'});
+      out.innerHTML=html;Look.bar($('updBanner'),n,`https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk`);
+      if(!manual)updPopup({title:'Update ready',text:`SpitsTracker build ${n} is ready (you have ${BUILD}).`,url:`https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk`});
     }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
   }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
 }
@@ -841,25 +844,8 @@ $('updCheck').addEventListener('click',()=>checkUpdate(true));
 // ---------- update pop-up on open (same snippet in every app of this repo) ----------
 // Checks silently each time the app opens or comes back to the front (at most every 30 min);
 // shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#20242b;color:#f2f4f7;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#c9ced6"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #5a616c;color:#f2f4f7;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#2e7d32;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
-}
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+let updLastAuto = 0;
+function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto,3000);
 

@@ -3,7 +3,7 @@
 // stores meetings as JSON in the user's app-data folder and exports them to Word / Markdown.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell, session, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell, session, powerSaveBlocker, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const WebSocket = require('ws');
@@ -71,12 +71,21 @@ function publicSettings(s = readSettings()) {
   };
 }
 
+// ---------- light, dark or automatic (chosen in the page; kept here too, so the window opens in the right colour) ----------
+const themeFile = () => path.join(dataDir(), 'theme.txt');
+function setTheme(t) { nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system'; }
+ipcMain.on('theme', (e, t) => {
+  if (t === nativeTheme.themeSource) return;
+  setTheme(t);
+  try { fs.writeFileSync(themeFile(), nativeTheme.themeSource); } catch {}
+});
+
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 620,
     title: 'AI Meeting assist',
-    backgroundColor: '#f6f7f9',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#171820' : '#eeeef0',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
@@ -100,6 +109,7 @@ app.whenReady().then(() => {
   // Only the microphone and the Copy button may be asked for; everything else is refused.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' || perm === 'clipboard-sanitized-write'));
   repairAudio();
+  try { setTheme(fs.readFileSync(themeFile(), 'utf8').trim()); } catch {}
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());

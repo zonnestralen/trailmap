@@ -44,8 +44,11 @@ function speakerName(sp) {
   const n = /(\d+)$/.exec(sp);
   return n ? `Speaker ${Number(n[1]) + 1}` : sp;
 }
-const PALETTE = [['#e8efff', '#2346a8'], ['#e6f6ec', '#17703b'], ['#fdeee3', '#9a4a12'], ['#f1e9fd', '#6235a8'],
-  ['#e3f4f7', '#106173'], ['#fde9f1', '#9c2456'], ['#f4f1df', '#6b5c0c'], ['#eceff3', '#3d4651']];
+// background and text of each speaker's label, for the light and the dark theme
+const PALETTE = [['#e8efff', '#2346a8', '#27335c', '#b9ccff'], ['#e6f6ec', '#17703b', '#1e4030', '#8fe0b0'], ['#fdeee3', '#9a4a12', '#4c3020', '#ffbf94'],
+  ['#f1e9fd', '#6235a8', '#3d2f5c', '#d3bcff'], ['#e3f4f7', '#106173', '#1b3f49', '#8edbeb'], ['#fde9f1', '#9c2456', '#4f2438', '#ffb0cd'],
+  ['#f4f1df', '#6b5c0c', '#403a1c', '#e3d48a'], ['#eceff3', '#3d4651', '#353b44', '#cdd5de']]
+  .map(([bg, fg, bgDark, fgDark]) => [`light-dark(${bg}, ${bgDark})`, `light-dark(${fg}, ${fgDark})`]);
 function speakerColor(sp) {
   const n = /(\d+)$/.exec(sp || '');
   return PALETTE[(n ? Number(n[1]) : 7) % PALETTE.length];
@@ -741,7 +744,7 @@ async function saveSettings() {
 
 // ---------- tabs and wiring ----------
 function showTab(name) {
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach((t) => { t.classList.toggle('active', t.dataset.tab === name); t.setAttribute('aria-pressed', t.dataset.tab === name); });
   $('tab-ask').hidden = name !== 'ask';
   $('tab-summary').hidden = name !== 'summary';
 }
@@ -959,8 +962,8 @@ function actionRow(a, byWho) {
   const what = document.createElement('div'); what.className = 'what';
   if (!byWho) {
     const chip = document.createElement('span'); chip.className = 'spk';
-    chip.style.background = '#eceff3'; chip.style.color = '#3d4651';
-    if (isMine(a)) { chip.style.background = 'var(--accent-soft)'; chip.style.color = 'var(--accent)'; }
+    chip.style.background = 'var(--track)'; chip.style.color = 'var(--ink)';
+    if (isMine(a)) { chip.style.background = 'var(--soft)'; chip.style.color = 'var(--acc)'; }
     chip.textContent = a.who;
     what.append(chip);
   }
@@ -1001,7 +1004,7 @@ $('btnActions').addEventListener('click', () => { if ($('actionsView').hidden) o
 $('avClose').addEventListener('click', closeActions);
 document.querySelectorAll('#avState button').forEach((b) => b.addEventListener('click', () => {
   avState = b.dataset.v;
-  document.querySelectorAll('#avState button').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#avState button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
   drawActions();
 }));
 for (const id of ['avWho', 'avWhen', 'avGroup']) $(id).addEventListener('change', drawActions);
@@ -1021,7 +1024,7 @@ $('btnMark').addEventListener('click', markMoment);
 $('jump').addEventListener('click', () => { const b = $('transcript'); b.scrollTop = b.scrollHeight; updateJump(); });
 $('transcript').addEventListener('scroll', updateJump);
 document.addEventListener('keydown', (e) => {
-  const modal = !$('modal').hidden || !$('confirm').hidden || !$('upd').hidden;
+  const modal = !$('modal').hidden || !$('confirm').hidden || !!document.getElementById('updPop');
   if (modal) return;
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFocus(!document.body.classList.contains('focus')); }
   else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); markMoment(); }
@@ -1031,15 +1034,23 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// ---------- update pop-up (once per launch) ----------
+// ---------- updates: a pop-up and a bar when there is a newer build, and a button in Settings ----------
 async function checkUpdate() {
-  const u = await api.checkUpdate();
-  if (!u || !u.build || u.latest <= u.build) return;
-  $('updText').textContent = `AI Meeting assist build ${u.latest} is ready (you have ${u.build}). Download the installer and run it; your meetings and settings stay.`;
-  $('upd').hidden = false;
-  $('updGo').onclick = () => { api.openExternal(u.url); $('upd').hidden = true; };
-  $('updLater').onclick = () => { $('upd').hidden = true; };
+  $('updState').textContent = 'Checking…';
+  const u = await api.checkUpdate().catch(() => null);
+  if (!u) { $('updState').textContent = 'Could not check. Is there an internet connection?'; return; }
+  if (!u.build || u.latest <= u.build) { $('updState').textContent = 'You have the newest build'; return; }
+  $('updState').textContent = `Build ${u.latest} is ready`;
+  Look.bar($('updBar'), u.latest, u.url);
+  updPopup({ title: 'Update available', url: u.url,
+    text: `AI Meeting assist build ${u.latest} is ready (you have ${u.build}). Download the installer and run it; your meetings and settings stay.` });
 }
+$('updCheck').addEventListener('click', checkUpdate);
+
+// The window's own title bar follows the chosen theme.
+const tellTheme = () => api.theme(document.documentElement.dataset.theme || 'system');
+window.addEventListener('lookchange', tellTheme);
+tellTheme();
 
 // Anything unexpected shows up in the banner instead of failing silently.
 window.addEventListener('unhandledrejection', (e) => { console.error(e.reason); banner('Something went wrong: ' + ((e.reason && e.reason.message) || e.reason), 'error'); });
@@ -1052,6 +1063,6 @@ window.addEventListener('error', (e) => { banner('Something went wrong: ' + e.me
   $('version').textContent = `AI Meeting assist build ${info.build || 'dev'}`;
   startFresh();
   refreshHistory();
-  if (!settings.hasElevenKey || !settings.hasClaudeKey) banner('Welcome. Open Settings (⚙) to add your ElevenLabs and Claude API keys before the first meeting.');
+  if (!settings.hasElevenKey || !settings.hasClaudeKey) banner('Welcome. Open Settings to add your ElevenLabs and Claude API keys before the first meeting.');
   setTimeout(checkUpdate, 2500);
 })();

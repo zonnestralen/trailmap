@@ -18,6 +18,7 @@ mkdir -p $M/java/io/github/zonnestralen/car
 cp ../car/*.java $M/java/io/github/zonnestralen/car/
 cp -r ../car/res/* $M/res/
 bash ../tile/add.sh io.github.zonnestralen.spits SpitsTile # the tile in Vandaag
+bash ../look/add.sh www # the one look of all apps
 npx cap sync android
 # Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
 R="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"

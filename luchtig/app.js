@@ -144,20 +144,19 @@ function drawNow(){
   const h = W?.hourly, t = now();
   $('where').textContent = here.gps ? 'My location' : here.name || 'My location';
   const code = h ? at(h.weather_code, t) : 3, day = h ? !!at(h.is_day, t) : true;
-  $('hero').className = (day ? '' : 'night ') + (code >= 3 ? 'grey' : '');
   if (h) $('nowIcon').innerHTML = icon(code, day);
   const s = station && t - station.at < 5400 ? station : null; // older than an hour and a half is not "now"
   const temp = s ? s.temperature : h ? at(h.temperature_2m, t) : null;
   $('temp').textContent = ok(temp) ? (s ? temp.toFixed(1).replace('-', '−') : Math.round(temp)) + '°' : '–';
   const feels = s && ok(s.feeltemperature) ? s.feeltemperature : h ? at(h.apparent_temperature, t) : null;
-  $('nowText').innerHTML = (h ? `<b>${SKY(code)}</b>` : '') + (ok(feels) ? `Feels like ${deg(feels)}` : '');
-  const f = (a, b) => `<div><b>${a}</b>${b}</div>`;
+  $('nowText').innerHTML = h ? SKY(code) : '';
+  const f = (a, b) => `<div>${b}<b>${a}</b></div>`, felt = ok(feels) ? f(deg(feels), 'Feels like') : '';
   if (s) {
     const w = ok(s.windspeed) ? s.windspeed * 3.6 : null, g = ok(s.windgusts) ? s.windgusts * 3.6 : null;
-    $('facts').innerHTML = f(ok(w) ? bft(w) + ' Bft' : '–', 'Wind ' + esc(ok(s.winddirectiondegrees) ? comp(s.winddirectiondegrees) : '')) + f(ok(g) ? Math.round(g) + ' km/h' : '–', 'Gusts') + f(ok(s.rainFallLastHour) ? (+s.rainFallLastHour).toFixed(1) + ' mm' : '–', 'Rain last hour');
+    $('facts').innerHTML = felt + f(ok(w) ? bft(w) + ' Bft' : '–', 'Wind ' + esc(ok(s.winddirectiondegrees) ? comp(s.winddirectiondegrees) : '')) + f(ok(g) ? Math.round(g) + ' km/h' : '–', 'Gusts') + f(ok(s.rainFallLastHour) ? (+s.rainFallLastHour).toFixed(1) + ' mm' : '–', 'Rain last hour');
     $('stationLine').textContent = `Measured ${hm(s.at)} at KNMI ${String(s.stationname || 'station').replace(/^Meetstation\s+/i, '')}, ${Math.round(s.km)} km away`;
   } else if (h) {
-    $('facts').innerHTML = f(bft(at(h.wind_speed_10m, t)) + ' Bft', 'Wind ' + comp(at(h.wind_direction_10m, t))) + f(Math.round(at(h.wind_gusts_10m, t)) + ' km/h', 'Gusts') + f((at(h.precipitation, t) || 0).toFixed(1) + ' mm', 'Rain this hour');
+    $('facts').innerHTML = felt + f(bft(at(h.wind_speed_10m, t)) + ' Bft', 'Wind ' + comp(at(h.wind_direction_10m, t))) + f(Math.round(at(h.wind_gusts_10m, t)) + ' km/h', 'Gusts') + f((at(h.precipitation, t) || 0).toFixed(1) + ' mm', 'Rain this hour');
     $('stationLine').textContent = 'No fresh station measurement, so these are forecast values';
   }
   $('age').textContent = W ? `Forecast from ${hm(W.got)}.` : '';
@@ -194,7 +193,7 @@ function drawRain(){
   const w = 340, base = 112, top = 14, max = Math.max(2, ...b.map(x => x.v || 0)) * 1.05, y = v => base - v / max * (base - top), bw = w / 24;
   let s = '';
   for (const [v, name] of [[2.5, 'moderate'], [10, 'heavy']]) if (v < max * .97) s += `<line x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hair)"/><text x="${w}" y="${y(v) - 4}" text-anchor="end" font-size="11">${name}, ${v} mm/h</text>`;
-  b.forEach((x, i) => { if (x.v >= .1) { const hh = Math.max(3, base - y(x.v)), r = Math.min(3, hh); s += `<path d="M${i * bw + 1} ${base}v${-(hh - r)}q0 ${-r} ${r} ${-r}h${bw - 2 - 2 * r}q${r} 0 ${r} ${r}v${hh - r}z" fill="${x.src === 'radar' ? 'var(--blue)' : 'var(--blue2)'}"/>`; } });
+  b.forEach((x, i) => { if (x.v >= .1) { const hh = Math.max(3, base - y(x.v)), r = Math.min(3, hh); s += `<path d="M${i * bw + 1} ${base}v${-(hh - r)}q0 ${-r} ${r} ${-r}h${bw - 2 - 2 * r}q${r} 0 ${r} ${r}v${hh - r}z" fill="${x.src === 'radar' ? 'var(--acc)' : 'var(--rain2)'}"/>`; } });
   s += `<line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="var(--mute)" opacity=".5"/>`;
   b.forEach((x, i) => { if (hm(x.t).endsWith(':00') && i < 23) s += `<text x="${i * bw}" y="${base + 16}" text-anchor="${i ? 'middle' : 'start'}" font-size="12">${hm(x.t)}</text>`; });
   $('rainChart').innerHTML = `<svg viewBox="0 0 ${w} ${base + 20}" role="img" aria-label="${esc($('rainLine').textContent)}">${s}<rect id="rainCur" y="${top - 6}" width="${bw}" height="${base - top + 6}" fill="var(--ink)" opacity=".1" visibility="hidden"/></svg>`;
@@ -228,7 +227,7 @@ function drawStrip(){
     if (ok(h.temperature_2m[i])) { const ty = y(h.temperature_2m[i]); line += (line ? 'L' : 'M') + cx + ' ' + ty.toFixed(1); s += `<text class="ink" x="${cx}" y="${ty - 8}" text-anchor="middle" font-size="14" font-weight="600">${deg(h.temperature_2m[i])}</text>`; }
     // Rain and sun at time T are about the hour before T, so this hour's values sit one step on.
     const r = h.precipitation[i + 1] || 0, sun = Math.round((h.sunshine_duration[i + 1] || 0) / 60);
-    if (r >= .1) { const rh = Math.max(3, r / rmax * (ROW.rain1 - ROW.rain0)); s += `<rect x="${cx - 9}" y="${ROW.rain1 - rh}" width="18" height="${rh}" rx="3" fill="var(--blue)"/><text class="ink" x="${cx}" y="${ROW.mm}" text-anchor="middle" font-size="12">${r.toFixed(1)}</text>`; }
+    if (r >= .1) { const rh = Math.max(3, r / rmax * (ROW.rain1 - ROW.rain0)); s += `<rect x="${cx - 9}" y="${ROW.rain1 - rh}" width="18" height="${rh}" rx="3" fill="var(--acc)"/><text class="ink" x="${cx}" y="${ROW.mm}" text-anchor="middle" font-size="12">${r.toFixed(1)}</text>`; }
     else s += `<circle cx="${cx}" cy="${ROW.rain1 - 2}" r="1.500" fill="var(--mute)" opacity=".6"/>`;
     const b = bft(h.wind_speed_10m[i]);
     if (ok(h.wind_direction_10m[i])) s += `<path transform="translate(${cx} ${ROW.wind - 6}) rotate(${h.wind_direction_10m[i] + 180})" d="M0-8L5 6 0 3-5 6z" fill="${b >= 6 ? 'var(--bad)' : 'var(--mute)'}"/>`;
@@ -247,7 +246,7 @@ const SUNRISE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" str
 function drawChecks(){
   if (!C) return;
   const card = (r, name) => r.error ? `<div class="score"><div class="num">–</div><div><b>${esc(name)}</b><div class="small mute">${esc(r.error)}</div></div></div>`
-    : `<div class="score"><div class="num" style="color:${r.score >= 6 ? 'var(--good)' : r.score >= 4 ? 'var(--amber)' : 'var(--bad)'}">${r.score}<small>of 10</small></div><div style="flex:1"><b>${esc(name)}</b><div>${esc(r.line.replace(/^\d+\/10: /, '').replace(/^./, c => c.toUpperCase()))}</div>`
+    : `<div class="score"><div class="num" style="color:${r.score >= 6 ? 'var(--good)' : r.score >= 4 ? 'var(--warn)' : 'var(--bad)'}">${r.score}<small>of 10</small></div><div style="flex:1"><b>${esc(name)}</b><div>${esc(r.line.replace(/^\d+\/10: /, '').replace(/^./, c => c.toUpperCase()))}</div>`
       + (r.sun ? `<div style="font-size:15px">${SUNRISE}${esc(r.sun)}</div>` : '')
       + (r.why.length ? `<div class="small mute">${r.why.map(w => esc(w.text)).join(' · ')}</div>` : '') + '</div></div>';
   const runs = [C.now && [C.now, 'Now'], C.sunrise && [C.sunrise, `${dayName(C.sunrise.at)} at sunrise`]].filter(Boolean);
@@ -301,7 +300,7 @@ function drawEnergy(){
     const mid = cw * (i + .5);
     for (const [kind, x0] of [['day', mid - bw - 1], ['night', mid + 1]]) { const s = c[kind]; if (!s) continue;
       const on = can.includes(s), h = base - y(s.score);
-      g += `<g opacity="${on ? 1 : .35}"><path d="M${x0} ${base}v${-(h - 3)}q0 -3 3 -3h${bw - 6}q3 0 3 3v${h - 3}z" fill="var(${kind === 'day' ? '--sun' : '--blue'})"/><text class="ink" x="${x0 + bw / 2}" y="${y(s.score) - 4}" text-anchor="middle" font-size="12"${s === best ? ' font-weight="700"' : ''}>${s.score}</text></g>`;
+      g += `<g opacity="${on ? 1 : .35}"><path d="M${x0} ${base}v${-(h - 3)}q0 -3 3 -3h${bw - 6}q3 0 3 3v${h - 3}z" fill="var(${kind === 'day' ? '--sun' : '--acc'})"/><text class="ink" x="${x0 + bw / 2}" y="${y(s.score) - 4}" text-anchor="middle" font-size="12"${s === best ? ' font-weight="700"' : ''}>${s.score}</text></g>`;
       if (s === best) g += `<text class="ink" x="${Math.min(w - 12, Math.max(12, x0 + bw / 2))}" y="10" text-anchor="middle" font-size="11" font-weight="700">best</text>`;
       hit.push({s, x0, x1:x0 + bw}); }
     g += `<text x="${mid}" y="${base + 16}" text-anchor="middle" font-size="12">${WD[c.wd]}</text>`;
@@ -313,12 +312,12 @@ function drawEnergy(){
   }, () => { $('energyRead').textContent = idle; });
 }
 $('chargeBtn').onclick = async () => {
-  const link = 'It is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/charge/ChargePlanner.apk" target="_blank" rel="noopener" style="color:var(--blue)">Download it</a>';
+  const link = 'It is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/charge/ChargePlanner.apk" target="_blank" rel="noopener" style="color:var(--acc)">Download it</a>';
   try { if (!(await N.openCharge()).opened) $('chargeMsg').innerHTML = link; } catch (e) { $('chargeMsg').innerHTML = link; }
 };
 
 $('yearsBtn').onclick = async () => {
-  const link = 'Weerjaren is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/weerjaren/Weerjaren.apk" target="_blank" rel="noopener" style="color:var(--blue)">Download it</a>';
+  const link = 'Weerjaren is not on this phone yet. <a href="https://github.com/zonnestralen/trailmap/releases/download/weerjaren/Weerjaren.apk" target="_blank" rel="noopener" style="color:var(--acc)">Download it</a>';
   try { if (!(await N.openYears()).opened) $('yearsMsg').innerHTML = link; } catch (e) { $('yearsMsg').innerHTML = link; }
 };
 
@@ -479,9 +478,9 @@ function drawPlume(){
     const hi = Math.max(5, Math.ceil(Math.max(...F.map(f => f.rain ? f.rain.hi : 0)) / 5) * 5); head += ' per day, mm';
     grid(0, hi, hi <= 10 ? 5 : hi <= 30 ? 10 : 20);
     F.forEach((f, i) => { const r = f.rain; if (!r) return;
-      if (r.hi >= .1) g += `<rect x="${mid(i) - 7}" y="${y(r.hi)}" width="14" height="${y(r.lo) - y(r.hi)}" rx="3" fill="var(--blue2)"/>`;
-      g += `<rect x="${mid(i) - 8}" y="${y(r.mid) - 1.5}" width="16" height="3" rx="1.500" fill="var(--blue)"/>`; });
-    legend = LEGEND('var(--blue)', 'var(--blue2)', 'Middle', false);
+      if (r.hi >= .1) g += `<rect x="${mid(i) - 7}" y="${y(r.hi)}" width="14" height="${y(r.lo) - y(r.hi)}" rx="3" fill="var(--rain2)"/>`;
+      g += `<rect x="${mid(i) - 8}" y="${y(r.mid) - 1.5}" width="16" height="3" rx="1.500" fill="var(--acc)"/>`; });
+    legend = LEGEND('var(--acc)', 'var(--rain2)', 'Middle', false);
   } else if (pView === 'sun') {
     const I = F.map((f, i) => i).filter(i => F[i].sun), S = I.map(i => ({x:mid(i), ...F[i].sun})), hi = Math.ceil(Math.max(...S.map(s => s.max)) / 2) * 2, best = Plume.sunniest(S); head += ' per day, hours';
     grid(0, hi, hi > 10 ? 4 : 2);
@@ -495,10 +494,10 @@ function drawPlume(){
     // Bft lines sit where that force begins.
     const limit = windLimit(), val = pGust ? v => v : Plume.force, M = pGust ? P.G : P.V, S = along(M, val), st = pGust ? 25 : 2; head = pGust ? 'Gusts, km/h' : 'Wind, Bft';
     grid(0, Math.min(pGust ? 999 : 12, Math.ceil(Math.max(limit + (pGust ? 5 : .5), ...S.map(s => s.b)) / st) * st), st);
-    if (S.length > 1) g += plumeLines(S, M.map(m => S.map(s => ok(m[s.i]) ? val(m[s.i]) : null)), y, 'var(--blue)', 'var(--blueband)');
+    if (S.length > 1) g += plumeLines(S, M.map(m => S.map(s => ok(m[s.i]) ? val(m[s.i]) : null)), y, 'var(--acc)', 'var(--rainband)');
     g += dash(`M${L0} ${y(limit)}H${w}`);
     D.forEach((d, i) => { if (ok(d.dir)) g += `<path transform="translate(${mid(i).toFixed(1)} ${base + 46}) rotate(${d.dir + 180})" d="M0-8L5 6 0 3-5 6z" fill="var(--ink)"/>`; });
-    legend = LEGEND('var(--blue)', 'var(--blueband)') + wide(`<i class="dash"></i>${pGust ? `${limit} km/h, heavy gusts` : `${limit} Bft, your limit for the drive home`}`) + (D.some(d => ok(d.dir)) ? wide('Arrows show where the wind blows to, on days when the runs agree.') : '');
+    legend = LEGEND('var(--acc)', 'var(--rainband)') + wide(`<i class="dash"></i>${pGust ? `${limit} km/h, heavy gusts` : `${limit} Bft, your limit for the drive home`}`) + (D.some(d => ok(d.dir)) ? wide('Arrows show where the wind blows to, on days when the runs agree.') : '');
   }
   if (pView === 'temp' || pView === 'wind') { const t = now(); if (t > D[0].t && t < D[0].t + 86400) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${base}" stroke="var(--mute)" stroke-width="1"/><text x="${Math.max(L0 + 10, x(t))}" y="${top - 6}" text-anchor="middle" font-size="11">now</text>`; }
   D.forEach((d, i) => { const t = d.t + 43200, we = /^S/.test(wd(t)); g += `<text class="${we ? 'ink' : ''}" x="${mid(i)}" y="${base + 15}" text-anchor="middle" font-size="11">${wd(t).slice(0, 2)}</text><text class="${we ? 'ink' : ''}" x="${mid(i)}" y="${base + 29}" text-anchor="middle" font-size="11">${dnum(t)}</text>`; });
@@ -520,7 +519,7 @@ function drawPlume(){
   const k = spread.findIndex(v => v > 6), last = Math.max(...apart.slice(-8).map(s => s.hi)) - Math.min(...apart.slice(-8).map(s => s.lo));
   $('plumeLine').textContent = k < 0 ? 'Fairly certain temperatures for the whole period.' : k === 0 ? 'Uncertain from today on.' : `Fairly certain until ${wdl(D[k - 1].t + 43200)} ${dnum(D[k - 1].t + 43200)}. After that the runs drift up to ${Math.round(last)}° apart.`;
 }
-$('plumeViews').innerHTML = Object.entries({temp:'--warm', rain:'--blue', sun:'--sun', wind:'--blue'}).map(([k, c]) => `<button type="button" id="pv-${k}" style="--c:var(${c})"><span>${{temp:'Temp', rain:'Rain', sun:'Sun', wind:'Wind'}[k]}</span><b></b><span></span></button>`).join('');
+$('plumeViews').innerHTML = Object.entries({temp:'--warm', rain:'--acc', sun:'--sun', wind:'--acc'}).map(([k, c]) => `<button type="button" id="pv-${k}" style="--c:var(${c})"><span>${{temp:'Temp', rain:'Rain', sun:'Sun', wind:'Wind'}[k]}</span><b></b><span></span></button>`).join('');
 for (const k in VIEW) $('pv-' + k).onclick = () => { pView = k; store.set('plumeView', k); if (P) drawPlume(); };
 for (const [id, by] of [['dayPrev', -1], ['dayNext', 1]]) $(id).onclick = () => { const d = pShown[pShown.findIndex(d => d.k === pDay) + by]; if (d) { pDay = d.k; drawPlume.pick(); } };
 $('pAvg').onclick = () => { pGust = false; drawPlume(); }; $('pGust').onclick = () => { pGust = true; drawPlume(); };
@@ -590,7 +589,7 @@ function startAnim(){
   const born = () => ({x:Math.random() * W0, y:Math.random() * H0, a:Math.random() * 70}), count = Math.min(700, Math.round(W0 * H0 / 550));
   parts = Array.from({length:count}, born);
   const speed = p => .25 + (wMode === 'gust' ? p.g : p.s) / 22;
-  x.lineCap = 'round'; const ink = matchMedia('(prefers-color-scheme:dark)').matches ? 'rgba(255,255,255,.9)' : 'rgba(18,36,59,.7)';
+  x.lineCap = 'round'; const ink = Look.isDark() ? 'rgba(255,255,255,.9)' : 'rgba(18,36,59,.7)';
   if (calm) { // no motion: still arrows
     x.strokeStyle = ink; x.lineWidth = 2;
     for (let py = q; py < H0; py += q * 2) for (let px = q; px < W0; px += q * 2) { const p = field(px, py); if (!p) continue; const l = 6 + speed(p) * 3, ex = px + p.u * l, ey = py - p.v * l; x.beginPath(); x.moveTo(px - p.u * l, py + p.v * l); x.lineTo(ex, ey); x.lineTo(ex - (p.u * .8 - p.v * .6) * 5, ey + (p.v * .8 + p.u * .6) * 5); x.stroke(); }
@@ -651,6 +650,7 @@ async function refresh(force){
 function draw(){ drawNow(); if (W) { drawRain(); drawStrip(); } if (En) drawEnergy(); }
 $('refresh').onclick = () => { $('stationLine').textContent = 'Refreshing…'; refresh(true); };
 setInterval(() => { if (!document.hidden) refresh(false); }, 600e3); // the station measures every 10 minutes
+addEventListener('lookchange', () => { if (wMap && !$('v-wind').hidden) startAnim(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopAnim(); stopRadar(); stopWind(); return; } if (now() - lastAll > 300) refresh(false); else openTab(); });
 
 // ---------- settings ----------
@@ -717,8 +717,8 @@ async function checkUpdate(manual){
     if (n > BUILD) {
       const url = `https://github.com/zonnestralen/trailmap/releases/download/luchtig-${n}/Luchtig.apk`;
       const html = `Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Luchtig.apk</a>`;
-      out.innerHTML = html; $('upd').innerHTML = html; $('upd').hidden = false;
-      if (!manual) updPopup({title:'Update available', text:`Luchtig build ${n} is ready (you have ${BUILD}).`, url, install:'Install', later:'Later'});
+      out.innerHTML = html; Look.bar($('upd'), n, url);
+      if (!manual) updPopup({title:'Update ready', text:`Luchtig build ${n} is ready (you have ${BUILD}).`, url});
     } else if (manual) out.textContent = `You're on the latest build (${BUILD}).`;
   } catch (e) { if (manual) out.textContent = 'Could not reach GitHub. Try again later.'; }
 }
@@ -727,25 +727,8 @@ $('updCheck').addEventListener('click', e => { e.preventDefault(); checkUpdate(t
 // ---------- update pop-up on open (same snippet in every app of this repo) ----------
 // Checks silently each time the app opens or comes back to the front (at most every 30 min);
 // shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#13233a;color:#eaf1fa;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#9db0c8"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #233853;color:#eaf1fa;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#2370cd;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
-}
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+let updLastAuto = 0;
+function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto, 3000);
 

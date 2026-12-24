@@ -69,6 +69,15 @@ y=$(center_y "Test article: the economics"); echo "swipe right at y=$y"
 [ -n "$y" ] && adb shell input swipe 150 $y 950 $y 250 && sleep 1
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page later >/dev/null; shot "$n-listenlist-after-swipe"; n=$((n+1))
 
+# dark mode: Appearance is on Automatic, so the app follows the phone
+adb shell cmd uimode night yes >/dev/null; sleep 2
+for page in later top topics settings; do
+  adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page "$page" >/dev/null
+  shot "$n-dark-$page"; n=$((n+1))
+done
+tap "Open the player" && shot "$n-dark-player"; n=$((n+1))
+adb shell cmd uimode night no >/dev/null; sleep 2
+
 echo "===== JOBS"; adb shell dumpsys jobscheduler | grep -iE "vista|#u0a[0-9]+/50[123]" | head -20
 echo "===== APP LOG SO FAR"; adb logcat -d -s VistaNyt | cut -c1-200 | tail -30
 # --- refresh test: offline every step fails but all are tried; back online only the failed steps run again

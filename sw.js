@@ -1,8 +1,8 @@
 // Stage 1: cache the app shell so the app opens without a connection.
 // Map tiles are NOT cached yet (that is stage 2).
-const SHELL = 'trailmap-shell-v1.4';
+const SHELL = 'trailmap-shell-v1.8';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'leaflet.js', 'leaflet.css',
-  'icon-192.png', 'icon-512.png', 'icon-180.png'];
+  'icon-192.png', 'icon-512.png', 'icon-180.png', 'look/look.js', 'look/look.css', 'look/archivo.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

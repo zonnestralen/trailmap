@@ -23,12 +23,12 @@ function trendChart(k, t, lab){
   const x = y => L + (W - L - R) * (y - a) / (z - a), y = v => T + (H - T - B) * (1 - (v * f - sc.lo) / (sc.hi - sc.lo));
   let s = sc.ticks.map(v => { const yy = T + (H - T - B) * (1 - (v - sc.lo) / (sc.hi - sc.lo)); return `<path d="M${L} ${f1(yy)}H${W - R}" stroke="var(--hair)"/><text x="${L - 6}" y="${f1(yy + 4)}" text-anchor="end">${minus(+v.toFixed(1))}</text>`; }).join('');
   for (let q = Math.ceil(a / 10) * 10; q <= z; q += z - a > 80 ? 20 : 10) s += `<text x="${f1(x(q))}" y="${H - 5}" text-anchor="middle">${q}</text>`;
-  if (t) s += `<path d="M${f1(x(t.from))} ${f1(y(t.a + t.b * t.from))}L${f1(x(t.to))} ${f1(y(t.a + t.b * t.to))}" stroke="var(--me)" stroke-width="2.500" stroke-linecap="round"/>`;
+  if (t) s += `<path d="M${f1(x(t.from))} ${f1(y(t.a + t.b * t.from))}L${f1(x(t.to))} ${f1(y(t.a + t.b * t.to))}" stroke="var(--acc)" stroke-width="2.500" stroke-linecap="round"/>`;
   let d = '', pen = false; run.forEach((v, i) => { if (!has(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(x(list[i].y)) + ' ' + f1(y(v)); pen = true; });
   if (d) s += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   for (const o of list) s += `<circle cx="${f1(x(o.y))}" cy="${f1(y(o.v))}" r="${o.y === at ? 6 : 3.4}" fill="${o.open ? 'var(--card)' : c(o.v)}" stroke="${o.y === at ? 'var(--ink)' : 'var(--mute)'}" stroke-width="${o.y === at ? 2.5 : .8}"/>`;
   $('trend').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${cap(M.long)} per year since ${a}, with the trend">${s}</svg>`; G = {x0:L, w:(W - L - R) / (z - a), a, z};
-  legend($('trendKey'), [['', 'var(--ink)', 'Average of ten years'], t && ['', 'var(--me)', 'Trend'], ['fill', c(list.reduce((q, o) => Math.max(q, o.v), -1e9)), 'One dot per year']].filter(Boolean));
+  legend($('trendKey'), [['', 'var(--ink)', 'Average of ten years'], t && ['', 'var(--acc)', 'Trend'], ['fill', c(list.reduce((q, o) => Math.max(q, o.v), -1e9)), 'One dot per year']].filter(Boolean));
   const o = list.find(q => q.y === at); if (!o) { fill($('trendRead'), 'Slide over the stripes or the graph to read a year.'); return; }
   const r = 1 + list.filter(q => q.v > o.v).length, l = 1 + list.filter(q => q.v < o.v).length; fill($('trendRead'), el('b', '', `${lab(o.y)}: ${show(k, o.v)}${o.open ? ' so far' : ''}`), el('br'), `${cap(rankWord(Math.min(r, l), r <= l ? M.high : M.low))} of ${list.length}`);
 }

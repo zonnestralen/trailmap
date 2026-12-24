@@ -22,6 +22,12 @@ for n in 1 2 3; do
   grep -A12 "FATAL EXCEPTION" results/logcat$n.txt | head -40
   grep -q "^OK (" results/test$n.txt || { bad=1; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; }
 done
+# dark mode: Appearance is on Automatic, so the app follows the phone
+adb shell cmd uimode night yes >/dev/null
+adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 12
+adb shell screencap -p /sdcard/dark.png && adb pull /sdcard/dark.png results/9-dark.png >/dev/null
+adb shell pidof $APP >/dev/null || { echo "ChrisCast is not running in dark mode"; bad=1; }
+adb shell cmd uimode night no >/dev/null
 # Small copies in the build log, for reviewers who can't open artifacts
 for f in results/[1-9]-*.png; do
   convert "$f" -resize 420x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"

@@ -1,26 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="weerjaren">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#192226" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#b83c08">
+<script src="look.js"></script>
 <title>Weerjaren</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <main>
 <header>
   <div class="top"><select class="pick" id="station" aria-label="Weather station"></select>
-    <button class="icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button></div>
+    <button class="l-icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg></button></div>
   <div class="strip" id="strip" aria-hidden="true"></div>
 </header>
 <div class="note" id="upd" hidden></div>
 <div class="note" id="msg" role="status" hidden></div>
 
 <section id="v-home" role="tabpanel" aria-label="Start">
-  <h1 class="date" id="hDate"></h1>
-  <div class="card door" id="hToday"><div class="big" id="hTodayBig"></div><p class="say" id="hTodaySay"></p><div class="chart" id="hTodayBar"></div>
+  <div class="card door l-hero" id="hToday"><h1 class="date" id="hDate"></h1><div class="big" id="hTodayBig"></div><p class="say" id="hTodaySay"></p><div class="chart" id="hTodayBar"></div>
     <button class="go" id="hTodayGo" type="button">Records and other dates</button></div>
   <button class="own" id="hOwn" type="button" hidden></button>
   <div class="card door"><h2 id="hMonthTitle"></h2><div class="big" id="hMonthBig"></div><p class="say" id="hMonthSay"></p><div class="chart" id="hMonthChart"></div>
@@ -31,13 +31,13 @@
 </section>
 
 <section id="v-compare" role="tabpanel" aria-label="Compare years" hidden>
-  <div class="seg wide" id="kinds" role="group" aria-label="Period"><button type="button" data-v="month">Month</button><button type="button" data-v="season">Season</button><button type="button" data-v="year">Year</button></div>
+  <div class="l-seg wide" id="kinds" role="group" aria-label="Period"><button type="button" data-v="month">Month</button><button type="button" data-v="season">Season</button><button type="button" data-v="year">Year</button></div>
   <div class="when"><button class="icon" id="prev" type="button" aria-label="Earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="part" aria-label="Month or season"></select><select class="pick" id="yr" aria-label="Year"></select></div><button class="icon" id="next" type="button" aria-label="Later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div class="scroll" id="measures" role="group" aria-label="What to compare"></div>
-  <div class="lead"><div class="big"><span class="value" id="value"></span><span id="label"></span></div><p class="say" id="say"></p><p class="more" id="more"></p></div>
+  <div class="lead l-hero"><div class="big"><span class="value" id="value"></span><span id="label"></span></div><p class="say" id="say"></p><p class="more" id="more"></p></div>
   <div class="card">
     <div class="head"><h2 id="chartTitle"></h2><button class="icon" id="shareChart" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div>
-    <div class="seg" id="adds" role="group" aria-label="How to draw it" style="margin-bottom:10px"><button type="button" data-v="1">Added up</button><button type="button" data-v="">Per day</button></div>
+    <div class="l-seg" id="adds" role="group" aria-label="How to draw it" style="margin-bottom:10px"><button type="button" data-v="1">Added up</button><button type="button" data-v="">Per day</button></div>
     <div class="readday" id="readDay"></div><div class="read" id="read"></div>
     <div class="chart" id="chart"></div><div class="key" id="key"></div>
     <div class="scroll years" id="years" role="group" aria-label="Highlight a year"></div><div class="picked" id="picked"></div>
@@ -53,9 +53,9 @@
 <section id="v-calendar" role="tabpanel" aria-label="Calendar" hidden>
   <div class="when"><button class="icon" id="cprev" type="button" aria-label="Year before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="cyr" aria-label="Year"></select></div><button class="icon" id="cnext" type="button" aria-label="Year after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div class="scroll" id="cmeasures" role="group" aria-label="What to show"></div>
-  <div class="lead"><p class="say" id="calSay" style="margin-top:0"></p><p class="more" id="calMore"></p></div>
+  <div class="lead l-hero"><p class="say" id="calSay" style="margin-top:0"></p><p class="more" id="calMore"></p></div>
   <div class="card"><div class="head"><h2 id="calTitle"></h2><button class="icon" id="shareCal" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div>
-    <div class="seg" id="calMode" role="group" aria-label="Colours" style="margin-bottom:12px"><button type="button" data-v="">Temperature</button><button type="button" data-v="1">Against usual</button></div>
+    <div class="l-seg" id="calMode" role="group" aria-label="Colours" style="margin-bottom:12px"><button type="button" data-v="">Temperature</button><button type="button" data-v="1">Against usual</button></div>
     <div class="line" id="calRead"></div>
     <div class="chart cal" id="cal" data-tap="1"></div>
     <div class="rampbar" id="calKey"></div>
@@ -65,7 +65,7 @@
 <section id="v-day" role="tabpanel" aria-label="One day" hidden>
   <div class="when"><button class="icon" id="dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="dd" aria-label="Day"></select><select class="pick" id="dm" aria-label="Month"></select></div><button class="icon" id="dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div class="scroll" id="dates" role="group" aria-label="Your days"></div>
-  <div class="lead"><p class="say" id="daySay" style="margin-top:0"></p></div>
+  <div class="lead l-hero"><p class="say" id="daySay" style="margin-top:0"></p></div>
   <div class="card" id="thatCard"><div class="head"><h2 id="thatTitle"></h2><button class="btn" id="dateDrop" type="button" style="margin-right:8px">Remove</button></div><p class="line" id="thatSay" style="min-height:0"></p><div class="recs" id="that"></div></div>
   <div class="card"><div class="head"><h2>Records for this date</h2><span class="small mute" id="recSince"></span></div><div class="recs" id="recs"></div></div>
   <div class="card"><div class="head"><h2>How often on this date</h2></div><div class="odds" id="odds"></div></div>
@@ -75,21 +75,21 @@
 </section>
 
 <section id="v-count" role="tabpanel" aria-label="Counters" hidden>
-  <div class="seg wide" id="parts" role="group" aria-label="What to count"><button type="button" data-v="days">Days</button><button type="button" data-v="winter">Winter score</button><button type="button" data-v="heat">Heating</button></div>
+  <div class="l-seg wide" id="parts" role="group" aria-label="What to count"><button type="button" data-v="days">Days</button><button type="button" data-v="winter">Winter score</button><button type="button" data-v="heat">Heating</button></div>
   <div class="when"><button class="icon" id="nprev" type="button" aria-label="Year before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="nyr" aria-label="Year"></select></div><button class="icon" id="nnext" type="button" aria-label="Year after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div id="p-days">
-    <div class="lead"><p class="say" id="countSay" style="margin-top:0"></p></div>
+    <div class="lead l-hero"><p class="say" id="countSay" style="margin-top:0"></p></div>
     <div class="card"><div class="head"><h2 id="countTitle"></h2><button class="icon" id="shareCount" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="countRead"></div><div class="chart" id="countChart"></div><div class="key" id="countKey"></div><div class="rows" id="waves" style="margin-top:8px"></div></div>
     <div class="card" id="counters"></div>
   </div>
   <div id="p-winter">
-    <div class="lead"><div class="big"><span class="value" id="hellValue"></span><span id="hellLabel"></span></div><p class="say" id="hellSay"></p><p class="more" id="hellMore"></p></div>
+    <div class="lead l-hero"><div class="big"><span class="value" id="hellValue"></span><span id="hellLabel"></span></div><p class="say" id="hellSay"></p><p class="more" id="hellMore"></p></div>
     <div class="card"><div class="head"><h2>Every winter</h2><button class="icon" id="shareHell" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="hellRead"></div><div class="chart" id="hellChart"></div><div class="key" id="hellKey"></div></div>
     <div class="card"><div class="head"><h2>Coldest winters</h2></div><div class="rows" id="hellTop"></div></div>
     <p class="more" style="margin:12px 2px 0">The Hellmann number adds up every daily average below zero from November to March, without the minus sign. KNMI calls 100 to 160 cold, above 160 very cold and above 300 severe.</p>
   </div>
   <div id="p-heat">
-    <div class="lead"><div class="big"><span class="value" id="heatValue"></span><span id="heatLabel"></span></div><p class="say" id="heatSay"></p></div>
+    <div class="lead l-hero"><div class="big"><span class="value" id="heatValue"></span><span id="heatLabel"></span></div><p class="say" id="heatSay"></p></div>
     <div class="card"><div class="head"><h2>Heating demand per month</h2><button class="icon" id="shareHeat" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="heatRead"></div><div class="chart" id="heatChart"></div><div class="key" id="heatKey"></div></div>
     <div class="card"><div class="head"><h2>Was it the cold, or you?</h2></div>
       <p class="small mute">Fill in what you used for heating, in kWh or m³. The app takes the weather out of the difference.</p>
@@ -103,7 +103,7 @@
 <section id="v-long" role="tabpanel" aria-label="Long term" hidden>
   <div class="scroll" id="longWhen" role="group" aria-label="Part of the year" style="margin-top:12px"></div>
   <div class="scroll" id="lmeasures" role="group" aria-label="What to show" style="margin-top:0"></div>
-  <div class="lead"><p class="say" id="longSay" style="margin-top:0;font-size:24px;line-height:1.2;font-stretch:90%"></p><p class="more" id="longMore"></p></div>
+  <div class="lead l-hero"><p class="say" id="longSay" style="margin-top:0;font-size:24px;line-height:1.2"></p><p class="more" id="longMore"></p></div>
   <div class="chart hero" id="hero"></div>
   <div class="ends" id="heroEnds"></div>
   <div class="card"><div class="head"><h2 id="trendTitle"></h2><button class="icon" id="shareTrend" type="button" aria-label="Share this graph as a picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1"/></svg></button></div><div class="line" id="trendRead"></div><div class="chart" id="trend"></div><div class="key" id="trendKey"></div></div>
@@ -115,7 +115,7 @@
 <footer><span id="age"></span></footer>
 </main>
 
-<nav role="tablist" aria-label="Screens">
+<nav role="tablist" aria-label="Screens" data-tabs>
   <button role="tab" type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.500a1 1 0 0 1-1 1h-4.500v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>Start</button>
   <button role="tab" type="button" data-tab="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/><path d="M3 11c4 0 5 7 9 7s5-9 9-12" opacity=".45"/></svg>Compare</button>
   <button role="tab" type="button" data-tab="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.500h.01M12 5.500h.01M19 5.500h.01M5 12h.01M12 12h.01M19 12h.01M5 18.500h.01M12 18.500h.01M19 18.500h.01" stroke-width="5"/></svg>Calendar</button>
@@ -130,26 +130,28 @@
   <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px"><button class="btn" type="button" id="dateCancel">Cancel</button><button class="btn main" type="submit">Add day</button></div>
 </form></dialog>
 
-<dialog id="sumDlg" class="page" aria-label="Monthly summary"><form method="dialog">
-  <div class="head" style="margin:0"><h1>Monthly summary</h1><button class="btn" type="submit">Close</button></div>
+<dialog id="sumDlg" class="l-set" aria-label="Monthly summary"><form method="dialog">
+  <div class="l-top"><h1>Monthly summary</h1><button class="btn" type="submit">Close</button></div>
   <div class="when"><button class="icon" id="sumPrev" type="button" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><select class="pick" id="sumMonth" aria-label="Month"></select><select class="pick" id="sumYear" aria-label="Year"></select></div><button class="icon" id="sumNext" type="button" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div class="poster" id="poster"></div><p class="say" id="sumNone" hidden></p>
   <button class="btn main wide" id="sumShare" type="button">Share picture</button>
 </form></dialog>
 
-<dialog id="setDlg" class="page" aria-labelledby="setTitle"><form method="dialog" id="setForm">
-  <div class="head" style="margin:0"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
-  <div class="card"><div class="head"><h2>Near a record</h2><input class="switch" type="checkbox" role="switch" id="alertOn" aria-label="Tell me when today comes near a record" style="margin-right:8px"></div>
+<dialog id="setDlg" class="l-set" aria-labelledby="setTitle"><form method="dialog" id="setForm">
+  <div class="l-top"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
+  <div class="card"><div class="head"><h2>Appearance</h2></div><div data-appearance></div></div>
+  <div class="card"><div class="head"><h2>Near a record</h2><input class="l-switch" type="checkbox" role="switch" id="alertOn" aria-label="Tell me when today comes near a record" style="margin-right:8px"></div>
     <p class="small mute">A morning message when today's forecast comes close to the hottest, coldest, wettest or windiest this date has ever been, or passes it.</p>
     <div class="row first" style="margin-top:6px"><label for="alertHour">Check at</label><select class="pick" id="alertHour"></select></div>
     <div class="row"><label for="alertClose">Close means</label><select class="pick" id="alertClose"><option value="0">only a new record</option><option value="10">within 1°</option><option value="20">within 2°</option></select></div>
     <div class="row"><span class="small mute" id="alertMsg">For rain and wind: from 90% of the record.</span><button class="btn" type="button" id="alertTest">Test</button></div></div>
-  <div class="card"><div class="head"><h2>Monthly summary</h2><input class="switch" type="checkbox" role="switch" id="monthlyOn" aria-label="Tell me when the monthly summary is ready" style="margin-right:8px"></div>
+  <div class="card"><div class="head"><h2>Monthly summary</h2><input class="l-switch" type="checkbox" role="switch" id="monthlyOn" aria-label="Tell me when the monthly summary is ready" style="margin-right:8px"></div>
     <p class="small mute">A message on the 3rd of each month, when KNMI has measured the whole month before.</p></div>
+  <div class="card"><div class="head"><h2>Updates</h2><span class="small mute" id="ver">Weerjaren build __BUILD__</span></div>
+    <button class="btn wide" type="button" id="updCheck" style="margin-top:4px">Check for updates</button><p class="small" id="updResult" role="status" style="margin-top:8px"></p></div>
   <div class="card"><div class="head"><h2>About the figures</h2></div>
     <p class="small">Measured by KNMI, per day in GMT. The forecast comes from Open-Meteo.com. “Normal” is the average of 1991 to 2020.</p>
     <p class="small" id="setAge" style="margin-top:8px"></p><button class="btn wide" type="button" id="again">Get the newest figures</button></div>
-  <footer><span id="ver">Weerjaren build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
 </form></dialog>
 <script src="years.js"></script><script src="climate.js"></script><script src="moments.js"></script><script src="stations.js"></script><script src="sources.js"></script><script src="core.js"></script><script src="home.js"></script><script src="compare.js"></script><script src="calendar.js"></script><script src="day.js"></script><script src="count.js"></script><script src="long.js"></script><script src="summary.js"></script><script src="main.js"></script>
 </body>

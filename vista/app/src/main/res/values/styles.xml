@@ -1,0 +1,7 @@
+<resources>
+    <!-- Only for the moment before the app draws itself; the colours come from look/native Skin.java -->
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#EDEDEB</item>
+        <item name="android:colorAccent">#23262C</item>
+    </style>
+</resources>

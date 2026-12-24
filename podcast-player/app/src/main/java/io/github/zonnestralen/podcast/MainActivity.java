@@ -59,6 +59,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.zonnestralen.look.Skin;
+
 /** The phone screens: Continue / New / Podcasts, one podcast, one episode, adding, and the full player. */
 public class MainActivity extends Activity {
     private static final String TAGS = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/";
@@ -82,13 +84,14 @@ public class MainActivity extends Activity {
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     int col(int id) { return getColor(id); }
+    private Skin skin; // the look all apps share (look/native)
 
     TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(col(color));
-        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(Skin.font(this, bold ? 650 : 420, 100));
         return t;
     }
 
@@ -102,6 +105,16 @@ public class MainActivity extends Activity {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), null, round(0xFFFFFFFF, 100)));
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         b.setOnClickListener(click);
+        return b;
+    }
+
+    /** A round button at the top of the screen. */
+    private ImageButton headIcon(int res, String label, View.OnClickListener click) {
+        ImageButton b = icon(res, label, 44, 11, click);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(col(R.color.track), 22), null));
+        LinearLayout.LayoutParams p = lp(dp(44), dp(44), 0);
+        p.setMarginStart(dp(8));
+        b.setLayoutParams(p);
         return b;
     }
 
@@ -170,14 +183,9 @@ public class MainActivity extends Activity {
     }
 
     TextView button(String s, boolean main, View.OnClickListener click) {
-        TextView b = text(s, 15, main ? R.color.on_accent : R.color.accent, true);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(18), 0, dp(18), 0);
-        b.setMinHeight(dp(48));
-        GradientDrawable g = round(main ? col(R.color.accent) : 0, 24);
-        if (!main) g.setStroke(dp(1), col(R.color.line));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), g, round(0xFFFFFFFF, 24)));
-        b.setOnClickListener(click);
+        TextView b = skin.button(s, col(main ? R.color.accent : R.color.track), col(main ? R.color.on_accent : R.color.text), click);
+        b.setTextSize(15);
+        b.setPadding(dp(12), 0, dp(12), 0);
         return b;
     }
 
@@ -195,8 +203,21 @@ public class MainActivity extends Activity {
 
     // ---------- life cycle
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        android.content.SharedPreferences p = Repo.prefs(base);
+        if (p.contains("dark")) { // the "Dark mode" switch of before Appearance
+            if (p.getBoolean("dark", false)) Skin.theme(base, Skin.DARK);
+            p.edit().remove("dark").apply();
+            if (Build.VERSION.SDK_INT >= 31) base.getSystemService(android.app.UiModeManager.class).setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_AUTO);
+        }
+        Skin.apply(this, base);
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        skin = new Skin(this, 0xFF0F3D3E, 0xFF174748, 0xFF0F4F50, 0xFFFFB84D);
+        skin.bars();
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         root = new FrameLayout(this);
         root.setBackgroundColor(col(R.color.bg));
@@ -204,21 +225,22 @@ public class MainActivity extends Activity {
         root.addView(column, MATCH, MATCH);
 
         header = box(false);
-        header.setPadding(dp(8), dp(6), dp(8), 0);
+        header.setPadding(dp(8), dp(6), dp(12), 0);
         back = icon(R.drawable.ic_back, "Back", 48, 12, v -> onBackPressed());
         heading = text("", 24, R.color.text, true);
+        heading.setTypeface(skin.title());
         heading.setSingleLine();
         heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setPadding(dp(8), 0, dp(8), 0);
-        refresh = icon(R.drawable.ic_refresh, "Check for new episodes", 48, 12, v -> refresh(true));
-        settings = icon(R.drawable.ic_settings, "Settings", 48, 12, v -> go("settings"));
-        search = icon(R.drawable.ic_search, "Search", 48, 12, v -> go("find"));
+        refresh = headIcon(R.drawable.ic_refresh, "Check for new episodes", v -> refresh(true));
+        settings = headIcon(R.drawable.ic_settings, "Settings", v -> go("settings"));
+        search = headIcon(R.drawable.ic_search, "Search", v -> go("find"));
         header.addView(back);
         header.addView(heading, lp(0, WRAP, 1));
         header.addView(search);
         header.addView(refresh);
         header.addView(settings);
-        column.addView(header, MATCH, dp(60));
+        column.addView(header, MATCH, dp(64));
 
         content = new FrameLayout(this);
         column.addView(content, lp(MATCH, 0, 1));
@@ -227,30 +249,30 @@ public class MainActivity extends Activity {
         // the tabs, at the bottom where a thumb reaches them
         tabs = box(false);
         tabs.setBackgroundColor(col(R.color.card));
-        tabs.setPadding(dp(4), dp(4), dp(4), dp(2));
+        tabs.setPadding(dp(4), dp(5), dp(4), dp(3));
         View rule = new View(this);
         rule.setBackgroundColor(col(R.color.line));
         column.addView(rule, MATCH, dp(1));
         column.addView(tabs, MATCH, WRAP);
         sheet = new Sheet();
         root.addView(sheet.view, MATCH, MATCH);
-        skipBar = text("", 15, R.color.on_accent, true);
+        skipBar = text("", 15, R.color.bg, true);
         skipBar.setGravity(Gravity.CENTER_VERTICAL);
         skipBar.setPadding(dp(18), 0, dp(18), 0);
         skipBar.setMinHeight(dp(48));
-        skipBar.setBackground(round(0xEE16211F, 24));
+        skipBar.setBackground(round(col(R.color.text), 14));
         skipBar.setVisibility(View.GONE);
         skipBar.setOnClickListener(v -> undoSkip());
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         sp.bottomMargin = dp(150);
         root.addView(skipBar, sp);
-        undoBar = text("", 15, R.color.on_accent, true);
+        undoBar = text("", 15, R.color.bg, true);
         undoBar.setGravity(Gravity.CENTER_VERTICAL);
         undoBar.setSingleLine();
         undoBar.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         undoBar.setPadding(dp(18), 0, dp(18), 0);
         undoBar.setMinHeight(dp(48));
-        undoBar.setBackground(round(0xEE16211F, 24));
+        undoBar.setBackground(round(col(R.color.text), 14));
         undoBar.setVisibility(View.GONE);
         undoBar.setOnClickListener(v -> { Runnable a = undoAction; undoHide.run(); if (a != null) a.run(); });
         FrameLayout.LayoutParams up2 = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -427,14 +449,14 @@ public class MainActivity extends Activity {
         ImageView i = new ImageView(this);
         i.setImageResource(icon);
         i.setImageTintList(ColorStateList.valueOf(c));
-        LinearLayout.LayoutParams ip = lp(dp(48), dp(26), 0);
-        i.setPadding(dp(12), dp(1), dp(12), dp(1));
-        i.setBackground(round(on ? (col(R.color.accent) & 0x00FFFFFF) | 0x26000000 : 0, 13));
+        LinearLayout.LayoutParams ip = lp(dp(56), dp(30), 0);
+        i.setPadding(dp(16), dp(3), dp(16), dp(3));
+        i.setBackground(round(on ? skin.soft : 0, 15));
         cell.addView(i, ip);
-        TextView t = text(name, 11, on ? R.color.accent : R.color.dim, on);
+        TextView t = text(name, 12, on ? R.color.accent : R.color.dim, true);
         t.setSingleLine();
         t.setPadding(0, dp(3), 0, 0);
-        cell.addView(t);
+        cell.addView(t, lp(WRAP, WRAP, 0));
         View.OnClickListener go = v -> tab(id);
         cell.setOnClickListener(go);
         t.setOnClickListener(go);
@@ -504,7 +526,13 @@ public class MainActivity extends Activity {
                 Db.Show s = p.startsWith("show:") ? db.show(Long.parseLong(p.substring(5))) : null;
                 List<Db.Ep> eps = db.list(p, Feed.MAX_ITEMS);
                 List<Object> l = p.equals("new") ? withDays(eps) : new ArrayList<>(eps);
-                Repo.main.post(() -> { if (swiping) reloadLater = true; else if (mine == version && rows != null) rows.set(l, s); });
+                List<Db.Ep> started = p.equals("new") ? db.list("cont", 1) : new ArrayList<>();
+                Repo.main.post(() -> {
+                    if (swiping) { reloadLater = true; return; }
+                    if (mine != version || rows == null) return;
+                    if (p.equals("new")) rows.hero(started.isEmpty() ? null : started.get(0));
+                    rows.set(l, s);
+                });
             }
         });
     }
@@ -525,13 +553,55 @@ public class MainActivity extends Activity {
             list.setDivider(null);
             list.setSelector(android.R.color.transparent);
             list.setClipToPadding(false);
-            list.setPadding(0, 0, 0, dp(12));
+            list.setPadding(dp(12), 0, dp(12), dp(12));
             list.addHeaderView(top, null, false);
             list.setAdapter(this);
             view.addView(list, MATCH, MATCH);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(40), 0, dp(40), dp(60));
             view.addView(empty, MATCH, MATCH);
+        }
+
+        /** "Continue listening": the last episode you started, at the top of New. */
+        void hero(Db.Ep e) {
+            top.removeAllViews();
+            if (e == null) return;
+            boolean on = player != null && PlayService.epOf(player.getCurrentMediaItem()) == e.id && player.getPlayWhenReady();
+            LinearLayout h = box(true);
+            h.setPadding(dp(16), dp(14), dp(16), dp(16));
+            h.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(col(R.color.fill), 24), null));
+            LinearLayout line = box(false);
+            LinearLayout t = box(true);
+            TextView a = text("Continue listening", 14, R.color.text, true), n = text(e.title, 21, R.color.text, true);
+            n.setMaxLines(3);
+            n.setEllipsize(TextUtils.TruncateAt.END);
+            n.setLineSpacing(0, 1.05f);
+            n.setPadding(0, dp(6), 0, dp(6));
+            long left = Math.max(0, e.dur - e.pos);
+            TextView m = text(e.dur > 0 ? Math.max(1, Math.round(left / 60000.0)) + (left < 90000 ? " minute left" : " minutes left") : e.showTitle, 14, R.color.text, true);
+            for (TextView x : new TextView[]{a, n, m}) { x.setTextColor(0xFFFFFFFF); t.addView(x); }
+            t.setPadding(0, 0, dp(12), 0);
+            line.addView(t, lp(0, WRAP, 1));
+            ImageView c = cover(14);
+            Art.into(c, e.art, false);
+            line.addView(c, dp(72), dp(72));
+            h.addView(line, MATCH, WRAP);
+            if (e.dur > 0) {
+                ProgressBar b = bar(0x40FFFFFF, 0xFFFFB84D, 3);
+                b.setProgress((int) (e.pos * 1000 / e.dur));
+                LinearLayout.LayoutParams bp = lp(MATCH, dp(6), 0);
+                bp.topMargin = dp(12);
+                h.addView(b, bp);
+            }
+            TextView go = skin.button(on ? "Pause" : "Play", 0xFFFFB84D, 0xFF14181C, v -> play(e, "cont"));
+            LinearLayout.LayoutParams gp = lp(MATCH, WRAP, 0);
+            gp.topMargin = dp(14);
+            h.addView(go, gp);
+            h.setOnClickListener(v -> go("ep:" + e.id + ":cont"));
+            LinearLayout.LayoutParams hp = lp(0, WRAP, 1);
+            hp.topMargin = dp(4);
+            hp.bottomMargin = dp(4);
+            top.addView(h, hp);
         }
 
         void set(List<Object> l, Db.Show s) {
@@ -543,23 +613,23 @@ public class MainActivity extends Activity {
                     : page.equals("done") ? "Episodes you have finished appear here"
                     : page.equals("new") ? "You're all caught up" : "");
             if (page.equals("shows") && top.getChildCount() == 0) {
-                top.setPadding(dp(20), dp(4), dp(12), dp(4));
+                top.setPadding(dp(8), dp(4), dp(4), dp(4));
                 ImageView plus = new ImageView(MainActivity.this);
                 plus.setImageResource(R.drawable.ic_add);
                 plus.setImageTintList(ColorStateList.valueOf(col(R.color.on_accent)));
                 plus.setPadding(dp(16), dp(16), dp(16), dp(16));
-                plus.setBackground(round(col(R.color.accent), 12));
+                plus.setBackground(round(col(R.color.accent), 14));
                 top.addView(plus, lp(dp(60), dp(60), 0));
                 TextView t = text("Add podcast", 16, R.color.accent, true);
                 t.setPadding(dp(14), 0, 0, 0);
                 top.addView(t, lp(0, WRAP, 1));
                 top.setContentDescription("Add podcast");
                 top.setMinimumHeight(dp(80));
-                top.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 0)));
+                top.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 20)));
                 top.setOnClickListener(v -> go("add"));
             }
             if (s != null && top.getChildCount() == 0) {
-                top.setPadding(dp(20), dp(4), dp(20), dp(16));
+                top.setPadding(dp(8), dp(4), dp(8), dp(16));
                 ImageView c = cover(12);
                 Art.into(c, s.image, true);
                 top.addView(c, lp(dp(104), dp(104), 0));
@@ -594,9 +664,8 @@ public class MainActivity extends Activity {
         @Override public View getView(int i, View old, ViewGroup parent) {
             Object o = data.get(i);
             if (o instanceof Day) {
-                TextView t = old != null ? (TextView) old : text("", 13, R.color.accent, true);
-                if (old == null) { t.setAllCaps(true); }
-                t.setPadding(dp(20), dp(i == 0 ? 6 : 18), dp(20), dp(4));
+                TextView t = old != null ? (TextView) old : text("", 17, R.color.text, true);
+                t.setPadding(dp(4), dp(i == 0 ? 8 : 18), dp(4), dp(8));
                 t.setText(((Day) o).name);
                 return t;
             }
@@ -608,9 +677,8 @@ public class MainActivity extends Activity {
             if (o instanceof String) {
                 LinearLayout h = old != null ? (LinearLayout) old : box(true);
                 if (old == null) {
-                    h.setPadding(dp(20), dp(24), dp(20), dp(6));
-                    TextView t = text((String) o, 13, R.color.accent, true);
-                    t.setAllCaps(true);
+                    h.setPadding(dp(4), dp(24), dp(4), dp(12));
+                    TextView t = text((String) o, 17, R.color.text, true);
                     h.addView(t);
                     TextView d = text("Tap + to follow, swipe away what you don't want"
                             + (Claude.key(MainActivity.this).isEmpty() ? ". For picks based on what you listen to, send your list to the Claude app, or add a Claude API key in Settings." : "."), 13, R.color.dim, false);
@@ -625,6 +693,7 @@ public class MainActivity extends Activity {
                 return h;
             }
             Row r = old == null ? new Row() : (Row) old.getTag();
+            card(r.view, i == 0 || getItemViewType(i - 1) != 0, i == data.size() - 1 || getItemViewType(i + 1) != 0);
             if (o instanceof Suggest.Item) {
                 Suggest.Item it = (Suggest.Item) o;
                 r.fill(it.title, (it.claude ? "✦ " : "") + it.reason + (it.author.isEmpty() ? "" : " · " + it.author), it.image, "Follow " + it.title, 0, false);
@@ -666,12 +735,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Rows that follow each other look like one card: only its first and last row have round corners. */
+    private void card(Swipe v, boolean first, boolean last) {
+        float a = first ? dp(20) : 0, z = last ? dp(20) : 0;
+        v.corners = new float[]{a, a, a, a, z, z, z, z};
+        GradientDrawable g = round(col(R.color.card), 0), mask = round(0xFFFFFFFF, 0);
+        g.setCornerRadii(v.corners);
+        mask.setCornerRadii(v.corners);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), g, mask));
+        v.line = !last;
+    }
+
     /** A list row that can be swiped sideways. While it moves, a coloured label behind it says what letting go will do. */
     private final class Swipe extends LinearLayout {
         /** Called with -1 for a swipe to the left, 1 for one to the right. */
         java.util.function.IntConsumer onSwipe;
         /** What a swipe to the left and to the right does, shown behind the row. */
         String leftLabel = "Remove", rightLabel = "Remove";
+        float[] corners; // of the card this row is part of
+        boolean line; // a thin line below it, when another row follows
         boolean rightAdds; // the right swipe adds (accent colour) instead of removing (red)
         private float x0, y0, shift;
         private boolean sliding;
@@ -681,9 +763,8 @@ public class MainActivity extends Activity {
             super(MainActivity.this);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            ink.setColor(0xFFFFFFFF);
             ink.setTextSize(dp(15));
-            ink.setTypeface(Typeface.DEFAULT_BOLD);
+            ink.setTypeface(Skin.font(MainActivity.this, 650, 100));
         }
 
         void labels(String left, String right, boolean adds) { leftLabel = left; rightLabel = right; rightAdds = adds; }
@@ -695,9 +776,19 @@ public class MainActivity extends Activity {
         }
 
         @Override protected void dispatchDraw(android.graphics.Canvas c) {
+            if (line) {
+                fill.setColor(col(R.color.line));
+                c.drawRect(dp(14), getHeight() - Math.max(1, dp(0.5f)), getWidth() - dp(14), getHeight(), fill);
+            }
             if (shift != 0) {
+                if (corners != null) {
+                    android.graphics.Path card = new android.graphics.Path();
+                    card.addRoundRect(0, 0, getWidth(), getHeight(), corners, android.graphics.Path.Direction.CW);
+                    c.clipPath(card);
+                }
                 boolean right = shift > 0;
-                fill.setColor(right && rightAdds ? col(R.color.accent) : 0xFFD64545);
+                fill.setColor(right && rightAdds ? col(R.color.accent) : 0xFFB3261E);
+                ink.setColor(right && rightAdds ? col(R.color.on_accent) : 0xFFFFFFFF);
                 float w = getWidth(), h = getHeight();
                 if (right) c.drawRect(0, 0, shift, h, fill); else c.drawRect(w + shift, 0, w, h, fill);
                 String t = right ? rightLabel : leftLabel;
@@ -829,12 +920,12 @@ public class MainActivity extends Activity {
 
         Grid() {
             view.setTag(this);
-            view.setPadding(dp(14), dp(6), dp(14), dp(6));
+            view.setPadding(0, dp(6), 0, dp(6));
             for (int k = 0; k < 3; k++) {
                 LinearLayout b = box(true);
                 b.setPadding(dp(6), dp(4), dp(6), dp(4));
                 FrameLayout f = new FrameLayout(MainActivity.this);
-                art[k] = squareCover(12);
+                art[k] = squareCover(16);
                 f.addView(art[k], MATCH, WRAP);
                 badge[k] = text("", 12, R.color.on_accent, true);
                 badge[k].setGravity(Gravity.CENTER);
@@ -876,7 +967,7 @@ public class MainActivity extends Activity {
 
     private final class Row {
         final Swipe view = new Swipe();
-        final ImageView art = cover(8);
+        final ImageView art = cover(14);
         final TextView title = text("", 16, R.color.text, true), sub = text("", 13, R.color.dim, false);
         final TextView about = text("", 14, R.color.text, false); // a suggested podcast's description
         final ImageButton play = icon(R.drawable.ic_play, "Play", 48, 11, null);
@@ -885,8 +976,7 @@ public class MainActivity extends Activity {
 
         Row() {
             view.setTag(this);
-            view.setPadding(dp(20), dp(10), dp(12), dp(10));
-            view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 0)));
+            view.setPadding(dp(14), dp(12), dp(6), dp(12));
             view.addView(art, lp(dp(60), dp(60), 0));
             LinearLayout t = box(true);
             t.setPadding(dp(14), 0, dp(6), 0);
@@ -936,10 +1026,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    ProgressBar thin() {
+    ProgressBar thin() { return bar(col(R.color.line), col(R.color.accent), 2); }
+
+    ProgressBar bar(int back, int front, int r) {
         ProgressBar p = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         p.setMax(1000);
-        GradientDrawable bg = round(col(R.color.line), 2), fg = round(col(R.color.accent), 2);
+        GradientDrawable bg = round(back, r), fg = round(front, r);
         android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                 bg, new android.graphics.drawable.ClipDrawable(fg, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
         l.setId(0, android.R.id.background);
@@ -1186,8 +1278,7 @@ public class MainActivity extends Activity {
         LinearLayout page = box(true);
         LinearLayout field = box(false);
         field.setPadding(dp(14), 0, dp(4), 0);
-        GradientDrawable fb = round(col(R.color.card), 26);
-        fb.setStroke(dp(1), col(R.color.line));
+        GradientDrawable fb = round(col(R.color.track), 14);
         field.setBackground(fb);
         ImageView ic = new ImageView(this);
         ic.setImageResource(R.drawable.ic_search);
@@ -1553,8 +1644,7 @@ public class MainActivity extends Activity {
         if (a == null || !a.two && !a.speech) return;
         LinearLayout card = box(true);
         card.setPadding(dp(16), dp(12), dp(16), dp(12));
-        GradientDrawable g = round(col(R.color.card), 14);
-        g.setStroke(dp(1), col(R.color.line));
+        GradientDrawable g = round(col(R.color.card), 20);
         card.setBackground(g);
         card.addView(text("Ad skipping (test)", 15, R.color.text, true));
         if (e.dl != 2) {
@@ -1626,12 +1716,18 @@ public class MainActivity extends Activity {
         int y = content.getChildCount() > 0 ? content.getChildAt(0).getScrollY() : 0;
         content.removeAllViews();
         ScrollView sv = new ScrollView(this);
-        LinearLayout l = box(true);
-        l.setPadding(dp(20), dp(4), dp(20), dp(24));
-        sv.addView(l);
+        LinearLayout page = box(true), l;
+        page.setPadding(dp(12), 0, dp(12), dp(24));
+        sv.addView(page);
         android.content.SharedPreferences p = Repo.prefs(this);
 
-        section(l, "Playing");
+        l = group(page, "Appearance");
+        l.addView(skin.appearance(), MATCH, WRAP);
+        TextView au = text("Automatic follows your phone.", 14, R.color.dim, false);
+        au.setPadding(0, dp(8), 0, 0);
+        l.addView(au);
+
+        l = group(page, "Playing");
         toggle(l, "Play the next episode by itself", "When an episode ends, the next one in the list it came from (or in Play queue) starts.",
                 p.getBoolean("autoplay", true), on -> { p.edit().putBoolean("autoplay", on).apply(); Repo.changed(); });
 
@@ -1642,7 +1738,7 @@ public class MainActivity extends Activity {
         toggle(l, "Voice clarity", "Less rumble, clearer speech.",
                 p.getBoolean("clarity", false), on -> { p.edit().putBoolean("clarity", on).apply(); Repo.changed(); });
 
-        section(l, "Downloads");
+        l = group(page, "Downloads");
         toggle(l, "Download new episodes", "Everything from the past 7 days, and at least the latest three of each podcast, ready for the car. "
                         + "Played downloads are removed after three days, and all downloads a month after they arrived.",
                 p.getBoolean("auto_dl", true), on -> {
@@ -1656,27 +1752,23 @@ public class MainActivity extends Activity {
                     Repo.changed();
                 });
 
-        if (Build.VERSION.SDK_INT >= 31) {
-            section(l, "Look");
-            toggle(l, "Dark mode", "Off: follow the phone's setting.", p.getBoolean("dark", false), on -> {
-                p.edit().putBoolean("dark", on).apply();
-                getSystemService(android.app.UiModeManager.class).setApplicationNightMode(
-                        on ? android.app.UiModeManager.MODE_NIGHT_YES : android.app.UiModeManager.MODE_NIGHT_AUTO);
-            });
-        }
+        l = group(page, "Updates");
+        l.addView(text("ChrisCast, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
+        int latest = p.getInt("latest", 0);
+        long at = p.getLong("latest_at", 0);
+        TextView lv = text(latest == 0 ? "Latest version: not checked yet"
+                : "Latest version: build " + latest + (latest > BuildConfig.BUILD_NUMBER ? " (tap Check for updates to get it)" : latest == BuildConfig.BUILD_NUMBER ? " (you have it)" : "")
+                + " · checked " + Text.when(at) + " " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(at)),
+                14, latest > BuildConfig.BUILD_NUMBER ? R.color.accent : R.color.dim, latest > BuildConfig.BUILD_NUMBER);
+        lv.setPadding(0, dp(4), 0, 0);
+        l.addView(lv);
+        if (System.currentTimeMillis() - at > 10 * 60000L) checkUpdate(false); // quietly, at most every ten minutes
+        TextView u = button("Check for updates", true, v -> checkUpdate(true));
+        LinearLayout.LayoutParams up = lp(MATCH, WRAP, 0);
+        up.topMargin = dp(12);
+        l.addView(u, up);
 
-        section(l, "Skip ads (test)");
-        TextView note = text("Ads are found in downloaded episodes and skipped while you listen. Tap “Skipped ad · Undo” to hear one after all. "
-                + "Each episode page shows what was found, with a Check now button.", 14, R.color.dim, false);
-        note.setPadding(0, 0, 0, dp(8));
-        l.addView(note);
-        toggle(l, "Compare two downloads", "Downloads each episode twice more over wifi and skips the parts that differ. Finds ads that change per download, "
-                + "not ones the hosts read themselves.", Ads.two(this), on -> switched("ads_two", Ads.TWO, on));
-        toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone while the phone charges on wifi (or right away with Check now), and skips from “support for this show comes from” "
-                + "until the show is back. Also finds host-read ads, but can miss or cut. Gets a 40 MB English speech model once"
-                + (Ads.haveModel(this) ? " (already on the phone)." : "."), Ads.speech(this), on -> switched("ads_speech", Ads.SPEECH, on));
-
-        section(l, "Search inside episodes");
+        l = group(page, "Search inside episodes");
         TextView fs = text("Search (the magnifier at the top) looks in titles, show notes, chapters and transcripts. Transcripts that podcasts publish "
                 + "themselves are fetched for free. Nothing costs money and nothing leaves the phone.", 14, R.color.dim, false);
         fs.setPadding(0, 0, 0, dp(8));
@@ -1685,7 +1777,7 @@ public class MainActivity extends Activity {
                 + "so you can search it and jump to the moment. English podcasts only; uses the same 40 MB speech model as Listen for sponsor phrases"
                 + (Ads.haveModel(this) ? " (already on the phone)." : "."), Search.transcribe(this), on -> switched("transcribe", Ads.SPEECH, on));
 
-        section(l, "Summaries");
+        l = group(page, "Summaries");
         TextView sn = text("With your own Claude API key, each episode page gets a Summarize button. A summary costs a few cents on your API account. "
                 + "Make a key at console.anthropic.com under API keys. The key stays on this phone.", 14, R.color.dim, false);
         sn.setPadding(0, 0, 0, dp(8));
@@ -1706,21 +1798,16 @@ public class MainActivity extends Activity {
         });
         l.addView(k, lp(MATCH, WRAP, 0));
 
-        section(l, "App");
-        l.addView(text("ChrisCast, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
-        int latest = p.getInt("latest", 0);
-        long at = p.getLong("latest_at", 0);
-        TextView lv = text(latest == 0 ? "Latest version: not checked yet"
-                : "Latest version: build " + latest + (latest > BuildConfig.BUILD_NUMBER ? " (tap Check for updates to get it)" : latest == BuildConfig.BUILD_NUMBER ? " (you have it)" : "")
-                + " · checked " + Text.when(at) + " " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(at)),
-                14, latest > BuildConfig.BUILD_NUMBER ? R.color.accent : R.color.dim, latest > BuildConfig.BUILD_NUMBER);
-        lv.setPadding(0, dp(4), 0, 0);
-        l.addView(lv);
-        if (System.currentTimeMillis() - at > 10 * 60000L) checkUpdate(false); // quietly, at most every ten minutes
-        TextView u = button("Check for updates", false, v -> checkUpdate(true));
-        LinearLayout.LayoutParams up = lp(MATCH, WRAP, 0);
-        up.topMargin = dp(12);
-        l.addView(u, up);
+        l = group(page, "Skip ads (test)");
+        TextView note = text("Ads are found in downloaded episodes and skipped while you listen. Tap “Skipped ad · Undo” to hear one after all. "
+                + "Each episode page shows what was found, with a Check now button.", 14, R.color.dim, false);
+        note.setPadding(0, 0, 0, dp(8));
+        l.addView(note);
+        toggle(l, "Compare two downloads", "Downloads each episode twice more over wifi and skips the parts that differ. Finds ads that change per download, "
+                + "not ones the hosts read themselves.", Ads.two(this), on -> switched("ads_two", Ads.TWO, on));
+        toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone while the phone charges on wifi (or right away with Check now), and skips from “support for this show comes from” "
+                + "until the show is back. Also finds host-read ads, but can miss or cut. Gets a 40 MB English speech model once"
+                + (Ads.haveModel(this) ? " (already on the phone)." : "."), Ads.speech(this), on -> switched("ads_speech", Ads.SPEECH, on));
 
         content.addView(sv, MATCH, MATCH);
         sv.post(() -> sv.scrollTo(0, y));
@@ -1738,10 +1825,23 @@ public class MainActivity extends Activity {
     }
 
     private void section(LinearLayout l, String name) {
-        TextView t = text(name, 13, R.color.accent, true);
-        t.setAllCaps(true);
+        TextView t = text(name, 17, R.color.text, true);
         t.setPadding(0, dp(20), 0, dp(8));
         l.addView(t);
+    }
+
+    /** A card with a title in Settings. */
+    private LinearLayout group(LinearLayout page, String name) {
+        LinearLayout c = box(true);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(round(col(R.color.card), 20));
+        TextView t = text(name, 17, R.color.text, true);
+        t.setPadding(0, 0, 0, dp(6));
+        c.addView(t);
+        LinearLayout.LayoutParams p = lp(MATCH, WRAP, 0);
+        p.topMargin = dp(12);
+        page.addView(c, p);
+        return c;
     }
 
     private void toggle(LinearLayout l, String name, String sub, boolean on, java.util.function.Consumer<Boolean> change) {
@@ -1774,8 +1874,7 @@ public class MainActivity extends Activity {
         q.setSingleLine();
         q.setInputType(InputType.TYPE_CLASS_TEXT);
         q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        GradientDrawable g = round(col(R.color.card), 14);
-        g.setStroke(dp(1), col(R.color.line));
+        GradientDrawable g = round(col(R.color.track), 14);
         q.setBackground(g);
         q.setPadding(dp(16), 0, dp(16), 0);
         LinearLayout.LayoutParams p = lp(MATCH, dp(54), 0);
@@ -1791,6 +1890,9 @@ public class MainActivity extends Activity {
         l.addView(note);
         ListView list = new ListView(this);
         list.setDivider(null);
+        list.setSelector(android.R.color.transparent);
+        list.setClipToPadding(false);
+        list.setPadding(dp(12), 0, dp(12), dp(12));
         l.addView(list, lp(MATCH, 0, 1));
         content.addView(l, MATCH, MATCH);
         q.requestFocus();
@@ -1830,6 +1932,7 @@ public class MainActivity extends Activity {
 
         @Override public View getView(int i, View old, ViewGroup parent) {
             Row r = old == null ? new Row() : (Row) old.getTag();
+            card(r.view, i == 0, i == getCount() - 1);
             Repo.Found f = data.get(i);
             boolean got = have.contains(f.url);
             r.fill(f.title, got ? "Subscribed" : f.author, f.image, got ? null : "Add", 0, got);
@@ -2202,10 +2305,8 @@ public class MainActivity extends Activity {
             TextView t = text(label, 14, R.color.text, true);
             t.setGravity(Gravity.CENTER);
             t.setPadding(dp(16), dp(8), dp(16), dp(8));
-            t.setMinHeight(dp(42));
-            GradientDrawable g = round((col(R.color.card) & 0x00FFFFFF) | 0x99000000, 21);
-            g.setStroke(Math.max(1, dp(1)), col(R.color.line));
-            t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), g, null));
+            t.setMinHeight(dp(48));
+            t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(col(R.color.track), 14), null));
             t.setOnClickListener(click);
             LinearLayout.LayoutParams p = lp(WRAP, WRAP, 0);
             p.setMarginStart(dp(4));
@@ -2237,8 +2338,7 @@ public class MainActivity extends Activity {
             if (after.isEmpty()) return;
             String name = l.equals("new") ? "New" : l.equals("next") ? "Play queue" : l.equals("cont") ? "Continue" : l.equals("done") ? "Listened"
                     : String.valueOf(player.getMediaMetadata().artist == null ? "" : player.getMediaMetadata().artist);
-            TextView h = text(("Up next" + (name.isEmpty() ? "" : " · " + name)).toUpperCase(java.util.Locale.ROOT), 12, R.color.dim, true);
-            h.setLetterSpacing(0.08f);
+            TextView h = text("Up next" + (name.isEmpty() ? "" : " · " + name), 15, R.color.text, true);
             h.setSingleLine();
             h.setEllipsize(TextUtils.TruncateAt.END);
             h.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -2359,7 +2459,7 @@ public class MainActivity extends Activity {
                     Repo.main.post(() -> {
                         if (chapEp != ep) return;
                         chaps = found;
-                        view.setBackgroundColor(c == null ? col(R.color.bg) : mix(col(R.color.bg), c, 0.26f));
+                        view.setBackgroundColor(c == null ? col(R.color.bg) : mix(col(R.color.bg), c, skin.dark ? 0.26f : 0.16f));
                         progress();
                     });
                 });
@@ -2418,10 +2518,9 @@ public class MainActivity extends Activity {
                 if (n > BuildConfig.BUILD_NUMBER) Repo.main.post(() -> {
                     if (isFinishing() || isDestroyed() || offered == n && !asked) return;
                     offered = n;
-                    new AlertDialog.Builder(this).setTitle("Update available").setMessage("Build " + n + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".")
-                            .setPositiveButton("Download", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/zonnestralen/trailmap/releases/download/" + tag + n + "/PodcastPlayer.apk"))))
-                            .setNegativeButton("Later", null).show();
+                    skin.ask("Update available", "ChrisCast build " + n + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".", "Update now",
+                            () -> startActivity(new Intent(Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/zonnestralen/trailmap/releases/download/" + tag + n + "/PodcastPlayer.apk"))), "Later");
                 });
             } catch (Exception e) {
                 lastCheck = 0; // no connection: ask again next time

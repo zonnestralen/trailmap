@@ -54,6 +54,7 @@ jobs:
             cp android-build/java/*.java android/app/src/main/java/io/github/zonnestralen/$APP/
             cp -r android-build/res/* android/app/src/main/res/
             if [ "$APP" = charge ]; then bash ../tile/add.sh io.github.zonnestralen.charge ChargeTile; fi
+            if [ "$APP" = trailmap ]; then mkdir -p www/look && bash look/add.sh www/look; else bash ../look/add.sh www; fi
             npx cap sync android
           fi
           cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon

@@ -23,6 +23,14 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
+    // the look all apps share: Skin.java and the font
+    sourceSets {
+        main {
+            java.srcDirs += '../../look/native/java'
+            assets.srcDirs += '../../look/native/font'
+        }
+    }
+
     buildFeatures { buildConfig true }
 
     compileOptions {

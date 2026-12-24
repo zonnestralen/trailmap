@@ -1,91 +1,88 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="klimaat">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#081428">
+<script src="look.js"></script>
 <title>Klimaat</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef3fb,#081428);--card:light-dark(#fff,#0f2140);--ink:light-dark(#0c1a33,#eef4ff);--mute:light-dark(#55657f,#9db0d0);--hair:light-dark(#d9e3f2,#1e3560);--track:light-dark(#e4ecf8,#162b50);--ok:light-dark(#1764c4,#5aa9ff);--amber:light-dark(#9c5c00,#ffb340);--red:light-dark(#c80027,#ff7088);
---temp:light-dark(#f47230,#e76624);--hum:light-dark(#257de0,#338ced);--dry:light-dark(#f2a600,#d28e05);--good:light-dark(#00b894,#00a888);--wet:light-dark(#257de0,#338ced);--idx:light-dark(#7446c9,#a583f2);--near:light-dark(#e8602c,#f0713f);--cond:light-dark(#c80027,#e23a55)}
+:root{--temp:light-dark(#d9531e,#f08050);--hum:light-dark(#1f6fc9,#69a9f5);--dry:light-dark(#f2a600,#d28e05);--fine:light-dark(#00a383,#00b894);--wet:light-dark(#1f6fc9,#69a9f5);--idx:light-dark(#7446c9,#a583f2);--near:light-dark(#e8602c,#f0713f);--cond:light-dark(#c80027,#e23a55)}
+.l-hero{--fine:#7fe3c4;--dry:#ffd98a;--near:#ffa877;--cond:#ff8f98;--wet:#a9d2ff}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);font-variant-numeric:tabular-nums;overflow-x:clip;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 main{max-width:560px;margin:0 auto}
-h1{font-size:26px;font-weight:800;letter-spacing:-.01em;margin:0}
-h2{font-size:17px;font-weight:700;margin:22px 0 0}
+h1{font-size:26px;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.15;margin:0}
+h2{font-size:17px;font-weight:700;margin:24px 4px 0}
 h3{font-size:15px;font-weight:700;margin:0}
 p{margin:0}
 button,input,select{font:inherit;color:inherit}
-button{min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:0 16px;cursor:pointer;font-weight:600}
+button{min-height:48px;border:0;background:var(--track);border-radius:14px;padding:0 16px;cursor:pointer;font-weight:600}
 button:active{transform:scale(.98)}
-button.primary{background:var(--ok);color:light-dark(#fff,#04101f);border-color:transparent}
-button.danger{color:var(--red)}
-:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button.primary{background:var(--acc);color:var(--on)}
+button.danger{color:var(--bad)}
 [hidden]{display:none!important}
 header{display:flex;align-items:center;gap:8px;min-height:48px}
 header h1{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.icon{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute);background:none;border-color:transparent;flex:none}
-.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--hair);border-radius:20px;padding:14px 16px;margin-top:12px;font-weight:400}
+.back{margin-left:-10px;background:none}
+.card{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border-radius:20px;padding:16px;margin-top:12px;font-weight:400}
 .mute{color:var(--mute)}.small{font-size:13px}
-.note{margin-top:12px;padding:12px 14px;border-radius:14px;background:light-dark(#fff3e0,#2a2210);font-size:14px}
+.note{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 2px var(--warn);font-size:15px}
 .note button{margin-top:10px;min-height:40px}
-#upd{display:none;margin-top:12px;padding:12px 14px;border-radius:14px;background:light-dark(#e3eefc,#13305c);font-size:14px}
-#upd a{color:var(--ok);font-weight:700}
 .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .top .name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top .age{font-size:13px;color:var(--mute);white-space:nowrap;display:flex;align-items:center;gap:8px}
 .vals{display:flex;align-items:baseline;gap:18px;margin:2px 0 10px}
-.vals .t{font-size:38px;font-weight:750;letter-spacing:-.02em;line-height:1.15}
-.vals .h{font-size:24px;font-weight:650}
+.vals .t{font-size:44px;font-weight:650;font-stretch:76%;letter-spacing:-.03em;line-height:1.1}
+.vals .h{font-size:28px;font-weight:650;font-stretch:76%}
 .vals small{font-size:.5em;font-weight:600;color:var(--mute);margin-left:1px}
 .old .vals{opacity:.5}
-.alert{margin-top:10px;font-size:14px;font-weight:600;color:var(--amber)}
+.rnow{padding:18px;margin-top:12px}.rnow .vals .t{font-size:72px}.rnow .vals .h{font-size:44px}
+#hero .l-hero{display:block;width:100%;text-align:left;font-weight:400;padding:18px;margin-top:12px}
+#hero .hv{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:10px 0 16px}
+#hero .hv .h{font-size:clamp(84px,25vw,116px)}#hero .hv .t{font-size:44px;padding-bottom:4px}
+#hero .top .name{font-size:17px}#hero .idx,#hero .say{font-size:15px}
+.alert{margin-top:10px;font-size:14px;font-weight:600;color:var(--warn)}
 .bar{position:relative;display:flex;gap:2px;height:8px}
 .bar i{border-radius:2px}.bar i:first-child{border-radius:4px 2px 2px 4px}.bar i:nth-child(3){border-radius:2px 4px 4px 2px}
 .bar b{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink);border:3px solid var(--card)}
 .bar b.ring{background:var(--card);border:3px solid var(--ink)}
 .risk i:nth-child(3){border-radius:2px}.risk i:last-of-type{border-radius:2px 4px 4px 2px}
 .idx{display:flex;gap:22px;font-size:14px;color:var(--mute);margin:10px 0 9px}.idx b{color:var(--ink);font-size:17px}.idx i{display:inline-block;width:11px;height:11px;border-radius:50%;border:2.5px solid var(--ink);margin-right:7px}.idx i.on{background:var(--ink)}
-.say{margin-top:10px;font-size:14px;color:var(--mute)}.say.l1{color:var(--ink)}.say.l2,.say.l3{color:var(--amber);font-weight:600}.say.l3{color:var(--red)}
+.say{margin-top:10px;font-size:14px;color:var(--mute)}.say.l1{color:var(--ink)}.say.l2,.say.l3{color:var(--warn);font-weight:600}.say.l3{color:var(--bad)}
 .barl{display:flex;font-size:12px;color:var(--mute);margin-top:4px}
 .barl span{text-align:center}.barl span.on{color:var(--ink);font-weight:700}
 .batt{display:inline-flex;align-items:center;gap:4px}
 .batt svg{display:block}
-.batt.low{color:var(--amber);font-weight:700}
+.batt.low{color:var(--warn);font-weight:700}
 .found{display:flex;align-items:center;gap:12px}
 .found div{flex:1}
-.seg{display:flex;gap:4px;background:var(--track);border-radius:12px;padding:4px;margin-top:14px}
-.seg button{flex:1;border:0;background:none;min-height:40px;border-radius:9px;padding:0 6px}
-.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px #0003}
+#range{margin-top:12px}
 .chart{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
 .chead span{font-size:13px;color:var(--mute);text-align:right}
 .chead span b{color:var(--ink)}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
-.facts dt{font-size:13px;color:var(--mute)}.facts dd{margin:0;font-weight:700;font-size:18px}
+.facts dt{font-size:13px;color:var(--mute)}.facts dd{margin:0;font-weight:700;font-stretch:85%;font-size:21px}
 dl{margin:0}
 .empty{padding:26px 0;text-align:center;color:var(--mute)}
 label.f{display:block;font-size:14px;color:var(--mute);margin-top:12px}
-label.f input,label.f select,label.f .inp{display:block;width:100%;min-height:46px;margin-top:4px;border:1px solid var(--hair);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px}
+label.f input,label.f select,label.f .inp{display:block;width:100%;min-height:46px;margin-top:4px;border:0;border-radius:12px;background:var(--track);color:var(--ink);padding:0 12px;font-size:16px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;cursor:pointer}
 .sw+.sw{border-top:1px solid var(--hair)}
 .sw span small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
-.sw input{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:28px;border-radius:14px;background:var(--track);border:1px solid var(--hair);position:relative;margin:0;transition:background .15s}
-.sw input::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:transform .15s}
-.sw input:checked{background:var(--ok);border-color:transparent}
-.sw input:checked::after{transform:translateX(20px);background:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.chips button{min-height:40px;border-radius:20px;padding:0 14px;font-size:14px}
+.chips button{min-height:44px;border-radius:22px;padding:0 14px;font-size:14px}
 .row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .row button{flex:1 1 auto}
 .lead{padding:10px 2px 0}
 .rows{padding:0;overflow:hidden}
 .rr{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 16px;border:0;border-radius:0;background:none;text-align:left;font-weight:400}.rr+.rr{border-top:1px solid var(--hair)}.rr:active{transform:none;background:var(--track)}
-.rr .dot{flex:none;width:12px;height:12px;border-radius:50%}.rr .nm{flex:1}.rr .name{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rr small{display:block;font-size:13px;line-height:1.35;color:var(--mute)}.rr small.warn{color:var(--amber);font-weight:600}
-.rr .rt{font-size:20px;font-weight:700}.rr .rh{font-size:16px;font-weight:600;color:var(--mute);width:44px;text-align:right}.rr.old .rt,.rr.old .rh,.rr.old .dot{opacity:.5}
-.air h3{font-size:19px;line-height:1.3;margin-bottom:4px}.air p+p{margin-top:8px}.air table{margin-bottom:10px}.air .go{width:100%;min-height:52px;margin-top:12px}.air .left{font-size:34px;font-weight:750;line-height:1.2}.air .big-ok{color:light-dark(#007a62,#2fcfae)}
+.rr .dot{flex:none;width:12px;height:12px;border-radius:50%}.rr .nm{flex:1}.rr .name{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rr small{display:block;font-size:13px;line-height:1.35;color:var(--mute)}.rr small.warn{color:var(--warn);font-weight:600}
+.rr .rt{font-size:23px;font-weight:700;font-stretch:80%}.rr .rh{font-size:23px;font-weight:600;font-stretch:80%;color:var(--mute);width:48px;text-align:right}.rr.old .rt,.rr.old .rh,.rr.old .dot{opacity:.5}
+.air h3{font-size:19px;line-height:1.3;margin-bottom:4px}.air p+p{margin-top:8px}.air table{margin-bottom:10px}.air .go{width:100%;min-height:52px;margin-top:12px}.air .left{font-size:56px;font-weight:650;font-stretch:76%;letter-spacing:-.03em;line-height:1.1}.air .big-ok{color:var(--good)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:88vw;z-index:9}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 th{text-align:left;font-weight:600;color:var(--mute)}td,th{padding:5px 0;border-bottom:1px solid var(--hair)}td+td,th+th{text-align:right}
@@ -95,25 +92,25 @@ summary::after{content:"";margin-left:auto;margin-right:4px;width:8px;height:8px
 details[open] summary::after{transform:rotate(225deg)}
 code{font-size:11px;word-break:break-all}
 .hrow{padding:10px 0}.hrow+.hrow{border-top:1px solid var(--hair)}
-.hrow .bad{color:var(--red)}
-.days{display:grid;grid-template-columns:1fr 1fr;gap:8px}.days button{min-height:52px}.days button[aria-pressed=true]{border:2px solid var(--ok);color:var(--ok)}
-.big{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;margin-top:12px;padding:12px 18px;border-radius:18px;text-align:left}.big svg{flex:none}.big b{display:block;font-size:19px;line-height:1.25}.big small{display:block;font-size:14px;font-weight:500;line-height:1.35;margin-top:2px}
-.big.stop{border:2px solid var(--red);color:var(--red)}#hProg:not(:empty){margin-top:14px}#hProg .prog{height:12px;border-radius:6px}#hList:not(:empty){margin-top:8px}
-.hrow .good{color:light-dark(#007a62,#2fcfae);font-weight:700}.hrow button{margin-left:auto;flex:none}
-.prog{height:6px;border-radius:3px;background:var(--track);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;border-radius:3px;background:var(--ok)}
-footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.hrow .bad{color:var(--bad)}
+.days{display:grid;grid-template-columns:1fr 1fr;gap:8px}.days button{min-height:52px}.days button[aria-pressed=true]{background:var(--acc);color:var(--on)}
+.big{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;margin-top:12px;padding:12px 18px;border-radius:18px;text-align:left}.big svg{flex:none}.big b{display:block;font-weight:700;font-size:19px;line-height:1.25}.big small{display:block;font-size:14px;font-weight:500;line-height:1.35;margin-top:2px}
+.big.stop{background:var(--card);box-shadow:inset 0 0 0 2px var(--bad);color:var(--bad)}#hProg:not(:empty){margin-top:14px}#hProg .prog{height:12px;border-radius:6px}#hList:not(:empty){margin-top:8px}
+.hrow .good{color:var(--good);font-weight:700}.hrow button{margin-left:auto;flex:none}
+.prog{height:6px;border-radius:3px;background:var(--track);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--acc)}
 </style>
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <main>
-<div id="upd"></div>
-
 <section id="vRooms">
   <header><h1>Klimaat</h1>
-    <button class="icon" id="toSet" type="button" aria-label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+    <button class="l-icon" id="toSet" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></svg></button>
   </header>
+  <div id="upd" hidden></div>
   <div id="notes"></div>
+  <div id="hero"></div>
   <p class="mute small lead" id="auto" role="status" hidden></p>
   <div id="airAll"></div>
   <div id="rooms"></div>
@@ -121,11 +118,11 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 </section>
 
 <section id="vRoom" hidden>
-  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
+  <header><button class="l-icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="rName"></h1><button id="rEdit" type="button">Edit</button></header>
   <div id="rNow"></div>
   <div id="rAir"></div>
   <div id="rMore"></div>
-  <div class="seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 h</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button><button type="button" data-r="year">Year</button></div>
+  <div class="l-seg" id="range" role="group" aria-label="Period"><button type="button" data-r="day">24 h</button><button type="button" data-r="week">Week</button><button type="button" data-r="month">Month</button><button type="button" data-r="year">Year</button></div>
   <div class="card" id="idxCard"><div class="chead"><h3>Condensation risk</h3><span id="cIdxS"></span></div><div class="chart" id="cIdx"></div><p class="small mute">The condensation index: water forms on the glass from 100.</p></div>
   <div class="card"><div class="chead"><h3>Temperature</h3><span id="cTempS"></span></div><div class="chart" id="cTemp"></div></div>
   <div class="card"><div class="chead"><h3>Humidity</h3><span id="cHumS"></span></div><div class="chart" id="cHum"></div></div>
@@ -134,15 +131,15 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 </section>
 
 <section id="vEdit" hidden>
-  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="eTitle"></h1></header>
+  <header><button class="l-icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="eTitle"></h1></header>
   <p class="mute small lead" id="eInfo"></p>
   <div class="card">
     <label class="f" style="margin-top:0">Room name<input id="eName" maxlength="24" autocomplete="off"></label>
     <div class="chips" id="eChips"></div>
-    <label class="sw" style="margin-top:10px"><span>Outside<small>Uses the outdoor limits, for frost for example</small></span><input type="checkbox" id="eOut"></label>
-    <label class="sw" id="eAirRow"><span>Airing advice<small>Tells when opening the window makes this room drier</small></span><input type="checkbox" id="eAir"></label>
-    <label class="sw"><span>Alerts for this room</span><input type="checkbox" id="eAlerts"></label>
-    <label class="sw" id="eOwnRow"><span>Own limits<small>Instead of the ones in Settings</small></span><input type="checkbox" id="eOwn"></label>
+    <label class="sw" style="margin-top:10px"><span>Outside<small>Uses the outdoor limits, for frost for example</small></span><input class="l-switch" type="checkbox" id="eOut"></label>
+    <label class="sw" id="eAirRow"><span>Airing advice<small>Tells when opening the window makes this room drier</small></span><input class="l-switch" type="checkbox" id="eAir"></label>
+    <label class="sw"><span>Alerts for this room</span><input class="l-switch" type="checkbox" id="eAlerts"></label>
+    <label class="sw" id="eOwnRow"><span>Own limits<small>Instead of the ones in Settings</small></span><input class="l-switch" type="checkbox" id="eOwn"></label>
     <div id="eLimits"></div>
   </div>
   <div class="row"><button class="primary" id="eSave" type="button">Save</button></div>
@@ -151,14 +148,14 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 </section>
 
 <section id="vHist" hidden>
-  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Download history</h1></header>
+  <header><button class="l-icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Download history</h1></header>
   <p class="mute small lead" id="hInfo"></p>
   <div id="dlRoom"></div>
   <p class="mute small lead">The sensors keep their own log: a TP357 the last 24 hours per minute and a year per hour, a TP357S about 20 days. Stay within a few metres and close the TempPro app, because a sensor talks to one app at a time. Readings already on your phone stay as they are.</p>
 </section>
 
 <section id="vCal" hidden>
-  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Which sensor is where</h1></header>
+  <header><button class="l-icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Which sensor is where</h1></header>
   <p class="mute small lead" id="kInfo"></p>
   <div id="kBusy"></div>
   <div id="kList"></div>
@@ -167,7 +164,9 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
 </section>
 
 <section id="vSet" hidden>
-  <header><button class="icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
+  <header><button class="l-icon back" type="button" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Settings</h1></header>
+  <h2>Appearance</h2>
+  <div class="card"><div data-appearance></div></div>
   <h2>Download history</h2>
   <div id="dlSet">
   <div class="card" id="dl">
@@ -180,13 +179,13 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <p class="mute small lead">The last 24 hours come in by themselves when you open the app near the sensors. For more: stay within a few metres and close the TempPro app.</p>
   <h2>Sensors and rooms</h2>
   <div class="card"><p class="small mute">Finds the room of each sensor by comparing it with your TempPro readings of 22 December.</p><div class="row"><button id="toCal" type="button">Which sensor is where</button></div></div>
-  <div class="card"><label class="sw"><span>Highest condensation risk on top<small>Off: your own order, which you set with Edit in a room</small></span><input type="checkbox" data-c="byRisk"></label></div>
+  <div class="card"><label class="sw"><span>Highest condensation risk on top<small>Off: your own order, which you set with Edit in a room</small></span><input class="l-switch" type="checkbox" data-c="byRisk"></label></div>
   <h2>Alerts</h2>
   <div class="card">
-    <label class="sw"><span>Alerts</span><input type="checkbox" data-c="alerts"></label>
-    <label class="sw"><span>Sensor battery almost empty</span><input type="checkbox" data-c="battery"></label>
-    <label class="sw"><span>Sensor silent for a day<small>While your other sensors do come in</small></span><input type="checkbox" data-c="silent"></label>
-    <label class="sw"><span>Quiet hours<small>Alerts still appear, without sound</small></span><input type="checkbox" data-c="quiet"></label>
+    <label class="sw"><span>Alerts</span><input class="l-switch" type="checkbox" data-c="alerts"></label>
+    <label class="sw"><span>Sensor battery almost empty</span><input class="l-switch" type="checkbox" data-c="battery"></label>
+    <label class="sw"><span>Sensor silent for a day<small>While your other sensors do come in</small></span><input class="l-switch" type="checkbox" data-c="silent"></label>
+    <label class="sw"><span>Quiet hours<small>Alerts still appear, without sound</small></span><input class="l-switch" type="checkbox" data-c="quiet"></label>
     <div class="two" id="quietT"><label class="f">From<input type="time" data-c="quietFrom"></label><label class="f">Until<input type="time" data-c="quietTo"></label></div>
     <div class="row"><button id="testA" type="button">Send a test alert</button></div>
   </div>
@@ -199,13 +198,13 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   <div class="card">
     <p class="small mute">The condensation index shows how close a room is to water on the windows. At 100 the glass gets wet.</p>
     <div class="two"><label class="f">Watch from index<input type="number" inputmode="numeric" min="45" max="98" data-c="condWatch"></label><label class="f">Almost from index<input type="number" inputmode="numeric" min="46" max="99" data-c="condAlmost"></label></div>
-    <label class="sw" style="margin-top:10px"><span>Evening warning<small>When a room gets to "almost" tonight</small></span><input type="checkbox" data-c="eve"></label>
+    <label class="sw" style="margin-top:10px"><span>Evening warning<small>When a room gets to "almost" tonight</small></span><input class="l-switch" type="checkbox" data-c="eve"></label>
     <label class="f" id="eveT" style="margin-bottom:10px">Around<input type="time" data-c="eveAt"></label>
-    <label class="sw"><span>Alert at the moment itself<small>When the air in the room is that humid for 10 minutes</small></span><input type="checkbox" data-c="cond"></label>
+    <label class="sw"><span>Alert at the moment itself<small>When the air in the room is that humid for 10 minutes</small></span><input class="l-switch" type="checkbox" data-c="cond"></label>
     <label class="f" id="condBox">Warn this many % humidity before condensation starts<input type="number" inputmode="numeric" min="0" max="30" data-c="condMargin"></label>
   </div>
   <h2>Airing</h2>
-  <div class="card"><label class="sw"><span>Tell me when to air<small>Once a day at most, at a good moment, for rooms close to condensation or above their humidity limit</small></span><input type="checkbox" data-c="airAlert"></label></div>
+  <div class="card"><label class="sw"><span>Tell me when to air<small>Once a day at most, at a good moment, for rooms close to condensation or above their humidity limit</small></span><input class="l-switch" type="checkbox" data-c="airAlert"></label></div>
   <h2>Glazing and weather</h2>
   <div class="card">
     <h3 style="margin:0">Glazing</h3>
@@ -217,6 +216,8 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
   </div>
   <h2>Dry, comfort and wet, for the other rooms</h2>
   <div class="card two"><label class="f" style="margin-top:0">Dry below (%)<input type="number" inputmode="numeric" min="5" max="90" data-c="dry"></label><label class="f" style="margin-top:0">Wet above (%)<input type="number" inputmode="numeric" min="10" max="95" data-c="wet"></label></div>
+  <h2>Updates</h2>
+  <div class="card"><p class="small mute" id="ver">Klimaat build __BUILD__</p><a href="#" role="button" class="l-btn main" id="updCheck" style="margin-top:10px">Check for updates</a><p class="small mute" id="updResult" role="status" style="margin-top:8px"></p></div>
   <h2>Background checks</h2>
   <div class="card">
     <label class="f" style="margin-top:0">Listen for the sensors every<select data-c="every"><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">hour</option></select></label>
@@ -224,7 +225,6 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--ok)
     <div class="row" id="bgRow"><button id="bgAllow" type="button">Allow background use</button></div>
   </div>
   <details class="card" id="diag"><summary>Sensors in range</summary><div></div></details>
-  <footer><span id="ver">Klimaat build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
 </section>
 </main>
 <div id="toast" role="status" hidden></div>
@@ -266,7 +266,7 @@ function heat(t,h){ // US weather service heat index, the same figure the TempPr
 function battery(b){if(b==null||b<0)return'';const w=[3,8,14][b],t=['almost empty','half full','full'][b];
   return `<span class="batt${b===0?' low':''}" aria-label="Sensor battery ${t}">${b===0?'low':''}<svg width="22" height="12" viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x=".7" y=".7" width="18" height="10.6" rx="2.6"/><path d="M20.6 4v4" stroke-linecap="round"/><rect x="2.7" y="2.7" width="${w}" height="6.6" rx="1" fill="currentColor" stroke="none"/></svg></span>`}
 function comfort(h){const {dry,wet}=S.cfg,k=h<dry?0:h>wet?2:1;const w=[dry,wet-dry,100-wet];
-  const c=['--dry','--good','--wet'],n=['Dry','Comfort','Wet'];
+  const c=['--dry','--fine','--wet'],n=['Dry','Comfort','Wet'];
   return `<div class="bar" aria-hidden="true">${w.map((x,i)=>`<i style="flex:${x};background:var(${c[i]})"></i>`).join('')}<b style="left:clamp(7px,${h}%,calc(100% - 7px))"></b></div><div class="barl">${w.map((x,i)=>`<span style="flex:${x}"${i===k?' class="on"':''}>${n[i]}</span>`).join('')}</div>`}
 function limitsOf(s){return s.own||(s.outdoor?S.cfg.out:S.cfg.in)}
 function alertsOf(s){const a=S.alert[s.id]||{},l=limitsOf(s),o=[];
@@ -329,10 +329,12 @@ function ordered(){if(!S.cfg.byRisk)return S.sensors;
 const worst=s=>{const r=riskOf(s);return r?Math.max(r.now??0,r.night?r.night.index:0):0};
 const large=s=>!stale(s)&&(riskOf(s)?level(worst(s))>1:!!(S.alert[s.id]||{}).humHiOn);
 function rowOf(s){const l=S.last[s.id],r=riskOf(s),a=alertsOf(s),{dry,wet}=S.cfg;
-  const c=r?['--good','--dry','--near','--cond'][level(worst(s))]:!l||s.outdoor?'--mute':l.hum<dry?'--dry':l.hum>wet?'--wet':'--good';
+  const c=r?['--fine','--dry','--near','--cond'][level(worst(s))]:!l||s.outdoor?'--mute':l.hum<dry?'--dry':l.hum>wet?'--wet':'--fine';
   const old=l&&Date.now()-l.t>30*6e4?[ago(l.t)]:[],t=r?[...old,`Index ${r.now??'?'} now${r.night?`, ${r.night.index} tonight`:''}`]:[...old,!l?'No reading yet':s.outdoor?'Outside':l.hum<dry?'Dry':l.hum>wet?'Wet':'Comfort'];
   return `<button type="button" class="rr${stale(s)?' old':''}" data-room="${esc(s.id)}"><i class="dot" style="background:var(${c})"></i><span class="nm"><b class="name">${esc(s.name)}</b><small>${t.join(' · ')}</small>${a.map(x=>`<small class="warn">⚠ ${esc(x)}</small>`).join('')}</span>${l?`<span class="rt">${deg(l.temp)}°</span><span class="rh">${l.hum}%</span>`:''}</button>`}
 const bigOf=s=>`<button type="button" class="card" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div>${body(s)}</button>`;
+function heroOf(s){const l=S.last[s.id];
+  return `<button type="button" class="l-hero" data-room="${esc(s.id)}"><div class="top"><span class="name">${esc(s.name)}</span>${age(s)}</div><div class="hv"><span class="l-num h">${l.hum}<small>%</small></span><span class="l-num t">${deg(l.temp)}<small>°C</small></span></div>${riskOf(s)?riskBar(s):comfort(l.hum)}${alertsOf(s).map(t=>`<p class="alert">⚠ ${esc(t)}</p>`).join('')}</button>`}
 function renderRooms(){
   const n=[],add=(t,b,id)=>n.push(`<div class="note">${t}${b?`<br><button type="button" data-act="${id}">${b}</button>`:''}</div>`);
   if(S.problem==='permission')add('Klimaat needs Bluetooth to hear your sensors. It does not connect to anything or use your location.','Allow Bluetooth','ble');
@@ -353,8 +355,11 @@ function renderRooms(){
   const j=S.job&&S.job.busy&&!S.job.calib&&S.job.rooms.find(r=>r.step==='connect'||r.step==='read');
   $('auto').hidden=!j;if(j)$('auto').textContent=`Fetching the last 24 hours from ${j.name}…`;
   put('airAll',airCard(ordered()));tick();
+  // The room that matters most is the coloured block at the top
+  const all=ordered(),top=all.find(s=>S.last[s.id]&&!stale(s)&&!s.outdoor);
+  put('hero',top?heroOf(top):'');
   let H='',rows='';const flush=()=>{if(rows)H+=`<div class="card rows">${rows}</div>`;rows=''};
-  for(const s of ordered())if(large(s)){flush();H+=bigOf(s)}else rows+=rowOf(s);
+  for(const s of all)if(s===top)continue;else if(large(s)){flush();H+=bigOf(s)}else rows+=rowOf(s);
   flush();put('rooms',H);
   const f=S.found.filter(x=>!room(x.id)&&Date.now()-x.t<10*6e4).sort((a,b)=>b.rssi-a.rssi);
   let h='';
@@ -383,7 +388,7 @@ const level=i=>i>=100?3:i>=S.cfg.condAlmost?2:i>=S.cfg.condWatch?1:0;
 /** The index of this room, or null where it isn't used or nothing is known yet. */
 const riskOf=s=>{const r=S.risk[s.id];return r&&(r.now!=null||r.night)?r:null};
 function riskBar(s){const r=riskOf(s),{condWatch:w,condAlmost:a}=S.cfg,lo=Math.min(40,w-10),hi=115,at=i=>`left:clamp(7px,${(Math.min(hi,Math.max(lo,i))-lo)/(hi-lo)*100}%,calc(100% - 7px))`;
-  const seg=[[w-lo,'--good','Safe'],[a-w,'--dry','Watch'],[100-a,'--near','Almost'],[hi-100,'--cond','Wet']];
+  const seg=[[w-lo,'--fine','Safe'],[a-w,'--dry','Watch'],[100-a,'--near','Almost'],[hi-100,'--cond','Wet']];
   // The higher of the two is what matters: that one gets the message
   const night=r.night&&(r.now==null||r.night.index>=r.now),i=night?r.night.index:r.now,k=level(i),out=night?r.night.out:S.outside.temp;
   const hum=S.last[s.id].hum,lim=k===1?S.cfg.condWatch:S.cfg.condAlmost;
@@ -399,7 +404,7 @@ function riskMore(s){if(s.outdoor||glassOf(s)==='off'||!S.last[s.id])return'';co
 // ---------- one room ----------
 function renderRoom(){const s=room(cur);if(!s)return;const l=S.last[s.id];
   $('rName').textContent=s.name;
-  put('rNow',`<div class="card${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>`);put('rAir',airCard([s],true));tick();put('rMore',riskMore(s));
+  put('rNow',`<div class="l-hero rnow${stale(s)?' old':''}"><div class="top"><span class="mute small">${s.outdoor?'Outside':'Inside'}</span>${age(s)}</div>${body(s)}${l?`<dl class="facts" style="margin-top:14px"><div><dt>Heat index</dt><dd>${deg(heat(l.temp,l.hum))} °C</dd></div><div><dt>Dew point</dt><dd>${deg(dew(l.temp,l.hum))} °C</dd></div></dl>`:''}</div>`);put('rAir',airCard([s],true));tick();put('rMore',riskMore(s));
   $('idxCard').hidden=glassOf(s)==='off'||s.outdoor;
   for(const b of $('range').children)b.setAttribute('aria-pressed',b.dataset.r===range);
 }
@@ -620,8 +625,8 @@ async function checkUpdate(manual){
     if(n>BUILD){
       const url=`https://github.com/zonnestralen/trailmap/releases/download/klimaat-${n}/Klimaat.apk`;
       const html=`Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Klimaat.apk</a>`;
-      out.innerHTML=html;$('upd').innerHTML=html;$('upd').style.display='block';
-      if(!manual)updPopup({title:'Update available',text:`Klimaat build ${n} is ready (you have ${BUILD}).`,url,install:'Install',later:'Later'});
+      out.innerHTML=html;Look.bar($('upd'),n,url);
+      if(!manual)updPopup({title:'Update ready',text:`Klimaat build ${n} is ready (you have ${BUILD}).`,url});
     }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
   }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
 }
@@ -630,25 +635,8 @@ $('updCheck').addEventListener('click',e=>{e.preventDefault();checkUpdate(true)}
 // ---------- update pop-up on open (same snippet in every app of this repo) ----------
 // Checks silently each time the app opens or comes back to the front (at most every 30 min);
 // shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#0f2140;color:#eef4ff;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#8fa3c4"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #1e3560;color:#eef4ff;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#1764c4;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
-}
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+let updLastAuto = 0;
+function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto,3000);
 

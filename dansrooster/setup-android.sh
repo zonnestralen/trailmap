@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p www
-cp index.html style.css app.js archivo.woff2 archivo-LICENSE.txt icon-192.png www/
+cp index.html style.css app.js icon-192.png www/
 sed -i "s/__BUILD__/$1/" www/index.html www/app.js
 npm init -y >/dev/null
 npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
@@ -13,6 +13,7 @@ python3 android-build/patch_manifest.py $M/AndroidManifest.xml
 cp android-build/java/*.java $M/java/io/github/zonnestralen/dansrooster/
 cp -r android-build/res/* $M/res/
 bash ../tile/add.sh io.github.zonnestralen.dansrooster DansTile # the tile in Vandaag
+bash ../look/add.sh www # the one look of all apps
 npx cap sync android
 # Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
 R="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"

@@ -8,6 +8,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'weerjaren/**'
+      - 'look/**'
       - '.github/workflows/weerjaren.yml'
   workflow_dispatch:
 

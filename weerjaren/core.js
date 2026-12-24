@@ -63,7 +63,6 @@ const widthOf = box => Math.max(280, Math.round(box.clientWidth) || 340);
 const f1 = v => v.toFixed(1);
 
 // ---------- colours of figures ----------
-const darkQ = matchMedia('(prefers-color-scheme:dark)');
 const RAMP = { // from low to high; light and dark are chosen apart, so the middle always sinks into the card
   temp:[['#123f7c', '#3d7fc4', '#a9cbe8', '#eeebe4', '#f3b183', '#d9572b', '#8c1c13'], ['#6fb4ff', '#3c82cc', '#28527f', '#3a4347', '#8a4a2c', '#dd6a3a', '#ff9d7a']],
   rain:[['#edf1f2', '#b4d3ec', '#5c9bd3', '#1f5fa5', '#0c2f5e'], ['#263238', '#28506f', '#2f7ab3', '#5fb0ec', '#c4e4ff']],
@@ -71,7 +70,7 @@ const RAMP = { // from low to high; light and dark are chosen apart, so the midd
   wind:[['#edf1f1', '#a9d5cf', '#3f9f95', '#0d5650'], ['#263238', '#205952', '#2f9c90', '#9ff0e3']],
 };
 function ramp(name, t){
-  const c = RAMP[name][darkQ.matches ? 1 : 0], q = Math.max(0, Math.min(1, t)) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(q)), f = q - i;
+  const c = RAMP[name][Look.isDark() ? 1 : 0], q = Math.max(0, Math.min(1, t)) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(q)), f = q - i;
   const h = (s, j) => parseInt(s.slice(1 + j * 2, 3 + j * 2), 16);
   return '#' + [0, 1, 2].map(j => Math.round(h(c[i], j) + (h(c[i + 1], j) - h(c[i], j)) * f).toString(16).padStart(2, '0')).join('');
 }
@@ -92,7 +91,7 @@ function barsSvg(list, W, o){
   const H = o.H || 170, L = 32, R = 4, T = 10, B = 22, a = list[0].y, n = list[list.length - 1].y - a + 1, top = Math.max(1, ...list.map(q => q.v)), sc = o.whole && top < 4 ? {hi:top, ticks:Array.from({length:top + 1}, (_, i) => i)} : scale(0, top, 4);
   const w = (W - L - R) / n, y = v => T + (H - T - B) * (1 - v / sc.hi), bw = Math.max(1.5, w - (w > 6 ? 2 : 1));
   let s = sc.ticks.map(v => `<path d="M${L} ${f1(y(v))}H${W - R}" stroke="var(--hair)"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${+v.toFixed(1)}</text>`).join('');
-  for (const q of list) if (q.v > 0) { const x = L + (q.y - a) * w + (w - bw) / 2, h = y(0) - y(q.v), r = Math.min(bw / 2, 3, h); s += `<path d="M${f1(x)} ${f1(y(0))}V${f1(y(q.v) + r)}q0 ${-r} ${r} ${-r}h${f1(bw - 2 * r)}q${r} 0 ${r} ${r}V${f1(y(0))}Z" fill="${q.y === o.on ? 'var(--me)' : 'var(--bar)'}"/>`; }
+  for (const q of list) if (q.v > 0) { const x = L + (q.y - a) * w + (w - bw) / 2, h = y(0) - y(q.v), r = Math.min(bw / 2, 3, h); s += `<path d="M${f1(x)} ${f1(y(0))}V${f1(y(q.v) + r)}q0 ${-r} ${r} ${-r}h${f1(bw - 2 * r)}q${r} 0 ${r} ${r}V${f1(y(0))}Z" fill="${q.y === o.on ? 'var(--acc)' : 'var(--bar)'}"/>`; }
   if (has(o.avg)) s += `<path d="M${L} ${f1(y(o.avg))}H${W - R}" stroke="var(--ink)" stroke-width="1.500"/>`;
   const every = n > 45 ? 20 : n > 20 ? 10 : 5; for (let q = Math.ceil(a / every) * every; q < a + n; q += every) s += `<text x="${f1(L + (q - a + .5) * w)}" y="${H - 5}" text-anchor="middle">${q}</text>`;
   return {svg:`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.aria || 'Bars, one per year'}">${s}</svg>`, yearAt:x => Math.max(a, Math.min(a + n - 1, a + Math.floor((x - L) / w)))};

@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(LocalFilesPlugin.class);
         registerPlugin(HeartRatePlugin.class);
+        registerPlugin(io.github.zonnestralen.look.Look.class);
         super.onCreate(savedInstanceState); // BridgeActivity also calls onNewIntent(getIntent()) here
     }
 

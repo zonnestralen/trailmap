@@ -1,9 +1,13 @@
 <resources>
-    <color name="bg">#FF0E1514</color>
-    <color name="card">#FF1A2422</color>
-    <color name="text">#FFEDF2F0</color>
-    <color name="dim">#FF9DADA9</color>
-    <color name="line">#FF2A3633</color>
-    <color name="accent">#FFFFB84D</color>
-    <color name="on_accent">#FF1B1300</color>
+    <!-- the same as look/native Skin.java makes from the app's colours -->
+    <color name="bg">#12191B</color>
+    <color name="card">#1D2629</color>
+    <color name="text">#F1F3F4</color>
+    <color name="dim">#A6AEB5</color>
+    <color name="line">#303A3E</color>
+    <color name="track">#283336</color>
+    <color name="accent">#FFB84D</color>
+    <color name="on_accent">#14181C</color>
+    <color name="good">#5FD39A</color>
+    <color name="fill">#174748</color>
 </resources>

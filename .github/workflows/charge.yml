@@ -8,6 +8,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'charge/**'
+      - 'look/**'
       - 'tile/**'
       - '.github/workflows/charge.yml'
   workflow_dispatch:
@@ -52,6 +53,7 @@ jobs:
           cp android-build/java/*.java $D/
           cp -r android-build/res/* android/app/src/main/res/
           bash ../tile/add.sh io.github.zonnestralen.charge ChargeTile # the tile in Vandaag
+          bash ../look/add.sh www
           npx cap sync android
 
       - name: Build APK signed with the private key

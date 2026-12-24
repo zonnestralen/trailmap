@@ -58,7 +58,7 @@ function week(){
     : !list.length ? '<div class="empty"><b>Nothing fits this choice</b><p>Pick another level or day.</p><button class="btn wide" type="button" data-reset>Show everything</button></div>'
     : days.filter(d => list.some(l => l.day === d)).map(d => `<h2>${DAY[d]}</h2><div class="list">${list.filter(l => l.day === d).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0).map(l => row(l, place(l) + (l.start && l.start !== first && l.start > today() && apart(l.start) - apart(first) > 6 ? `<br>Starts ${short(l.start)}` : ''))).join('')}</div>`).join('');
   const n = coming()[0], el = $('next'); el.hidden = !n;
-  if (n) { el.className = 'next ' + cls(n.l); el.dataset.open = n.l.id; el.innerHTML = `<span>${near(n.d)}${n.l.room ? ', ' + esc(n.l.room) : ''}</span><time>${n.l.time}</time><b>${esc(n.l.title)}</b>`; }
+  if (n) { el.className = 'next l-hero ' + cls(n.l); el.dataset.open = n.l.id; el.innerHTML = `<span>${near(n.d)}${n.l.room ? ', ' + esc(n.l.room) : ''}</span><time class="l-num">${n.l.time}</time><b>${esc(n.l.title)}</b>`; }
 }
 /** Every date of the starred lessons and parties that is still to come, in order. A lesson stays until an hour after its start. */
 function coming(){
@@ -89,7 +89,7 @@ function calendarTab(){
   const l = on(day), off = inside(day, D.breaks), hol = !off && inside(day, HOLIDAYS), here = b => b[1] >= first && b[0] <= end;
   const notes = [...D.breaks.filter(here).map(b => `No lessons ${b[0] === b[1] ? 'on' : 'from'} ${span(b)}. Courses move on a week.`), ...HOLIDAYS.filter(here).map(b => `Official school holiday: ${span(b)}.`)];
   const has = c => html.includes(c);
-  $('cal').innerHTML = `<div class="seg" role="group" aria-label="Which lessons"><button type="button" data-all="" aria-pressed="${!F.all}">My lessons</button><button type="button" data-all="1" aria-pressed="${F.all}">All my styles</button></div>
+  $('cal').innerHTML = `<div class="l-seg" role="group" aria-label="Which lessons"><button type="button" data-all="" aria-pressed="${!F.all}">My lessons</button><button type="button" data-all="1" aria-pressed="${F.all}">All my styles</button></div>
     <div class="mon"><button class="icon" type="button" data-month="-1" aria-label="Month before"${month === min ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${date(first, {month:'long', year:'numeric'})}</h2><button class="icon" type="button" data-month="1" aria-label="Month after"${month === max ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="month">${html}</div>
     <p class="key"><span><i class="la"></i>Lesson</span>${has(' edge') ? '<span><i class="la edge"></i>First or last</span>' : ''}<span><i class="party dia"></i>Party or trial evening</span>${has('<u>') ? '<span><u>?</u>Check with the school</span>' : ''}</p>
@@ -102,7 +102,7 @@ function calendarTab(){
 function filters(){
   const of = D.lessons.filter(l => l.kind === 'lesson' && l.period === season()), n = s => of.filter(l => l.style === s && fits(l)).length, list = Object.keys(STYLES).filter(s => of.some(l => l.style === s)), left = of.filter(l => chosen(l) && fits(l)).length;
   const every = list.every(s => F.styles.includes(s)), chip = (on, data, text) => `<button class="chip" type="button" ${data} aria-pressed="${on}">${text}</button>`;
-  $('fBody').innerHTML = `<div class="lhead"><h1 id="fTitle">Filters</h1><span></span><button class="icon" type="button" data-shut aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  $('fBody').innerHTML = `<div class="lhead"><h1 id="fTitle">Filters</h1><span></span><button class="l-icon" type="button" data-shut aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     ${D.periods.length > 1 ? `<h2>Season</h2><select class="pick wide" id="season" aria-label="Season">${D.periods.map(p => `<option value="${p.id}"${p.id === season() ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}
     <h2>Level</h2><div class="wrap" role="group" aria-label="Level">${LEVEL.map((t, i) => chip(F.level === i, `data-level="${i}"`, t)).join('')}</div>
     <h2>Dance styles</h2><div class="wrap" role="group" aria-label="Quick choice">${chip(salsa() && !every, 'data-set="salsa"', 'Only salsa')}${chip(every, 'data-set="all"', 'Everything')}</div>
@@ -163,7 +163,7 @@ function sheet(){
   const chips = [...l.dates.map(d => [d, `<li${d < t ? ' class="was"' : ''}>${short(d)}${unsure(l, d) ? ' ?' : ''}</li>`]), ...gaps.map(b => [b[0], '<li class="off">break</li>'])].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]).join('');
   const label = !c ? `Add to calendar${many && todo ? ` (${todo})` : ''}` : c.sig !== sig(l) ? 'Update calendar' : 'Remove from calendar';
   $('lBody').className = cls(l);
-  $('lBody').innerHTML = `<div class="lhead"><h1 id="lTitle">${esc(l.title)}</h1>${starBtn(l)}<button class="icon" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  $('lBody').innerHTML = `<div class="lhead"><h1 id="lTitle">${esc(l.title)}</h1>${starBtn(l)}<button class="l-icon" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <p class="when">${les && many ? DAY[l.day] + 's' : l.start ? near(l.start) : DAY[l.day]}, ${l.time}${shown.end ? ' to ' + shown.end : ''}</p>
     <dl class="fact">${[['Teachers', l.who], ['Room', l.room], ['Style', l.style && (l.style === 'other' || l.style === 'brazil' ? l.tag : STYLES[l.style])], ['Price', l.kind === 'trial' ? 'Free' : [l.price, l.ticket && l.ticket.toLowerCase(), many && `for ${l.dates.length} lessons`].filter(Boolean).join(', ')]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
     ${many ? `<ul class="dates" aria-label="Lesson dates">${chips}</ul>` : ''}${l.dates.some(d => d >= t && unsure(l, d)) ? '<p class="quiet">The dates with a question mark are in the official school holiday, but not in the break on the school\'s website. Check with the school.</p>' : ''}
