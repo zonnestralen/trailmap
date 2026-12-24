@@ -388,7 +388,7 @@ final class Logic {
         return brief ? w[0].substring(0, 3) + " " + w[1] + " " + w[2].substring(0, 3) : String.join(" ", w);
     }
 
-    /** "Studio 2 Black, lesson 3 of 10", or a warning when the school may be closed that day. */
+    /** "Studio 2 Black, lesson 3/10", or a warning when the school may be closed that day. */
     static String place(Due d, JSONArray breaks) throws JSONException {
         JSONObject l = d.lesson;
         JSONArray dates = l.getJSONArray("dates");
@@ -396,7 +396,7 @@ final class Logic {
         if (l.getString("kind").equals("lesson") && dates.length() > 1) {
             LocalDate day = d.starts.toLocalDate();
             if (off(day, new JSONArray(HOLIDAYS)) && !off(day, breaks)) return "School holiday: check with the school";
-            for (int i = 0; i < dates.length(); i++) if (dates.getString(i).equals(day.toString())) nth = "lesson " + (i + 1) + " of " + dates.length();
+            for (int i = 0; i < dates.length(); i++) if (dates.getString(i).equals(day.toString())) nth = "lesson " + (i + 1) + "/" + dates.length();
         }
         return room + (room.isEmpty() || nth.isEmpty() ? "" : ", ") + nth;
     }

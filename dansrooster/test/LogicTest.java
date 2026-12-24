@@ -109,7 +109,7 @@ public class LogicTest {
         StringBuilder b = new StringBuilder(); for (Logic.Due x : next) b.append(x.lesson.getString("title")).append(' ').append(Logic.day(x.starts, w, true)).append("; ");
         is("coming lessons", b, "Salsa 2 Now; Salsa 6 Today; Salsa 1 beginners Tomorrow; Salsa 2 Mon 18 Jan; ");
         is("long day", Logic.day(next.get(3).starts, w, false), "Monday 18 January");
-        is("place", Logic.place(next.get(3), breaks), "Studio 2 Black, lesson 2 of 10");
+        is("place", Logic.place(next.get(3), breaks), "Studio 2 Black, lesson 2/10");
         is("drawn again when the lesson is over", Logic.redraw(next, w), "2027-01-11T20:00");
         is("drawn again at midnight", Logic.redraw(next, LocalDateTime.parse("2027-01-11T21:10")), "2027-01-12T00:00");
         is("a lesson is gone after an hour", Logic.coming(d, new JSONArray("[\"8059\"]"), LocalDateTime.parse("2027-01-11T20:00"), 1).get(0).starts, "2027-01-18T19:00");
