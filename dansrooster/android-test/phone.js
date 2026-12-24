@@ -27,9 +27,14 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`await calendar(document.querySelector('[data-cal]'))`); is('calendar emptied again', events().length === 0, await run('return shown.note'));
   adb('shell input keyevent 4'); await sleep(1500); is('back closes the lesson', await run(`return !document.querySelector('dialog[open]')`));
   await run(`goTab('mine')`); await sleep(600); shot('4-mine'); adb('shell input keyevent 4'); await sleep(1200); is('back returns to the timetable', await run(`return tab === 'week'`));
-  await run(`goTab('party')`); await sleep(600); shot('5-parties');
+  const month1 = await run(`F.styles = Object.keys(STYLES); goTab('cal'); F.all = true; month = D.lessons.find(l => l.kind === 'lesson' && l.dates.length > 1).dates[0].slice(0, 7); day = ''; draw(); return {dots:document.querySelectorAll('.month i').length, styles:new Set(D.lessons.filter(l => l.style).map(l => l.style)).size}`);
+  is('calendar shows lessons of several styles', month1.dots > 10 && month1.styles > 4, JSON.stringify(month1)); await sleep(600); shot('5-calendar');
+  const brk = await run(`if (!D.breaks.length) return null; month = D.breaks[0][0].slice(0, 7); day = ''; draw(); return {off:document.querySelectorAll('.day.off').length, busy:[...document.querySelectorAll('.day.off i:not(.dia)')].length}`);
+  is('no lessons in the break', !brk || brk.off > 0 && brk.busy === 0, JSON.stringify(brk)); await sleep(600); shot('6-break');
+  await run(`goTab('week')`); await sleep(800); shot('7-all-styles');
+  await run(`goTab('party')`); await sleep(600); shot('8-parties');
   const alarms = adb('shell dumpsys alarm'); is('check and reminder planned', alarms.includes(APP + '.CHECK') && alarms.includes(APP + '.REMIND'));
-  await run('await N.testReminder()'); await sleep(1500); is('reminder shows', adb('shell dumpsys notification --noredact').includes(pick.title)); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('6-reminder'); adb('shell cmd statusbar collapse'); await sleep(800);
+  await run('await N.testReminder()'); await sleep(1500); is('reminder shows', adb('shell dumpsys notification --noredact').includes(pick.title)); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('9-reminder'); adb('shell cmd statusbar collapse'); await sleep(800);
 
   // The background check with the app closed: pretend the starred lesson used to be in another room.
   await run(`localStorage.done = 1`); adb(`shell am force-stop ${APP}`); ws.onmessage = null; ws.close();
@@ -38,7 +43,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   fs.writeFileSync('/tmp/prefs.xml', changed); adb('push /tmp/prefs.xml /data/local/tmp/prefs.xml'); adb(`shell "cat /data/local/tmp/prefs.xml > ${prefs}"`);
   adb(`shell am broadcast --include-stopped-packages -a ${APP}.CHECK -n ${APP}/.Alerts`);
   let told = false; for (let i = 0; i < 30 && !told; i++) { await sleep(1000); told = adb('shell dumpsys notification --noredact').includes(pick.title + ' changed'); }
-  is('a changed room is noticed in the background', told); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('7-changed'); adb('shell cmd statusbar collapse');
+  is('a changed room is noticed in the background', told); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('91-changed'); adb('shell cmd statusbar collapse');
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*(FATAL|Exception|at io)|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 12).join('\n'));
   is('no crash', !new RegExp('FATAL EXCEPTION[\\s\\S]{0,300}' + APP).test(adb('logcat -d')));
   console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

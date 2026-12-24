@@ -132,7 +132,7 @@ public class DansroosterPlugin extends Plugin {
                     v.put(CalendarContract.Events.DTSTART, d.atTime(from).atZone(Store.ZONE).toInstant().toEpochMilli());
                     v.put(CalendarContract.Events.DTEND, (to.isAfter(from) ? d : d.plusDays(1)).atTime(to).atZone(Store.ZONE).toInstant().toEpochMilli());
                     v.put(CalendarContract.Events.EVENT_TIMEZONE, "Europe/Amsterdam");
-                    v.put(CalendarContract.Events.EVENT_LOCATION, "Dos Bailadores, Rietschans 67, 2352 BB Leiderdorp");
+                    v.put(CalendarContract.Events.EVENT_LOCATION, l.optString("where", Logic.HOME));
                     v.put(CalendarContract.Events.DESCRIPTION, (l.getString("room") + "\n" + l.getString("who") + (l.getString("kind").equals("lesson") && dates.length() > 1 ? "\nLesson " + (i + 1) + " of " + dates.length() : "")).trim());
                     Uri u = r.insert(CalendarContract.Events.CONTENT_URI, v);
                     if (u != null) ids.put(ContentUris.parseId(u));

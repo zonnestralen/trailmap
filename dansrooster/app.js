@@ -2,11 +2,15 @@
 // Dansrooster: shows what the native part read from the school's timetable (Logic.java works out styles, levels and dates).
 const $ = id => document.getElementById(id), N = window.Capacitor?.Plugins?.Dansrooster;
 const DAY = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const STYLE = {la:'Salsa', cuban:'Cuban', rueda:'Rueda', lady:'Ladies'}, STYLES = {la:'LA style', cuban:'Cuban', rueda:'Rueda', lady:'Ladystyling'}, LEVEL = ['', 'Beginner', 'Intermediate', 'Advanced'];
+const STYLE = {la:'Salsa', cuban:'Cuban', rueda:'Rueda', lady:'Ladies', fusion:'Bach.', domin:'Domin.', kizomba:'Kizom.', zouk:'Zouk', brazil:'Brazil', belly:'Belly', other:'Other'};
+const STYLES = {la:'LA style', cuban:'Cuban', rueda:'Rueda', lady:'Ladystyling', fusion:'Bachata fusion', domin:'Bachata dominicana', kizomba:'Kizomba', zouk:'Zouk', brazil:'Brazilian', belly:'Belly dance', other:'Other'}, SALSA = ['la', 'cuban', 'rueda', 'lady'];
+// Official school holidays for region Midden, which Leiderdorp is in (rijksoverheid.nl). The breaks of the dance school itself come from its own page.
+const HOLIDAYS = [['2026-10-17', '2026-10-25'], ['2026-12-19', '2027-01-03'], ['2027-02-20', '2027-02-28'], ['2027-04-24', '2027-05-02'], ['2027-07-17', '2027-08-29'], ['2027-10-16', '2027-10-24'], ['2027-12-25', '2028-01-09'], ['2028-02-26', '2028-03-05'], ['2028-04-29', '2028-05-07'], ['2028-07-08', '2028-08-20']];
+const LEVEL = ['', 'Beginner', 'Intermediate', 'Advanced'];
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/></svg>';
-const MAP = 'geo:0,0?q=' + encodeURIComponent('Rietschans 67, 2352 BB Leiderdorp');
+const map = l => 'geo:0,0?q=' + encodeURIComponent(l.where || 'Rietschans 67, 2352 BB Leiderdorp');
 let D = {lessons:[], periods:[], breaks:[]}, C = {stars:[], remind:true, lead:60, changes:true, parties:true}, news = [], cal = {}, allowed = true;
-let F = {style:'', level:0, day:0, season:''}, tab = 'week', shown = null, busy = false, failed = '';
+let F = {styles:SALSA, style:'', level:0, day:0, season:'', all:false}, month = '', day = '', tab = 'week', shown = null, busy = false, failed = '';
 try { F = Object.assign(F, JSON.parse(localStorage.filter || '{}')); } catch (e) { /* start without filters */ }
 
 // ---------- small helpers ----------
@@ -22,21 +26,28 @@ const ahead = l => l.dates.filter(d => d >= today());
 const over = l => l.dates.length > 0 && !ahead(l).length;
 const starBtn = l => `<button class="icon star" type="button" data-star="${l.id}" aria-pressed="${starred(l)}" aria-label="${starred(l) ? 'Remove from my lessons' : 'Add to my lessons'}">${STAR}</button>`;
 const cls = l => l.style || l.kind;
+const chosen = l => l.kind !== 'lesson' || F.styles.includes(l.style);
+const inside = (d, list) => list.find(b => d >= b[0] && d <= b[1]);
+/** In an official holiday that the dance school's own list of breaks does not cover: nobody knows for sure. */
+const unsure = (l, d) => l.kind === 'lesson' && l.dates.length > 1 && !!inside(d, HOLIDAYS) && !inside(d, D.breaks);
+/** Lesson 3 of 10; the first and the last one stand out. */
+const nth = (l, i) => l.kind !== 'lesson' || l.dates.length < 2 ? '' : i === 0 ? `<em>first of ${l.dates.length} lessons</em>` : i === l.dates.length - 1 ? `<em>last of ${l.dates.length} lessons</em>` : `lesson ${i + 1} of ${l.dates.length}`;
+const CHECK = '<br>School holiday: check with the school';
 const sig = l => l.time + l.dates.join() + l.room;
 
 // ---------- the timetable ----------
 const season = () => D.periods.some(p => p.id === F.season) ? F.season : D.period;
 const fits = l => (!F.style || l.style === F.style) && (!F.level || !l.level || l.level === F.level);
-function row(l, sub){
-  return `<div class="item ${cls(l)}${over(l) ? ' past' : ''}"><button class="open" type="button" data-open="${l.id}"><time>${l.time}</time><span><b>${esc(l.title)}</b><span>${sub}</span></span></button>${starBtn(l)}</div>`;
+function row(l, sub, past = over(l)){
+  return `<div class="item ${cls(l)}${past ? ' past' : ''}"><button class="open" type="button" data-open="${l.id}"><time>${l.time}</time><span><b>${esc(l.title)}</b><span>${sub}</span></span></button>${starBtn(l)}</div>`;
 }
 const place = l => [l.who, l.room].filter(Boolean).map(esc).join(', ') + (l.full ? ', sign-up closed' : '');
 function week(){
-  const all = D.lessons.filter(l => l.kind === 'lesson' && l.period === season()), days = [...new Set(all.map(l => l.day))].sort();
+  const every = D.lessons.filter(l => l.kind === 'lesson' && l.period === season()), all = every.filter(chosen), days = [...new Set(all.map(l => l.day))].sort();
   if (!days.includes(F.day)) F.day = 0;
   if (F.style && !all.some(l => l.style === F.style)) F.style = '';
   $('season').hidden = D.periods.length < 2; $('season').innerHTML = D.periods.map(p => `<option value="${p.id}"${p.id === season() ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  $('styles').innerHTML = !all.length ? '' : `<button class="chip" type="button" data-style="" aria-pressed="${!F.style}">All salsa</button>` + Object.keys(STYLES).filter(s => all.some(l => l.style === s)).map(s => `<button class="chip ${s}" type="button" data-style="${s}" aria-pressed="${F.style === s}"><i></i>${STYLES[s]}</button>`).join('');
+  $('styles').innerHTML = !every.length ? '' : `<button class="chip pickst" type="button" data-pick>Styles<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500L6 8l3.500-3.500"/></svg></button><button class="chip" type="button" data-style="" aria-pressed="${!F.style}">${F.styles.every(s => SALSA.includes(s)) ? 'All salsa' : 'All'}</button>` + Object.keys(STYLES).filter(s => all.some(l => l.style === s)).map(s => `<button class="chip ${s}" type="button" data-style="${s}" aria-pressed="${F.style === s}"><i></i>${STYLES[s]}</button>`).join('');
   $('levels').innerHTML = !all.length ? '' : ['All levels', ...LEVEL.slice(1)].map((t, i) => `<button class="chip" type="button" data-level="${i}" aria-pressed="${F.level === i}">${t}</button>`).join('');
   const hours = [...new Set(all.map(l => l.time.slice(0, 2)))].sort();
   $('grid').style.gridTemplateColumns = `22px repeat(${days.length},1fr)`;
@@ -44,8 +55,8 @@ function week(){
     `<button class="tile ${l.style}${starred(l) ? ' on' : ''}${fits(l) && (!F.day || F.day === d) ? '' : ' dim'}" type="button" data-open="${l.id}" aria-label="${esc(`${l.title}, ${DAY[d]} ${l.time}`)}"><small>${l.time.endsWith(':00') ? STYLE[l.style] : l.time}</small><b${l.short.length > 2 ? ' class="w"' : ''}>${esc(l.short)}</b></button>`).join('') + '</div>').join('')).join('');
   const list = all.filter(l => fits(l) && (!F.day || l.day === F.day)), first = all.map(l => l.start).filter(Boolean).sort()[0], br = D.breaks.filter(b => b[1] >= today());
   $('facts').textContent = !all.length ? '' : [first > today() ? `Lessons start on ${long(first)}.` : '', ...br.map(b => b[0] === b[1] ? `No lessons on ${long(b[0])}.` : `No lessons from ${short(b[0])} to ${short(b[1])}.`)].filter(Boolean).join(' ');
-  $('days').innerHTML = !all.length ? (busy ? '<div class="empty"><b>Getting the timetable…</b></div>' : `<div class="empty"><b>No salsa lessons to show</b><p>${failed ? 'The timetable could not be loaded yet.' : 'The school has no salsa lessons on its timetable at the moment.'}</p><button class="btn wide" type="button" data-again>Try again</button></div>`)
-    : !list.length ? '<div class="empty"><b>Nothing fits this choice</b><p>Pick another style, level or day.</p><button class="btn wide" type="button" data-reset>Show all salsa</button></div>'
+  $('days').innerHTML = !all.length ? (every.length ? '<div class="empty"><b>No lessons in your styles</b><p>Choose which dance styles you want to see.</p><button class="btn wide" type="button" data-pick>Choose styles</button></div>' : busy ? '<div class="empty"><b>Getting the timetable…</b></div>' : `<div class="empty"><b>No lessons to show</b><p>${failed ? 'The timetable could not be loaded yet.' : 'The school has no lessons on its timetable at the moment.'}</p><button class="btn wide" type="button" data-again>Try again</button></div>`)
+    : !list.length ? '<div class="empty"><b>Nothing fits this choice</b><p>Pick another style, level or day.</p><button class="btn wide" type="button" data-reset>Show everything</button></div>'
     : days.filter(d => list.some(l => l.day === d)).map(d => `<h2>${DAY[d]}</h2><div class="list">${list.filter(l => l.day === d).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0).map(l => row(l, place(l) + (l.start && l.start !== first && l.start > today() && apart(l.start) - apart(first) > 6 ? `<br>Starts ${short(l.start)}` : ''))).join('')}</div>`).join('');
   const n = coming()[0], el = $('next'); el.hidden = !n;
   if (n) { el.className = 'next ' + cls(n.l); el.dataset.open = n.l.id; el.innerHTML = `<span>${near(n.d)}</span><time>${n.l.time}</time><b>${esc(n.l.title)}</b><span>${place(n.l)}</span>`; }
@@ -55,17 +66,57 @@ function coming(){
   const t = now(), h = String(+t.slice(11, 13) - 1).padStart(2, '0'), from = +t.slice(11, 13) < 1 ? t.slice(0, 10) + 'T00:00' : t.slice(0, 11) + h + t.slice(13);
   return D.lessons.filter(starred).flatMap(l => l.dates.map((d, i) => ({l, d, i}))).filter(x => x.d + 'T' + x.l.time > from).sort((a, b) => a.d + a.l.time < b.d + b.l.time ? -1 : 1);
 }
+// ---------- the calendar ----------
+const addMonths = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)).toISOString().slice(0, 7);
+const plus = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+const span = b => b[0] === b[1] ? short(b[0]) : `${short(b[0])} to ${short(b[1])}`;
+/** What is on that day: starred lessons or all lessons in the chosen styles, and always the parties. */
+const on = d => D.lessons.filter(l => l.dates.includes(d) && (l.kind !== 'lesson' || (F.all ? chosen(l) : starred(l)))).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+function calendarTab(){
+  const t = today(), dates = D.lessons.flatMap(l => l.dates).concat(t).sort(), min = dates[0].slice(0, 7), max = dates[dates.length - 1].slice(0, 7);
+  if (!month) { month = t.slice(0, 7); day = t; }
+  if (month < min) month = min; if (month > max) month = max;
+  const first = month + '-01', end = plus(addMonths(month, 1) + '-01', -1), lead = (new Date(first).getUTCDay() + 6) % 7;
+  if (!day.startsWith(month)) { day = first; for (let d = first; d <= end; d = plus(d, 1)) if (on(d).length) { day = d; break; } }
+  let html = DAY.slice(1).map(d => `<span class="wd">${d.slice(0, 3)}</span>`).join('');
+  for (let d = first, i = lead; d <= end; d = plus(d, 1), i++) {
+    const l = on(d), off = inside(d, D.breaks), hol = !off && inside(d, HOLIDAYS), les = l.filter(x => x.kind === 'lesson'), row = Math.floor(i / 7) + 2, edge = x => x.dates.length > 1 && (x.dates[0] === d || x.dates[x.dates.length - 1] === d);
+    const seen = [...new Set(les.map(x => x.style))].map(s => { const of = les.filter(x => x.style === s); return `<i class="${s}${of.some(edge) ? ' edge' : ''}"></i>`; });
+    const marks = seen.join('') + (l.length > les.length ? '<i class="party dia"></i>' : '');
+    const say = [long(d), les.length ? `${les.length} ${les.length > 1 ? 'lessons' : 'lesson'}` : '', l.length > les.length ? 'party' : '', off ? 'no lessons, school break' : hol ? 'school holiday' : ''].filter(Boolean).join(', ');
+    html += `<button type="button" class="day${off ? ' off' : hol ? ' hol' : ''}${d === t ? ' now' : ''}${d < t ? ' gone' : ''}" style="grid-area:${row}/${i % 7 + 1}" data-date="${d}" aria-pressed="${d === day}" aria-label="${esc(say)}"><b>${+d.slice(8)}</b><span>${marks}${les.some(x => unsure(x, d)) ? '<u>?</u>' : ''}</span></button>`;
+    if (off && (d === off[0] || i % 7 === 0 || d === first)) { let n = 1; while (i % 7 + n < 7 && plus(d, n) <= off[1] && plus(d, n) <= end) n++; if (n > 1) html += `<span class="none" style="grid-area:${row}/${i % 7 + 1}/auto/span ${n}">no lessons</span>`; }
+  }
+  const l = on(day), off = inside(day, D.breaks), hol = !off && inside(day, HOLIDAYS), here = b => b[1] >= first && b[0] <= end;
+  const notes = [...D.breaks.filter(here).map(b => `No lessons ${b[0] === b[1] ? 'on' : 'from'} ${span(b)}. Courses move on a week.`), ...HOLIDAYS.filter(here).map(b => `Official school holiday: ${span(b)}.`)];
+  const has = c => html.includes(c);
+  $('cal').innerHTML = `<div class="seg" role="group" aria-label="Which lessons"><button type="button" data-all="" aria-pressed="${!F.all}">My lessons</button><button type="button" data-all="1" aria-pressed="${F.all}">All my styles</button></div>
+    <div class="mon"><button class="icon" type="button" data-month="-1" aria-label="Month before"${month === min ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${date(first, {month:'long', year:'numeric'})}</h2><button class="icon" type="button" data-month="1" aria-label="Month after"${month === max ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="month">${html}</div>
+    <p class="key"><span><i class="la"></i>Lesson</span>${has(' edge') ? '<span><i class="la edge"></i>First or last</span>' : ''}<span><i class="party dia"></i>Party or trial evening</span>${has('<u>') ? '<span><u>?</u>Check with the school</span>' : ''}</p>
+    ${notes.length ? `<p class="quiet">${notes.join(' ')}</p>` : ''}
+    <h2>${near(day)}${Math.abs(apart(day)) < 2 && apart(day) >= 0 ? `<small>${long(day)}</small>` : ''}</h2>
+    ${l.length ? `<div class="list">${l.map(x => row(x, x.kind === 'lesson' ? [nth(x, x.dates.indexOf(day)), place(x)].filter(Boolean).join('<br>') + (unsure(x, day) ? CHECK : '') : [x.kind === 'trial' ? 'Free' : esc(x.price), x.end ? 'until ' + x.end : ''].filter(Boolean).join(', '), day < t)).join('')}</div>` : ''}
+    ${off ? `<p class="quiet">The school has no lessons from ${span(off)}. Courses move on a week.</p>` : !l.length ? `<p class="quiet">${hol ? 'School holiday. ' : ''}${!F.all && !C.stars.length ? 'You have no starred lessons yet. Tap a star in the timetable, or look at all lessons.' : 'Nothing on this day.'}</p>` : ''}`;
+}
+function picker(){
+  const n = s => D.lessons.filter(l => l.kind === 'lesson' && l.style === s && l.period === season()).length, list = Object.keys(STYLES).filter(n);
+  $('pBody').innerHTML = `<div class="lhead"><h1 id="pTitle">Your dance styles</h1><span></span><button class="icon" type="button" data-shut aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="acts"><button class="btn" type="button" data-set="salsa">Only salsa</button><button class="btn" type="button" data-set="all">Everything</button></div>
+    <div class="card">${list.map(s => `<div class="row ${s}"><label for="st-${s}"><i class="dot"></i><b>${STYLES[s]}</b><small>${n(s)} ${n(s) > 1 ? 'lessons' : 'lesson'} a week</small></label><input class="switch" type="checkbox" role="switch" id="st-${s}" data-sw="${s}"${F.styles.includes(s) ? ' checked' : ''}></div>`).join('')}</div>`;
+}
+
 function mine(){
   const stars = D.lessons.filter(starred), all = coming();
   if (!stars.length) { $('mine').innerHTML = '<div class="empty"><b>No lessons yet</b><p>Tap the star of a lesson or party. You then see all its dates here and get a reminder before it starts.</p><button class="btn wide" type="button" data-tabto="week">Look at the timetable</button></div>'; return; }
-  let html = '<h2>Lessons and parties</h2><div class="list">' + stars.map(l => row(l, l.kind === 'lesson' ? `${DAY[l.day]}, ${ahead(l).length ? `${ahead(l).length} of ${l.dates.length} lessons to go` : 'finished'}` : l.start ? long(l.start) : '')).join('') + '</div>', month = '', breaks = D.breaks.filter(b => b[1] >= today()), open = false;
+  let html = '<h2>Lessons and parties</h2><div class="list">' + stars.map(l => row(l, l.kind === 'lesson' ? `${DAY[l.day]}, ${ahead(l).length ? `${ahead(l).length} of ${l.dates.length} lessons to go` : 'finished'}` : l.start ? long(l.start) : '')).join('') + '</div>', head = '', breaks = D.breaks.filter(b => b[1] >= today()), open = false;
   const gap = b => `<div class="gap"><span>No lessons ${b[0] === b[1] ? 'on ' + short(b[0]) : `from ${short(b[0])} to ${short(b[1])}`}</span></div>`;
   for (const x of all) {
     const m = date(x.d, {month:'long', year:'numeric'});
     const due = breaks.filter(b => b[0] <= x.d && open); breaks = breaks.filter(b => b[0] > x.d);
     html += due.map(gap).join('');
-    if (m !== month) { html += (open ? '</div>' : '') + `<h2>${m}</h2><div class="list">`; month = m; open = true; }
-    html += row(x.l, `${near(x.d)}${x.l.kind === 'lesson' && x.l.dates.length > 1 ? `, lesson ${x.i + 1} of ${x.l.dates.length}` : ''}`);
+    if (m !== head) { html += (open ? '</div>' : '') + `<h2>${m}</h2><div class="list">`; head = m; open = true; }
+    html += row(x.l, [near(x.d), nth(x.l, x.i)].filter(Boolean).join('<br>') + (unsure(x.l, x.d) ? CHECK : ''));
   }
   $('mine').innerHTML = html + (open ? '</div>' : '');
 }
@@ -77,8 +128,8 @@ function parties(){
 function draw(){
   document.querySelectorAll('main>section').forEach(s => { s.hidden = s.id !== 'v-' + tab; });
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-  $('title').textContent = {week:'Salsa timetable', mine:'My lessons', party:'Parties'}[tab];
-  ({week, mine, party:parties})[tab]();
+  $('title').textContent = {week:F.styles.every(s => SALSA.includes(s)) ? 'Salsa timetable' : 'Dance timetable', cal:'Calendar', mine:'My lessons', party:'Parties'}[tab];
+  ({week, cal:calendarTab, mine, party:parties})[tab]();
   $('msg').hidden = !failed; $('msg').textContent = failed + (failed && D.lessons.length ? ' You see the last saved timetable.' : '');
   $('news').innerHTML = !news.length ? '' : `<div class="note">${news.map(n => `<p><b>${esc(n.title)}</b>${esc(n.text)}</p>`).join('')}<button class="btn" type="button" id="seen">Got it</button></div>`;
   $('age').textContent = D.got ? `Timetable of Dos Bailadores, checked ${new Date(D.got).toLocaleString('en-GB', {timeZone:'Europe/Amsterdam', weekday:'long', hour:'2-digit', minute:'2-digit'})}.` : '';
@@ -96,15 +147,15 @@ function sheet(){
   const l = byId(shown.id); if (!l) return;
   const les = l.kind === 'lesson', many = l.dates.length > 1, c = cal[l.id], todo = ahead(l).length, t = today();
   const gaps = many ? D.breaks.filter(b => l.dates[0] < b[0] && l.dates[l.dates.length - 1] > b[1] && [0, 1, 2, 3, 4, 5, 6].some(i => { const d = new Date(Date.parse(b[0]) + i * 864e5); return d.toISOString().slice(0, 10) <= b[1] && (d.getUTCDay() || 7) === l.day; })) : [];
-  const chips = [...l.dates.map(d => [d, `<li${d < t ? ' class="was"' : ''}>${short(d)}</li>`]), ...gaps.map(b => [b[0], '<li class="off">break</li>'])].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]).join('');
+  const chips = [...l.dates.map(d => [d, `<li${d < t ? ' class="was"' : ''}>${short(d)}${unsure(l, d) ? ' ?' : ''}</li>`]), ...gaps.map(b => [b[0], '<li class="off">break</li>'])].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]).join('');
   const label = !c ? `Add to calendar${many && todo ? ` (${todo})` : ''}` : c.sig !== sig(l) ? 'Update calendar' : 'Remove from calendar';
   $('lBody').className = cls(l);
   $('lBody').innerHTML = `<div class="lhead"><h1 id="lTitle">${esc(l.title)}</h1>${starBtn(l)}<button class="icon" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <p class="when">${les && many ? DAY[l.day] + 's' : l.start ? near(l.start) : DAY[l.day]}, ${l.time}${shown.end ? ' to ' + shown.end : ''}</p>
-    <dl class="fact">${[['Teachers', l.who], ['Room', l.room], ['Style', l.style && STYLES[l.style]], ['Price', l.kind === 'trial' ? 'Free' : [l.price, l.ticket && l.ticket.toLowerCase(), many && `for ${l.dates.length} lessons`].filter(Boolean).join(', ')]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
-    ${many ? `<ul class="dates" aria-label="Lesson dates">${chips}</ul>` : ''}
+    <dl class="fact">${[['Teachers', l.who], ['Room', l.room], ['Style', l.style && (l.style === 'other' || l.style === 'brazil' ? l.tag : STYLES[l.style])], ['Price', l.kind === 'trial' ? 'Free' : [l.price, l.ticket && l.ticket.toLowerCase(), many && `for ${l.dates.length} lessons`].filter(Boolean).join(', ')]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
+    ${many ? `<ul class="dates" aria-label="Lesson dates">${chips}</ul>` : ''}${l.dates.some(d => d >= t && unsure(l, d)) ? '<p class="quiet">The dates with a question mark are in the official school holiday, but not in the break on the school\'s website. Check with the school.</p>' : ''}
     <div class="acts"><button class="btn main" type="button" data-signup${l.full ? ' disabled' : ''}>${l.full ? 'Sign-up is closed' : 'Sign up on the website'}</button>
-    <button class="btn" type="button" data-cal${c || todo ? '' : ' disabled'}>${label}</button><button class="btn" type="button" data-go="${MAP}">Navigate there</button></div>
+    <button class="btn" type="button" data-cal${c || todo ? '' : ' disabled'}>${label}</button><button class="btn" type="button" data-go="${esc(map(l))}">Navigate there</button></div>
     <p class="quiet" role="status">${esc(shown.note || (l.full ? '' : `On the form, pick “${l.raw}”${les ? ` on ${DAY[l.day]} at ${l.time}` : ''}.`))}</p>
     <p class="about" lang="nl">${esc(shown.text)}</p>`;
 }
@@ -132,6 +183,9 @@ function goTab(t){
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if ('all' in d) { F.all = !!d.all; day = ''; return keep(); } if (d.month) { month = addMonths(month, +d.month); return draw(); } if (d.date) { day = d.date; return draw(); }
+  if ('pick' in d) { picker(); history.pushState({...history.state, dlg:'pick'}, ''); return $('pick').showModal(); } if ('shut' in d) return $('pick').close();
+  if (d.set) { F.styles = d.set === 'salsa' ? SALSA : Object.keys(STYLES); F.style = ''; keep(); return picker(); }
   if (d.star) star(d.star); else if (d.open) openLesson(d.open); else if (d.tab) goTab(d.tab); else if (d.tabto) goTab(d.tabto);
   else if ('style' in d) { F.style = d.style; keep(); } else if (d.level) { F.level = +d.level; keep(); } else if (d.day) { F.day = F.day === +d.day ? 0 : +d.day; keep(); }
   else if ('reset' in d) { F.style = ''; F.level = F.day = 0; keep(); } else if ('again' in d) refresh();
@@ -141,9 +195,10 @@ document.addEventListener('click', e => {
 });
 async function go(url){ try { await N.open({url}); } catch (e) { if (shown) { shown.note = e.message; sheet(); } } }
 $('season').onchange = e => { F.season = e.target.value; keep(); };
-$('lesson').addEventListener('click', e => { if (e.target === $('lesson')) $('lesson').close(); });
+for (const id of ['lesson', 'pick']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).close(); });
+$('pick').addEventListener('change', e => { const s = e.target.dataset.sw; F.styles = e.target.checked ? [...F.styles, s] : F.styles.filter(x => x !== s); if (F.style === s) F.style = ''; keep(); });
 $('lesson').addEventListener('close', () => { shown = null; });
-for (const id of ['lesson', 'set']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
+for (const id of ['lesson', 'pick', 'set']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
 addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && !history.state?.dlg) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
 function settings(){ $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
 $('gear').onclick = () => { settings(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };

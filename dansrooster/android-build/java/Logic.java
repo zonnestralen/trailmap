@@ -138,7 +138,9 @@ final class Logic {
     }
 
     // ---------- the timetable ----------
-    /** Salsa lessons, parties and free trial evenings. Other dance styles are left out for now. */
+    static final String HOME = "Rietschans 67, 2352 BB Leiderdorp";
+
+    /** Lessons of every style, parties and free trial evenings. */
     static JSONObject parse(String html, JSONArray breaks, LocalDate today) throws JSONException {
         JSONArray periods = new JSONArray(), lessons = new JSONArray();
         String period = "";
@@ -173,8 +175,7 @@ final class Logic {
         String kind;
         if (low.contains("proefles") || low.contains("open avond") || low.contains("open dag")) kind = "trial";
         else if (low.contains("party") || low.contains("latin tuesday") || low.contains("latin sunday") || low.contains("dansavond")) kind = "party";
-        else if (low.matches(".*(salsa|rueda|casino|cubaan|cuban).*")) kind = low.contains("workshop") || low.contains("bootcamp") ? "party" : "lesson";
-        else return null;
+        else kind = (low.contains("workshop") || low.contains("bootcamp")) && !when.contains("start") ? "party" : "lesson"; // a loose date belongs with the parties
 
         String day = one(h, "data-day_nr=\"(\\d)\"");
         int wd = day.isEmpty() ? 0 : day.equals("0") ? 7 : Integer.parseInt(day);
@@ -185,25 +186,41 @@ final class Logic {
         boolean single = !kind.equals("lesson") || count == 1;
         if (start != null && single) wd = start.getDayOfWeek().getValue();
 
-        String room = rooms.getOrDefault(one(h, "data-location_id=\"(\\d+)\""), "");
+        String room = rooms.getOrDefault(one(h, "data-location_id=\"(\\d+)\""), "").replaceFirst(" \\(.*\\)$", ""), city = one(h, "data-city_title=\"([^\"]*)\"");
         String who = room.isEmpty() ? meta : meta.startsWith(room) ? "" : meta.split(" · ")[0];
+        boolean home = room.isEmpty() || room.startsWith("DC Dance"); // some lessons are somewhere else
+        if (!home) room = room.split("/")[0];
         JSONObject l = new JSONObject().put("id", id).put("course", one(h, "data-course_id=\"(\\d+)\"")).put("kind", kind).put("raw", raw).put("tag", tag).put("day", wd).put("time", time)
-                .put("who", who).put("room", room.replaceFirst("^DC Dance ", "").replaceFirst("^studio", "Studio")).put("count", count).put("single", single)
+                .put("who", who).put("room", room.replaceFirst("^DC Dance ", "").replaceFirst("^studio", "Studio")).put("count", count).put("single", single).put("where", home ? HOME : room + (city.isEmpty() ? "" : ", " + city))
                 .put("price", one(h, "class=\"cs-price\">(.*?)</div>")).put("full", !h.contains("application-form")).put("start", start == null ? "" : start.toString()).put("dates", dates(start, count, single, breaks));
         if (kind.equals("lesson")) sort(l, raw, low); else event(l, raw, kind);
         return l;
     }
 
-    /** Style and level of a salsa lesson; "short" is what fits on a tile of the week view. */
+    private static String style(String low) {
+        if (low.contains("rueda")) return "rueda";
+        if (low.contains("bachata")) return low.contains("dominican") ? "domin" : "fusion";
+        if (low.contains("kizomba")) return "kizomba";
+        if (low.contains("zouk")) return "zouk";
+        if (low.contains("samba") || low.contains("brazil") || low.matches(".*\\bax[eé]\\b.*")) return "brazil";
+        if (low.contains("buikdans") || low.contains("belly")) return "belly";
+        if (low.matches(".*(cubaan|cuban|casino).*")) return "cuban";
+        if (low.contains("ladystyl") || low.contains("lady styl")) return "lady";
+        return low.contains("salsa") ? "la" : "other";
+    }
+
+    /** Style and level of a lesson; "short" is what fits on a tile of the week view. */
     private static void sort(JSONObject l, String raw, String low) throws JSONException {
-        String style = low.contains("rueda") ? "rueda" : low.matches(".*(cubaan|cuban|casino).*") ? "cuban" : low.contains("ladystyl") || low.contains("lady styl") ? "lady" : "la";
+        String style = style(low);
         Matcher m = Pattern.compile("\\b(\\d)\\b").matcher(raw);
         int n = m.find() ? Integer.parseInt(m.group(1)) : 0, level;
+        boolean first = low.contains("beginner") || low.contains("fundamental"), middle = low.contains("intermediate"), last = low.contains("plus") || low.contains("advanced") || low.contains("gevorderd");
         String brief;
-        if (n > 0) { level = n <= 2 ? 1 : n <= 4 ? 2 : 3; brief = String.valueOf(n); }
-        else if (low.contains("plus") || low.contains("advanced") || low.contains("gevorderd")) { level = 3; brief = low.contains("plus") ? "Plus" : "Adv."; }
-        else if (low.contains("intermediate")) { level = 2; brief = "Mid"; }
-        else if (low.contains("fundamental") || low.contains("beginner")) { level = 1; brief = "Basics"; }
+        if (n > 0 && style.equals("la")) { level = n <= 2 ? 1 : n <= 4 ? 2 : 3; brief = String.valueOf(n); } // salsa counts from 1 to 6
+        else if (middle) { level = 2; brief = "Mid" + (n > 0 ? " " + n : last ? "+" : ""); } // other styles count again within each level
+        else if (last) { level = 3; brief = low.contains("plus") ? "Plus" : "Adv."; }
+        else if (first) { level = 1; brief = n > 0 ? "Beg. " + n : "Basics"; }
+        else if (n > 0) { level = n <= 2 ? 1 : 2; brief = String.valueOf(n); }
         else if (style.equals("lady")) { level = 2; brief = low.contains("choreo") ? "Choreo" : "Styling"; } // the school: for level 3 and up
         else { level = 0; brief = "Open"; }
         if (low.contains("versneld")) brief += " fast";
