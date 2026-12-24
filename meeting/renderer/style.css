@@ -161,3 +161,4 @@ body.focus #btnFocus { color: var(--accent); }
 .av-item .from { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
 .av-item .from button { font-size: 12px; }
 .av-empty { padding: 40px 20px; text-align: center; }
+button.icon.on { color: var(--accent); }
