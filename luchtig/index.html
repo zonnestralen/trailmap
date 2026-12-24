@@ -115,6 +115,15 @@ input[type=range]{width:100%;height:36px;accent-color:var(--blue);margin:0}
 .pagehead h1{font-size:26px;margin:0;letter-spacing:-.01em}
 .pagehead p{margin:6px 0 0;font-size:17px;text-wrap:pretty}
 .sure{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 16px;font-size:12px;color:var(--mute);margin-top:8px}
+.stepper{display:flex;align-items:center;justify-content:space-between;margin:-6px -8px 8px}
+.stepper button{width:44px;padding:0;border:0;background:none;display:grid;place-items:center}
+.stepper button:disabled{opacity:.25;cursor:default}
+.stepper svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round}
+.views{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.views button{padding:8px 2px;min-height:76px;border:0;background:var(--track);font-weight:400;font-size:12px;line-height:1.3;color:var(--mute);box-shadow:inset 0 0 0 0 var(--c)}
+.views button b{display:block;font-size:16px;line-height:1.45;color:var(--ink);white-space:nowrap}
+.views button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--c);background:var(--card);color:var(--ink)}
+.views button:disabled{opacity:.45;cursor:default}
 .sure i.dash{height:0;border-top:2px dashed var(--ink);border-radius:0;vertical-align:4px}
 .sure i{display:inline-block;width:16px;height:8px;border-radius:2px;margin-right:5px}
 
@@ -207,29 +216,13 @@ footer a{color:inherit}
 
 <section class="view" id="v-plume" role="tabpanel" aria-label="14 days" hidden>
   <div class="pagehead"><h1>14 days</h1><p id="plumeLine">Loading 51 forecasts…</p></div>
-  <div class="card">
-    <div class="head"><h2>Temperature, °C</h2></div>
-    <div class="read" id="plumeTRead"></div>
-    <div class="chart" id="plumeT"></div>
-    <div class="sure"><span><i style="background:var(--warm);height:3px;vertical-align:3px"></i>Middle</span><span><i style="background:var(--band)"></i>8 in 10 runs</span><span><i style="background:var(--mute);opacity:.6;height:1px;vertical-align:4px"></i>Each run</span></div>
-  </div>
-  <div class="card">
-    <div class="head"><h2>Rain per day, mm</h2></div>
-    <div class="read" id="plumeRRead"></div>
-    <div class="chart" id="plumeR"></div>
-    <div class="sure"><span><i style="background:var(--blue)"></i>Middle</span><span><i style="background:var(--blue2)"></i>8 in 10 runs</span></div>
-  </div>
-  <div class="card" id="plumeSCard" hidden>
-    <div class="head"><h2>Sunshine per day, hours</h2></div>
-    <div class="read" id="plumeSRead"></div>
-    <div class="chart" id="plumeS"></div>
-    <div class="sure"><span><i style="background:var(--sun);height:3px;vertical-align:3px"></i>Middle</span><span><i style="background:var(--sunband)"></i>8 in 10 runs</span><span><i style="background:var(--mute);opacity:.6;height:1px;vertical-align:4px"></i>Each run</span><span style="grid-column:1/-1"><i class="dash"></i>Longest possible, from sunrise to sunset</span></div>
-  </div>
-  <div class="card" id="plumeWCard" hidden>
-    <div class="head" style="align-items:center"><h2 id="plumeWHead">Wind, Bft</h2><span class="seg" role="group" aria-label="Show"><button type="button" id="pAvg" aria-pressed="true">Wind</button><button type="button" id="pGust" aria-pressed="false">Gusts</button></span></div>
-    <div class="read" id="plumeWRead"></div>
-    <div class="chart" id="plumeW"></div>
-    <div class="sure"><span><i style="background:var(--blue);height:3px;vertical-align:3px"></i>Middle</span><span><i style="background:var(--blueband)"></i>8 in 10 runs</span><span><i style="background:var(--mute);opacity:.6;height:1px;vertical-align:4px"></i>Each run</span><span style="grid-column:1/-1"><i class="dash"></i><span id="plumeWLimit"></span></span><span style="grid-column:1/-1">Arrows show where the wind blows to, on days when the runs agree.</span></div>
+  <div class="card" id="plumeCard" hidden>
+    <div class="stepper"><button type="button" id="dayPrev" aria-label="Day before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="dayName" aria-live="polite"></h2><button type="button" id="dayNext" aria-label="Day after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="views" id="plumeViews" role="group" aria-label="Show in the graph"></div>
+    <div class="head" style="align-items:center;min-height:44px;margin:12px 0 0"><h2 id="plumeHead"></h2><span class="seg" id="plumeSeg" role="group" aria-label="Show" hidden><button type="button" id="pAvg" aria-pressed="true">Wind</button><button type="button" id="pGust" aria-pressed="false">Gusts</button></span></div>
+    <div class="read" id="plumeRead"></div>
+    <div class="chart" id="plumeChart"></div>
+    <div class="sure" id="plumeLegend"></div>
   </div>
   <div class="card"><div class="row first" style="padding:0;min-height:44px"><span class="small mute" id="yearsMsg">How does this month compare with earlier years?</span><button type="button" id="yearsBtn">Open Weerjaren</button></div></div>
   <footer>The ECMWF computer model runs 51 times with slightly different starts. Lines close together mean a certain forecast, lines far apart an uncertain one. Data: Open-Meteo.com, ECMWF.</footer>
@@ -293,6 +286,10 @@ footer a{color:inherit}
     <div class="head"><h2>Energy weather</h2></div>
     <div class="row first"><label for="energyOn">Show the card on Today</label><input class="switch" type="checkbox" role="switch" id="energyOn"></div>
     <div class="row"><label for="energyWhen">My car can charge</label><select id="energyWhen"><option value="nights">Nights only</option><option value="weekends">Nights and weekends</option><option value="always">Any time</option></select></div>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Home-screen widget</h2></div>
+    <div class="row first"><span class="small mute" id="widgetMsg">Weather now, rain in the coming hours, and your next run and drive home when you make it taller.</span><button type="button" id="widgetBtn">Add widget</button></div>
   </div>
   <p class="small" id="permMsg" hidden><span style="color:var(--bad)">Notifications are off for Luchtig.</span> <button type="button" id="permBtn">Allow</button></p>
   <footer><span id="ver">Luchtig build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>

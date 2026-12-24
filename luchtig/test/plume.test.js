@@ -23,6 +23,8 @@ is('runs do not agree: no sunniest day', P.sunniest([s(5, 69), s(4, 50)]), -1);
 is('chance of strong wind', P.wind(fill(7, 3, 30, 39), 39).strong, 30);
 is('rounded like the rest of the app', P.wind([38.5, 38.4], 39).strong, 50);
 is('peaks stay as they came', (a => { P.wind(a, 39); return a; })([3, 1, 2]), [3, 1, 2]);
+is('rain', P.rain(fill(6, 4, 0, 1)), {lo:0, mid:0, hi:1, wet:40});
+is('range does not sort the runs themselves', (a => { P.range(a); return a; })([3, 1, 2]), [3, 1, 2]);
 is('direction around north', P.mean([350, 10], [5, 5]), 0);
 is('stronger wind counts more', P.mean([180, 270], [30, 1]), 182);
 is('no direction', [P.mean([], []), P.mean([0, 180], [5, 5]), P.mean([null], [5])], [null, null, null]);
