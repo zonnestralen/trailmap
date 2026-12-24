@@ -74,7 +74,11 @@ public class Jobs extends JobService {
         new Thread(() -> {
             boolean again = false;
             try {
-                if (id == REFRESH) Repo.refresh(this);
+                if (id == REFRESH) {
+                    Repo.refresh(this);
+                    long end = System.currentTimeMillis() + 4 * 60000L;
+                    Search.work(this, () -> stop.get() || System.currentTimeMillis() > end);
+                }
                 else if (id == DOWNLOAD) again = downloadAll(stop::get);
                 else again = scanAll(stop::get, id == SCAN_CHARGING);
             } catch (Throwable e) {

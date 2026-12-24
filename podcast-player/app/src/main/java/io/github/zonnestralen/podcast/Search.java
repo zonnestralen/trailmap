@@ -55,9 +55,8 @@ final class Search {
                         db.said(ep, Db.PODCAST, Transcript.parse(body, x[2]), 0);
                         added++;
                     } catch (Exception e) {
-                        if (e instanceof java.io.FileNotFoundException) db.said(ep, Db.PODCAST, null, -1); // gone: don't ask again
-                        else if (!online(c)) return added; // no connection: next time
-                        else db.said(ep, Db.PODCAST, null, -1);
+                        if (!online(c)) return added; // no connection: next time
+                        db.said(ep, Db.PODCAST, null, -1); // gone or unreadable: don't ask again
                     }
                 }
                 l = db.toIndex(Db.CHAPTER, PER_RUN);
