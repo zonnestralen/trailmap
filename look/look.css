@@ -6,7 +6,7 @@
 [data-app=spits]{--fl:#c4203f;--fd:#a31a36;--al:#c4203f;--ad:#ff7a90}
 [data-app=klimaat]{--fl:#0b5c73;--fd:#0d5064;--al:#0b5c73;--ad:#5cc3dd}
 [data-app=pulse]{--fl:#1f55cf;--fd:#1c46a6;--al:#1f55cf;--ad:#86acff}
-[data-app=luchtig]{--fl:#0f78b8;--fd:#0f5f93;--al:#0b6da8;--ad:#69bdf0}
+[data-app=luchtig]{--fl:#0d71ae;--fd:#0f5f93;--al:#0b6da8;--ad:#69bdf0}
 [data-app=dansrooster]{--fl:#b01a5e;--fd:#8f1a4f;--al:#b01a5e;--ad:#ff86b6}
 [data-app=charge]{--fl:#123a7a;--fd:#17396f;--al:#123a7a;--ad:#8db4f5}
 [data-app=trailmap]{--fl:#1f5a3f;--fd:#1f4f39;--al:#1f5a3f;--ad:#7ccaa0}
@@ -30,7 +30,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font);font-variant-
 button,input,select,textarea{font-family:inherit}
 
 /* the coloured block with the main answer: everything inside follows, because the colours are swapped here */
-.l-hero{--card:var(--fill);--ink:#fff;--mute:#ffffffe0;--hair:#ffffff40;--track:#ffffff2e;--soft:#ffffff2e;--acc:#fff;--on:var(--fill);
+.l-hero{--card:var(--fill);--ink:#fff;--mute:#fffffff2;--hair:#ffffff40;--track:#ffffff2e;--soft:#ffffff2e;--acc:#fff;--on:var(--fill);
 --good:#c9f7de;--warn:#ffe2ad;--bad:#ffd9d6;
 background:var(--fill);color:#fff;border:0;border-radius:24px;box-shadow:none}
 .l-num{font-weight:650;font-stretch:76%;letter-spacing:-.035em;line-height:.95}
@@ -39,10 +39,32 @@ background:var(--fill);color:#fff;border:0;border-radius:24px;box-shadow:none}
 /* title of a screen, round header buttons */
 .l-title{font-size:26px;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.1;margin:0}
 .l-icon{width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:var(--track);color:var(--ink);display:grid;place-items:center;flex:none}
-.l-icon svg{width:22px;height:22px}
+.l-icon svg{width:22px;height:22px;display:block}
+.l-icon:active{transform:scale(.95)}
 .l-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;border-radius:14px;padding:0 16px;background:var(--track);color:var(--ink);font:650 16px/1.2 var(--font);text-decoration:none;cursor:pointer}
 .l-btn.main{background:var(--acc);color:var(--on)}
 .l-btn:active{transform:scale(.98)}
+
+/* tabs along the bottom, with a pill behind the current one */
+nav[data-tabs]{background:var(--card);border:0;box-shadow:0 -1px 0 var(--hair)}
+nav[data-tabs] button{border:0;border-radius:0;background:none;box-shadow:none;color:var(--mute);font:600 12px/1.2 var(--font);gap:3px}
+nav[data-tabs] button svg{width:56px;height:30px;padding:3px 16px;border-radius:15px;box-sizing:border-box}
+nav[data-tabs] button[aria-selected=true]{color:var(--acc)}
+nav[data-tabs] button[aria-selected=true] svg{background:var(--soft)}
+
+/* on and off */
+.l-switch{appearance:none;flex:none;box-sizing:border-box;width:52px;height:32px;border-radius:16px;background:var(--track);border:2px solid var(--mute);position:relative;margin:0;cursor:pointer}
+.l-switch::after{content:"";position:absolute;left:5px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--mute);transition:transform .15s}
+.l-switch:checked{background:var(--acc);border-color:var(--acc)}
+.l-switch:checked::after{transform:translateX(20px) scale(1.2);background:var(--on)}
+
+/* settings: one full screen with a card per subject */
+dialog.l-set{width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:calc(12px + env(safe-area-inset-top)) max(16px,calc(50% - 270px)) calc(24px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);overflow-x:hidden}
+.l-top{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 4px}
+.l-top :is(h1,h2){flex:1;font-size:26px;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.1;margin:0;color:var(--ink);text-transform:none}
+.l-top .l-back{margin-left:-10px;background:none}
+.l-group{display:block;border:0;background:var(--card);border-radius:20px;padding:16px;margin:12px 0 0;min-width:0}
+.l-group>:is(h2,h3):first-child{font-size:17px;font-weight:700;font-stretch:100%;letter-spacing:0;line-height:1.25;margin:0 0 10px;padding:0;border:0;color:var(--ink);text-transform:none}
 
 /* one choice out of a few */
 .l-seg{display:flex;gap:2px;padding:4px;border-radius:14px;background:var(--track)}

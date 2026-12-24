@@ -3,59 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#eaf2fb" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#0a1626" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#0f78b8">
 <script src="look.js"></script>
 <title>Luchtig</title>
 <link rel="stylesheet" href="leaflet.css">
 <style>
-:root{color-scheme:light dark;
---bg:light-dark(#eaf2fb,#0a1626);--card:light-dark(#fff,#13233a);--ink:light-dark(#12243b,#eaf1fa);--mute:light-dark(#56687f,#9db0c8);
---hair:light-dark(#dbe5f0,#233853);--track:light-dark(#e6eef7,#1b3049);--blue:light-dark(#2a78d6,#4a9bf0);--blue2:light-dark(#9dc8f7,#24568f);
---sun:light-dark(#f2a600,#d28e05);--warm:light-dark(#eb6834,#f08050);--band:light-dark(#eb683426,#f0805033);--sunband:light-dark(#f2a60033,#d28e0540);--blueband:light-dark(#2a78d62b,#4a9bf038);--good:light-dark(#006c10,#53c556);--bad:light-dark(#c22b2c,#ff8182);--amber:light-dark(#8a5a00,#fbb315);
+:root{
+--rain2:color-mix(in srgb,var(--acc) 42%,var(--card));--sun:light-dark(#f2a600,#d28e05);--warm:light-dark(#d9531e,#f08050);--band:light-dark(#eb683426,#f0805033);--sunband:light-dark(#f2a60033,#d28e0540);--rainband:color-mix(in srgb,var(--acc) 20%,transparent);
 --nav:calc(62px + env(safe-area-inset-bottom))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 main{max-width:600px;margin:0 auto}
 button,input,select{font:inherit;color:inherit}
-button{min-height:44px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:0 16px;cursor:pointer;font-weight:600}
+button{min-height:48px;border:0;background:var(--track);border-radius:14px;padding:0 16px;cursor:pointer;font-weight:600}
 .row button{flex:none}
-button.primary{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#07121f)}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--acc);color:var(--on)}
 h2{font-size:17px;font-weight:700;margin:0}
 .mute{color:var(--mute)}.small{font-size:13px}
 .view{padding:0 14px calc(var(--nav) + 20px)}
 .card{background:var(--card);border-radius:20px;padding:16px;margin-top:12px}
 .head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px}
 
-/* hero: the sky right now */
-#hero{position:relative;margin:0 -14px;padding:calc(12px + env(safe-area-inset-top)) 20px 22px;border-radius:0 0 28px 28px;color:#fff;overflow:hidden;background:linear-gradient(170deg,#1757ac,#2f7fd0 60%,#5c9fdd)}
-#hero.night{background:linear-gradient(170deg,#071a35,#123560 65%,#23548a)}
-#hero.grey{background:linear-gradient(170deg,#3a5674,#54728f 60%,#6c8aa6)}
-#hero.night.grey{background:linear-gradient(170deg,#101f30,#22384f 65%,#38536d)}
-#hero>*{position:relative}
-#hero .air{position:absolute;inset:0;width:100%;height:100%;opacity:.22}
-.air path{stroke-dasharray:90 500;animation:drift 9s linear infinite}
-.air path:nth-child(2){animation-duration:13s;animation-delay:-4s}.air path:nth-child(3){animation-duration:11s;animation-delay:-8s}
-@keyframes drift{from{stroke-dashoffset:590}to{stroke-dashoffset:0}}
-.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.top .where{font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.icon{width:44px;padding:0;display:grid;place-items:center;border:0;background:#ffffff24;color:#fff;border-radius:50%;flex:none}
-#hero :focus-visible{outline-color:#fff}
-.now{display:flex;align-items:center;gap:14px;margin-top:12px}
-#temp{font-size:76px;font-weight:300;letter-spacing:-.04em;line-height:1}
-#nowIcon svg{width:64px;height:64px}
-#nowText{font-size:15px;line-height:1.4}
-#nowText b{display:block;font-size:18px}
-.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
-.facts div{font-size:13px}
-.facts b{display:block;font-size:17px}
-#stationLine{font-size:13px;margin-top:12px;opacity:.92}
+/* the weather right now */
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:calc(12px + env(safe-area-inset-top))}
+.top .l-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hero{--cl:#ffffffd9;margin-top:12px;padding:18px}
+.now{display:flex;align-items:center;gap:14px}
+#temp{font-size:clamp(88px,26vw,120px);flex:1}
+#nowIcon svg{width:84px;height:84px;display:block}
+#nowText{font-size:16px;line-height:1.4;margin-top:8px;font-weight:600}
+.facts{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px;margin-top:14px}
+.facts div{font-size:13px;color:var(--mute)}
+.facts b{display:block;font-size:20px;font-weight:700;font-stretch:85%;color:var(--ink)}
+#stationLine{font-size:13px;margin-top:12px;color:var(--mute)}
 
-#msg{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);color:var(--amber);font-size:14px}
-#upd{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);font-size:14px}
-#upd a{color:var(--blue);font-weight:700}
+#msg{padding:12px 14px;border-radius:14px;margin-top:12px;background:var(--card);color:var(--warn);font-size:14px}
 #rainLine,#energyLine{font-size:21px;font-weight:700;line-height:1.25;margin:0 0 10px;text-wrap:balance}
 svg text{font-family:inherit;fill:var(--mute)}
 svg .ink{fill:var(--ink)}
@@ -73,47 +56,44 @@ svg .ink{fill:var(--ink)}
 .score{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
 .head+.score{border-top:0;padding-top:0}
 .score:last-child{padding-bottom:0}
-.score .num{flex:none;width:54px;text-align:center;font-size:36px;font-weight:700;line-height:1}
-.score .num small{display:block;font-size:12px;font-weight:500;color:var(--mute);margin-top:2px}
+.score .num{flex:none;width:54px;text-align:center;font-size:44px;font-weight:650;font-stretch:76%;letter-spacing:-.03em;line-height:1}
+.score .num small{letter-spacing:0;font-stretch:100%;display:block;font-size:12px;font-weight:500;color:var(--mute);margin-top:2px}
 .bar{height:6px;border-radius:3px;background:var(--track);margin:6px 0;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:3px;background:var(--blue)}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--acc)}
 
 /* tabs */
-nav{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom);background:var(--card);border-top:1px solid var(--hair);display:flex;justify-content:center;z-index:1200}
-nav button{flex:1;max-width:150px;border:0;background:none;border-radius:0;padding:6px 0 4px;font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-nav button[aria-selected=true]{color:var(--blue)}
-nav svg{width:24px;height:24px}
+nav{position:fixed;inset:auto 0 0;height:var(--nav);padding-bottom:env(safe-area-inset-bottom);display:flex;justify-content:center;z-index:1200}
+nav button{flex:1;max-width:150px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 
 /* maps */
 .mapview{position:fixed;inset:0 0 var(--nav);padding:0;display:flex;flex-direction:column}
 .map{flex:1;background:var(--track);z-index:0}
 .leaflet-container{font:inherit}
-@media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.68) invert(1) contrast(.9) hue-rotate(190deg) saturate(.45)}}
+:root[data-theme=dark] .leaflet-tile-pane{filter:brightness(.68) invert(1) contrast(.9) hue-rotate(190deg) saturate(.45)}
+@media(prefers-color-scheme:dark){:root:not([data-theme]) .leaflet-tile-pane{filter:brightness(.68) invert(1) contrast(.9) hue-rotate(190deg) saturate(.45)}}
 .leaflet-tile-pane{opacity:.85}
-.leaflet-control-attribution{background:light-dark(#ffffffcc,#13233acc)!important;color:var(--mute);font-size:11px}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--card) 80%,transparent)!important;color:var(--mute);font-size:11px}
 .leaflet-control-attribution a{color:inherit}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
 .leaflet-top{margin-top:env(safe-area-inset-top)}
-.leaflet-bar a{background:var(--card);color:var(--ink);border-color:var(--hair)}
-.panel{background:var(--card);padding:12px 16px 10px;position:relative;z-index:10;width:100%}
+.leaflet-touch .leaflet-bar{border:0;border-radius:14px;overflow:hidden;box-shadow:0 2px 8px #0003}
+.leaflet-touch .leaflet-bar a{width:44px;height:44px;line-height:44px;background:var(--card);color:var(--ink);border-color:var(--hair)}
+.leaflet-touch .leaflet-bar a.leaflet-disabled{background:var(--track);color:var(--mute)}
+.panel{background:var(--card);padding:14px 16px 12px;position:relative;z-index:10;width:100%}
 .panel>*{max-width:600px;margin-left:auto;margin-right:auto}
 .play{display:flex;align-items:center;gap:12px}
 .play .btn{flex:none;width:48px;height:48px;border-radius:50%;padding:0;display:grid;place-items:center}
-input[type=range]{width:100%;height:36px;accent-color:var(--blue);margin:0}
+input[type=range]{width:100%;height:36px;accent-color:var(--acc);margin:0}
 .stamp{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.stamp b{font-size:20px}
+.stamp b{font-size:22px;font-weight:700;font-stretch:85%}
 .legend{display:flex;font-size:11px;color:var(--mute);margin-top:4px}
 .legend span{flex:1;text-align:center}
 .legend i{display:block;height:8px;margin-bottom:2px}
 .legend span:first-child i{border-radius:4px 0 0 4px}.legend span:last-child i{border-radius:0 4px 4px 0}
-.seg{display:inline-flex;background:var(--track);border-radius:12px;padding:3px}
-.seg button{min-height:38px;border:0;background:none;padding:0 14px;border-radius:9px;color:var(--mute)}
-.seg button[aria-pressed=true]{background:var(--card);color:var(--ink)}
 .here{width:16px;height:16px;border-radius:50%;background:#eb6834;border:3px solid #fff;box-shadow:0 1px 4px #0006}
 #windCanvas{position:absolute;inset:0;pointer-events:none;z-index:450}
 .maptitle{padding:calc(10px + env(safe-area-inset-top)) 16px 0}
 .pagehead{padding:calc(18px + env(safe-area-inset-top)) 2px 2px}
-.pagehead h1{font-size:26px;margin:0;letter-spacing:-.01em}
 .pagehead p{margin:6px 0 0;font-size:17px;text-wrap:pretty}
 .sure{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 16px;font-size:12px;color:var(--mute);margin-top:8px}
 .stepper{display:flex;align-items:center;justify-content:space-between;margin:-6px -8px 8px}
@@ -122,37 +102,29 @@ input[type=range]{width:100%;height:36px;accent-color:var(--blue);margin:0}
 .stepper svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round}
 .views{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .views button{padding:8px 2px;min-height:76px;border:0;background:var(--track);font-weight:400;font-size:12px;line-height:1.3;color:var(--mute);box-shadow:inset 0 0 0 0 var(--c)}
-.views button b{display:block;font-size:16px;line-height:1.45;color:var(--ink);white-space:nowrap}
+.views button b{display:block;font-size:19px;font-stretch:80%;font-weight:700;line-height:1.35;color:var(--ink);white-space:nowrap}
 .views button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--c);background:var(--card);color:var(--ink)}
 .views button:disabled{opacity:.45;cursor:default}
 .sure i.dash{height:0;border-top:2px dashed var(--ink);border-radius:0;vertical-align:4px}
 .sure i{display:inline-block;width:16px;height:8px;border-radius:2px;margin-right:5px}
 
 /* settings */
-dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:100%;max-width:none;height:100%;max-height:none;margin:0}
-dialog form{max-width:600px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-dialog .top h1{font-size:24px;margin:0}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-top:1px solid var(--hair);padding:6px 0}
 .head+.row,.row.first{border-top:0}
-.row input[type=time],.row input[type=number],.row select{min-height:42px;border:1px solid var(--hair);border-radius:10px;background:var(--bg);padding:0 10px;text-align:right}
+.row input[type=time],.row input[type=number],.row select{min-height:42px;border:0;border-radius:12px;background:var(--track);padding:0 10px;text-align:right}
 .row input[type=number]{width:84px}
 .row select{text-align:left}
-.switch{appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:var(--track);border:1px solid var(--mute);position:relative;margin:0;cursor:pointer}
-.switch::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--mute);transition:transform .15s}
-.switch:checked{background:var(--blue);border-color:var(--blue)}
-.switch:checked::after{transform:translateX(20px);background:#fff}
 .days{display:flex;gap:6px;padding:8px 0;border-top:1px solid var(--hair)}
-.days button{flex:1;padding:0;min-height:42px;font-size:14px;background:var(--bg);color:var(--mute)}
-.days button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#07121f)}
+.days button{flex:1;padding:0;min-height:42px;font-size:14px;color:var(--ink)}
+.days button[aria-pressed=true]{background:var(--acc);color:var(--on)}
 .place{border-top:1px solid var(--hair);padding:8px 0}
 .place label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
 .place .in{display:flex;gap:8px}
-.place input{flex:1;min-height:44px;border:1px solid var(--hair);border-radius:10px;background:var(--bg);padding:0 12px}
+.place input{flex:1;min-height:44px;border:0;border-radius:12px;background:var(--track);padding:0 12px}
 .place ul{list-style:none;margin:6px 0 0;padding:0}
-.place li button{width:100%;text-align:left;margin-top:4px;font-weight:500;background:var(--bg)}
+.place li button{width:100%;text-align:left;margin-top:4px;font-weight:500}
 footer{font-size:12px;color:var(--mute);margin-top:18px}
 footer a{color:inherit}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="look.css">
 </head>
@@ -160,21 +132,21 @@ footer a{color:inherit}
 <main>
 
 <section class="view" id="v-today" role="tabpanel" aria-label="Today">
-  <div id="hero">
-    <svg class="air" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M-20 60C80 30 160 90 260 58S400 60 430 40"/><path d="M-20 130C60 150 150 100 240 128S380 140 430 112"/><path d="M-20 200C90 180 170 220 280 190S390 200 430 186"/></svg>
-    <div class="top">
-      <div class="where" id="where">Luchtig</div>
-      <span style="display:flex;gap:8px">
-        <button class="icon" id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
-        <button class="icon" id="gear" aria-label="Settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-      </span>
-    </div>
-    <div class="now"><div id="temp">–</div><div id="nowIcon"></div><div id="nowText"></div></div>
+  <div class="top">
+    <h1 class="l-title" id="where">Luchtig</h1>
+    <span style="display:flex;gap:8px">
+      <button class="l-icon" id="refresh" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+      <button class="l-icon" id="gear" aria-label="Settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+    </span>
+  </div>
+  <div id="upd" hidden></div>
+  <div id="hero" class="l-hero">
+    <div class="now"><div class="l-num" id="temp">–</div><div id="nowIcon"></div></div>
+    <div id="nowText"></div>
     <div class="facts" id="facts"></div>
     <div id="stationLine">Looking for the nearest KNMI station…</div>
   </div>
   <div id="msg" role="status" hidden></div>
-  <div id="upd" hidden></div>
 
   <div class="card">
     <p id="rainLine">Checking the rain…</p>
@@ -201,7 +173,7 @@ footer a{color:inherit}
     <p id="energyLine">Checking wind and sun…</p>
     <div class="read" id="energyRead"></div>
     <div class="chart" id="energyChart"></div>
-    <div class="sure" id="energyLegend"><span><i style="background:var(--sun)"></i>Day</span><span><i style="background:var(--blue)"></i>Night</span></div>
+    <div class="sure" id="energyLegend"><span><i style="background:var(--sun)"></i>Day</span><span><i style="background:var(--acc)"></i>Night</span></div>
     <div class="row first" id="chargeRow"><span class="small mute" id="chargeMsg">Prices and the plan are in Charge Planner.</span><button type="button" id="chargeBtn">Open Charge Planner</button></div>
   </div>
   <footer>Forecast: Open-Meteo.com, with KNMI and ECMWF models. Rain radar and station data: Buienradar and KNMI. <span id="age"></span></footer>
@@ -217,11 +189,11 @@ footer a{color:inherit}
 </section>
 
 <section class="view" id="v-plume" role="tabpanel" aria-label="14 days" hidden>
-  <div class="pagehead"><h1>14 days</h1><p id="plumeLine">Loading 51 forecasts…</p></div>
+  <div class="pagehead"><h1 class="l-title">14 days</h1><p id="plumeLine">Loading 51 forecasts…</p></div>
   <div class="card" id="plumeCard" hidden>
     <div class="stepper"><button type="button" id="dayPrev" aria-label="Day before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="dayName" aria-live="polite"></h2><button type="button" id="dayNext" aria-label="Day after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="views" id="plumeViews" role="group" aria-label="Show in the graph"></div>
-    <div class="head" style="align-items:center;min-height:44px;margin:12px 0 0"><h2 id="plumeHead"></h2><span class="seg" id="plumeSeg" role="group" aria-label="Show" hidden><button type="button" id="pAvg" aria-pressed="true">Wind</button><button type="button" id="pGust" aria-pressed="false">Gusts</button></span></div>
+    <div class="head" style="align-items:center;min-height:44px;margin:12px 0 0"><h2 id="plumeHead"></h2><span class="l-seg" id="plumeSeg" role="group" aria-label="Show" hidden><button type="button" id="pAvg" aria-pressed="true">Wind</button><button type="button" id="pGust" aria-pressed="false">Gusts</button></span></div>
     <div class="read" id="plumeRead"></div>
     <div class="chart" id="plumeChart"></div>
     <div class="sure" id="plumeLegend"></div>
@@ -234,7 +206,7 @@ footer a{color:inherit}
   <div class="map" id="windMap"></div>
   <div class="panel">
     <div class="stamp"><b id="windTime">Loading wind…</b>
-      <span class="seg" role="group" aria-label="Show"><button id="wAvg" aria-pressed="true">Wind</button><button id="wGust" aria-pressed="false">Gusts</button></span></div>
+      <span class="l-seg" role="group" aria-label="Show"><button id="wAvg" aria-pressed="true">Wind</button><button id="wGust" aria-pressed="false">Gusts</button></span></div>
     <div class="play"><button class="btn primary" id="windPlay" aria-label="Play"></button><input type="range" id="windRange" min="0" max="24" value="0" aria-label="Hours ahead"></div>
     <div class="small" id="windHere"></div>
     <div class="legend" id="windLegend" aria-label="Wind force in Bft"></div>
@@ -249,17 +221,17 @@ footer a{color:inherit}
   <button role="tab" data-tab="wind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500h10.500a2.75 2.75 0 1 0-2.6-3.600M3 12.500h15.500a2.75 2.75 0 1 1-2.6 3.600M3 16.500h7.500a2.4 2.4 0 1 1-2.3 3.1"/></svg>Wind</button>
 </nav>
 
-<dialog id="setDlg" aria-labelledby="setTitle"><form method="dialog" id="setForm">
-  <div class="top"><h1 id="setTitle">Settings</h1><button class="primary" id="setDone" type="submit">Done</button></div>
+<dialog id="setDlg" class="l-set" aria-labelledby="setTitle"><form method="dialog" id="setForm">
+  <div class="l-top"><h1 id="setTitle">Settings</h1><button class="primary" id="setDone" type="submit">Done</button></div>
   <div class="card"><div class="head"><h2>Appearance</h2></div><div data-appearance></div></div>
   <div class="card">
     <div class="head"><h2>Your location</h2></div>
-    <div class="row first"><label for="useGps">Use the phone's location</label><input class="switch" type="checkbox" role="switch" id="useGps"></div>
+    <div class="row first"><label for="useGps">Use the phone's location</label><input class="l-switch" type="checkbox" role="switch" id="useGps"></div>
     <div class="place" data-place="home"></div>
   </div>
   <div class="card">
     <div class="head"><h2>Drive home alert</h2></div>
-    <div class="row first"><label for="commuteOn">Warn me before I leave</label><input class="switch" type="checkbox" role="switch" id="commuteOn"></div>
+    <div class="row first"><label for="commuteOn">Warn me before I leave</label><input class="l-switch" type="checkbox" role="switch" id="commuteOn"></div>
     <div class="days" id="commuteDays" role="group" aria-label="Commute days"></div>
     <div class="row"><label for="commuteTime">I leave at</label><input type="time" id="commuteTime" required></div>
     <div class="row"><label for="lead">Alert, minutes before</label><input type="number" id="lead" min="5" max="180" step="5"></div>
@@ -272,7 +244,7 @@ footer a{color:inherit}
   </div>
   <div class="card">
     <div class="head"><h2>Run score at sunrise</h2></div>
-    <div class="row first"><label for="runOn">Send my score at sunrise</label><input class="switch" type="checkbox" role="switch" id="runOn"></div>
+    <div class="row first"><label for="runOn">Send my score at sunrise</label><input class="l-switch" type="checkbox" role="switch" id="runOn"></div>
     <div class="days" id="runDays" role="group" aria-label="Run days"></div>
     <div class="place" data-place="runPlace"></div>
     <div class="row"><label for="runMin">Only from this score</label><input type="number" id="runMin" min="1" max="10"></div>
@@ -282,20 +254,25 @@ footer a{color:inherit}
     <div class="row"><label for="feelsMax">Best feels-like up to, °C</label><input type="number" id="feelsMax" min="-10" max="40"></div>
     <div class="row"><label for="coldBelow">Poor when it feels below, °C</label><input type="number" id="coldBelow" min="-20" max="20"></div>
     <div class="row"><label for="overcastFrom">Poor when cloudier than, %</label><input type="number" id="overcastFrom" min="10" max="100"></div>
-    <div class="row"><label for="sunBonus">Visible sunrise adds up to 1</label><input class="switch" type="checkbox" role="switch" id="sunBonus"></div>
+    <div class="row"><label for="sunBonus">Visible sunrise adds up to 1</label><input class="l-switch" type="checkbox" role="switch" id="sunBonus"></div>
     <div class="row"><span class="small mute" id="runMsg">Any rain in the hour costs at least 4 points.</span><button type="button" data-test="run">Test alert</button></div>
   </div>
   <div class="card">
     <div class="head"><h2>Energy weather</h2></div>
-    <div class="row first"><label for="energyOn">Show the card on Today</label><input class="switch" type="checkbox" role="switch" id="energyOn"></div>
+    <div class="row first"><label for="energyOn">Show the card on Today</label><input class="l-switch" type="checkbox" role="switch" id="energyOn"></div>
     <div class="row"><label for="energyWhen">My car can charge</label><select id="energyWhen"><option value="nights">Nights only</option><option value="weekends">Nights and weekends</option><option value="always">Any time</option></select></div>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Updates</h2><span class="small mute" id="ver">Luchtig build __BUILD__</span></div>
+    <a href="#" role="button" class="l-btn main" id="updCheck">Check for updates</a>
+    <p class="small mute" id="updResult" role="status" style="margin:8px 0 0"></p>
   </div>
   <div class="card">
     <div class="head"><h2>Home-screen widget</h2></div>
     <div class="row first"><span class="small mute" id="widgetMsg">Weather now, rain in the coming hours, and your next run and drive home when you make it taller.</span><button type="button" id="widgetBtn">Add widget</button></div>
   </div>
   <p class="small" id="permMsg" hidden><span style="color:var(--bad)">Notifications are off for Luchtig.</span> <button type="button" id="permBtn">Allow</button></p>
-  <footer><span id="ver">Luchtig build __BUILD__</span> · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
+
 </form></dialog>
 
 <script src="leaflet.js"></script>
