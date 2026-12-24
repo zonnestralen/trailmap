@@ -849,7 +849,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         if (currentUrl != null && nyt.isSaved(currentUrl)) {
             b.addCustomAction(new PlaybackState.CustomAction.Builder(REMOVE, "Remove from ListenList", R.drawable.ic_remove).build());
         }
-        if (currentUrl != null && !LIST_SAVED.equals(currentList))
+        if (currentUrl != null && !LIST_SAVED.equals(currentList) && !LIST_MIX.equals(currentList)) // the mix holds only your own picks
             b.addCustomAction(new PlaybackState.CustomAction.Builder(NOT_FOR_ME, "Not for me", R.drawable.ic_notforme).build());
         b.addCustomAction(new PlaybackState.CustomAction.Builder(SHOW_TOP10, "Top 10 for you", R.drawable.ic_top10).build());
         if (player != null && prepared) {
