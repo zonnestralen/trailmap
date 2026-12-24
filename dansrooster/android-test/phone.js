@@ -106,4 +106,8 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*(FATAL|Exception|at io)|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 12).join('\n'));
   is('no crash', !new RegExp('FATAL EXCEPTION[\\s\\S]{0,300}' + APP).test(adb('logcat -d')));
   console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
-})().catch(e => { console.error(e); try { shot('error'); } catch (x) { /* no emulator left */ } process.exit(1); });
+})().catch(e => {
+  console.error(e);
+  // why the app is gone: a crash, or Android stopping it
+  try { console.log(adb('logcat -d -b main,system,crash').split('\n').filter(l => /AndroidRuntime|FATAL|ANR in|ActivityManager.*(Killing|Force stopping|has died)|F DEBUG/.test(l) && !/VM exiting/.test(l)).slice(-60).join('\n')); } catch (x) { /* no emulator left */ }
+  try { shot('error'); } catch (x) { /* no emulator left */ } process.exit(1); });
