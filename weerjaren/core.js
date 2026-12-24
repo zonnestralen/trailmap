@@ -99,16 +99,17 @@ function barsSvg(list, W, o){
 }
 
 // ---------- network ----------
-async function http(url, form){
+/** wait = how long an answer may take. A request that was sent while the connection changed can hang, and holds up the next try until then. */
+async function http(url, form, wait = 60000){
   let d;
   if (HTTPN) { // native: no CORS
-    const o = {url, method:form ? 'POST' : 'GET', responseType:'json', connectTimeout:15000, readTimeout:60000};
+    const o = {url, method:form ? 'POST' : 'GET', responseType:'json', connectTimeout:15000, readTimeout:wait};
     if (form) { o.headers = {'Content-Type':'application/x-www-form-urlencoded'}; o.data = new URLSearchParams(form).toString(); }
     const r = await HTTPN.request(o);
     if (r.status !== 200) throw new Error('status ' + r.status);
     d = r.data;
   } else {
-    const r = await fetch(url, form ? {method:'POST', body:new URLSearchParams(form)} : {cache:'no-store'});
+    const r = await fetch(url, {signal:AbortSignal.timeout(wait), ...(form ? {method:'POST', body:new URLSearchParams(form)} : {cache:'no-store'})});
     if (!r.ok) throw new Error('status ' + r.status);
     d = await r.text();
   }
@@ -171,7 +172,7 @@ async function round(stn, d, force){
   } catch (e) { bad.push('KNMI'); console.warn('KNMI:', e.message); }
   try {
     if (force || Date.now() - store.get('fgot' + stn, 0) > 3600e3) {
-      const last = Y.lastDay(d.st), f = Y.forecast(await http(Sources.forecastUrl(lat, lon, last === null ? 7 : t - last)));
+      const last = Y.lastDay(d.st), f = Y.forecast(await http(Sources.forecastUrl(lat, lon, last === null ? 7 : t - last), null, 12000));
       d.fc = f; store.set('f' + stn, f); store.set('fgot' + stn, Date.now());
     }
   } catch (e) { bad.push('the forecast'); console.warn('forecast:', e.message); }
