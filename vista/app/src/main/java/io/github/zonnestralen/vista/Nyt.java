@@ -715,6 +715,62 @@ public final class Nyt {
     private static final int MAX_SAVED = 60; // the audio of all of them is kept on the phone
     private List<Article> savedCache; // parsed ListenList list; cleared on every change
 
+    // ---------- Morning mix: only what you picked, in your order, as long as the drive ----------
+
+    /** Mix settings (prefs "app"): length in minutes, headline round, spoken intro, start when the car connects. */
+    public int mixMinutes() { return ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getInt("mixMin", 45); }
+    public boolean mixHeadlines() { return ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mixHead", true); }
+    public boolean mixIntro() { return ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mixIntro", true); }
+    public boolean mixInCar() { return ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("mixCar", true); }
+
+    /**
+     * The morning mix: the article you stopped halfway first, then ListenList in your own order,
+     * until the mix is about as long as the drive (always at least one). Nothing is added that you
+     * didn't pick; the headline round afterwards only reads headlines out for you to choose from.
+     */
+    public List<Article> morningMix() {
+        List<Article> out = new ArrayList<>();
+        long budget = mixMinutes() * 60_000L, total = 0;
+        String last = lastUrl(), lastTitle = lastTitle();
+        if (last != null && lastTitle != null && !heard(last) && position(last) > 30_000 && !gone(last)) {
+            out.add(new Article(lastTitle, last, "Continue"));
+            total += left(last);
+        }
+        for (Article a : saved()) {
+            if (heard(a.url) || a.url.equals(last) && !out.isEmpty()) continue;
+            long l = left(a.url);
+            if (!out.isEmpty() && total + l > budget + 5 * 60_000L) break; // a little over is fine
+            out.add(a);
+            total += l;
+            if (total >= budget) break;
+        }
+        return out;
+    }
+
+    /** Minutes still to hear; 10 if the length isn't known yet. */
+    public long left(String url) {
+        long d = duration(url);
+        return d <= 0 ? 10 * 60_000L : Math.max(0, d - position(url));
+    }
+
+    public long mixLength(List<Article> mix) {
+        long t = 0;
+        for (Article a : mix) t += left(a.url);
+        return t;
+    }
+
+    /** Up to n headlines from Top 10 for you that aren't in the mix, for the headline round. */
+    public List<Article> headlines(List<Article> mix, int n) {
+        java.util.Set<String> in = new java.util.HashSet<>();
+        for (Article a : mix) in.add(a.url);
+        List<Article> out = new ArrayList<>();
+        for (Article a : forYou()) {
+            if (out.size() >= n) break;
+            if (!in.contains(a.url) && !isSaved(a.url)) out.add(a);
+        }
+        return out;
+    }
+
     public synchronized List<Article> saved() {
         if (savedCache != null) return new ArrayList<>(savedCache);
         List<Article> out = new ArrayList<>();
