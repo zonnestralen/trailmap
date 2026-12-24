@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="charge">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#081428">
+<script src="look.js"></script>
 <title>Charge Planner</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef3fb,#081428);--card:light-dark(#fff,#0f2140);--ink:light-dark(#0c1a33,#eef4ff);--mute:light-dark(#5b6b85,#8fa3c4);--hair:light-dark(#d9e3f2,#1e3560);--track:light-dark(#e4ecf8,#162b50);--ok:light-dark(#1764c4,#5aa9ff);--amber:light-dark(#b86e00,#ffb340);--red:light-dark(#d7002a,#ff5c75);--blue:light-dark(#0a8fa3,#7fe3f0)}
@@ -160,6 +161,7 @@ legend{font-weight:700;margin-bottom:8px}
 .chk{flex-direction:row!important;align-items:center;gap:10px!important;color:var(--ink)!important;font-size:15px!important}
 .chk input{width:22px;height:22px;min-height:0}
 </style>
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <main>
@@ -171,7 +173,7 @@ legend{font-weight:700;margin-bottom:8px}
   </span>
 </header>
 
-<div id="upd"></div>
+<div id="upd" hidden></div>
 <div id="msg" role="status"></div>
 <div id="hint"></div>
 
@@ -230,6 +232,7 @@ legend{font-weight:700;margin-bottom:8px}
 <dialog id="setDlg">
   <form method="dialog" id="setForm">
     <h3>Settings</h3>
+    <fieldset><legend>Appearance</legend><div data-appearance></div></fieldset>
     <fieldset><legend>Driving</legend><div class="fields">
       <label>Commute per day (km)<input name="km" type="number" inputmode="decimal" step="1" min="0"></label>
       <label>Driving days<select name="days"><option value="weekdays">Mon–Fri</option><option value="daily">Every day</option></select></label>
@@ -541,8 +544,8 @@ async function checkUpdate(manual){
     if(n>BUILD){
       const url=`https://github.com/zonnestralen/trailmap/releases/download/charge-${n}/ChargePlanner.apk`;
       const html=`Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download ChargePlanner.apk</a>`;
-      out.innerHTML=html;$('upd').innerHTML=html;$('upd').style.display='block';
-      if(!manual)updPopup({title:'Update available',text:`Charge Planner build ${n} is ready (you have ${BUILD}).`,url,install:'Install',later:'Later'});
+      out.innerHTML=html;Look.bar($('upd'),n,url);
+      if(!manual)updPopup({title:'Update ready',text:`Charge Planner build ${n} is ready (you have ${BUILD}).`,url});
     }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
   }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
 }
@@ -551,25 +554,8 @@ $('updCheck').addEventListener('click',e=>{e.preventDefault();checkUpdate(true)}
 // ---------- update pop-up on open (same snippet in every app of this repo) ----------
 // Checks silently each time the app opens or comes back to the front (at most every 30 min);
 // shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#0f2140;color:#eef4ff;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#8fa3c4"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #1e3560;color:#eef4ff;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#1764c4;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
-}
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+let updLastAuto = 0;
+function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto,3000);
 

@@ -1,12 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="weerjaren">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
 <meta name="theme-color" content="#192226" media="(prefers-color-scheme:dark)">
+<script src="look.js"></script>
 <title>Weerjaren</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <main>
@@ -115,7 +117,7 @@
 <footer><span id="age"></span></footer>
 </main>
 
-<nav role="tablist" aria-label="Screens">
+<nav role="tablist" aria-label="Screens" data-tabs>
   <button role="tab" type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.500a1 1 0 0 1-1 1h-4.500v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>Start</button>
   <button role="tab" type="button" data-tab="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 5-9 9-9s5 5 9 3"/><path d="M3 11c4 0 5 7 9 7s5-9 9-12" opacity=".45"/></svg>Compare</button>
   <button role="tab" type="button" data-tab="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.500h.01M12 5.500h.01M19 5.500h.01M5 12h.01M12 12h.01M19 12h.01M5 18.500h.01M12 18.500h.01M19 18.500h.01" stroke-width="5"/></svg>Calendar</button>
@@ -139,6 +141,7 @@
 
 <dialog id="setDlg" class="page" aria-labelledby="setTitle"><form method="dialog" id="setForm">
   <div class="head" style="margin:0"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
+  <div class="card"><div class="head"><h2>Appearance</h2></div><div data-appearance></div></div>
   <div class="card"><div class="head"><h2>Near a record</h2><input class="switch" type="checkbox" role="switch" id="alertOn" aria-label="Tell me when today comes near a record" style="margin-right:8px"></div>
     <p class="small mute">A morning message when today's forecast comes close to the hottest, coldest, wettest or windiest this date has ever been, or passes it.</p>
     <div class="row first" style="margin-top:6px"><label for="alertHour">Check at</label><select class="pick" id="alertHour"></select></div>

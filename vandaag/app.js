@@ -146,14 +146,6 @@ $('pin').onclick = async () => { try { await N.pin(); } catch (e) { $('pinMsg').
 $('all').onclick = () => install(apps.filter(newer)); $('allowGo').onclick = () => N.allow();
 $('reload').onclick = () => { refresh(); check(); };
 
-const dark = matchMedia('(prefers-color-scheme:dark)');
-function theme() {
-  const t = localStorage.theme || 'auto'; $('theme').value = t;
-  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-  const d = t === 'dark' || t === 'auto' && dark.matches; N?.bars?.({dark:d, colour:d ? '#121418' : '#f2f3f5'}); // --bg
-}
-$('theme').onchange = () => { localStorage.theme = $('theme').value; theme(); }; dark.onchange = theme;
-
 const TILE_NAMES = {spits:'Traffic', luchtig:'Rain', charge:'Charging', dansrooster:'Next dance lesson', klimaat:'Condensation'};
 for (const id of TILES) {
   const r = el('div', 'row'), l = el('label', '', TILE_NAMES[id]), c = el('input'); l.htmlFor = c.id = 'show-' + id; c.type = 'checkbox'; c.setAttribute('role', 'switch'); c.checked = !hidden.includes(id);
@@ -164,7 +156,7 @@ for (const id of TILES) {
 const date = () => { $('date').textContent = new Date().toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'}); };
 
 async function start() {
-  date(); theme(); $('ver').textContent = BUILD ? `Vandaag build ${BUILD}` : 'Vandaag';
+  date(); $('ver').textContent = BUILD ? `Vandaag build ${BUILD}` : 'Vandaag';
   if (!N) { $('tiles').replaceChildren(el('p', 'quiet', 'Vandaag works as an Android app.')); return; }
   N.addListener?.('install', async e => {
     jobs[e.id] = e;

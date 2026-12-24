@@ -1,0 +1,66 @@
+/* The one look of all apps: colours, type and shared parts. Load it AFTER the app's own styles.
+   <html data-app="..."> picks the app's colour, data-theme="light|dark" (set by look.js) forces a theme. */
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%}
+/* fl/fd: the coloured block in light and dark; al/ad: the same colour for buttons, charts and links */
+:root{--fl:#2b3440;--fd:#2b3440;--al:#2b3440;--ad:#d5dde6}
+[data-app=spits]{--fl:#c4203f;--fd:#a31a36;--al:#c4203f;--ad:#ff7a90}
+[data-app=klimaat]{--fl:#0b5c73;--fd:#0d5064;--al:#0b5c73;--ad:#5cc3dd}
+[data-app=pulse]{--fl:#1f55cf;--fd:#1c46a6;--al:#1f55cf;--ad:#86acff}
+[data-app=luchtig]{--fl:#0f78b8;--fd:#0f5f93;--al:#0b6da8;--ad:#69bdf0}
+[data-app=dansrooster]{--fl:#b01a5e;--fd:#8f1a4f;--al:#b01a5e;--ad:#ff86b6}
+[data-app=charge]{--fl:#123a7a;--fd:#17396f;--al:#123a7a;--ad:#8db4f5}
+[data-app=trailmap]{--fl:#1f5a3f;--fd:#1f4f39;--al:#1f5a3f;--ad:#7ccaa0}
+[data-app=weerjaren]{--fl:#b83c08;--fd:#8f340e;--al:#b83c08;--ad:#ff9a63}
+[data-app=nieuws]{--fl:#0a5f9e;--fd:#0d4f80;--al:#0a5f9e;--ad:#6fb9ef}
+[data-app=vandaag]{--fl:#94590a;--fd:#7a4a0c;--al:#94590a;--ad:#ffc566}
+[data-app=meeting]{--fl:#4a48b8;--fd:#3f3d99;--al:#4a48b8;--ad:#aaa8ff}
+:root{color-scheme:light dark;
+--fill:light-dark(var(--fl),var(--fd));--acc:light-dark(var(--al),var(--ad));--on:light-dark(#fff,#14181c);
+--bg:light-dark(color-mix(in srgb,var(--fl) 3.5%,#f4f4f2),color-mix(in srgb,var(--fd) 10%,#121416));
+--card:light-dark(#fff,color-mix(in srgb,var(--fd) 13%,#1e2124));
+--ink:light-dark(#171b1f,#f1f3f4);--mute:light-dark(#5a636b,#a6aeb5);
+--hair:light-dark(color-mix(in srgb,var(--fl) 4%,#e4e5e4),color-mix(in srgb,var(--fd) 12%,#33383d));
+--track:light-dark(color-mix(in srgb,var(--fl) 6%,#ebecea),color-mix(in srgb,var(--fd) 16%,#2b2f33));
+--soft:light-dark(color-mix(in srgb,var(--al) 10%,#fff),color-mix(in srgb,var(--ad) 16%,#1e2124));
+--good:light-dark(#12704a,#5fd39a);--warn:light-dark(#8d5700,#ffc05c);--bad:light-dark(#b3261e,#ff8a8a);
+--font:Archivo,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font-family:inherit}
+
+/* the coloured block with the main answer: everything inside follows, because the colours are swapped here */
+.l-hero{--card:var(--fill);--ink:#fff;--mute:#ffffffe0;--hair:#ffffff40;--track:#ffffff2e;--soft:#ffffff2e;--acc:#fff;--on:var(--fill);
+--good:#c9f7de;--warn:#ffe2ad;--bad:#ffd9d6;
+background:var(--fill);color:#fff;border:0;border-radius:24px;box-shadow:none}
+.l-num{font-weight:650;font-stretch:76%;letter-spacing:-.035em;line-height:.95}
+.l-num small{font-size:.36em;letter-spacing:0;font-weight:600;margin-left:.12em;color:inherit}
+
+/* title of a screen, round header buttons */
+.l-title{font-size:26px;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.1;margin:0}
+.l-icon{width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:var(--track);color:var(--ink);display:grid;place-items:center;flex:none}
+.l-icon svg{width:22px;height:22px}
+.l-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;border-radius:14px;padding:0 16px;background:var(--track);color:var(--ink);font:650 16px/1.2 var(--font);text-decoration:none;cursor:pointer}
+.l-btn.main{background:var(--acc);color:var(--on)}
+.l-btn:active{transform:scale(.98)}
+
+/* one choice out of a few */
+.l-seg{display:flex;gap:2px;padding:4px;border-radius:14px;background:var(--track)}
+.l-seg button{flex:1 1 auto;min-height:42px;border:0;border-radius:11px;background:none;color:var(--ink);box-shadow:none;padding:0 6px;font:600 15px/1.2 var(--font);display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}
+.l-seg button svg{width:18px;height:18px;flex:none;fill:none}
+.l-seg button[aria-pressed=true]{background:var(--acc);color:var(--on)}
+.l-look p{margin:10px 0 0;font-size:13px;color:var(--mute)}
+
+/* update: bar at the top of the app and the pop-up */
+.l-bar{display:flex;align-items:center;gap:10px;margin:12px 0 0;padding:8px 8px 8px 14px;border:0;border-radius:16px;background:var(--soft);color:var(--ink);font:600 15px/1.3 var(--font)}
+.l-bar[hidden]{display:none}
+.l-bar span{flex:1}
+.l-bar a{flex:none;min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:12px;background:var(--acc);color:var(--on);font-weight:650;text-decoration:none}
+#updPop{position:fixed;inset:0;z-index:2147483000;background:#0a0c0e8c;display:flex;align-items:flex-end;justify-content:center}
+#updPop>div{width:100%;max-width:560px;background:var(--card);color:var(--ink);border-radius:26px 26px 0 0;padding:24px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;font:16px/1.4 var(--font);max-height:85vh;overflow:auto}
+#updPop h2{margin:0;padding:0;font-size:24px;font-weight:750;font-stretch:108%;letter-spacing:-.01em;line-height:1.15;color:var(--ink);text-transform:none}
+#updPop p{margin:0}
+#updPop [data-n]{background:var(--track);border-radius:14px;padding:12px 14px;font-size:15px;white-space:pre-line}
+#updPop .main{min-height:54px}
+:where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}

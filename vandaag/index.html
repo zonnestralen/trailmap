@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="vandaag">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="look.js"></script>
 <title>Vandaag</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <main>
@@ -32,9 +34,7 @@
 
 <dialog id="set" class="page" aria-labelledby="sTitle">
   <div class="bar"><h1 id="sTitle">Settings</h1><button class="btn" id="sClose" type="button">Done</button></div>
-  <div class="card">
-    <div class="row"><label for="theme">Colours</label><select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
-  </div>
+  <div class="card"><h2>Appearance</h2><div data-appearance></div></div>
   <h2>Tiles</h2>
   <div class="card" id="which"></div>
   <p class="quiet">Each tile comes from the app itself, with the settings you have there. </p>

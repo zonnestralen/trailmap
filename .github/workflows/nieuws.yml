@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'nieuws/**'
+      - 'look/**'
       - '.github/workflows/nieuws.yml'
   workflow_dispatch:
 
@@ -47,6 +48,7 @@ jobs:
           D=android/app/src/main/java/io/github/zonnestralen/evidesnieuws
           cp android-build/java/*.java $D/
           cp -r android-build/res/* android/app/src/main/res/
+          bash ../look/add.sh www
           npx cap sync android
 
       - name: Build APK signed with the private key

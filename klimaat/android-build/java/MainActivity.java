@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle b) {
         registerPlugin(ClimatePlugin.class);
+        registerPlugin(io.github.zonnestralen.look.Look.class);
         if (b == null) remember(getIntent());
         super.onCreate(b);
         Check.schedule(this);

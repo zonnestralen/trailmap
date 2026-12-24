@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'pulse/**'
+      - 'look/**'
       - 'android-build/java/HeartRatePlugin.java'
       - 'android-build/java/HrService.java'
       - 'android-build/java/AlarmLogic.java'
@@ -54,6 +55,7 @@ jobs:
           # Same Bluetooth code as TrailMap, different package
           for f in HeartRatePlugin HrService AlarmLogic VoiceLogic AutoLogic; do sed "s/^package io.github.zonnestralen.trailmap;/package io.github.zonnestralen.pulse;/" ../android-build/java/$f.java > $D/$f.java; done
           cp -r android-build/res/* android/app/src/main/res/
+          bash ../look/add.sh www
           npx cap sync android
 
       - name: Build APK signed with the private key

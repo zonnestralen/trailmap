@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ChargePlugin.class);
+        registerPlugin(io.github.zonnestralen.look.Look.class);
         remember(getIntent());
         super.onCreate(savedInstanceState);
         ChargeAlert.schedule(this); // the evening notification also works before settings are ever saved

@@ -91,8 +91,8 @@ async function checkUpdate(manual){
     if (n > BUILD) {
       const url = `https://github.com/zonnestralen/trailmap/releases/download/weerjaren-${n}/Weerjaren.apk`;
       const html = `Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Weerjaren.apk</a>`;
-      out.innerHTML = html; $('upd').innerHTML = html; $('upd').hidden = false;
-      if (!manual) updPopup({title:'Update available', text:`Weerjaren build ${n} is ready (you have ${BUILD}).`, url, install:'Install', later:'Later'});
+      out.innerHTML = html; Look.bar($('upd'), n, url);
+      if (!manual) updPopup({title:'Update ready', text:`Weerjaren build ${n} is ready (you have ${BUILD}).`, url});
     } else if (manual) out.textContent = `You're on the latest build (${BUILD}).`;
   } catch (e) { if (manual) out.textContent = 'Could not reach GitHub. Try again later.'; }
 }
@@ -101,25 +101,8 @@ $('updCheck').addEventListener('click', e => { e.preventDefault(); checkUpdate(t
 // ---------- update pop-up on open (same snippet in every app of this repo) ----------
 // Checks silently each time the app opens or comes back to the front (at most every 30 min);
 // shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#13233a;color:#eaf1fa;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#9db0c8"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #233853;color:#eaf1fa;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#2370cd;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
-}
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+let updLastAuto = 0;
+function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto, 3000);
 

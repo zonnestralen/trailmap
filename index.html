@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-app="trailmap">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f3a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="look.js"></script>
 <title>TrailMap</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -179,6 +180,7 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
 .leaflet-control-attribution{background:rgba(255,255,255,.7)!important;border-radius:8px 0 0 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <div id="map" role="application" aria-label="Map"></div>
@@ -1582,7 +1584,7 @@ async function checkUpdate(manual){
     store.set('updChecked', Date.now());
     if (latest > BUILD){
       if (manual){ $('updText').textContent = `Update available: build ${latest} (you have ${BUILD}).`; $('updBox').style.display = 'flex'; }
-      else updPopup({title: 'Update available', text: `TrailMap build ${latest} is ready (you have ${BUILD}).`, url: 'https://github.com/zonnestralen/trailmap/releases/latest/download/TrailMap.apk', install: 'Install', later: 'Later'});
+      else updPopup({title:'Update ready', text: `TrailMap build ${latest} is ready (you have ${BUILD}).`, url: 'https://github.com/zonnestralen/trailmap/releases/latest/download/TrailMap.apk'});
       if (manual) $('updResult').textContent = `Build ${latest} is available.`;
     } else if (manual) $('updResult').textContent = "You're up to date.";
   } catch(e){ if (manual) $('updResult').textContent = 'Check failed: ' + (e.message || e); }
@@ -1594,25 +1596,8 @@ $('updGet').onclick = () => { $('updBox').style.display = 'none'; };
 // ---------- update pop-up on open (same snippet in every app of this repo) ----------
 // Checks silently each time the app opens or comes back to the front (at most every 30 min);
 // shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#20242b;color:#f2f4f7;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#c9ced6"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #5a616c;color:#f2f4f7;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#2e7d32;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
-}
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
+let updLastAuto = 0;
+function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 setTimeout(updAuto, 3000);
 

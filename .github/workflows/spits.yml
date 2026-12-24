@@ -5,6 +5,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'spits/**'
+      - 'look/**'
       - 'tile/**'
       - 'car/**'
       - '.github/workflows/spits.yml'

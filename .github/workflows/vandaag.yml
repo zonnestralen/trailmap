@@ -8,6 +8,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'vandaag/**'
+      - 'look/**'
       - 'tile/**'
       - 'tile/**'
       - '.github/workflows/vandaag.yml'
