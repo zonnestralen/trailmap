@@ -185,7 +185,7 @@ public class Widget extends AppWidgetProvider {
             v.setTextColor(ROW[i][2], rows[i].optInt("tone") == 2 ? 0xFFFFD98A : 0xFFFFFFFF);
         }
         left -= n * each;
-        boolean chart = left >= 44;
+        boolean chart = left >= 36;
         v.setViewVisibility(R.id.w_chart, chart ? View.VISIBLE : View.GONE);
         if (chart) {
             int cw = Math.round((w - 24) * d), ch = Math.round(Math.min(left, 150) * d);
