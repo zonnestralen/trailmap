@@ -1,5 +1,6 @@
 package io.github.zonnestralen.weerjaren;
 
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.webkit.WebView;
@@ -22,6 +23,12 @@ public class MainActivity extends BridgeActivity {
                 if (w != null && w.canGoBack()) w.goBack(); else moveTaskToBack(true);
             }
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i); // the screen asks for it when it comes to the front, see opened() in the plugin
     }
 
     @Override
