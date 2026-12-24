@@ -72,7 +72,7 @@ h2{font-size:18px;font-weight:750;font-stretch:106%;margin:24px 4px 10px}
 .app.miss{color:var(--mute)}.app.miss .pic{border:2px dashed var(--hair);background:none}
 
 /* screens */
-dialog.page{border:0;width:100%;max-width:640px;height:100dvh;max-height:none;margin:0 auto;background:var(--bg);color:var(--ink);padding:calc(10px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));overflow-y:auto}
+dialog.page{outline:0;border:0;width:100%;max-width:640px;height:100dvh;max-height:none;margin:0 auto;background:var(--bg);color:var(--ink);padding:calc(10px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));overflow-y:auto}
 dialog::backdrop{background:var(--bg)}
 .bar{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin-bottom:12px;padding-left:4px}
 .card{background:var(--card);border-radius:var(--round);padding:4px 16px;margin-bottom:10px}

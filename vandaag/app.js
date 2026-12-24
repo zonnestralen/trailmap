@@ -136,14 +136,14 @@ async function check() {
 async function permission() { try { may = (await N.allowed()).allowed; } catch (e) { may = true; } drawUpdates(); }
 
 // ---------- screens ----------
-function show(id) { const d = $(id); if (d.open) return; history.pushState({dlg:id}, ''); d.showModal(); d.scrollTop = 0; }
+function show(id) { const d = $(id); if (d.open) return; history.pushState({dlg:id}, ''); d.showModal(); d.focus(); d.scrollTop = 0; }
 for (const id of ['updates', 'set']) $(id).addEventListener('close', () => { if (history.state?.dlg === id) history.back(); });
 addEventListener('popstate', () => { for (const d of document.querySelectorAll('dialog[open]')) if (history.state?.dlg !== d.id) d.close(); });
 function openUpdates() { if ($('set').open) { $('set').close(); setTimeout(openUpdates, 150); return; } permission(); drawUpdates(); show('updates'); }
 $('upd').onclick = openUpdates; $('toUpd').onclick = openUpdates; $('gear').onclick = () => show('set');
 $('uClose').onclick = () => $('updates').close(); $('sClose').onclick = () => $('set').close();
 $('pin').onclick = async () => { try { await N.pin(); } catch (e) { $('pinMsg').textContent = e.message; } };
-$('all').onclick = () => install(apps.filter(newer)); $('allowGo').onclick = () => N.allow();
+$('all').onclick = () => install(apps.filter(newer)); $('allowGo').onclick = () => { localStorage.allowing = Date.now(); N.allow(); }; // Android closes Vandaag when the switch goes on
 $('reload').onclick = () => { refresh(); check(); };
 
 const dark = matchMedia('(prefers-color-scheme:dark)');
@@ -161,7 +161,7 @@ for (const id of TILES) {
   r.append(l, c); $('which').append(r);
 }
 
-const date = () => { $('date').textContent = new Date().toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'}); };
+const date = () => { const d = new Date(), part = o => d.toLocaleDateString('en-GB', o); $('date').textContent = `${part({weekday:'long'})} ${d.getDate()} ${part({month:'short'})}`; };
 
 async function start() {
   date(); theme(); $('ver').textContent = BUILD ? `Vandaag build ${BUILD}` : 'Vandaag';
@@ -172,7 +172,8 @@ async function start() {
     drawUpdates();
   });
   const r = await N.load(); apps = r.apps; tiles = r.tiles; checked = r.checked; drawTiles(); drawApps(); drawUpdates();
-  loadIcons(); refresh(); check();
+  if (Date.now() - (localStorage.allowing || 0) < 6e5) openUpdates();
+  localStorage.removeItem('allowing'); loadIcons(); refresh(); check();
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !N) return;

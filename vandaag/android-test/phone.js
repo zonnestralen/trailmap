@@ -7,13 +7,13 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 const xml = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /** Taps a button of Android itself, such as "Update" in the installer's question. */
-async function tap(re, seconds = 40) {
+async function tap(re, seconds = 40, label = false) { // label: the words themselves can't be clicked, the row around them can
   for (let i = 0; i < seconds; i += 2) {
     try {
       adb('shell uiautomator dump /sdcard/ui.xml'); const ui = adb('shell cat /sdcard/ui.xml');
       for (const n of ui.match(/<node [^>]*>/g) || []) {
         const text = /\btext="([^"]*)"/.exec(n)[1], b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n);
-        if (re.test(text) && /clickable="true"/.test(n) && !n.includes(APP)) { adb(`shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return text; }
+        if (re.test(text) && (label || /clickable="true"/.test(n)) && !n.includes(APP)) { adb(`shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return text; }
       }
     } catch (e) { /* the screen was moving */ }
     await sleep(2000);
@@ -36,8 +36,8 @@ async function tap(re, seconds = 40) {
   is('emulator is online', online); if (!online) throw new Error('the emulator has no internet, so nothing was tested');
 
   let ws, id = 0; const wait = new Map();
-  const connect = async () => {
-    ws?.close(); await sleep(5000); adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
+  const connect = async (pkg = APP) => {
+    ws?.close(); await sleep(5000); adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + pkg).trim()}`);
     const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise(r => ws.onopen = r); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
   };
@@ -46,11 +46,15 @@ async function tap(re, seconds = 40) {
 
   // ---------- an app without a tile, updated for real by Vandaag ----------
   const old = path.join(os.tmpdir(), 'old.apk'), r = await fetch('https://github.com/zonnestralen/trailmap/releases/download/dansrooster-4/Dansrooster.apk'); fs.writeFileSync(old, Buffer.from(await r.arrayBuffer()));
-  adb('install ' + old); adb(`install ${DIR}/signed/Vandaag.apk`); adb(`shell appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
+  adb('install ' + old); adb(`install ${DIR}/signed/Vandaag.apk`);
   adb(`shell am start -W -n ${APP}/.MainActivity`); await connect();
   is('knows the old build and the newest', await until(`newer(app('dansrooster')) && app('dansrooster').build === 4`), await run(`return JSON.stringify(app('dansrooster'))`));
   is('asks to update it for its tile', await until(`document.querySelector('[data-id=dansrooster]').textContent.includes('Update Dansrooster')`)); shot('1-first');
   await run(`window.seen = []; N.addListener('install', e => seen.push(e.state)); $('upd').click()`); await sleep(1200); shot('2-updates');
+  // the switch of Android itself; it closes Vandaag, which then comes back on the same screen
+  await run(`$('allowGo').click()`); is('the setting opens', !!(await tap(/^allow from this source$/i, 30, true))); await sleep(2500); shot('21-setting');
+  adb('shell input keyevent BACK'); await sleep(2000); adb(`shell am start -W -n ${APP}/.MainActivity`); await connect();
+  is('back on the updates, now allowed', await until(`$('updates').open && may && !$('all').disabled`, 20), await run(`return JSON.stringify([$('updates').open, may])`));
   const newest = await run(`return app('dansrooster').newest`);
   await run(`$('all').click()`); const button = await tap(/^(update|install)$/i); is('Android asks once', !!button, button); shot('3-asked');
   is('the update is installed', await until(`jobs.dansrooster?.state === 'done' && app('dansrooster').build === ${newest}`, 90), await run(`return JSON.stringify([jobs, seen.join(' '), app('dansrooster')])`)); shot('4-updated');
@@ -77,8 +81,10 @@ async function tap(re, seconds = 40) {
   is('traffic', all.spits?.tile?.value === '58 min' && all.spits.tile.level === 'warn'); is('condensation', all.klimaat?.tile?.rows?.length === 2 && all.klimaat.tile.rows[0].name === 'slaapkamer');
   is('dancing answers', !!all.dansrooster?.tile, all.dansrooster?.error); is('rain answers', !!all.luchtig?.tile || /answered 429/.test(all.luchtig?.error), all.luchtig?.error); is('charging answers', !!all.charge?.tile, all.charge?.error);
   shot('5-tiles'); await run('scrollTo(0, 9e5)'); await sleep(800); shot('6-apps'); await run('scrollTo(0, 0)');
-  // starring a lesson the way the app does it
   await run(`N.open({id:'dansrooster'})`); await sleep(9000); shot('7-opened'); is('a tap opens the app', adb('shell dumpsys activity activities').match(/topResumedActivity.*/)?.[0].includes('dansrooster'));
+  await connect(NS + 'dansrooster'); await until('D.lessons.length && !busy'); await run(`await star(D.lessons.find(l => l.kind === 'lesson').id)`); // star a lesson in the app itself
+  adb(`shell am start -W -n ${APP}/.MainActivity`); await connect(); await run('await refresh()');
+  is('the starred lesson is on its tile', /^\d\d:\d\d$/.test(await run('return tiles.dansrooster.tile.value')), await run('return JSON.stringify(tiles.dansrooster)')); shot('71-lesson');
   const other = adb(`shell content call --uri content://${NS}spits.tile --method tile 2>&1 || true`); is('another app gets no tile', /SecurityException|same signature/.test(other) && !/58 min/.test(other), other.slice(0, 160));
 
   // ---------- the widget ----------
