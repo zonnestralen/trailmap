@@ -48,7 +48,6 @@ let width = innerWidth; addEventListener('resize', () => { if (innerWidth !== wi
 darkQ.addEventListener('change', draw);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  opened();
   if (today() !== seenDay) { seenDay = today(); Views.compare.newDay(); Views.day.newDay(); draw(); }
   refresh(false);
 });
@@ -63,6 +62,7 @@ async function sendRecords(){
 }
 /** Did the message about the monthly summary open the app? */
 async function opened(){ try { if ((await N?.opened?.())?.what === 'summary') { const p = Y.step(Y.current('month', today()), -1); openSummary(p.y, p.m); } } catch (e) { /* an app without this call */ } }
+addEventListener('weerjaren-open', opened);
 async function allowed(){ try { return (await N.notifications()).allowed; } catch (e) { return false; } }
 function settings(){
   const a = S.alert, m = $('alertMsg'); $('alertOn').checked = a.on; $('alertClose').value = a.close; $('alertHour').value = a.hour; $('alertTest').disabled = !a.on; $('monthlyOn').checked = !!a.monthly;

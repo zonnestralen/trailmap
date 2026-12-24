@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        setIntent(i); // the screen asks for it when it comes to the front, see opened() in the plugin
+        setIntent(i); // opened() in the plugin reads it
+        if (getBridge() != null) getBridge().triggerWindowJSEvent("weerjaren-open"); // the app can already be in front, so coming to the front is no sign
     }
 }
