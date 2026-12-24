@@ -185,12 +185,21 @@ async function fontCss(){
   if (fontData === null) try { const b = await (await fetch('archivo.woff2')).blob(); fontData = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); }); } catch (e) { fontData = ''; }
   return fontData ? `@font-face{font-family:Archivo;src:url(${fontData}) format("woff2");font-weight:100 900;font-stretch:62% 125%}` : '';
 }
+/** Breaks text into lines that fit w, for a picture. */
+const measure = document.createElement('canvas').getContext('2d');
+function wrapText(text, px, weight, w){ measure.font = `${weight} ${px}px Archivo, system-ui, sans-serif`; const out = ['']; for (const word of text.split(' ')) { const l = out[out.length - 1], t = l ? l + ' ' + word : word; if (measure.measureText(t).width > w && l) out.push(word); else out[out.length - 1] = t; } return out; }
+/** An SVG element that needs no style sheet -> PNG data URL. */
+async function raster(svg, W, H){
+  const st = document.createElementNS('http://www.w3.org/2000/svg', 'style'); st.textContent = await fontCss() + 'text{font-variant-numeric:tabular-nums}'; svg.prepend(st);
+  svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('font-family', 'Archivo, system-ui, sans-serif');
+  const img = new Image(), c = document.createElement('canvas'); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)); await img.decode();
+  c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0); return c.toDataURL('image/png');
+}
 /** o: {title, sub, svg: the element on screen, keys: legend items}. Returns a PNG data URL, 1080 wide. */
 async function picture(o){
   const NSS = 'http://www.w3.org/2000/svg', W = 1080, P = 56, ink = resolved('var(--ink)'), mute = resolved('var(--mute)');
-  const c = document.createElement('canvas'), x = c.getContext('2d'), font = (px, w) => `${w} ${px}px Archivo, system-ui, sans-serif`;
   await document.fonts?.ready;
-  const wrap = (text, px, w) => { x.font = font(px, w); const out = ['']; for (const word of text.split(' ')) { const l = out[out.length - 1], t = l ? l + ' ' + word : word; if (x.measureText(t).width > W - 2 * P && l) out.push(word); else out[out.length - 1] = t; } return out; };
+  const wrap = (text, px, w) => wrapText(text, px, w, W - 2 * P);
   const svg = document.createElementNS(NSS, 'svg'), add = (tag, at, text) => { const e = document.createElementNS(NSS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text !== undefined) e.textContent = text; svg.append(e); return e; };
   let y = P + 34;
   const back = add('rect', {x:0, y:0, width:W, fill:resolved('var(--card)')});
@@ -201,9 +210,9 @@ async function picture(o){
   from.forEach((e, i) => { const q = getComputedStyle(e); for (const k of ['fill', 'stroke']) to[i].setAttribute(k, q[k]); if (e.tagName === 'text') { to[i].setAttribute('font-size', q.fontSize); to[i].setAttribute('font-weight', q.fontWeight); to[i].setAttribute('style', q.paintOrder !== 'normal' ? `paint-order:stroke;stroke-width:${q.strokeWidth}` : ''); } });
   const gh = Math.round((W - 2 * P) * (o.tall || v.height / v.width)); for (const [k, q] of Object.entries({x:P, y, width:W - 2 * P, height:gh})) g.setAttribute(k, q);
   g.setAttribute('overflow', 'visible'); svg.append(g); y += gh + 44;
-  let kx = P; x.font = font(25, 400);
+  let kx = P; measure.font = '400 25px Archivo, system-ui, sans-serif';
   for (const [cls, color, text] of o.keys || []) {
-    const w = x.measureText(text).width + 78; if (kx + w > W - P && kx > P) { kx = P; y += 38; }
+    const w = measure.measureText(text).width + 78; if (kx + w > W - P && kx > P) { kx = P; y += 38; }
     if (cls === 'fill') add('rect', {x:kx, y:y - 19, width:34, height:20, fill:resolved(color || 'var(--band)')});
     else add('path', {d:`M${kx} ${y - 8}h34`, stroke:resolved(color), 'stroke-width':6, 'stroke-linecap':'round', ...(cls === 'dots' ? {'stroke-dasharray':'0.1 11'} : {})});
     add('text', {x:kx + 46, y, 'font-size':25, fill:mute}, text); kx += w;
@@ -211,15 +220,13 @@ async function picture(o){
   if (o.keys?.length) y += 54;
   add('text', {x:P, y, 'font-size':23, fill:mute}, `${place()[1]}. Measured by KNMI. Made with Weerjaren.`);
   const H = y + P - 16; back.setAttribute('height', H);
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('font-family', 'Archivo, system-ui, sans-serif');
-  const st = document.createElementNS(NSS, 'style'); st.textContent = await fontCss() + 'text{font-variant-numeric:tabular-nums}'; svg.prepend(st);
-  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)); await img.decode();
-  c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0); return c.toDataURL('image/png');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); return raster(svg, W, H);
 }
+/** Shares the picture of a graph, or the one that o.png() makes. */
 async function share(o, button){
   if (button) button.disabled = true;
   try {
-    const url = await picture(o), name = 'weerjaren-' + o.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+    const url = await (o.png ? o.png() : picture(o)), name = 'weerjaren-' + o.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
     if (N?.share) await N.share({name, data:url.split(',')[1], title:o.title});
     else { const a = el('a'); a.href = url; a.download = name; a.click(); } // in a browser: save it
   } catch (e) { say('Could not make the picture. ' + (e.message || '')); }

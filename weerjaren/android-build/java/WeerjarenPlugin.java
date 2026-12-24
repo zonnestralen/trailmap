@@ -52,6 +52,15 @@ public class WeerjarenPlugin extends Plugin {
         call.resolve();
     }
 
+    /** What a tapped notification asked for, once: {what: "summary"}. */
+    @PluginMethod
+    public void opened(PluginCall call) {
+        JSObject o = new JSObject();
+        Intent i = getActivity().getIntent();
+        if (i != null && i.hasExtra("open")) { o.put("what", i.getStringExtra("open")); i.removeExtra("open"); }
+        call.resolve(o);
+    }
+
     @PluginMethod
     public void notifications(PluginCall call) {
         JSObject o = new JSObject();

@@ -1,5 +1,6 @@
 'use strict';
 // Counters: frost to heat waves, the winter score and the heating demand, each year against the average.
+let openCount; // the start screen jumps here
 {
 let y = Y.parts(today()).y, at = null, hellAt = null, heatAt = null, G = null, GH = null, GT = null;
 const plural = (n, w) => `${n} ${n === 1 ? w.replace(/s$/, '') : w}`;
@@ -108,5 +109,6 @@ $('nprev').onclick = () => go(y - 1); $('nnext').onclick = () => go(y + 1); $('n
 $('shareCount').onclick = e => share({title:`${$('countTitle').textContent} in ${place()[1]}`, sub:$('countRead').innerText.replace('\n', '. '), svg:$('countChart').querySelector('svg'), keys:$('countKey').items}, e.currentTarget);
 $('shareHell').onclick = e => share({title:`Winter score in ${place()[1]}`, sub:`${$('hellRead').innerText.replace('\n', '. ')}. The Hellmann number adds up the cold of all days below zero.`, svg:$('hellChart').querySelector('svg'), keys:$('hellKey').items}, e.currentTarget);
 $('shareHeat').onclick = e => share({title:`Heating demand in ${place()[1]}, ${y}`, sub:$('heatSay').textContent, svg:$('heatChart').querySelector('svg'), keys:$('heatKey').items}, e.currentTarget);
+openCount = (part, id) => { S.part = part; if (id) S.count1 = id; save(); y = Y.parts(today()).y; if (part === 'winter' && Y.parts(today()).m < 11) y--; at = hellAt = heatAt = null; showTab('count', true); };
 Views.count = {draw, reset(){ at = hellAt = heatAt = null; }};
 }
