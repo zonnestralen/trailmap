@@ -269,6 +269,36 @@ public class SmokeTest {
         }
         assertTrue(db.scan(id, Ads.SPEECH).note, db.scan(id, Ads.SPEECH).state != Db.FAILED);
 
+        // Search inside episodes: a transcript in the index is found, and a tap plays from just before that moment
+        Db.Ep target = db.list("show:" + pivot.id, 60).get(3);
+        List<Transcript.Seg> segs = new java.util.ArrayList<>();
+        segs.add(new Transcript.Seg(120000, "and that is why the zebracorn valuation makes no sense at all"));
+        segs.add(new Transcript.Seg(140000, "let's move on to the next topic"));
+        db.said(target.id, Db.PODCAST, segs, 0);
+        assertEquals(1, db.find("zebracorn valu", 0, 10).size());
+        assertEquals("voice search by what was said", target.id, db.search("zebracorn").get(0).id);
+        d.pressBack();
+        Thread.sleep(800);
+        find(By.desc("Search")).click();
+        UiObject2 sq = find(By.clazz("android.widget.EditText"));
+        sq.setText("zebracorn");
+        d.pressEnter();
+        find(By.descStartsWith("Play from 2:00"));
+        Thread.sleep(1500);
+        shot("5-find");
+        find(By.descStartsWith("Play from 2:00")).click();
+        until("plays from the moment", 40, () -> playing() && now() > 110000 && now() < 170000
+                && PlayService.epOf(Repo.prefs(c).getString("current", "")) == target.id);
+        // the player offers the transcript; it opens with the line playing now marked
+        find(By.desc("Open player")).click();
+        Thread.sleep(2000);
+        shot("2-player-transcript");
+        find(By.text("Transcript")).click();
+        find(By.descStartsWith("Play from 2:20"));
+        Thread.sleep(1500);
+        shot("5-transcript");
+        main(() -> car.getTransportControls().pause());
+
         // Search, from the Podcasts tab
         d.pressBack();
         Thread.sleep(800);
