@@ -62,6 +62,8 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.zonnestralen.look.Skin;
+
 /**
  * Phone screen, laid out like ChrisCast: a header, the page in the middle, a mini player and the tabs
  * ListenList, Most read, Topics and History at the bottom. Tapping the mini player opens the full
@@ -71,15 +73,10 @@ public class MainActivity extends Activity implements Vista.Listener {
     private static final String RELEASES = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/vista-"
             + "?per_page=100"; // only this app's tags, so other apps' releases can't push ours off the page
 
-    private static final int BG = Color.rgb(18, 19, 22);
-    private static final int CARD = Color.rgb(30, 31, 36);
-    private static final int BAR = Color.rgb(24, 25, 29);
-    private static final int LINE = Color.argb(30, 255, 255, 255);
-    private static final int TEXT = Color.WHITE;
-    private static final int DIM = Color.rgb(160, 166, 175);
-    private static final int ACCENT = Color.rgb(74, 144, 226);
-    private static final int OK = Color.rgb(110, 200, 120);
-    private static final int WARN = Color.rgb(240, 180, 80);
+    /** The shared look of all apps (look/native). These follow light or dark, so they are set in onCreate. */
+    private Skin skin;
+    private int BG, CARD, BAR, LINE, TEXT, DIM, ACCENT, ON, OK, WARN;
+    private Typeface BOLD;
     private static final Typeface SERIF_BOLD = Typeface.create(Typeface.SERIF, Typeface.BOLD);
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -139,13 +136,29 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     // ---------- Life cycle ----------
 
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Skin.apply(this, base);
+    }
+
+    /** Kept when the theme changes, so Settings stays open. */
+    @Override protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putStringArray("stack", stack.toArray(new String[0]));
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        skin = new Skin(this, 0xFF23262C, 0xFF343841, 0xFF23262C, 0xFFE9E6DF);
+        BG = skin.bg; CARD = skin.card; BAR = skin.card; LINE = skin.hair; TEXT = skin.ink; DIM = skin.mute;
+        ACCENT = skin.acc; ON = skin.on; OK = skin.good; WARN = skin.warn;
+        BOLD = skin.bold();
         vista = Vista.get(this);
         nyt = Nyt.get(this);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(BAR);
+        skin.bars();
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
@@ -153,23 +166,23 @@ public class MainActivity extends Activity implements Vista.Listener {
         root.addView(column, MATCH, MATCH);
 
         LinearLayout header = box(false);
-        header.setPadding(dp(8), dp(6), dp(8), 0);
+        header.setPadding(dp(8), dp(6), dp(12), 0);
         back = icon(R.drawable.ic_back, "Back", 48, 12, v -> onBackPressed());
         heading = text("", 24, TEXT);
-        heading.setTypeface(SERIF_BOLD);
+        heading.setTypeface(skin.title());
         heading.setSingleLine();
         heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setPadding(dp(8), 0, dp(8), 0);
         updateChip = pill("Update", true, v -> onUpdateButton());
         updateChip.setVisibility(View.GONE);
-        searchBtn = icon(R.drawable.ic_search, "Search", 48, 12, v -> go("search"));
-        settingsBtn = icon(R.drawable.ic_settings, "Settings", 48, 12, v -> go("settings"));
+        searchBtn = headIcon(R.drawable.ic_search, "Search", v -> go("search"));
+        settingsBtn = headIcon(R.drawable.ic_settings, "Settings", v -> go("settings"));
         header.addView(back);
         header.addView(heading, lp(0, WRAP, 1));
         header.addView(updateChip);
         header.addView(searchBtn);
         header.addView(settingsBtn);
-        column.addView(header, MATCH, dp(60));
+        column.addView(header, MATCH, dp(64));
 
         FrameLayout middle = new FrameLayout(this);
         pullText = text("", 13, DIM);
@@ -178,7 +191,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         middle.addView(pullText, new FrameLayout.LayoutParams(MATCH, dp(PULL_DP), Gravity.TOP));
         scroll = new Pull();
         box = box(true);
-        box.setPadding(dp(16), dp(4), dp(16), dp(24));
+        box.setPadding(dp(12), dp(4), dp(12), dp(24));
         scroll.addView(box, MATCH, WRAP);
         middle.addView(scroll, MATCH, MATCH);
         column.addView(middle, lp(MATCH, 0, 1));
@@ -190,7 +203,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         column.addView(rule, MATCH, Math.max(1, dp(1) / 2));
         tabs = box(false);
         tabs.setBackgroundColor(BAR);
-        tabs.setPadding(dp(4), dp(4), dp(4), dp(2));
+        tabs.setPadding(dp(4), dp(5), dp(4), dp(3));
         column.addView(tabs, MATCH, WRAP);
 
         sheet = new Sheet();
@@ -198,8 +211,9 @@ public class MainActivity extends Activity implements Vista.Listener {
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, in) -> { insets(in); return in; });
 
-        stack.push("later");
-        handleIntent(getIntent());
+        String[] was = b == null ? null : b.getStringArray("stack");
+        if (was != null && was.length > 0) for (String x : was) stack.addLast(x);
+        else { stack.push("later"); handleIntent(getIntent()); }
         show();
         TopJob.schedule(this, false);
         if (!vista.hasLocationPermission()) askLocation();
@@ -343,11 +357,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         ImageView i = new ImageView(this);
         i.setImageResource(icon);
         i.setImageTintList(ColorStateList.valueOf(c));
-        i.setPadding(dp(12), dp(1), dp(12), dp(1));
-        i.setBackground(round(on ? (ACCENT & 0x00FFFFFF) | 0x2E000000 : 0, 13));
-        cell.addView(i, lp(dp(52), dp(26), 0));
-        TextView t = text(name, 11, c);
-        if (on) t.setTypeface(Typeface.DEFAULT_BOLD);
+        i.setPadding(dp(16), dp(3), dp(16), dp(3));
+        i.setBackground(round(on ? skin.track : 0, 15));
+        cell.addView(i, lp(dp(56), dp(30), 0));
+        TextView t = text(name, 12, c);
+        t.setTypeface(BOLD);
         t.setSingleLine();
         t.setPadding(0, dp(3), 0, 0);
         cell.addView(t);
@@ -471,62 +485,63 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
         // "5 articles · 1 h 10 min", the length still to hear (+ if some lengths aren't known yet)
         LinearLayout head = box(true);
-        head.setPadding(0, dp(6), 0, dp(4));
+        head.setPadding(dp(4), dp(12), dp(4), dp(4));
         TextView big = text(count(saved.size()) + (left > 0 ? " · " + duration(left / 1000) + (unknown > 0 ? "+" : "") : ""), 17, TEXT);
-        big.setTypeface(SERIF_BOLD);
+        big.setTypeface(BOLD);
         head.addView(big);
         String sub = nyt.isRefreshing() ? "Refreshing titles and summaries…"
                 : (onPhone > 0 ? onPhone + " on your phone · " : "") + "plays on to the next one";
         head.addView(note(sub + "\nTap to play · hold for more · swipe left to remove · pull down to refresh"));
         box.addView(head);
-        for (Nyt.Article a : saved) box.addView(articleRow(a, VistaMediaService.LIST_SAVED, false));
+        for (Nyt.Article a : saved) addRow(articleRow(a, VistaMediaService.LIST_SAVED, false));
     }
 
     /** "Play my morning mix": what you stopped halfway, then ListenList, as long as your drive, then the headlines. */
     private void addMixCard() {
         List<Nyt.Article> mix = nyt.morningMix();
         if (mix.isEmpty() && !nyt.mixHeadlines()) return;
-        LinearLayout c = box(false);
-        c.setGravity(Gravity.CENTER_VERTICAL);
-        c.setPadding(dp(14), dp(12), dp(10), dp(12));
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6B3A2A, 0xFF2A2430});
-        g.setCornerRadius(dp(16));
-        c.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
-        ImageView sun = new ImageView(this);
-        sun.setImageResource(R.drawable.ic_sunrise);
-        sun.setImageTintList(ColorStateList.valueOf(0xFFFFB37A));
-        c.addView(sun, dp(34), dp(34));
-        LinearLayout col = box(true);
-        col.setPadding(dp(12), 0, dp(8), 0);
-        TextView t = text("Play my morning mix", 17, TEXT);
-        t.setTypeface(SERIF_BOLD);
-        col.addView(t);
+        LinearLayout c = box(true);
+        c.setPadding(dp(16), dp(14), dp(16), dp(16));
+        c.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(skin.fill, 24), null));
+        TextView t = text("My morning mix", 14, Color.WHITE);
+        t.setTypeface(BOLD);
+        c.addView(t);
         long ms = nyt.mixLength(mix);
+        // the answer in large figures: how many articles
+        String n = mix.isEmpty() ? "Headlines" : String.valueOf(mix.size()), unit = mix.isEmpty() ? "" : mix.size() == 1 ? " article" : " articles";
+        android.text.SpannableString figure = new android.text.SpannableString(n + unit);
+        if (!unit.isEmpty()) figure.setSpan(new android.text.style.RelativeSizeSpan(0.36f), n.length(), figure.length(), 0);
+        TextView big = text("", mix.isEmpty() ? 44 : 72, Color.WHITE);
+        big.setText(figure);
+        big.setTypeface(skin.number());
+        big.setLetterSpacing(-0.02f);
+        big.setIncludeFontPadding(false);
+        big.setPadding(0, dp(6), 0, dp(2));
+        c.addView(big);
         String what = mix.isEmpty() ? "ListenList is empty, so only the headlines"
-                : count(mix.size()) + " · " + duration(ms / 1000) + (nyt.mixHeadlines() ? " · then the headlines" : "");
-        TextView st = text(what, 13, Color.argb(210, 255, 255, 255));
-        st.setPadding(0, dp(2), 0, 0);
-        col.addView(st);
+                : duration(ms / 1000) + (nyt.mixHeadlines() ? ", then the headlines" : ", ready to play");
+        TextView st = text(what, 15, Color.WHITE);
+        st.setTypeface(BOLD);
+        c.addView(st);
         if (!mix.isEmpty()) {
             StringBuilder b = new StringBuilder();
-            for (int i = 0; i < Math.min(3, mix.size()); i++) b.append(i == 0 ? "" : "\n").append(i == 0 && "Continue".equals(mix.get(0).note) ? "▸ Continue: " : "▸ ").append(mix.get(i).title);
-            if (mix.size() > 3) b.append("\n▸ +").append(mix.size() - 3).append(" more");
-            TextView list = text(b.toString(), 12, DIM);
-            list.setMaxLines(4);
+            for (int i = 0; i < Math.min(3, mix.size()); i++) b.append(i == 0 ? "" : "\n").append(i == 0 && "Continue".equals(mix.get(0).note) ? "Continue: " : "").append(mix.get(i).title);
+            if (mix.size() > 3) b.append("\nand ").append(mix.size() - 3).append(" more");
+            TextView list = text(b.toString(), 14, 0xE6FFFFFF);
+            list.setTypeface(Typeface.SERIF);
+            list.setMaxLines(5);
             list.setEllipsize(TextUtils.TruncateAt.END);
-            list.setPadding(0, dp(6), 0, 0);
-            col.addView(list);
+            list.setLineSpacing(0, 1.12f);
+            list.setPadding(0, dp(8), 0, 0);
+            c.addView(list);
         }
-        c.addView(col, lp(0, WRAP, 1));
-        ImageButton play = icon(R.drawable.ic_play, "Play my morning mix", 48, 12, v -> playMix());
-        play.setImageTintList(ColorStateList.valueOf(Color.WHITE));
-        play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), round(0xFFE8743B, 24), null));
-        c.addView(play, dp(48), dp(48));
-        c.setOnClickListener(v -> playMix());
-        c.setContentDescription("Play my morning mix, " + what);
+        TextView play = skin.button("Play my mix", Color.WHITE, skin.dark ? 0xFF23262C : skin.fill, v -> playMix());
+        play.setContentDescription("Play my morning mix");
+        LinearLayout.LayoutParams bp = lp(MATCH, WRAP, 0);
+        bp.topMargin = dp(14);
+        c.addView(play, bp);
         LinearLayout.LayoutParams p = lp(MATCH, WRAP, 0);
-        p.topMargin = dp(6);
-        p.bottomMargin = dp(8);
+        p.topMargin = dp(4);
         box.addView(c, p);
     }
 
@@ -556,7 +571,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         for (Nyt.Article a : sorted) {
             String d = dayName(nyt.published(a.url));
             if (!d.equals(last)) { box.addView(dayHeader(d)); last = d; }
-            box.addView(articleRow(a, VistaMediaService.LIST_TOP, true));
+            addRow(articleRow(a, VistaMediaService.LIST_TOP, true));
         }
     }
 
@@ -605,7 +620,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     /** A coloured tile: the newest article's photo under the topic's colour, icon, name and how many articles you haven't heard. */
     private View tile(String name, int icon, int color, int fresh, boolean searching, String photo, View.OnClickListener click) {
         FrameLayout f = new FrameLayout(this);
-        f.setBackground(round(color, 14));
+        f.setBackground(round(color, 20));
         f.setClipToOutline(true);
         if (photo != null) {
             ImageView pic = new ImageView(this);
@@ -618,7 +633,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             f.addView(tint, MATCH, MATCH);
             loadImage(photo, dp(120), b -> { if (b != null) pic.setImageBitmap(b); });
         }
-        f.setForeground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, round(0xFFFFFFFF, 14)));
+        f.setForeground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, round(0xFFFFFFFF, 20)));
         f.setOnClickListener(click);
         f.setContentDescription(name + ", " + (fresh == 0 ? "nothing new" : fresh + " new"));
         ImageView i = new ImageView(this);
@@ -628,7 +643,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         ip.setMargins(dp(10), dp(10), 0, 0);
         f.addView(i, ip);
         TextView badge = text(searching ? "…" : String.valueOf(fresh), 12, searching || fresh > 0 ? color : Color.argb(170, 255, 255, 255));
-        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setTypeface(BOLD);
         badge.setGravity(Gravity.CENTER);
         badge.setMinWidth(dp(24));
         badge.setPadding(dp(6), dp(2), dp(6), dp(2));
@@ -637,7 +652,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         bp.setMargins(0, dp(9), dp(9), 0);
         f.addView(badge, bp);
         TextView t = text(name, 15, Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(BOLD);
         t.setMaxLines(2);
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setLineSpacing(0, 1.05f);
@@ -653,13 +668,13 @@ public class MainActivity extends Activity implements Vista.Listener {
         boolean busy = nyt.isSearching(), mine = key.equals(nyt.searchingTopic());
         topLine(mine ? "Searching…" : (t == 0 ? "Not searched yet" : list.size() + " with audio · found " + when(t)) + " · pull down to search", null);
         if (list.isEmpty() && !mine) box.addView(note("Nothing yet. Pull down to search."));
-        for (Nyt.Article a : list) box.addView(articleRow(a, VistaMediaService.LIST_TOPIC + key, true));
+        for (Nyt.Article a : list) addRow(articleRow(a, VistaMediaService.LIST_TOPIC + key, true));
     }
 
     private void listPage(List<Nyt.Article> list, String from, String intro) {
         if (intro != null) box.addView(note(intro));
         if (list.isEmpty()) box.addView(note("Nothing here yet. The lists fill at 4:00 and 13:00, or pull down to search now."));
-        for (Nyt.Article a : list) box.addView(articleRow(a, from, true));
+        for (Nyt.Article a : list) addRow(articleRow(a, from, true));
     }
 
     private void historyPage() {
@@ -673,7 +688,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             if (!d.equals(last)) { box.addView(dayHeader(d)); last = d; }
             View r = articleRow(new Nyt.Article(p.title, p.url, null), VistaMediaService.LIST_HIST, false,
                     (d.equals("Today") || d.equals("Yesterday") ? hm : dhm).format(new Date(p.when)));
-            box.addView(r);
+            addRow(r);
         }
     }
 
@@ -701,10 +716,10 @@ public class MainActivity extends Activity implements Vista.Listener {
             int fresh = 0;
             for (Nyt.Article a : list) if (!nyt.heard(a.url)) fresh++;
             LinearLayout r = box(false);
-            r.setPadding(0, dp(12), 0, dp(12));
+            r.setPadding(dp(14), dp(12), dp(14), dp(12));
             LinearLayout col = box(true);
             TextView t = text(n, 16, TEXT);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(BOLD);
             col.addView(t);
             col.addView(text(when == 0 ? "Not searched yet" : list.isEmpty() ? "No recent pieces with audio" : count(list.size()) + (fresh > 0 ? " · " + fresh + " new" : ""), 13, DIM));
             r.addView(col, lp(0, WRAP, 1));
@@ -713,10 +728,9 @@ public class MainActivity extends Activity implements Vista.Listener {
             chev.setRotation(-90);
             chev.setImageTintList(ColorStateList.valueOf(DIM));
             r.addView(chev, dp(24), dp(24));
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 8)));
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, new ColorDrawable(Color.WHITE)));
             r.setOnClickListener(v -> go("author:" + n));
-            box.addView(r);
-            box.addView(rule());
+            addRow(r);
         }
         LinearLayout c = card(chooseAuthors ? "Choose authors" : "Follow someone new", null);
         c.setOnClickListener(v -> { chooseAuthors = !chooseAuthors; refreshPage(); });
@@ -781,10 +795,31 @@ public class MainActivity extends Activity implements Vista.Listener {
         else if (q != null) box.addView(note(res.isEmpty() ? "No recent article with audio found for \"" + q + "\". The search covers the last few days of each section."
                 : res.size() + " with audio, of " + nyt.searchMatches() + " recent articles that match"));
         else box.addView(note("Searches the recent articles of all sections for ones with audio."));
-        for (Nyt.Article a : res) box.addView(articleRow(a, null, true));
+        for (Nyt.Article a : res) addRow(articleRow(a, null, true));
     }
 
     // ---------- Article rows ----------
+
+    /** Rows that follow each other share one card, with a thin line between them. */
+    private void addRow(View row) {
+        View last = box.getChildCount() == 0 ? null : box.getChildAt(box.getChildCount() - 1);
+        LinearLayout c;
+        if (last != null && "rows".equals(last.getTag())) {
+            c = (LinearLayout) last;
+            LinearLayout.LayoutParams p = lp(MATCH, Math.max(1, dp(1) / 2), 0);
+            p.leftMargin = p.rightMargin = dp(14);
+            c.addView(rule(), p);
+        } else {
+            c = box(true);
+            c.setTag("rows");
+            c.setBackground(round(CARD, 20));
+            c.setClipToOutline(true);
+            LinearLayout.LayoutParams p = lp(MATCH, WRAP, 0);
+            p.topMargin = dp(8);
+            box.addView(c, p);
+        }
+        c.addView(row);
+    }
 
     private View articleRow(Nyt.Article a, String list, boolean withSummary) { return articleRow(a, list, withSummary, null); }
 
@@ -798,7 +833,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         boolean current = a.url.equals(nowUrl());
         Swipe r = new Swipe();
         r.setGravity(Gravity.TOP);
-        r.setPadding(0, dp(12), 0, dp(12));
+        r.setPadding(dp(14), dp(12), dp(14), dp(12));
         if (VistaMediaService.LIST_SAVED.equals(list)) {
             r.labels("Remove", null);
             r.onSwipe = dir -> { if (dir < 0) removeFromList(a); };
@@ -806,14 +841,14 @@ public class MainActivity extends Activity implements Vista.Listener {
             r.labels("Hide", nyt.isSaved(a.url) ? null : "ListenList");
             r.onSwipe = dir -> { if (dir > 0) addToList(a); else hide(a); };
         }
-        View th = thumb(a.url, 60);
-        LinearLayout.LayoutParams tp = lp(dp(60), dp(60), 0);
+        View th = thumb(a.url, 64);
+        LinearLayout.LayoutParams tp = lp(dp(64), dp(64), 0);
         tp.rightMargin = dp(12);
         tp.topMargin = dp(2);
         r.addView(th, tp);
         LinearLayout col = box(true);
-        TextView t = text(a.title, 16, current ? ACCENT : TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView t = text(a.title, 17, TEXT);
+        t.setTypeface(SERIF_BOLD); // headlines stay in a serif, as in the newspaper
         t.setLineSpacing(0, 1.08f);
         t.setMaxLines(3);
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -850,23 +885,18 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (heard && !current) { col.setAlpha(0.55f); th.setAlpha(0.55f); }
         r.addView(col, lp(0, WRAP, 1));
         ImageButton play = icon(current && isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play,
-                (current && isPlaying() ? "Pause " : "Play ") + a.title, 40, 9, v -> playOrToggle(a, list));
-        play.setImageTintList(ColorStateList.valueOf(ACCENT));
-        GradientDrawable ring = round(0, 20);
-        ring.setStroke(Math.max(1, dp(1) + dp(1) / 2), Color.argb(150, 74, 144, 226));
-        play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334A90E2), ring, null));
-        LinearLayout.LayoutParams pp = lp(dp(40), dp(40), 0);
+                (current && isPlaying() ? "Pause " : "Play ") + a.title, 44, 11, v -> playOrToggle(a, list));
+        play.setImageTintList(ColorStateList.valueOf(current ? ON : TEXT));
+        play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(current ? ACCENT : skin.track, 22), null));
+        LinearLayout.LayoutParams pp = lp(dp(44), dp(44), 0);
         pp.leftMargin = dp(8);
         pp.topMargin = dp(10);
         r.addView(play, pp);
         r.setOnClickListener(v -> { if (current) sheet.open(true); else play(a, list); });
         r.setOnLongClickListener(v -> { menu(v, a, list); return true; });
-        r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, new ColorDrawable(Color.WHITE)));
+        r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), current ? new ColorDrawable(skin.soft) : null, new ColorDrawable(Color.WHITE)));
         r.setContentDescription(a.title + ". Tap to play, hold for more.");
-        LinearLayout wrap = box(true);
-        wrap.addView(r);
-        wrap.addView(rule());
-        return wrap;
+        return r;
     }
 
     /** The NYT section of an article, from its link (…/2026/12/21/world/europe/…): "Europe", "Magazine". */
@@ -932,13 +962,14 @@ public class MainActivity extends Activity implements Vista.Listener {
     /** A bar over the bottom of the list for five seconds: tap it to take the last swipe back. */
     private void undo(String what, Runnable action) {
         if (undoBar == null) {
-            undoBar = text("", 15, Color.WHITE);
+            undoBar = text("", 15, skin.bg);
+            undoBar.setTypeface(BOLD);
             undoBar.setGravity(Gravity.CENTER_VERTICAL);
             undoBar.setSingleLine();
             undoBar.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             undoBar.setPadding(dp(18), 0, dp(18), 0);
             undoBar.setMinHeight(dp(48));
-            undoBar.setBackground(round(0xEE2A3442, 24));
+            undoBar.setBackground(round(TEXT, 14));
             undoBar.setElevation(dp(6));
             undoBar.setOnClickListener(v -> { Runnable a = undoAction; undoHide.run(); if (a != null) a.run(); });
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -966,9 +997,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         Swipe() {
             super(MainActivity.this);
             setOrientation(HORIZONTAL);
-            ink.setColor(Color.WHITE);
             ink.setTextSize(dp(15));
-            ink.setTypeface(Typeface.DEFAULT_BOLD);
+            ink.setTypeface(BOLD);
         }
 
         void labels(String left, String right) { leftLabel = left; rightLabel = right; }
@@ -983,7 +1013,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         @Override protected void dispatchDraw(Canvas c) {
             if (shift != 0) {
                 boolean right = shift > 0;
-                fill.setColor(right ? ACCENT : 0xFFD64545);
+                fill.setColor(right ? ACCENT : 0xFFB3261E);
+                ink.setColor(right ? ON : Color.WHITE);
                 float w = getWidth(), h = getHeight();
                 if (right) c.drawRect(0, 0, shift, h, fill); else c.drawRect(w + shift, 0, w, h, fill);
                 String t = right ? rightLabel : leftLabel;
@@ -1083,7 +1114,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     }
 
     /** A small filled circle sector: how much of the article you heard. */
-    private static final class Pie extends View {
+    private final class Pie extends View {
         private final float part;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Pie(Context c, float part) { super(c); this.part = part; }
@@ -1239,7 +1270,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     /** A rounded square with the article's photo, or the first letter of its section while there is none. */
     private View thumb(String url, int sizeDp) {
         FrameLayout f = new FrameLayout(this);
-        f.setBackground(round(CARD, 8));
+        f.setBackground(round(skin.track, 14));
         f.setClipToOutline(true);
         f.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         String sec = section(url);
@@ -1275,12 +1306,12 @@ public class MainActivity extends Activity implements Vista.Listener {
             LinearLayout r = box(false);
             r.setPadding(dp(12), dp(8), dp(4), dp(8));
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            art.setBackground(round(CARD, 8));
+            art.setBackground(round(skin.track, 12));
             art.setClipToOutline(true);
             r.addView(art, dp(44), dp(44));
             LinearLayout col = box(true);
             col.setPadding(dp(12), 0, dp(4), 0);
-            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setTypeface(BOLD);
             title.setSingleLine();
             title.setEllipsize(TextUtils.TruncateAt.END);
             sub.setSingleLine();
@@ -1326,7 +1357,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         ImageButton b = icon(res, desc, sizeDp, sizeDp / 6, click);
         f.addView(b, dp(sizeDp), dp(sizeDp));
         TextView n = text(secs, sizeDp >= 60 ? 11 : 8, TEXT);
-        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTypeface(BOLD);
         n.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp), Gravity.CENTER);
         np.topMargin = dp(sizeDp) / 14; // the middle of the circular arrow sits a little low
@@ -1339,7 +1370,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private final class Sheet {
         final LinearLayout view = box(true);
         final ImageView art = new ImageView(MainActivity.this);
-        final TextView title = text("", 22, TEXT), sub = text("", 14, DIM), about = text("", 14, Color.argb(215, 255, 255, 255)),
+        final TextView title = text("", 22, TEXT), sub = text("", 14, DIM), about = text("", 14, TEXT),
                 at = text("0:00", 13, DIM), left = text("", 13, DIM);
         final LinearLayout next = box(true);
         String nextFor = "";
@@ -1367,7 +1398,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 }
             };
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            art.setBackground(round(CARD, 18));
+            art.setBackground(round(skin.track, 20));
             art.setClipToOutline(true);
             art.setElevation(dp(8));
             mid.addView(art, new FrameLayout.LayoutParams(dp(200), dp(150), Gravity.CENTER));
@@ -1418,7 +1449,7 @@ public class MainActivity extends Activity implements Vista.Listener {
             b.addView(s1, dp(28), 1);
             play = icon(R.drawable.ic_play, "Play", 80, 20, v -> toggle());
             play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44888888), round(ACCENT, 40), null));
-            play.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            play.setImageTintList(ColorStateList.valueOf(ON));
             b.addView(play, dp(80), dp(80));
             View s2 = new View(MainActivity.this);
             b.addView(s2, dp(28), 1);
@@ -1453,9 +1484,8 @@ public class MainActivity extends Activity implements Vista.Listener {
             nextFor = key.toString();
             next.removeAllViews();
             if (after.isEmpty()) return;
-            TextView h = text(("Up next" + (qt == null || qt.length() == 0 ? "" : " · " + qt)).toUpperCase(Locale.US), 12, DIM);
-            h.setTypeface(Typeface.DEFAULT_BOLD);
-            h.setLetterSpacing(0.08f);
+            TextView h = text("Up next" + (qt == null || qt.length() == 0 ? "" : " · " + qt), 15, TEXT);
+            h.setTypeface(BOLD);
             h.setSingleLine();
             h.setEllipsize(TextUtils.TruncateAt.END);
             h.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -1474,7 +1504,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 r.addView(tt, lp(0, WRAP, 1));
                 long id = it.getQueueId();
                 r.setOnClickListener(v -> { if (controller != null) controller.getTransportControls().skipToQueueItem(id); });
-                r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, round(0xFFFFFFFF, 10)));
+                r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 10)));
                 r.setContentDescription("Play next: " + tt.getText());
                 next.addView(r, MATCH, WRAP);
             }
@@ -1521,7 +1551,7 @@ public class MainActivity extends Activity implements Vista.Listener {
                 artFor(url, dp(480), bm -> {
                     if (!url.equals(nowUrl())) return;
                     art.setImageBitmap(bm);
-                    view.setBackgroundColor(bm == null ? BG : mix(BG, average(bm), 0.30f));
+                    view.setBackgroundColor(bm == null ? BG : mix(BG, average(bm), skin.dark ? 0.30f : 0.16f));
                 });
             }
             progress();
@@ -1542,7 +1572,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
     }
 
-    private static int average(Bitmap b) {
+    private int average(Bitmap b) {
         try { return Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0); } catch (Exception e) { return BG; }
     }
 
@@ -1576,12 +1606,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (!p.getBoolean("discussExplained2", false)) {
             // The Claude app adds shared text to the chat that is already open, so every article
             // ended up in the same chat. A copied text in a new chat is reliable.
-            new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Discuss with Claude")
-                    .setMessage("Only this article is copied.\n\nIn Claude, tap New chat. If the message box still holds text from earlier shares, clear it first (Claude keeps unsent text). Then long-press the box and Paste.")
-                    .setPositiveButton("Open Claude", (dl, w) -> { p.edit().putBoolean("discussExplained2", true).apply(); openClaude(text, title); })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            skin.ask("Discuss with Claude", "Only this article is copied.\n\nIn Claude, tap New chat. If the message box still holds text from earlier shares, clear it first (Claude keeps unsent text). Then long-press the box and Paste.",
+                    "Open Claude", () -> { p.edit().putBoolean("discussExplained2", true).apply(); openClaude(text, title); }, "Cancel");
         } else {
             openClaude(text, title);
         }
@@ -1636,6 +1662,53 @@ public class MainActivity extends Activity implements Vista.Listener {
     private PhotoView photoView;
 
     private void settingsPage() {
+        LinearLayout look = card("Appearance", null);
+        LinearLayout.LayoutParams lkp = lp(MATCH, WRAP, 0);
+        lkp.topMargin = dp(10);
+        look.addView(skin.appearance(), lkp);
+        look.addView(note("Automatic follows your phone. The car screen does not change."));
+        box.addView(look);
+
+        SharedPreferences ap = getSharedPreferences("app", MODE_PRIVATE);
+        int mm = nyt.mixMinutes();
+        LinearLayout mc = card("Morning mix", "About " + mm + " minutes");
+        mc.addView(note("One tap (phone, car, or say \"play my morning mix\"): the article you stopped halfway, then ListenList in your order, until it is about this long. Only articles you picked; nothing is added for you."));
+        LinearLayout len = box(false);
+        len.setPadding(0, dp(8), 0, 0);
+        for (int m : new int[]{20, 30, 45, 60}) len.addView(pill(m + " min", m == mm, v -> { ap.edit().putInt("mixMin", m).apply(); refreshPage(); }));
+        mc.addView(len);
+        mc.addView(toggleRow(ap, "mixHead", "Headlines afterwards", "Then up to 5 headlines from Top 10 for you are read out. Play this starts one, Save keeps it for tomorrow; otherwise the next follows."));
+        mc.addView(toggleRow(ap, "mixIntro", "Spoken intro", "\"Good morning. Your morning mix: 4 articles, about 40 minutes.\""));
+        mc.addView(toggleRow(ap, "mixCar", "Start it when the car connects", "Between 4:00 and 10:00, instead of only carrying on with the last article."));
+        box.addView(mc);
+
+        boolean pv = ap.getBoolean("preview", true);
+        LinearLayout pc = card("Preview before playing", pv ? "On" : "Off",
+                pill(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPage(); }));
+        pc.addView(note("When you pick an article from a list in the car, you first hear its headline and one-line summary. Press next ⏭ to skip it; otherwise it starts. Not for ListenList or articles you already started."));
+        box.addView(pc);
+
+        LinearLayout d = card("Refresh at 4:00 and 13:00", TopJob.statusLine(this));
+        d.addView(note("Every day at 4:00 and 13:00, on wifi or mobile data: Most read, all topics and your authors are searched again, one step at a time. A step that doesn't get through is tried again every 50 minutes for two and a half hours. ListenList audio is then saved on the phone over wifi, so everything is ready for the drive."));
+        box.addView(d);
+
+        LinearLayout sd = card("Sunday digest", "Sundays at 7:00");
+        sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
+        box.addView(sd);
+
+        int hidden = nyt.hiddenCount();
+        LinearLayout nf = card("Not for me", hidden == 0 ? "Nothing hidden yet" : count(hidden) + " hidden",
+                hidden == 0 ? null : pill("Forget all", false, v -> { nyt.resetTaste(); refreshPage(); }));
+        nf.addView(note("Not for me in the player hides an article from Top 10 for you and goes to the next one. Topics and authors you skip often move down the list."));
+        box.addView(nf);
+
+        LinearLayout u = card("Updates", "You have build " + BuildConfig.BUILD_NUMBER);
+        LinearLayout ur = box(false);
+        ur.setPadding(0, dp(6), 0, 0);
+        ur.addView(pill(updateLabel(), true, checking ? null : v -> onUpdateButton()));
+        u.addView(ur);
+        box.addView(u);
+
         // The aerial photo of where you are (the car shows it; here it is a small preview)
         Vista.Shown s = vista.shown();
         LinearLayout ph = card("Aerial photo", s != null ? s.photo.title + " · " + s.photo.distance() : vista.status());
@@ -1677,49 +1750,9 @@ public class MainActivity extends Activity implements Vista.Listener {
         }
         box.addView(o);
 
-        LinearLayout d = card("Refresh at 4:00 and 13:00", TopJob.statusLine(this));
-        d.addView(note("Every day at 4:00 and 13:00, on wifi or mobile data: Most read, all topics and your authors are searched again, one step at a time. A step that doesn't get through is tried again every 50 minutes for two and a half hours. ListenList audio is then saved on the phone over wifi, so everything is ready for the drive."));
-        box.addView(d);
-
-        LinearLayout sd = card("Sunday digest", "Sundays at 7:00");
-        sd.addView(note("A notification with the most read articles you haven't heard yet. Tap it to pick what you want; nothing is added by itself."));
-        box.addView(sd);
-
-        SharedPreferences ap = getSharedPreferences("app", MODE_PRIVATE);
-        int mm = nyt.mixMinutes();
-        LinearLayout mc = card("Morning mix", "About " + mm + " minutes");
-        mc.addView(note("One tap (phone, car, or say \"play my morning mix\"): the article you stopped halfway, then ListenList in your order, until it is about this long. Only articles you picked; nothing is added for you."));
-        LinearLayout len = box(false);
-        len.setPadding(0, dp(8), 0, 0);
-        for (int m : new int[]{20, 30, 45, 60}) len.addView(pill(m + " min", m == mm, v -> { ap.edit().putInt("mixMin", m).apply(); refreshPage(); }));
-        mc.addView(len);
-        mc.addView(toggleRow(ap, "mixHead", "Headlines afterwards", "Then up to 5 headlines from Top 10 for you are read out. Play this starts one, Save keeps it for tomorrow; otherwise the next follows."));
-        mc.addView(toggleRow(ap, "mixIntro", "Spoken intro", "\"Good morning. Your morning mix: 4 articles, about 40 minutes.\""));
-        mc.addView(toggleRow(ap, "mixCar", "Start it when the car connects", "Between 4:00 and 10:00, instead of only carrying on with the last article."));
-        box.addView(mc);
-
-        boolean pv = ap.getBoolean("preview", true);
-        LinearLayout pc = card("Preview before playing", pv ? "On" : "Off",
-                pill(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPage(); }));
-        pc.addView(note("When you pick an article from a list in the car, you first hear its headline and one-line summary. Press next ⏭ to skip it; otherwise it starts. Not for ListenList or articles you already started."));
-        box.addView(pc);
-
-        int hidden = nyt.hiddenCount();
-        LinearLayout nf = card("Not for me", hidden == 0 ? "Nothing hidden yet" : count(hidden) + " hidden",
-                hidden == 0 ? null : pill("Forget all", false, v -> { nyt.resetTaste(); refreshPage(); }));
-        nf.addView(note("Not for me in the player hides an article from Top 10 for you and goes to the next one. Topics and authors you skip often move down the list."));
-        box.addView(nf);
-
         LinearLayout car = card("In the car", null);
         car.addView(note("Open NYT Player in Android Auto and pick a list. When the car connects, the last unfinished article carries on where you stopped, unless something else is already playing."));
         box.addView(car);
-
-        LinearLayout u = card("Updates", "You have build " + BuildConfig.BUILD_NUMBER);
-        LinearLayout r = box(false);
-        r.setPadding(0, dp(6), 0, 0);
-        r.addView(pill(updateLabel(), true, checking ? null : v -> onUpdateButton()));
-        u.addView(r);
-        box.addView(u);
 
         LinearLayout logCard = card("Diagnostics", "What the app did, newest first",
                 pill(logOpen ? "Hide" : "Show", false, v -> { logOpen = !logOpen; refreshPage(); }));
@@ -1796,12 +1829,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (isFinishing() || updateUrl == null || popupShownFor == updateBuild) return;
         popupShownFor = updateBuild;
         final String url = updateUrl;
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Update available")
-                .setMessage("NYT Player build " + updateBuild + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".")
-                .setPositiveButton("Download", (dlg, w) -> openLink(url))
-                .setNegativeButton("Later", null)
-                .show();
+        skin.ask("Update available", "NYT Player build " + updateBuild + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".",
+                "Update now", () -> openLink(url), "Later");
     }
 
     private void onUpdateButton() {
@@ -1864,6 +1893,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
+        t.setTypeface(skin.plain());
         return t;
     }
 
@@ -1887,16 +1917,20 @@ public class MainActivity extends Activity implements Vista.Listener {
         return b;
     }
 
+    /** A round button at the top of the screen. */
+    private ImageButton headIcon(int res, String desc, View.OnClickListener click) {
+        ImageButton b = icon(res, desc, 44, 11, click);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), round(skin.track, 22), null));
+        LinearLayout.LayoutParams p = lp(dp(44), dp(44), 0);
+        p.setMarginStart(dp(8));
+        b.setLayoutParams(p);
+        return b;
+    }
+
     /** Rounded text button; primary = filled accent colour. A null listener shows it disabled. */
     private TextView pill(String label, boolean primary, View.OnClickListener l) {
-        TextView t = text(label, 14, Color.WHITE);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(8), dp(16), dp(8));
-        t.setMinHeight(dp(42));
-        GradientDrawable g = round(primary ? ACCENT : Color.argb(22, 255, 255, 255), 21);
-        if (!primary) g.setStroke(Math.max(1, dp(1)), Color.argb(60, 255, 255, 255));
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
-        if (primary) t.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView t = skin.button(label, primary ? ACCENT : skin.track, primary ? ON : TEXT, null);
+        t.setTextSize(15);
         if (l != null) t.setOnClickListener(l); else t.setAlpha(0.45f);
         LinearLayout.LayoutParams p = lp(WRAP, WRAP, 0);
         p.setMarginStart(dp(8));
@@ -1912,7 +1946,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         r.setPadding(0, dp(12), 0, 0);
         LinearLayout col = box(true);
         TextView t = text(title, 15, TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(BOLD);
         col.addView(t);
         TextView a = text(about, 13, DIM);
         a.setPadding(0, dp(2), 0, 0);
@@ -1927,16 +1961,16 @@ public class MainActivity extends Activity implements Vista.Listener {
     private LinearLayout card(String title, String subtitle, View right) {
         LinearLayout c = box(true);
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        c.setBackground(round(CARD, 16));
+        c.setBackground(round(CARD, 20));
         LinearLayout.LayoutParams p = lp(MATCH, WRAP, 0);
         p.topMargin = dp(12);
         c.setLayoutParams(p);
         LinearLayout h = box(false);
         LinearLayout col = box(true);
-        TextView t = text(title, 18, TEXT);
-        t.setTypeface(SERIF_BOLD);
+        TextView t = text(title, 17, TEXT);
+        t.setTypeface(BOLD);
         col.addView(t);
-        if (subtitle != null && !subtitle.isEmpty()) { TextView st = text(subtitle, 12, DIM); st.setPadding(0, dp(2), 0, 0); col.addView(st); }
+        if (subtitle != null && !subtitle.isEmpty()) { TextView st = text(subtitle, 13, DIM); st.setPadding(0, dp(2), 0, 0); col.addView(st); }
         h.addView(col, lp(0, WRAP, 1));
         if (right != null) h.addView(right);
         c.addView(h);
@@ -1947,17 +1981,16 @@ public class MainActivity extends Activity implements Vista.Listener {
     private void topLine(String s, View right) {
         if (s == null && right == null) return;
         LinearLayout r = box(false);
-        r.setPadding(0, dp(4), 0, dp(6));
+        r.setPadding(dp(4), dp(4), dp(4), dp(6));
         r.addView(text(s == null ? "" : s, 13, DIM), lp(0, WRAP, 1));
         if (right != null) r.addView(right);
         box.addView(r);
     }
 
     private TextView dayHeader(String name) {
-        TextView t = text(name.toUpperCase(Locale.US), 12, ACCENT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setLetterSpacing(0.08f);
-        t.setPadding(0, dp(18), 0, dp(2));
+        TextView t = text(name, 17, TEXT);
+        t.setTypeface(BOLD);
+        t.setPadding(dp(4), dp(16), 0, 0);
         return t;
     }
 
@@ -1981,7 +2014,11 @@ public class MainActivity extends Activity implements Vista.Listener {
         e.setTextColor(TEXT);
         e.setHintTextColor(DIM);
         e.setSingleLine(true);
-        e.setTextSize(15);
+        e.setTextSize(16);
+        e.setTypeface(skin.plain());
+        e.setBackground(round(skin.track, 14));
+        e.setPadding(dp(14), 0, dp(14), 0);
+        e.setMinHeight(dp(48));
         return e;
     }
 
