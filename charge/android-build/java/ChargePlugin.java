@@ -89,6 +89,9 @@ public class ChargePlugin extends Plugin {
                 log.put(date, 0);
                 e.putString("log", log.toString());
             }
+            JSONObject hist = Engine.obj(p, "hist");
+            History.answer(hist, date, done);
+            e.putString("hist", hist.toString());
             e.apply();
         } catch (Exception ex) { call.reject(ex.toString()); return; }
         answer(call, 0);
