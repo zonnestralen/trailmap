@@ -1,6 +1,6 @@
 name: Build Dansrooster APK
 
-# Dansrooster: the salsa timetable of Dos Bailadores in Leiderdorp, read from the DanceAdmin widget on their site.
+# Dansrooster: the timetable of Dos Bailadores in Leiderdorp, read from the DanceAdmin widget on their site.
 # Push to main -> signed APK released as tag dansrooster-N, plus the fixed link
 # releases/download/dansrooster/Dansrooster.apk. Push to a claude/** branch -> tests and build check only.
 on:
@@ -92,7 +92,7 @@ jobs:
         with:
           tag_name: dansrooster-${{ github.run_number }}
           name: Dansrooster build ${{ github.run_number }}
-          body: "Install Dansrooster.apk on your Android phone: the salsa lessons and parties of Dos Bailadores in one week view, with reminders for the ones you star."
+          body: "Install Dansrooster.apk on your Android phone: the lessons and parties of Dos Bailadores in a week view and a calendar, with reminders for the ones you star."
           files: dansrooster/Dansrooster.apk
           make_latest: false
 

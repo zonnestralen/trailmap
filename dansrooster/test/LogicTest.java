@@ -42,16 +42,17 @@ public class LogicTest {
         if (a.length > 2 && a[1].equals("--json")) Files.write(Paths.get(a[2]), d.put("breaks", breaks).toString().getBytes(StandardCharsets.UTF_8));
         int lessons = 0, parties = 0, trials = 0;
         for (JSONObject l : m.values()) switch (l.getString("kind")) { case "lesson": lessons++; break; case "party": parties++; break; default: trials++; }
-        is("salsa lessons, parties, trial evenings", lessons + " " + parties + " " + trials, "18 7 4");
+        is("lessons, parties, trial evenings", lessons + " " + parties + " " + trials, "33 7 4");
         is("season", d.getJSONArray("periods").getJSONObject(0).getString("name"), "Lesseizoen en party's december 2026 t/m maart 2027");
-        is("no bachata, kizomba or samba", m.containsKey("8047") || m.containsKey("8055") || m.containsKey("8049"), false);
+        is("every entry is read", m.size(), d.getInt("all"));
 
         JSONObject s2 = m.get("8059");
         is("Salsa 2 on Monday", s2.getString("title") + "|" + s2.getInt("day") + "|" + s2.getString("time") + "|" + s2.getString("who") + "|" + s2.getString("room") + "|" + s2.getString("price"), "Salsa 2|1|19:00|Windert & Angelique|Studio 2 Black|€ 170,00");
         is("ten Mondays around the break", s2.getJSONArray("dates"), "[\"2027-01-11\",\"2027-01-18\",\"2027-01-25\",\"2027-02-01\",\"2027-02-08\",\"2027-02-15\",\"2027-03-01\",\"2027-03-08\",\"2027-03-15\",\"2027-03-22\"]");
         is("six Wednesdays, the last on 17 February as the school writes", m.get("8072").getJSONArray("dates").getString(5), "2027-02-17");
         is("Sundays are not in the break", m.get("8075").getJSONArray("dates").getString(9), "2027-03-21");
-        String[][] sorted = {{"8059", "la 1 2"}, {"8065", "la 2 4"}, {"8068", "la 3 6"}, {"8073", "la 3 Plus"}, {"8079", "la 1 1 fast"}, {"8070", "cuban 2 Mid"}, {"8069", "cuban 1 Basics"}, {"8057", "rueda 1 Basics"}, {"8056", "rueda 3 Adv."}, {"8072", "lady 2 Choreo"}};
+        String[][] sorted = {{"8059", "la 1 2"}, {"8065", "la 2 4"}, {"8068", "la 3 6"}, {"8073", "la 3 Plus"}, {"8079", "la 1 1 fast"}, {"8070", "cuban 2 Mid"}, {"8069", "cuban 1 Basics"}, {"8057", "rueda 1 Basics"}, {"8056", "rueda 3 Adv."}, {"8072", "lady 2 Choreo"},
+            {"8047", "fusion 2 Mid 2"}, {"8044", "fusion 3 Adv."}, {"8046", "fusion 1 Beg. 3"}, {"8042", "domin 1 Basics"}, {"8043", "domin 2 3"}, {"8051", "kizomba 2 Mid 3"}, {"8055", "kizomba 1 Beg. 1"}, {"8049", "brazil 0 Open"}, {"8048", "brazil 0 Open"}, {"8050", "belly 1 Basics"}, {"8053", "belly 2 Mid+"}};
         for (String[] s : sorted) { JSONObject l = m.get(s[0]); is(l.getString("title"), l.getString("style") + " " + l.getInt("level") + " " + l.getString("short"), s[1]); }
 
         String[][] events = {{"8038", "Intro Cuban Salsa workshop incl. Latin Tuesday party|Early bird|2026-12-29|true"}, {"8019", "Latin Tuesday \"End of the Year\" party|Regular ticket|2026-12-29|false"}, {"8040", "Latin Tuesday party \"vroege editie\"|Early bird|2027-01-05|false"},
@@ -60,6 +61,11 @@ public class LogicTest {
         is("Sunday party is on day 7", m.get("8036").getInt("day"), 7);
         is("party without a teacher", m.get("8036").getString("who") + "|" + m.get("8036").getString("room"), "|Studio 5 Gold");
 
+        is("a lesson somewhere else", m.get("8048").getString("who") + "|" + m.get("8048").getString("room") + "|" + m.get("8048").getString("where"), "Manodj|House of Talents|House of Talents, Leiden");
+        is("a lesson at the school", s2.getString("where"), Logic.HOME);
+        is("five Wednesdays in March", m.get("8049").getJSONArray("dates"), "[\"2027-03-03\",\"2027-03-10\",\"2027-03-17\",\"2027-03-24\",\"2027-03-31\"]");
+        JSONObject salsa = copy(d); for (int i = salsa.getJSONArray("lessons").length() - 1; i >= 0; i--) if (salsa.getJSONArray("lessons").getJSONObject(i).optString("style").matches("fusion|domin|kizomba|brazil|belly")) salsa.getJSONArray("lessons").remove(i);
+        is("the update to all styles brings no messages", Logic.changes(salsa, d, new JSONArray("[\"8059\"]"), TODAY).length(), 0);
         is("end of a lesson", Logic.end(s2, ""), "20:00");
         is("end of a long lesson", Logic.end(m.get("8079"), "6 lessen van 1,5 uur = 9 lesuren"), "22:15");
         is("end of a trial evening", Logic.end(m.get("8015"), ""), "22:15");
@@ -113,8 +119,8 @@ public class LogicTest {
         JSONArray breaks = Logic.breaks(get("https://dosbailadores.nl/lesrooster/", null), now);
         System.out.println("breaks: " + breaks);
         JSONObject d = Logic.parse(get("https://widget.danceadmin.com/widget/class-schedule/dosbailadores/", null), breaks == null ? new JSONArray() : breaks, now);
-        for (JSONObject l : map(d).values()) System.out.println(l.getString("kind") + " " + l.getString("title") + " | " + l.getInt("day") + " " + l.getString("time") + " | " + l.getString("who") + " | " + l.getString("room") + " | " + l.getString("start") + " x" + l.getInt("count") + (l.getBoolean("full") ? " | full" : ""));
-        is("live timetable has salsa", d.getJSONArray("lessons").length() > 0, true);
+        for (JSONObject l : map(d).values()) System.out.println(l.getString("kind") + " " + l.optString("style") + " " + l.getString("title") + " | " + l.getInt("day") + " " + l.getString("time") + " | " + l.getString("who") + " | " + l.getString("room") + " | " + l.getString("start") + " x" + l.getInt("count") + (l.getBoolean("full") ? " | full" : ""));
+        is("live timetable is read completely", d.getInt("all") > 0 && d.getJSONArray("lessons").length() == d.getInt("all"), true);
         String id = d.getJSONArray("lessons").getJSONObject(0).getString("id");
         is("live description", new JSONObject(get("https://widget.danceadmin.com/frontend/widgets/class-schedule/ajax/get_lesson_info.php", "lesson_id=" + id + "&token=dosbailadores&lang=nl")).has("info"), true);
     }
