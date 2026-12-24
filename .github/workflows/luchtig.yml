@@ -36,9 +36,10 @@ jobs:
       - name: Test the alert rules
         run: |
           curl -sSfo "$RUNNER_TEMP/json.jar" https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
-          javac -d "$RUNNER_TEMP/out" -cp "$RUNNER_TEMP/json.jar" ../car/Tile.java android-build/java/Logic.java android-build/java/LuchtigTalk.java test/LogicTest.java test/TalkTest.java
+          javac -d "$RUNNER_TEMP/out" -cp "$RUNNER_TEMP/json.jar" ../car/Tile.java android-build/java/Logic.java android-build/java/LuchtigTalk.java android-build/java/Board.java test/LogicTest.java test/TalkTest.java test/BoardTest.java
           java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.luchtig.LogicTest
           java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.luchtig.TalkTest
+          java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.luchtig.BoardTest
 
       - name: Test the energy score, also against the live forecast
         run: node test/energy.test.js --live
@@ -108,7 +109,7 @@ jobs:
           overwrite_files: true
           make_latest: false
 
-  # Drives the Android Auto screen on an Android 15 emulator; needs no secrets
+  # Drives the Android Auto screen and the home-screen widget on an Android 15 emulator; needs no secrets
   car:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
