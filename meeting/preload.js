@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('api', {
   getMeeting: (id) => ipcRenderer.invoke('meetings:get', id),
   saveMeeting: (m) => ipcRenderer.invoke('meetings:save', m),
   saveMeetingNow: (m) => ipcRenderer.sendSync('meetings:saveSync', m),
+  actionMeetings: () => ipcRenderer.invoke('actions:meetings'),
+  exportActions: (markdown, format) => ipcRenderer.invoke('actions:export', { markdown, format }),
   deleteMeeting: (id) => ipcRenderer.invoke('meetings:delete', id),
   showAudio: (id) => ipcRenderer.invoke('meetings:showAudio', id),
   exportMeeting: (meeting, format) => ipcRenderer.invoke('export', { meeting, format }),

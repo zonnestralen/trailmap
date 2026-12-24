@@ -117,4 +117,10 @@ async function exportDocx(m) {
   return Packer.toBuffer(doc);
 }
 
-module.exports = { exportDocx, exportMarkdown, transcriptText, speakerName, mmss };
+// A Markdown text on its own (the list of all action points) as a Word document.
+async function exportMarkdownDocx(md, title) {
+  const doc = new Document({ creator: 'AI Meeting assist', title, sections: [{ children: mdToParagraphs(md) }] });
+  return Packer.toBuffer(doc);
+}
+
+module.exports = { exportDocx, exportMarkdown, exportMarkdownDocx, transcriptText, speakerName, mmss };

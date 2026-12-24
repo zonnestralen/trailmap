@@ -8,7 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const WebSocket = require('ws');
 const Anthropic = require('@anthropic-ai/sdk');
-const { exportDocx, exportMarkdown } = require('./export');
+const { exportDocx, exportMarkdown, exportMarkdownDocx } = require('./export');
 
 const BUILD = Number(app.getVersion().split('.')[2] || 0);
 // Test hooks: point the app at local mock servers and a scratch data folder.
@@ -43,7 +43,7 @@ function readSettings() {
     } else if (s[k] && s[k].plain) s[k] = s[k].plain;
     else s[k] = '';
   }
-  return { language: 'auto', keepAudio: false, micId: '', ...s };
+  return { language: 'auto', keepAudio: false, micId: '', autoFocus: true, myName: '', ...s };
 }
 function writeSettings(patch) {
   const cur = readSettings();
@@ -64,6 +64,7 @@ function writeSettings(patch) {
 function publicSettings(s = readSettings()) {
   return {
     language: s.language, keepAudio: !!s.keepAudio, micId: s.micId || '',
+    autoFocus: s.autoFocus !== false, myName: s.myName || '',
     hasElevenKey: !!s.elevenKey, hasClaudeKey: !!s.claudeKey,
     elevenHint: s.elevenKey ? '…' + s.elevenKey.slice(-4) : '',
     claudeHint: s.claudeKey ? '…' + s.claudeKey.slice(-4) : '',
@@ -275,6 +276,30 @@ ipcMain.handle('meetings:list', () => {
   }
   return out.sort((a, b) => (b.started || 0) - (a.started || 0));
 });
+// Every meeting with a summary, for the list of all action points.
+ipcMain.handle('actions:meetings', () => {
+  const out = [];
+  for (const f of fs.readdirSync(meetingsDir())) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(meetingsDir(), f), 'utf8'));
+      if (m.summary) out.push({ id: m.id, title: m.title, started: m.started, summary: m.summary, actionsDone: m.actionsDone || {} });
+    } catch {}
+  }
+  return out.sort((a, b) => (b.started || 0) - (a.started || 0));
+});
+ipcMain.handle('actions:export', async (e, { markdown, format }) => {
+  const ext = format === 'docx' ? 'docx' : 'md';
+  const r = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(app.getPath('documents'), `Action points ${new Date().toISOString().slice(0, 10)}.${ext}`),
+    filters: [ext === 'docx' ? { name: 'Word document', extensions: ['docx'] } : { name: 'Markdown', extensions: ['md'] }],
+  });
+  if (r.canceled || !r.filePath) return { ok: false };
+  if (ext === 'docx') fs.writeFileSync(r.filePath, await exportMarkdownDocx(markdown, 'Action points'));
+  else fs.writeFileSync(r.filePath, markdown, 'utf8');
+  shell.showItemInFolder(r.filePath);
+  return { ok: true, file: r.filePath };
+});
 ipcMain.handle('meetings:get', (e, id) => {
   try { return JSON.parse(fs.readFileSync(path.join(meetingsDir(), `${safeId(id)}.json`), 'utf8')); } catch { return null; }
 });
@@ -341,7 +366,7 @@ One bullet per action point. Use "Unassigned" when no owner was named. Write "No
 ## Key points by topic
 Short bullets grouped under ### topic headings, in the order the topics came up.
 
-Use the speaker labels as they appear in the transcript. Do not invent facts.`;
+Use the speaker labels as they appear in the transcript. Lines marked ★ are moments the user marked as important during the meeting: make sure the report covers what was said there. Do not invent facts.`;
 
 let streams = new Map(); // reqId -> AbortController
 ipcMain.on('claude:abort', (e, reqId) => { const c = streams.get(reqId); if (c) c.abort(); });

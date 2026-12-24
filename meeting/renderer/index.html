@@ -9,6 +9,7 @@
 <body>
 <header class="top">
   <button id="btnHistory" class="icon" title="Meeting history">☰</button>
+  <button id="btnActions" class="icon" title="Action points from all meetings">☑</button>
   <input id="title" class="title" placeholder="Meeting title" maxlength="120">
   <div id="status" class="status idle"><span class="dot"></span><span id="statusText">Ready</span><span id="timer"></span></div>
   <div class="meter" title="Microphone level"><div id="meterFill"></div></div>
@@ -19,6 +20,7 @@
     <button id="btnStop" class="danger" hidden>■ Stop</button>
     <button id="btnNew" hidden>+ New meeting</button>
   </div>
+  <button id="btnFocus" class="icon" title="Focus view: only the transcript and the questions (Ctrl+Shift+F)">⛶</button>
   <button id="btnSettings" class="icon" title="Settings">⚙</button>
 </header>
 
@@ -43,9 +45,44 @@
       </div>
       <div id="lines"></div>
       <div id="partial" class="partial"></div>
+      <button id="jump" class="jump" hidden>↓ Latest</button>
+    </div>
+    <div id="livebar" class="livebar" hidden>
+      <button id="btnMark" title="Mark this moment as important (Ctrl+M). The summary makes sure to cover it.">★ Mark moment</button>
+      <div id="talk" class="talk"></div>
+      <button id="btnFocusExit" class="link" hidden>Leave focus view (Esc)</button>
     </div>
     <div id="meta" class="meta"></div>
   </main>
+
+  <section id="actionsView" class="actions-view" hidden>
+    <div class="av-head">
+      <h2>Action points <span id="avCount" class="muted"></span></h2>
+      <span class="grow"></span>
+      <button id="avCopy">Copy</button>
+      <button id="avMd">Markdown</button>
+      <button id="avDocx">Word</button>
+      <button id="avClose" class="link">Close</button>
+    </div>
+    <div class="av-filters">
+      <div class="seg" id="avState">
+        <button data-v="open" class="on">Open</button><button data-v="done">Done</button><button data-v="all">All</button>
+      </div>
+      <select id="avWho"></select>
+      <select id="avWhen">
+        <option value="all">Any date</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 3 months</option>
+        <option value="365">Last year</option>
+      </select>
+      <select id="avGroup">
+        <option value="meeting">Group by meeting</option>
+        <option value="who">Group by person</option>
+      </select>
+      <input id="avSearch" type="search" placeholder="Search action points">
+    </div>
+    <div id="avList" class="av-list"></div>
+  </section>
 
   <section class="panel">
     <nav class="tabs">
@@ -102,6 +139,10 @@
         <option value="en">English only</option>
       </select>
     </label>
+    <label>Your name <span class="muted">(as people call you in meetings; for "Mine" in the action points)</span>
+      <input id="setName" maxlength="40" placeholder="e.g. Chris">
+    </label>
+    <label class="check"><input id="setFocus" type="checkbox"> Switch to the focus view when a recording starts</label>
     <label class="check"><input id="setAudio" type="checkbox"> Keep the audio recording of each meeting <span class="muted">(off: only the text is kept)</span></label>
     <p class="muted small">Keys are stored encrypted on this PC. Meetings are stored only on this PC. Audio goes to ElevenLabs and text to Claude while you use the app.</p>
     <div class="sheet-foot"><span id="version" class="muted small"></span><span class="grow"></span><button id="setCancel">Cancel</button><button id="setSave" class="primary">Save</button></div>
