@@ -46,7 +46,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const before = await run(`return upd.tried`); adb('shell input keyevent 3'); await sleep(21000); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(5000);
   is('checks again on return', await run(`return upd.tried`) > before);
   adb('shell cmd connectivity airplane-mode enable'); await sleep(3000);
-  is('no connection is said', await run(`await checkUpdate(); return /^Could not check/.test(upd.failed)`), await run('return upd.failed'));
+  is('no connection is said', await run(`await checkUpdate(); return /there is no connection/.test(upd.failed)`), await run('return upd.failed'));
   adb('shell cmd connectivity airplane-mode disable'); is('checks by itself once connected', await until(`!upd.failed && !upd.busy && Date.now() - localStorage.checked < 60e3`, 60));
   await run(`$('gear').click()`); await sleep(800); shot('04-settings'); await run(`$('updBtn').click()`); await sleep(5000);
   const top = adb('shell dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) || ''; is('the big button opens the download outside the app', !top.includes(APP) && await run('return upd.sent'), top.trim());

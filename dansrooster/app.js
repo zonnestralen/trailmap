@@ -214,7 +214,7 @@ async function refresh(){
   try { const r = await N.refresh(), mine = {...C}; take(r); C = mine; /* a star tapped while this ran stays */ failed = ''; last = Date.now(); } catch (e) { failed = e.message || 'The timetable could not be loaded.'; }
   busy = false; draw(); if (shown) sheet();
 }
-addEventListener('online', () => { if (failed) refresh(); });
+addEventListener('online', () => setTimeout(() => { if (failed) refresh(); }, 2000)); // the first seconds the connection often does not work yet
 let seenDay = today();
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) return;
@@ -275,7 +275,7 @@ $('upd').onclick = install; $('updGo').onclick = install; $('updLater').onclick 
 $('updBtn').onclick = () => { if (newer()) install(); else checkUpdate(); };
 for (const id of ['lesson', 'pick', 'set', 'updDlg']) $(id).addEventListener('close', () => setTimeout(popUpdate, 400)); // was waiting for this one to close
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - upd.tried > 20e3) checkUpdate(); });
-addEventListener('online', () => { if (upd.failed) checkUpdate(); });
+addEventListener('online', () => setTimeout(() => { if (upd.failed) checkUpdate(); }, 2000));
 setInterval(() => { if ($('set').open) drawUpdate(); }, 30e3);
 
 // ---------- start ----------
