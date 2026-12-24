@@ -37,6 +37,10 @@ const Plume = (() => {
     const s = peaks.slice().sort((a, b) => a - b);
     return {lo:quant(s, .1), mid:quant(s, .5), hi:quant(s, .9), strong:share(s, v => Math.round(v) >= from)};
   }
+  /** Middle and the range of 8 in 10 runs. */
+  function range(list){ const s = list.slice().sort((a, b) => a - b); return {lo:quant(s, .1), mid:quant(s, .5), hi:quant(s, .9)}; }
+  /** One day of rain: mm per run; wet = chance of at least 1 mm. */
+  const rain = list => ({...range(list), wet:share(list, v => v >= 1)});
   /** Average direction in degrees, stronger wind counts more; null without wind. */
   function mean(dirs, speeds){
     let x = 0, y = 0; dirs.forEach((d, i) => { if (ok(d) && ok(speeds[i])) { x += Math.sin(d * Math.PI / 180) * speeds[i]; y += Math.cos(d * Math.PI / 180) * speeds[i]; } });
@@ -47,6 +51,6 @@ const Plume = (() => {
     const d = dirs.filter(ok), m = mean(d, d.map(() => 1));
     return m !== null && share(d, v => Math.abs((v - m + 540) % 360 - 180) <= 45) >= 80 ? m : null;
   }
-  return {LIMITS, HEAVY, force, daylight, sun, sunniest, wind, mean, agreed};
+  return {LIMITS, HEAVY, force, daylight, range, rain, sun, sunniest, wind, mean, agreed};
 })();
 if (typeof module !== 'undefined') module.exports = Plume;
