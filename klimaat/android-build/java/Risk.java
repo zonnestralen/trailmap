@@ -89,7 +89,10 @@ class Risk {
     }
 
     /** One warning for all rooms at risk tonight. rooms: {name, index, hum} from high to low, out: lowest temperature outside. */
-    static Rules.Event warning(List<JSONObject> rooms, double out, double limit) {
+    static Rules.Event warning(List<JSONObject> rooms, double out, double limit) { return warning(rooms, out, limit, true); }
+
+    /** airing: false when the air outside is too damp for that to help. */
+    static Rules.Event warning(List<JSONObject> rooms, double out, double limit, boolean airing) {
         boolean wet = rooms.get(0).optInt("index") >= 100;
         StringBuilder names = new StringBuilder(), text = new StringBuilder();
         for (JSONObject r : rooms) {
@@ -99,7 +102,7 @@ class Risk {
                 .append(below(r.optInt("hum"), r.optInt("index"), limit)).append("%. ");
         }
         return new Rules.Event("eve", true, (wet ? "Condensation tonight: " : "Almost condensation tonight: ") + names,
-            text + "Down to " + Rules.num(Math.round(out)) + " \u00b0C outside. Air the room now or keep it warmer.");
+            text + "Down to " + Rules.num(Math.round(out)) + " \u00b0C outside. " + (airing ? "Air the room now or keep it warmer." : "Keep the room warmer: the air outside is too damp for airing now."));
     }
 
     /** The humidity to stay below for an index under limit. */

@@ -66,7 +66,7 @@ public class SmokeTest {
         String gym = "AA:BB:CC:00:00:01", tuin = "AA:BB:CC:00:00:02";
 
         // Condensation comes last; a check at install time may already have fetched the weather
-        Engine.prefs(c).edit().putString("cfg", "{\"cond\":false}").commit();
+        Engine.prefs(c).edit().putString("cfg", "{\"cond\":false,\"airAlert\":false}").commit();
 
         // A new sensor is offered, not stored
         assertNull(Engine.advert(c, gym, "TP357 (0001)", adv(18.4, 74, 2), -60, now));
@@ -201,6 +201,8 @@ public class SmokeTest {
         try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
             until(s, "document.querySelectorAll('[data-room]').length===2");
             until(s, "document.querySelector('[data-room]').innerText.includes('18.5')");
+            // 18.5 C and 75% inside, -0.6 C and 91% outside: that air is far drier
+            until(s, "document.getElementById('airAll').innerText.includes('Air GYM now')");
             SystemClock.sleep(1500);
             save("1-rooms", ui.takeScreenshot());
             js(s, "document.querySelector('[data-room]').click()");
@@ -250,10 +252,10 @@ public class SmokeTest {
 
         // The index: with a forecast of -4 C tonight, and the graph with the temperature outside
         JSONObject cfg = Engine.cfg(c), place = cfg.getJSONObject("place");
-        JSONArray at = new JSONArray(), temps = new JSONArray(); // an answer like the weather service gives: a month back, two days on
-        for (long h = now / 3600000 - 31 * 24; h < now / 3600000 + 55; h++) { at.put(h * 3600); temps.put(h * 3600000 > now ? -4 : 3); }
-        Weather.store(c, place, new JSONObject().put("current", new JSONObject().put("time", now / 1000).put("temperature_2m", 1))
-            .put("hourly", new JSONObject().put("time", at).put("temperature_2m", temps)), now, true);
+        JSONArray at = new JSONArray(), temps = new JSONArray(), hums = new JSONArray(), rain = new JSONArray(); // an answer like the weather service gives: a month back, two days on
+        for (long h = now / 3600000 - 31 * 24; h < now / 3600000 + 55; h++) { at.put(h * 3600); temps.put(h * 3600000 > now ? -4 : 3); hums.put(90); rain.put(0.4); }
+        Weather.store(c, place, new JSONObject().put("current", new JSONObject().put("time", now / 1000).put("temperature_2m", 1).put("relative_humidity_2m", 88))
+            .put("hourly", new JSONObject().put("time", at).put("temperature_2m", temps).put("relative_humidity_2m", hums).put("precipitation", rain)), now, true);
         assertEquals(31 * 24 + 1, History.get(c).times(Weather.PAST, 0).length);
         assertEquals(55, Weather.hours(c).length);
         JSONObject risk = Engine.state(c).getJSONObject("risk").getJSONObject(gym);
@@ -264,6 +266,32 @@ public class SmokeTest {
         JSONArray pts = Engine.withIndex(c, gym, History.get(c).read(gym, now - 7 * 86400000L, 60 * min), now - 7 * 86400000L, 60 * min);
         assertTrue(pts.length() > 100);
         assertTrue(pts.getJSONArray(50).getInt(7) > 40);
+
+        // Airing: one notification a day, then the timer with a real alarm
+        Engine.prefs(c).edit().putString("cfg", cfg.put("quiet", false).put("eve", false).toString()).commit();
+        JSONObject air = Engine.state(c).getJSONObject("air").getJSONObject(gym);
+        Log.i("Smoke", "air: " + air);
+        assertEquals("now", air.getString("say"));
+        assertTrue(air.getBoolean("rain"));
+        assertTrue(air.getInt("after") < 60);
+        Engine.airing(c, System.currentTimeMillis());
+        assertEquals(4, count());
+        Engine.nm(c).cancel("allair", 1);
+        Engine.airing(c, System.currentTimeMillis());
+        assertEquals(3, count());
+        long open = System.currentTimeMillis();
+        Engine.airStart(c, new JSONArray().put(gym), 1, open);
+        assertEquals(3, count());
+        while (count() < 4 && System.currentTimeMillis() - open < 90000) SystemClock.sleep(300);
+        long took = System.currentTimeMillis() - open;
+        Log.i("Smoke", "timer of 60 s: notification after " + took + " ms");
+        assertTrue("timer rang after " + took, took >= 60000 && took < 80000);
+        Engine.nm(c).cancel("allairDone", 1);
+        // The alarm also starts a check for a fresh reading; let that finish
+        for (int i = 0; i < 120 && Engine.obj(c, "check").optLong("t") < open; i++) SystemClock.sleep(500);
+        assertTrue(Engine.obj(c, "check").getLong("t") > open);
+        assertEquals(3, count());
+        cfg.put("eve", true);
 
         // The evening warning comes once
         java.util.Calendar eve = java.util.Calendar.getInstance();
