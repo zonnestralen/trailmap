@@ -42,6 +42,7 @@ background:var(--fill);color:#fff;border:0;border-radius:24px;box-shadow:none}
 .l-icon svg{width:22px;height:22px;display:block}
 .l-icon:active{transform:scale(.95)}
 .l-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;border-radius:14px;padding:0 16px;background:var(--track);color:var(--ink);font:650 16px/1.2 var(--font);text-decoration:none;cursor:pointer}
+.l-btn svg{width:20px;height:20px;flex:none}
 .l-btn.main{background:var(--acc);color:var(--on)}
 .l-btn:active{transform:scale(.98)}
 
@@ -86,3 +87,4 @@ dialog.l-set{width:100%;max-width:none;height:100%;height:100dvh;max-height:none
 #updPop .main{min-height:54px}
 :where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+@media (max-width:360px){.l-title{font-size:21px}}

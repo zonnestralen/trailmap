@@ -163,3 +163,12 @@ body.focus #btnFocus { background: #fff; color: var(--fill); }
 .av-item .from { font-size: 13px; color: var(--mute); text-align: right; white-space: nowrap; }
 .av-item .from button { font-size: 13px; }
 .av-empty { padding: 40px 20px; text-align: center; }
+
+/* a narrow window with the history open: the speaker above the words instead of next to them */
+@media (max-width: 1200px) {
+  .history:not([hidden]) ~ .center .line { grid-template-columns: 1fr; gap: 4px; }
+  .history:not([hidden]) ~ .center .who { flex-direction: row; align-items: baseline; gap: 8px; }
+  .history:not([hidden]) ~ .center .partial { padding-left: 0; }
+}
+#updPop { align-items: center; }
+#updPop > div { border-radius: 26px; width: 440px; padding: 24px; }
