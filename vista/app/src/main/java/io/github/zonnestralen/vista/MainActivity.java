@@ -456,6 +456,7 @@ public class MainActivity extends Activity implements Vista.Listener {
 
     private void laterPage() {
         List<Nyt.Article> saved = nyt.saved();
+        addMixCard();
         if (saved.isEmpty()) {
             box.addView(note("Nothing saved yet. In the NYT app, tap Share › NYT Player on an article, or swipe an article right on any list here."));
             return;
@@ -479,6 +480,62 @@ public class MainActivity extends Activity implements Vista.Listener {
         head.addView(note(sub + "\nTap to play · hold for more · swipe left to remove · pull down to refresh"));
         box.addView(head);
         for (Nyt.Article a : saved) box.addView(articleRow(a, VistaMediaService.LIST_SAVED, false));
+    }
+
+    /** "Play my morning mix": what you stopped halfway, then ListenList, as long as your drive, then the headlines. */
+    private void addMixCard() {
+        List<Nyt.Article> mix = nyt.morningMix();
+        if (mix.isEmpty() && !nyt.mixHeadlines()) return;
+        LinearLayout c = box(false);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(14), dp(12), dp(10), dp(12));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6B3A2A, 0xFF2A2430});
+        g.setCornerRadius(dp(16));
+        c.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
+        ImageView sun = new ImageView(this);
+        sun.setImageResource(R.drawable.ic_sunrise);
+        sun.setImageTintList(ColorStateList.valueOf(0xFFFFB37A));
+        c.addView(sun, dp(34), dp(34));
+        LinearLayout col = box(true);
+        col.setPadding(dp(12), 0, dp(8), 0);
+        TextView t = text("Play my morning mix", 17, TEXT);
+        t.setTypeface(SERIF_BOLD);
+        col.addView(t);
+        long ms = nyt.mixLength(mix);
+        String what = mix.isEmpty() ? "ListenList is empty, so only the headlines"
+                : count(mix.size()) + " · " + duration(ms / 1000) + (nyt.mixHeadlines() ? " · then the headlines" : "");
+        TextView st = text(what, 13, Color.argb(210, 255, 255, 255));
+        st.setPadding(0, dp(2), 0, 0);
+        col.addView(st);
+        if (!mix.isEmpty()) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < Math.min(3, mix.size()); i++) b.append(i == 0 ? "" : "\n").append(i == 0 && "Continue".equals(mix.get(0).note) ? "▸ Continue: " : "▸ ").append(mix.get(i).title);
+            if (mix.size() > 3) b.append("\n▸ +").append(mix.size() - 3).append(" more");
+            TextView list = text(b.toString(), 12, DIM);
+            list.setMaxLines(4);
+            list.setEllipsize(TextUtils.TruncateAt.END);
+            list.setPadding(0, dp(6), 0, 0);
+            col.addView(list);
+        }
+        c.addView(col, lp(0, WRAP, 1));
+        ImageButton play = icon(R.drawable.ic_play, "Play my morning mix", 48, 12, v -> playMix());
+        play.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), round(0xFFE8743B, 24), null));
+        c.addView(play, dp(48), dp(48));
+        c.setOnClickListener(v -> playMix());
+        c.setContentDescription("Play my morning mix, " + what);
+        LinearLayout.LayoutParams p = lp(MATCH, WRAP, 0);
+        p.topMargin = dp(6);
+        p.bottomMargin = dp(8);
+        box.addView(c, p);
+    }
+
+    private void playMix() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
+        }
+        if (controller == null) { Toast.makeText(this, "The player is still starting. Tap again in a moment.", Toast.LENGTH_SHORT).show(); return; }
+        controller.getTransportControls().playFromMediaId(VistaMediaService.MIX, null);
     }
 
     private void topPage() {
@@ -1074,7 +1131,9 @@ public class MainActivity extends Activity implements Vista.Listener {
         if (controller == null || controller.getMetadata() == null || controller.getPlaybackState() == null) return null;
         String id = controller.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
         int st = controller.getPlaybackState().getState();
-        if (id == null || !id.startsWith(VistaMediaService.OPEN) || st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_NONE) return null;
+        if (id == null || st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_NONE) return null;
+        if (id.startsWith(VistaMediaService.HEAD)) return id.substring(VistaMediaService.HEAD.length()); // a headline being read out
+        if (!id.startsWith(VistaMediaService.OPEN)) return null;
         return id.substring(VistaMediaService.OPEN.length());
     }
 
@@ -1627,6 +1686,18 @@ public class MainActivity extends Activity implements Vista.Listener {
         box.addView(sd);
 
         SharedPreferences ap = getSharedPreferences("app", MODE_PRIVATE);
+        int mm = nyt.mixMinutes();
+        LinearLayout mc = card("Morning mix", "About " + mm + " minutes");
+        mc.addView(note("One tap (phone, car, or say \"play my morning mix\"): the article you stopped halfway, then ListenList in your order, until it is about this long. Only articles you picked; nothing is added for you."));
+        LinearLayout len = box(false);
+        len.setPadding(0, dp(8), 0, 0);
+        for (int m : new int[]{20, 30, 45, 60}) len.addView(pill(m + " min", m == mm, v -> { ap.edit().putInt("mixMin", m).apply(); refreshPage(); }));
+        mc.addView(len);
+        mc.addView(toggleRow(ap, "mixHead", "Headlines afterwards", "Then up to 5 headlines from Top 10 for you are read out. Play this starts one, Save keeps it for tomorrow; otherwise the next follows."));
+        mc.addView(toggleRow(ap, "mixIntro", "Spoken intro", "\"Good morning. Your morning mix: 4 articles, about 40 minutes.\""));
+        mc.addView(toggleRow(ap, "mixCar", "Start it when the car connects", "Between 4:00 and 10:00, instead of only carrying on with the last article."));
+        box.addView(mc);
+
         boolean pv = ap.getBoolean("preview", true);
         LinearLayout pc = card("Preview before playing", pv ? "On" : "Off",
                 pill(pv ? "Turn off" : "Turn on", !pv, v -> { ap.edit().putBoolean("preview", !pv).apply(); refreshPage(); }));
@@ -1831,6 +1902,24 @@ public class MainActivity extends Activity implements Vista.Listener {
         p.setMarginStart(dp(8));
         t.setLayoutParams(p);
         return t;
+    }
+
+    /** A setting that is on or off (default on), with a line under it. */
+    private View toggleRow(SharedPreferences ap, String key, String title, String about) {
+        boolean on = ap.getBoolean(key, true);
+        LinearLayout r = box(false);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(12), 0, 0);
+        LinearLayout col = box(true);
+        TextView t = text(title, 15, TEXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(t);
+        TextView a = text(about, 13, DIM);
+        a.setPadding(0, dp(2), 0, 0);
+        col.addView(a);
+        r.addView(col, lp(0, WRAP, 1));
+        r.addView(pill(on ? "On" : "Off", on, v -> { ap.edit().putBoolean(key, !on).apply(); refreshPage(); }));
+        return r;
     }
 
     private LinearLayout card(String title, String subtitle) { return card(title, subtitle, null); }

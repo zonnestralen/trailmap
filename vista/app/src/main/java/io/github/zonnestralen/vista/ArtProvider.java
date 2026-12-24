@@ -196,6 +196,7 @@ public class ArtProvider extends ContentProvider {
 
     /** List colours and icons for the Browse grid. */
     static int listColor(String list) {
+        if (list.equals("mix")) return 0xFFE8743B;
         if (list.equals("foryou")) return 0xFFE0A526;
         if (list.equals("saved")) return 0xFF4A90E2;
         if (list.equals("top")) return 0xFFE0533D;
@@ -208,6 +209,7 @@ public class ArtProvider extends ContentProvider {
     }
 
     static int listIcon(String list) {
+        if (list.equals("mix")) return R.drawable.ic_sunrise;
         if (list.equals("foryou")) return R.drawable.ic_l_star;
         if (list.equals("saved")) return R.drawable.ic_l_bookmark;
         if (list.equals("top")) return R.drawable.ic_l_trending;
