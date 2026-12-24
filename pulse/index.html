@@ -231,19 +231,31 @@ body.gfull #graphBox{background:linear-gradient(180deg,#0e3373,#0a2858)}
 #ask b{font-variant-numeric:tabular-nums}
 #ask .row button{flex:1}
 #ask [data-ans="1"]{background:#fff;color:#1655b8}
-/* training: start / finish bar, workout type, log selection */
-#train{display:flex;align-items:center;gap:12px;margin:10px 0}
-#train button{min-height:52px;border-radius:16px;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#1655b8;box-shadow:0 6px 18px rgba(0,20,60,.35)}
-#train #btnStart{flex:1}
-#train svg,.types svg{width:20px;height:20px;flex:none}
-#trNow{flex:1;min-width:0;display:none;align-items:center;gap:10px;font-size:15px;font-weight:650}
-#trNow b{font-size:24px;font-weight:750;font-variant-numeric:tabular-nums;margin-left:auto}
-#btnFin{display:none !important}
+/* training: start / finish icon in the header, workout type, log selection */
+#train{display:flex;align-items:center;gap:8px;flex:none}
+#train button{background:rgba(255,255,255,.14);border:1px solid var(--line)}
+#train.rdy #btnStart{background:#fff;color:#1655b8}
+#train #btnFin{display:none;background:#c62f45}
+#trNow{display:none;flex-direction:column;line-height:1.15;font-size:12px;color:var(--mut)}
+#trNow b{font-size:18px;font-weight:750;color:#fff;font-variant-numeric:tabular-nums}
 #train.on #btnStart{display:none}
+#train.on #btnFin{display:inline-flex}
 #train.on #trNow{display:flex}
-#train.on #btnFin{display:inline-flex !important}
-body.gfull #train{display:none !important}
-@media (max-height:700px) and (orientation:portrait){#graphBox{height:25vh;min-height:120px}#train{margin:6px 0}#train button{min-height:46px}}
+/* the graph takes all the room that is left; the number sits in one compact row above it */
+main{gap:8px}
+#big{flex:none;flex-direction:row;gap:16px}
+#bpm{font-size:min(21vw,12vh)}
+#lab{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;margin:0}
+#zone{grid-column:1/-1;margin:0;font-size:14px;white-space:nowrap}
+#heart{font-size:26px}
+#unit{font-size:14px}
+#right{flex:1;min-height:0;display:flex;flex-direction:column}
+#graphBox{flex:1 1 0;height:auto;min-height:150px;margin:4px 0 10px}
+#graph{flex:1 1 0;cursor:pointer}
+body.gfull #graphBox{margin:0}
+.tab{padding:0 7px}
+#btnTurn{padding:0 8px}
+@media (max-height:700px) and (orientation:portrait){#bpm{font-size:min(17vw,10vh)}#graphBox{margin:2px 0 6px}#acts button{min-height:44px}main{gap:4px}}
 .types{display:flex;gap:8px;margin:10px 0}
 .types button{flex:1;min-width:0;padding:0 6px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
 .types button.sel{border-color:#fff;background:rgba(255,255,255,.2)}
@@ -276,12 +288,11 @@ body.gfull #train{display:none !important}
 </head>
 <body>
 <main>
-  <header><div class="brand"><b>Pulse<i>.</i></b><div class="row2"><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span></div></div><button class="icon ghost" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><i class="badge" id="updBadge"></i></button><button class="icon" id="btnDev" aria-label="Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l1 3.5H8z"/><path d="M8 18l1 3.5h6l1-3.5"/><rect x="5.5" y="6" width="13" height="12" rx="3.5"/><path d="M12 9v3l2 1.5"/></svg></button></header>
+  <header><div class="brand"><b>Pulse<i>.</i></b><div class="row2"><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span></div></div><div id="train"><button class="icon" id="btnStart" aria-label="Start training"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></button><button class="icon" id="btnFin" aria-label="Finish training"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button><div id="trNow"><b id="trTime">0:00</b><span id="trType"></span></div></div><button class="icon ghost" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><i class="badge" id="updBadge"></i></button><button class="icon" id="btnDev" aria-label="Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l1 3.5H8z"/><path d="M8 18l1 3.5h6l1-3.5"/><rect x="5.5" y="6" width="13" height="12" rx="3.5"/><path d="M12 9v3l2 1.5"/></svg></button></header>
   <div id="big" aria-live="off"><span id="bpm" aria-label="heart rate">--</span><div id="lab"><span id="heart" aria-hidden="true">♥</span><span id="unit">bpm</span><span id="zone">--</span></div></div>
   <div id="right">
     <div id="sub" role="status" aria-live="polite">Tap ⌚ to connect your watch</div>
     <div id="graphBox"><div id="gBig" aria-hidden="true">--</div><div id="tabs"></div><canvas id="graph" role="img" aria-label="Heart rate graph"></canvas><div class="rng"><span id="rngL">−1 min</span><span id="rng"></span><span>now</span></div></div>
-    <div id="train"><button id="btnStart"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Start training</button><div id="trNow"><span class="liv" aria-hidden="true" style="width:9px;height:9px;border-radius:50%;background:#3ccf6e;flex:none"></span><span id="trType"></span><b id="trTime">0:00</b></div><button id="btnFin">Finish</button></div>
     <div id="acts"><button class="ghost" id="btnLap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg><span>Lap</span></button><button class="ghost" id="btnRec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg><span>Recovery</span></button><button class="ghost" id="btnLog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg><span>Log</span></button></div>
     <div id="lapInfo"></div><div id="recInfo"></div>
     <div id="zBar"></div><div class="stats" id="zTimes"></div>
@@ -561,6 +572,9 @@ const landMQ = matchMedia('(orientation: landscape)');
 function applyFull(){ document.body.classList.toggle('gfull', landMQ.matches); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
 landMQ.addEventListener ? landMQ.addEventListener('change', applyFull) : landMQ.addListener(applyFull);
 $('tabs').onclick = e => { if (e.target.closest('#btnTurn')) { setG(!document.body.classList.contains('gfull')); return; } if (e.target.closest('#gLap')) { $('btnLap').click(); return; } const b = e.target.closest('[data-w]'); if (!b) return; win = +b.dataset.w; store.set('win', win); tabs(); draw(); };
+// tapping the bpm axis switches between the steady 60-180 axis and one zoomed in on what's in view
+let zoomY = store.get('zoomY', false);
+$('graph').onclick = e => { if (e.offsetX > 48) return; zoomY = !zoomY; store.set('zoomY', zoomY); draw(); toast(zoomY ? 'Zoomed in. Tap the axis for the steady view.' : 'Steady axis. Tap it to zoom in.', 2500); };
 const cv = $('graph'), cx = cv.getContext('2d');
 function draw(){
   const dpr = devicePixelRatio || 1, r = cv.getBoundingClientRect();
@@ -572,10 +586,14 @@ function draw(){
   let lo = Infinity, hi = -Infinity, tot = 0;
   for (const p of pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; tot += p[1]; }
   const vMin = lo, vMax = hi;
-  if (!pts.length){ lo = bound(0); hi = bound(2); }
-  if (hi - lo < 20){ const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
-  lo = Math.floor(lo / 10) * 10 - 5; hi = Math.ceil(hi / 10) * 10 + 5;
-  const L = 34 * dpr, Rg = 24 * dpr, pad = 4 * dpr, PW = W - L - Rg;        // left: bpm axis, right: zone names
+  if (!zoomY){   // steady axis: 60-180 with all zones in view, wider only when the heart rate goes outside it
+    lo = Math.min(60, Math.floor(lo / 10) * 10); hi = Math.max(180, Math.ceil(hrMax / 10) * 10, Math.ceil(hi / 10) * 10);
+  } else {
+    if (!pts.length){ lo = bound(0); hi = bound(2); }
+    if (hi - lo < 20){ const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
+    lo = Math.floor(lo / 10) * 10 - 5; hi = Math.ceil(hi / 10) * 10 + 5;
+  }
+  const L = 34 * dpr, Rg = 24 * dpr, pad = 8 * dpr, PW = W - L - Rg;        // left: bpm axis, right: zone names
   const x = t => L + PW - (now - t) / win * PW, y = b => H - pad - (b - lo) / (hi - lo) * (H - 2 * pad);
   // zone bands
   for (let z = 0; z <= 5; z++){
@@ -586,6 +604,7 @@ function draw(){
   }
   // y axis: bpm gridlines
   const span = hi - lo, st = span > 90 ? 20 : 10;
+  cx.fillStyle = 'rgba(255,255,255,.07)'; cx.beginPath(); cx.roundRect ? cx.roundRect(0, 0, L - 2 * dpr, H, 8 * dpr) : cx.rect(0, 0, L - 2 * dpr, H); cx.fill();   // looks tappable: switches the axis
   cx.font = `${11 * dpr}px system-ui`; cx.textAlign = 'right'; cx.textBaseline = 'middle';
   for (let b = Math.ceil(lo / st) * st; b <= hi; b += st){
     cx.strokeStyle = 'rgba(255,255,255,.12)'; cx.lineWidth = dpr; cx.beginPath(); cx.moveTo(L, y(b)); cx.lineTo(L + PW, y(b)); cx.stroke();
@@ -727,7 +746,7 @@ const typeOf = s => TYPES[s?.type] ? s.type : 'other';   // sessions from before
 const typeBtns = (sel, attr) => Object.keys(TYPES).map(k => `<button ${attr}="${k}" class="${k === sel ? 'sel' : ''}" aria-pressed="${k === sel}">${TYPES[k].i}${TYPES[k].n}</button>`).join('');
 let trType = store.get('type', 'spinning');   // last choice; the type of the running training
 function trainBar(){
-  $('train').classList.toggle('on', !!(on && since));
+  $('train').classList.toggle('on', !!(on && since)); $('train').classList.toggle('rdy', on);
   if (since){ $('trType').textContent = TYPES[typeOf({type: trType})].n; $('trTime').textContent = fmtD(Math.max(0, Date.now() - since)); }
 }
 const pickT = () => $('trPick').innerHTML = typeBtns(trType, 'data-typ');
@@ -772,8 +791,8 @@ $('ask').onclick = e => { const ty = e.target.closest('[data-typ]'); if (ty && p
 function pushAuto(){
   $('auOn').checked = aOn; $('auStart').disabled = !aOn; $('auStart').value = aStart; $('auStop').value = aStop; $('auDelay').value = aDelay;
   const d = aDelay < 60 ? aDelay + ' s' : aDelay / 60 + ' min';
-  $('auNote').textContent = (aOn ? `A training starts with the button, or by itself once you are above ${aStart} bpm for 2 s (with your last workout type). ` : 'A training starts only when you tap Start training. ')
-    + (aStop ? `If you forget to tap Finish, it ends after more than ${d} below ${aStop} bpm. That last stretch is left out, and Pulse asks if you want to save it. ` : 'It ends when you tap Finish or disconnect. ')
+  $('auNote').textContent = (aOn ? `A training starts with the button, or by itself once you are above ${aStart} bpm for 2 s (with your last workout type). ` : 'A training starts only when you tap ▶ at the top of the main screen. ')
+    + (aStop ? `If you forget to finish it, it ends after more than ${d} below ${aStop} bpm. That last stretch is left out, and Pulse asks if you want to save it. ` : 'It ends when you tap ■ or disconnect. ')
     + 'Stop below 0 = off.';
   HR?.setAuto?.({start: aOn ? aStart : 0, stop: aStop, delay: aDelay})?.catch?.(() => {});
 }
@@ -873,7 +892,7 @@ function renderSessions(){
     : `<div data-t="${s.t}" role="${picking ? 'checkbox' : 'button'}" tabindex="0" ${picking ? `aria-checked="${picked.has(s.t)}" class="${picked.has(s.t) ? 'pick' : ''}"` : `aria-expanded="${openSes === s.t}"`}><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b>`
       + `<span class="ln">${picking ? `<i class="cb" style="font-style:normal">${picked.has(s.t) ? '✓' : ''}</i>` : ''}${ty(s)}${picking ? '' : `<span class="up">${icuBtn(s)}</span>`}</span>${openSes === s.t ? sesDetail(s) : ''}</div>`).join('')
       + (list.length > 60 ? `<p class="empty">Showing the newest 60 of ${list.length}.</p>` : '')
-    : `<p class="empty">${on && since ? 'This training shows here once it has heart rate data.' : sessions.length ? `No ${TYPES[sesF]?.n || ''} sessions.` : 'No sessions yet. Tap Start training on the main screen; when you finish, Pulse asks if you want to save it.'}</p>`;
+    : `<p class="empty">${on && since ? 'This training shows here once it has heart rate data.' : sessions.length ? `No ${TYPES[sesF]?.n || ''} sessions.` : 'No sessions yet. Tap ▶ at the top of the main screen; when you finish, Pulse asks if you want to save it.'}</p>`;
 }
 
 // ---------- laps ----------
