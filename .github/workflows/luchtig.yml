@@ -8,6 +8,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'luchtig/**'
+      - 'tile/**'
       - 'car/**'
       - '.github/workflows/luchtig.yml'
   workflow_dispatch:

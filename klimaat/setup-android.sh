@@ -11,6 +11,7 @@ npx cap add android
 python3 android-build/patch_manifest.py android/app/src/main/AndroidManifest.xml
 cp android-build/java/*.java android/app/src/main/java/io/github/zonnestralen/klimaat/
 cp -r android-build/res/* android/app/src/main/res/
+bash ../tile/add.sh io.github.zonnestralen.klimaat KlimaatTile # the tile in Vandaag
 npx cap sync android
 # Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
 M="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
