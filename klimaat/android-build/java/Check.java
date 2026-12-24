@@ -18,7 +18,7 @@ import java.util.Set;
  * It is inexact: when the phone lies still for long, Android may run it a bit later.
  */
 public class Check extends BroadcastReceiver {
-    static final String ACTION = "io.github.zonnestralen.klimaat.CHECK";
+    static final String ACTION = "io.github.zonnestralen.klimaat.CHECK", AIRED = "io.github.zonnestralen.klimaat.AIRED";
     /** Stops as soon as every sensor is heard. A background broadcast may take 60 s at most. */
     static final long LISTEN = 40000;
     /** Set while the app is on screen: it is already listening then. */
@@ -35,7 +35,9 @@ public class Check extends BroadcastReceiver {
 
     @Override public void onReceive(Context ctx, Intent i) {
         final Context c = ctx.getApplicationContext();
-        schedule(c);
+        if (AIRED.equals(i.getAction())) {
+            try { Engine.airDone(c, System.currentTimeMillis()); } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+        } else schedule(c);
         if (live || Engine.sensors(c).length() == 0) return;
         run(c, goAsync());
     }

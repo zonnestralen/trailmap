@@ -1,5 +1,6 @@
 package io.github.zonnestralen.klimaat;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -82,7 +83,8 @@ class Engine {
             if (st == null) st = new JSONObject();
             for (Rules.Event e : Rules.check(room, cfg(c), st, now, r)) show(c, id, e, now);
             JSONObject o = Weather.outside(c, now);
-            Rules.Event wet = Rules.condensation(room, cfg(c), st, now, r, o == null ? Double.NaN : o.getDouble("temp"));
+            Rules.Event wet = Rules.condensation(room, cfg(c), st, now, r, o == null ? Double.NaN : o.getDouble("temp"),
+                o == null || !o.has("hum") || r.hum - Air.after(r.temp, r.hum, o.getDouble("temp"), o.getDouble("hum")) >= Air.GAIN);
             if (wet != null) show(c, id, wet, now);
             alert.put(id, st);
             prefs(c).edit().putString("last", last.toString()).putString("alert", alert.toString()).apply();
@@ -131,6 +133,8 @@ class Engine {
             JSONObject chk = new JSONObject().put("t", now).put("heard", heard).put("of", a.length()).put("problem", problem == null ? JSONObject.NULL : problem);
             prefs(c).edit().putString("alert", alert.toString()).putString("check", chk.toString()).apply();
             evening(c, now);
+            airing(c, now);
+            airDone(c, now);
             History.get(c).prune(now);
         } catch (JSONException e) { throw new IllegalStateException(e); }
         ClimateWidget.update(c);
@@ -228,28 +232,135 @@ class Engine {
         String day = k.get(Calendar.YEAR) + "-" + k.get(Calendar.DAY_OF_YEAR);
         JSONObject told = day.equals(eve.optString("day")) ? eve.getJSONObject("rooms") : new JSONObject();
         JSONArray a = sensors(c);
+        JSONObject air = air(c, now, risk);
         List<JSONObject> l = new ArrayList<>();
-        boolean more = false;
+        boolean more = false, helps = false;
         double out = 0;
         for (int i = 0; i < a.length(); i++) {
             JSONObject s = a.getJSONObject(i), r = risk.optJSONObject(s.getString("id")), n = r == null ? null : r.optJSONObject("night");
             if (n == null || !s.optBoolean("alerts", true) || now - at(last, s.getString("id")) > 2 * 3600000L || n.getInt("index") < cfg.optDouble("condAlmost", 85)) continue;
             l.add(new JSONObject().put("name", s.optString("name")).put("index", n.getInt("index")).put("hum", last.getJSONObject(s.getString("id")).getInt("hum")));
             out = n.getDouble("out");
+            JSONObject v = air.optJSONObject(s.getString("id"));
+            if (v == null || v.optString("say").equals("now")) helps = true;
             if (!told.has(s.getString("id"))) { more = true; told.put(s.getString("id"), true); }
         }
         if (!more) return;
         Collections.sort(l, (x, y) -> y.optInt("index") - x.optInt("index"));
-        show(c, "all", Risk.warning(l, out, cfg.optDouble("condAlmost", 85)), now);
+        show(c, "all", Risk.warning(l, out, cfg.optDouble("condAlmost", 85), helps), now);
         prefs(c).edit().putString("eve", new JSONObject().put("day", day).put("rooms", told).toString()).apply();
+    }
+
+    // ---------- airing ----------
+
+    /** The airing advice per room: {id: see Air.advice}. Rooms without a recent reading are left out, and all of them when the air outside isn't known. */
+    static synchronized JSONObject air(Context c, long now, JSONObject risk) throws JSONException {
+        JSONObject all = new JSONObject(), last = obj(c, "last"), cfg = cfg(c), o = Weather.outside(c, now);
+        if (o == null || !o.has("hum")) return all;
+        JSONArray a = sensors(c);
+        double[][] hours = Weather.hours(c);
+        for (int i = 0; i < a.length(); i++) {
+            String id = a.getJSONObject(i).getString("id");
+            JSONObject l = last.optJSONObject(id);
+            if (!Air.on(a.getJSONObject(i)) || l == null || now - l.optLong("t") > Risk.HOUR || l.getDouble("hum") < 1) continue;
+            all.put(id, Air.advice(l.getDouble("temp"), l.getDouble("hum"), risk.optJSONObject(id), o.getDouble("temp"), o.getDouble("hum"), hours, cfg, now));
+        }
+        return all;
+    }
+
+    /** Tells once a day at most, at a good moment, which rooms are worth airing. Not in quiet hours. */
+    static synchronized void airing(Context c, long now) throws JSONException {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(now);
+        JSONObject cfg = cfg(c), last = obj(c, "last"), log = obj(c, "airing"), risk = risk(c, now), air = air(c, now, risk);
+        String day = k.get(Calendar.YEAR) + "-" + k.get(Calendar.DAY_OF_YEAR);
+        if (!cfg.optBoolean("alerts", true) || !cfg.optBoolean("airAlert", true) || day.equals(prefs(c).getString("airTold", ""))
+            || Rules.quiet(cfg, k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE))) return;
+        JSONArray a = sensors(c);
+        List<JSONObject> l = new ArrayList<>();
+        int min = 5;
+        boolean rain = false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject s = a.getJSONObject(i), v = air.optJSONObject(s.getString("id")), done = log.optJSONObject(s.getString("id"));
+            if (v == null || !s.optBoolean("alerts", true) || done != null && now - done.optLong("until") < Air.REST) continue;
+            int hum = last.getJSONObject(s.getString("id")).getInt("hum");
+            if (!Air.worth(v, risk.optJSONObject(s.getString("id")), hum, Rules.limit(s, cfg, "humHi"), cfg, now)) continue;
+            l.add(new JSONObject().put("name", s.optString("name")).put("hum", hum).put("after", v.getInt("after")).put("index", v.optInt("index")));
+            min = v.getInt("min");
+            rain = v.getBoolean("rain");
+        }
+        if (l.isEmpty()) return;
+        Collections.sort(l, (x, y) -> y.optInt("index") - x.optInt("index"));
+        show(c, "all", Air.tell(l, min, Weather.outside(c, now).getDouble("temp"), rain), now);
+        prefs(c).edit().putString("airTold", day).apply();
+    }
+
+    /** Starts the timer: the windows of these rooms are open. "airing" keeps {id: {t, until, hum, temp, told}} of the last time per room. */
+    static synchronized void airStart(Context c, JSONArray ids, int min, long now) throws JSONException {
+        JSONObject log = obj(c, "airing"), last = obj(c, "last");
+        for (int i = 0; i < ids.length(); i++) {
+            JSONObject l = last.optJSONObject(ids.getString(i));
+            if (l != null) log.put(ids.getString(i), new JSONObject().put("t", now).put("until", now + min * 60000L).put("hum", l.getInt("hum")).put("temp", l.getDouble("temp")));
+        }
+        prefs(c).edit().putString("airing", log.toString()).apply();
+        nm(c).cancel("allair", 1);
+        nm(c).cancel("allairDone", 1);
+        airAlarm(c, log);
+    }
+
+    /** The windows were closed before the time was up. */
+    static synchronized void airStop(Context c, long now) throws JSONException {
+        JSONObject log = obj(c, "airing");
+        for (Iterator<String> it = log.keys(); it.hasNext(); ) {
+            JSONObject x = log.getJSONObject(it.next());
+            if (!x.optBoolean("told")) x.put("told", true).put("until", Math.min(now, x.getLong("until")));
+        }
+        prefs(c).edit().putString("airing", log.toString()).apply();
+        nm(c).cancel("allairDone", 1);
+        airAlarm(c, log);
+    }
+
+    /** Time to close the windows. Later than half an hour it is no longer of use. */
+    static synchronized void airDone(Context c, long now) throws JSONException {
+        JSONObject log = obj(c, "airing"), last = obj(c, "last");
+        StringBuilder names = new StringBuilder(), text = new StringBuilder();
+        JSONArray a = sensors(c);
+        boolean change = false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject x = log.optJSONObject(a.getJSONObject(i).getString("id")), l = last.optJSONObject(a.getJSONObject(i).getString("id"));
+            if (x == null || x.optBoolean("told") || x.getLong("until") > now) continue;
+            x.put("told", true);
+            change = true;
+            if (now - x.getLong("until") > 30 * 60000L) continue;
+            String n = a.getJSONObject(i).optString("name");
+            names.append(names.length() == 0 ? "" : ", ").append(n);
+            if (l != null && l.getLong("t") > x.getLong("t") + 60000) text.append(n).append(": humidity ").append(x.getInt("hum")).append("% before, ").append(l.getInt("hum")).append("% now. ");
+        }
+        if (!change) return;
+        prefs(c).edit().putString("airing", log.toString()).apply();
+        if (names.length() > 0) show(c, "all", new Rules.Event("airDone", true, "Close the window: " + names, text + "The walls warm the new air up again, which brings the humidity down further."), now);
+        airAlarm(c, log);
+    }
+
+    /** One alarm for the next window to close. Exact, because this is a timer the user set. */
+    private static void airAlarm(Context c, JSONObject log) throws JSONException {
+        long next = Long.MAX_VALUE;
+        for (Iterator<String> it = log.keys(); it.hasNext(); ) { JSONObject x = log.getJSONObject(it.next()); if (!x.optBoolean("told")) next = Math.min(next, x.getLong("until")); }
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent p = PendingIntent.getBroadcast(c, 3, new Intent(c, Check.class).setAction(Check.AIRED), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (am == null) return;
+        am.cancel(p);
+        if (next == Long.MAX_VALUE) return;
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, p);
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, p);
     }
 
     static synchronized JSONObject state(Context c) throws JSONException {
         JSONArray f = new JSONArray();
         for (Iterator<JSONObject> it = found.values().iterator(); it.hasNext(); ) f.put(it.next());
         long now = System.currentTimeMillis();
-        JSONObject o = Weather.outside(c, now), cfg = cfg(c);
-        return new JSONObject().put("outside", o == null ? JSONObject.NULL : o).put("risk", risk(c, now)).put("cfg", cfg).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
+        JSONObject o = Weather.outside(c, now), cfg = cfg(c), risk = risk(c, now);
+        return new JSONObject().put("outside", o == null ? JSONObject.NULL : o).put("risk", risk).put("air", air(c, now, risk)).put("airing", obj(c, "airing")).put("cfg", cfg).put("sensors", sensors(c)).put("last", obj(c, "last")).put("alert", obj(c, "alert"))
             .put("check", obj(c, "check")).put("download", obj(c, "download")).put("calib", Calibration.view(c)).put("found", f);
     }
 
@@ -261,7 +372,7 @@ class Engine {
         if (!e.on) { nm(c).cancel(id + e.key, 1); return; }
         Calendar t = Calendar.getInstance();
         t.setTimeInMillis(now);
-        boolean quiet = Rules.quiet(cfg(c), t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE));
+        boolean quiet = !e.key.equals("airDone") && Rules.quiet(cfg(c), t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE));
         if (Build.VERSION.SDK_INT >= 26) {
             nm(c).createNotificationChannel(new NotificationChannel(CH, "Room alerts", NotificationManager.IMPORTANCE_HIGH));
             nm(c).createNotificationChannel(new NotificationChannel(CH_QUIET, "Room alerts in quiet hours (silent)", NotificationManager.IMPORTANCE_LOW));
