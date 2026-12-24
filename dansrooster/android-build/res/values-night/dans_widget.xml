@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the colours of style.css, for the widget -->
+<resources>
+    <color name="d_card">#201A2B</color>
+    <color name="d_ink">#F1ECF7</color>
+    <color name="d_mute">#A99FB8</color>
+    <color name="d_on">#15111D</color>
+    <color name="d_la">#FF6F9F</color>
+    <color name="d_cuban">#4CC9E0</color>
+    <color name="d_rueda">#98A5FF</color>
+    <color name="d_lady">#D592F5</color>
+    <color name="d_gold">#F2BD52</color>
+    <color name="d_fusion">#FFA05C</color>
+    <color name="d_domin">#FF8C82</color>
+    <color name="d_kizomba">#6FD487</color>
+    <color name="d_zouk">#7CBCFF</color>
+    <color name="d_brazil">#D0D34C</color>
+    <color name="d_belly">#D9AB94</color>
+    <color name="d_other">#B4BCCB</color>
+</resources>

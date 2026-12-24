@@ -1,6 +1,8 @@
 package io.github.zonnestralen.dansrooster;
 
 import android.Manifest;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -40,7 +42,7 @@ public class DansroosterPlugin extends Plugin {
     private JSObject state() throws Exception {
         Context c = getContext();
         return JSObject.fromJSONObject(new JSONObject().put("data", Store.data(c)).put("cfg", Store.cfg(c)).put("news", Store.news(c)).put("cal", Store.object(c, "cal", "{}"))
-                .put("allowed", NotificationManagerCompat.from(c).areNotificationsEnabled()));
+                .put("holidays", new JSONArray(Logic.HOLIDAYS)).put("allowed", NotificationManagerCompat.from(c).areNotificationsEnabled()));
     }
 
     @PluginMethod
@@ -69,6 +71,22 @@ public class DansroosterPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(getContext(), "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
             ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4714);
         call.resolve();
+    }
+
+    /** The lesson that was tapped on the widget, once. */
+    @PluginMethod
+    public void tapped(PluginCall call) {
+        String id = MainActivity.tapped;
+        MainActivity.tapped = "";
+        call.resolve(new JSObject().put("id", id));
+    }
+
+    /** Lets Android ask to put the widget on the home screen. */
+    @PluginMethod
+    public void addWidget(PluginCall call) {
+        AppWidgetManager m = AppWidgetManager.getInstance(getContext());
+        if (m != null && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(getContext(), NextWidget.class), null, null)) call.resolve();
+        else call.reject("Your home screen does not allow this. Hold an empty spot on it, choose Widgets, then Dansrooster.");
     }
 
     /** Sends the reminder of the next starred lesson now. */

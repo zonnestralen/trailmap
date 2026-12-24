@@ -11,7 +11,8 @@
 <body>
 <main>
 <header>
-  <h1 id="title">Salsa this week</h1>
+  <h1 id="title">Timetable</h1>
+  <button class="chip" id="filter" type="button" data-filter hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7.500 12h9M10.500 18h3"/></svg>Filters<b id="filterN"></b></button>
   <button class="icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button>
 </header>
 <button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Update now</b></button>
@@ -21,9 +22,7 @@
 
 <section id="v-week" role="tabpanel" aria-label="Timetable">
   <button class="next" id="next" type="button" hidden></button>
-  <select class="pick" id="season" aria-label="Season" hidden></select>
-  <div class="chips" id="styles" role="group" aria-label="Style"></div>
-  <div class="chips" id="levels" role="group" aria-label="Level"></div>
+  <div class="wrap" id="only" role="group" aria-label="Filters that are on" hidden></div>
   <div class="grid" id="grid"></div>
   <p class="quiet" id="facts"></p>
   <div id="days"></div>
@@ -43,7 +42,7 @@
 
 <dialog id="lesson" class="sheet" aria-labelledby="lTitle"><div id="lBody"></div></dialog>
 
-<dialog id="pick" class="sheet" aria-labelledby="pTitle"><div id="pBody"></div></dialog>
+<dialog id="filters" class="sheet" aria-labelledby="fTitle"><div id="fBody"></div></dialog>
 
 <dialog id="set" class="page" aria-labelledby="setTitle"><form method="dialog">
   <div class="bar"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
@@ -52,6 +51,9 @@
     <div class="row"><label for="remind"><b>Remind me of my lessons</b><small>For every lesson and party you starred</small></label><input class="switch" type="checkbox" role="switch" id="remind"></div>
     <div class="row"><label for="lead">How long before</label><select class="pick" id="lead"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="480">8 hours</option><option value="1440">1 day</option></select></div>
     <div class="row"><small id="remMsg">Can come a few minutes later than planned.</small><button class="btn" type="button" id="test">Try it</button></div>
+  </div>
+  <div class="card">
+    <div class="row"><span><b>Widget with your next lesson</b><small id="wMsg" role="status">On your home screen, for what you starred</small></span><button class="btn" type="button" id="addW">Add</button></div>
   </div>
   <div class="card">
     <div class="row"><label for="changes"><b>Tell me when my lessons change</b><small>Another time, room, teacher or date</small></label><input class="switch" type="checkbox" role="switch" id="changes"></div>
