@@ -27,6 +27,11 @@ on:
       - '.github/workflows/luchtig.yml'
       - 'meeting/**'
       - 'car/**'
+      - 'tile/**'
+      - 'weerjaren/**'
+      - '.github/workflows/weerjaren.yml'
+      - 'vandaag/**'
+      - '.github/workflows/vandaag.yml'
       - '.github/workflows/meeting.yml'
   workflow_dispatch:
 
