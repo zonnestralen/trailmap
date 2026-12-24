@@ -23,12 +23,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .fab svg{width:26px;height:26px}
 .fab:focus-visible,button:focus-visible{outline:3px solid var(--accent)}
 #btnLayers{top:calc(12px + env(safe-area-inset-top))}
-#btnOffline{top:calc(74px + env(safe-area-inset-top))}
-#btnTracks{top:calc(136px + env(safe-area-inset-top))}
+#btnTracks{top:calc(74px + env(safe-area-inset-top))}
 #btnTracks.rec{background:var(--rec)}
-#btnImportFab{top:calc(198px + env(safe-area-inset-top))}
-#btnHr{top:calc(260px + env(safe-area-inset-top))}
-#btnHr.on{background:var(--rec)}
+#btnMore{top:calc(136px + env(safe-area-inset-top))}
+#btnCam{top:calc(198px + env(safe-area-inset-top));display:none}
+#btnCam.on{display:grid}
+#btnMore i{position:absolute;right:7px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--rec);display:none}
+#btnMore.hr i{display:block}
 #hrPill{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(52px + env(safe-area-inset-top));z-index:1000;background:var(--panel);padding:6px 12px 8px;border-radius:14px;display:none;flex-direction:column;gap:4px;color:#fff}
 #hrPill .top{display:flex;align-items:baseline;gap:8px}
 #hrPill b{font:800 64px/.95 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-1px}
@@ -133,7 +134,7 @@ body{-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
 #btnLocate{border-radius:50%;width:54px;height:54px}
 #btnLocate.on{background:var(--accent);border-color:transparent;color:#1a1006}
 #btnLocate.follow{background:#2a7de1;border-color:transparent}
-#btnTracks.rec,#btnHr.on{background:var(--rec);border-color:transparent}
+#btnTracks.rec{background:var(--rec);border-color:transparent}
 #status,#gps,#hrPill{background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.22)}
 #status{border-radius:999px;padding:7px 14px 7px 12px}
 #gps{border-radius:14px;padding:8px 14px;font-size:12.5px}
@@ -177,6 +178,66 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
 #updBox,#safeBox{border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .leaflet-control-scale-line{background:rgba(255,255,255,.75);border-color:#3d4a44;border-radius:0 0 4px 4px;font-weight:600}
 .leaflet-control-attribution{background:rgba(255,255,255,.7)!important;border-radius:8px 0 0 0}
+/* ---------- v1.7: menu, track actions, photos ---------- */
+#menuScrim{position:fixed;inset:0;z-index:1140;display:none}
+#menuScrim.open{display:block}
+#menu{position:fixed;right:calc(70px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));z-index:1150;min-width:236px;max-width:calc(100% - 90px);background:#1b2621;border:1px solid var(--line);border-radius:18px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.5);transform-origin:top right;transform:scale(.9);opacity:0;pointer-events:none;transition:transform .16s ease,opacity .16s ease}
+#menu.open{transform:none;opacity:1;pointer-events:auto}
+.mi{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:12px;background:none;color:#fff;font:500 15px system-ui;text-align:left}
+.mi:active,.mi:hover{background:rgba(255,255,255,.07)}
+.mi svg{width:22px;height:22px;flex:none;opacity:.9}
+.mi span{flex:1;min-width:0}
+.mi small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.mi.on small{color:#ffb0b2}
+.mi.danger{color:#ffb0b2}
+.mi:disabled{opacity:.4}
+#menu hr{border:0;border-top:1px solid var(--line);margin:4px 8px}
+#selBtns .btn{flex:1 1 auto}
+#selBtns .btn.more{flex:0 0 auto;min-width:52px;font-size:20px;letter-spacing:1px;line-height:1}
+#selMore{display:none;grid-template-columns:1fr 1fr;gap:4px;background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:14px;padding:4px;margin:2px 4px 8px}
+#selMore.open{display:grid}
+#selMore .mi{min-height:46px;font-size:14px;padding:6px 10px;gap:10px}
+#selMore .mi svg{width:20px;height:20px}
+#selMore .wide{grid-column:1/-1}
+#selMore .alarm{grid-column:1/-1;padding:6px 8px 2px}
+#selMore .alarm .chips{margin:6px 0 4px}
+#followAlarm{display:none}
+#followAlarm.on{display:block}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:2px 4px 8px;margin:2px 0 4px;scroll-snap-type:x proximity}
+.strip button{flex:none;width:76px;height:76px;border-radius:12px;border:1px solid var(--line);background:var(--card) center/cover no-repeat;color:#fff;padding:0;scroll-snap-align:start;position:relative}
+.strip .add{display:grid;place-items:center;font:600 12px system-ui;color:var(--muted);border-style:dashed}
+.strip .add b{display:block;font-size:24px;line-height:1;color:var(--accent-ink);font-weight:500}
+.strip.empty{align-items:center}
+.strip.empty p{margin:0 4px;font-size:13px;color:var(--muted);line-height:1.4}
+.pm{border:0;background:none}
+.pm div{width:46px;height:46px;border-radius:12px;border:2.5px solid #fff;background:#333 center/cover no-repeat;box-shadow:0 3px 10px rgba(0,0,0,.45);position:relative}
+.pm div.loose{border-radius:50%}
+.pm b{position:absolute;right:-8px;top:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--accent);color:#1a1006;font:700 12px/22px system-ui;text-align:center;border:2px solid #fff}
+.pm.hot div{border-color:var(--accent);transform:scale(1.15)}
+#viewer{position:fixed;inset:0;z-index:1300;background:#050807;display:none;flex-direction:column;color:#fff;touch-action:pan-y}
+#viewer.open{display:flex}
+#viewer .vtop{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 6px;position:relative}
+#viewer .vtop span{flex:1;font:600 14px system-ui;color:var(--muted)}
+#viewer .vtop .sheetX{position:static}
+#vStage{flex:1;min-height:0;position:relative;display:grid;place-items:center;overflow:hidden}
+#vImg{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;transition:transform .18s ease}
+.vnav{position:absolute;top:50%;margin-top:-26px;width:44px;height:52px;border:0;border-radius:12px;background:rgba(0,0,0,.35);color:#fff;font-size:28px}
+#vPrev{left:8px}#vNext{right:8px}
+.vnav:disabled{opacity:0;pointer-events:none}
+#viewer .vbot{padding:8px 12px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#0c1310,rgba(12,19,16,.9))}
+#vCap{width:100%}
+#vInfo{margin:8px 2px 4px}
+#placeBar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:620px;z-index:1040;background:linear-gradient(180deg,#1b2621 0,var(--sheet) 120px);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;box-shadow:0 -10px 34px rgba(0,0,0,.45);padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:none}
+#placeBar.on{display:block}
+#placeBar .pb{display:flex;gap:12px;align-items:center}
+#placeBar .pb i{width:58px;height:58px;flex:none;border-radius:12px;background:#333 center/cover no-repeat;border:1px solid var(--line)}
+#placeBar .pb p{margin:0;font-size:14px;line-height:1.4}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin:4px 4px 14px}
+.pgrid button{aspect-ratio:1;border:0;border-radius:10px;background:#333 center/cover no-repeat;padding:0}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:14px 4px 6px}
+.ph b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph small{color:var(--muted);font-size:12px;flex:none}
+.cam{color:var(--accent-ink);font-size:12px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -198,18 +259,26 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
 <button class="fab" id="btnLayers" aria-label="Map layers">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg>
 </button>
-<button class="fab" id="btnOffline" aria-label="Offline maps">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
-</button>
 <button class="fab" id="btnTracks" aria-label="Tracking: record and your tracks">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>
 </button>
-<button class="fab" id="btnImportFab" aria-label="Import GPX tracks">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/><path d="M4 13h4l1 2h6l1-2h4"/></svg>
+<button class="fab" id="btnMore" aria-label="More: offline maps, import, photos, heart rate" aria-haspopup="menu" aria-expanded="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg><i></i>
 </button>
-<button class="fab" id="btnHr" aria-label="Heart rate from watch">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/><path d="M3.5 12h4l1.5-3 3 6 1.5-3h7" stroke-linecap="round"/></svg>
+<button class="fab" id="btnCam" aria-label="Take a photo here">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
 </button>
+<div id="menuScrim"></div>
+<div id="menu" role="menu" aria-label="More">
+  <button class="mi" role="menuitem" id="miCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>Take a photo here<small id="miCamSub">Pinned to where you are</small></span></button>
+  <button class="mi" role="menuitem" id="miPhotos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 9"/></svg><span>Photos<small id="miPhotosSub">None yet</small></span></button>
+  <hr>
+  <button class="mi" role="menuitem" id="miOffline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg><span>Offline maps<small>Download an area, saved areas</small></span></button>
+  <button class="mi" role="menuitem" id="miImport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M12 3v11"/><path d="m8 10 4 4 4-4"/></svg><span>Import &amp; backup<small>GPX files, back up to Drive</small></span></button>
+  <button class="mi" role="menuitem" id="btnHr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/><path d="M3.5 12h4l1.5-3 3 6 1.5-3h7"/></svg><span>Heart rate<small id="miHrSub">Connect your watch</small></span></button>
+</div>
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="photoIn" accept="image/*" multiple hidden>
 <div id="hrPill" role="status" aria-live="off"><div class="top"><span class="h">♥</span><b id="hrBpm">--</b><small id="hrSub">bpm</small></div><canvas id="hrGraph" width="400" height="112"></canvas><div class="rng"><span>−60 s</span><span id="hrRng"></span><span>now</span></div></div>
 <div class="sheet" id="hrSheet" role="dialog" aria-label="Heart rate">
   <h2>Heart rate</h2>
@@ -290,9 +359,10 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
     <div class="stats" id="selStats"></div>
     <canvas id="profile" aria-label="Elevation profile"></canvas>
     <div id="hrBox" style="display:none"><div class="stats" id="hrStats"></div><canvas id="hrProfile" aria-label="Heart rate along the track"></canvas></div>
+    <div class="strip" id="selPhotos" aria-label="Photos on this track"></div>
     <div class="row" id="selBtns"></div>
-    <div class="row"><label>Off-course alarm</label></div>
-    <div class="chips" id="alarmChips"></div>
+    <div id="selMore" role="menu" aria-label="More for this track"></div>
+    <div id="followAlarm"><div class="row"><label>Off-course alarm</label></div><div class="chips" id="alarmChips"></div></div>
   </div>
 
   <div class="chips" id="kinds" style="margin-top:14px"></div>
@@ -311,6 +381,31 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
   </div>
   <p class="note" id="listHelp"></p>
   <div class="row" id="planRow" style="display:none"><button class="btn" id="planStart">Plan a course on the map</button></div>
+</div>
+
+<!-- Photos -->
+<div class="sheet" id="photoSheet" role="dialog" aria-label="Photos">
+  <h2>Photos</h2>
+  <p class="note" id="photoNote"></p>
+  <label class="switch"><input type="checkbox" id="showPhotos"> Show photos on the map</label>
+  <div class="row"><button class="btn" id="phCam">Take a photo here</button><button class="btn ghost" id="phShareAll">Share all</button></div>
+  <div id="photoGrid"></div>
+  <p class="note">Photos are kept in the app (resized to 2048 pixels). The GPX backup doesn't contain them: use <b>Share all</b> and pick Drive to keep a copy. Shared GPX files mark each photo spot as a waypoint.</p>
+</div>
+
+<div id="viewer" role="dialog" aria-label="Photo" aria-modal="true">
+  <div class="vtop"><span id="vCount"></span><button class="sheetX" id="vClose" aria-label="Close photo">✕</button></div>
+  <div id="vStage"><img id="vImg" alt=""><button class="vnav" id="vPrev" aria-label="Previous photo">‹</button><button class="vnav" id="vNext" aria-label="Next photo">›</button></div>
+  <div class="vbot">
+    <input type="text" id="vCap" placeholder="Add a caption" maxlength="200" aria-label="Caption">
+    <p class="note" id="vInfo"></p>
+    <div class="row" style="margin:6px 0 0"><button class="btn ghost sm" id="vMap">Show on map</button><button class="btn ghost sm" id="vMove">Move</button><button class="btn ghost sm" id="vShare">Share</button><button class="btn del sm" id="vDel">Delete</button></div>
+  </div>
+</div>
+
+<div id="placeBar" aria-label="Place a photo">
+  <div class="pb"><i id="placeThumb"></i><p id="placeText"></p></div>
+  <div class="row" style="margin:10px 0 0"><button class="btn ghost sm" id="placeSkip">Skip this photo</button><button class="btn ghost sm" id="placeCancel">Stop</button></div>
 </div>
 
 <!-- Import -->
@@ -337,7 +432,7 @@ input[type=text]:focus,input[type=search]:focus,input[type=number]:focus,select:
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.6';
+const VERSION = 'v1.7';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -388,13 +483,14 @@ const DL_CAP = 4000, DL_PARALLEL = 2, AVG_KB = 25;
 const db = (() => {
   let p;
   const open = () => p || (p = new Promise((res, rej) => {
-    const r = indexedDB.open('trailmap', 3);
+    const r = indexedDB.open('trailmap', 4);
     r.onupgradeneeded = () => {
       const d = r.result, have = n => d.objectStoreNames.contains(n);
       if (!have('tiles')) d.createObjectStore('tiles');
       if (!have('areas')) d.createObjectStore('areas', {keyPath:'id'});
       if (!have('tracks')) d.createObjectStore('tracks', {keyPath:'id'});
       if (!have('geom')) d.createObjectStore('geom', {keyPath:'id'});
+      if (!have('photos')) d.createObjectStore('photos', {keyPath:'id'});   // v1.7: photos pinned to tracks
     };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
@@ -421,6 +517,10 @@ const db = (() => {
       x.oncomplete = res; x.onerror = () => rej(x.error); x.onabort = () => rej(x.error);
     })),
     getGeom: id => tx('geom', 'readonly', s => s.get(id)).catch(() => null),
+    photos: () => tx('photos', 'readonly', s => s.getAll()).then(a => a || []).catch(() => []),
+    putPhoto: ph => tx('photos', 'readwrite', s => s.put(ph)),
+    putPhotos: list => tx('photos', 'readwrite', s => { list.forEach(ph => s.put(ph)); }),
+    delPhotos: ids => tx('photos', 'readwrite', s => { ids.forEach(id => s.delete(id)); }),
     delTrack: id => open().then(d => new Promise(res => { const x = d.transaction(['tracks', 'geom'], 'readwrite'); x.objectStore('tracks').delete(id); x.objectStore('geom').delete(id); x.oncomplete = res; x.onerror = res; }))
   };
 })();
@@ -503,7 +603,7 @@ function renderOpts(){
 }
 
 // ---------- sheets ----------
-const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet')}, scrim = $('scrim');
+const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet'), photos:$('photoSheet')}, scrim = $('scrim');
 const syncPressed = root => root.querySelectorAll('.chip, .opt').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('sel')));
 let pressQueued = false;
 new MutationObserver(() => { if (pressQueued) return; pressQueued = true; queueMicrotask(() => { pressQueued = false; Object.values(sheets).forEach(syncPressed); }); })
@@ -523,10 +623,12 @@ function openSheet(name){
   if (name) requestAnimationFrame(() => sheets[name].querySelector('.sheetX')?.focus({preventScroll:true}));
   else if (wasOpen && sheetOpener?.isConnected){ sheetOpener.focus({preventScroll:true}); sheetOpener = null; }
   scrim.classList.toggle('open', !!name);
-  if (name) armBack(); else if (!plan) disarmBack();
+  if (name) armBack(); else if (!plan && !place && !viewerOpen()) disarmBack();
   if (name === 'off'){ updateEstimate(); renderAreas(); }
   if (name === 'tracks'){ if (!wasOpen || wasOpen !== sheets.tracks) profClear(); renderRec(); renderTrackList(); renderSelected(); }
   if (name === 'import') renderRanges();
+  if (name === 'photos') renderPhotoSheet();
+  if (name) openMenu(false);
 }
 // two-tap confirm buttons fall back to normal after 4 s, so a stray tap later can't delete anything
 const arm = (b, label, cls) => { const was = [b.textContent, b.className]; b.dataset.armed = '1'; b.textContent = label; if (cls) b.className = cls;
@@ -536,12 +638,26 @@ const showLog = () => { const l = store.get('log', []); $('logBox').textContent 
 $('logDetails').ontoggle = showLog;
 $('logCopy').onclick = async () => { showLog(); try { await navigator.clipboard.writeText($('logBox').textContent); $('logCopy').textContent = 'Copied'; } catch(e){ const r = document.createRange(); r.selectNodeContents($('logBox')); getSelection().removeAllRanges(); getSelection().addRange(r); $('logCopy').textContent = 'Selected: long-press to copy'; } };
 $('logClear').onclick = () => { store.del('log'); showLog(); };
-$('btnLayers').onclick = toggle('layers'); $('btnOffline').onclick = toggle('off'); $('btnTracks').onclick = toggle('tracks'); $('btnImportFab').onclick = toggle('import');
+$('btnLayers').onclick = toggle('layers'); $('btnTracks').onclick = toggle('tracks');
+// "More" menu: everything that isn't needed every minute on a hike
+const menu = $('menu'), menuScrim = $('menuScrim');
+function openMenu(on){
+  menu.classList.toggle('open', on); menuScrim.classList.toggle('open', on); $('btnMore').setAttribute('aria-expanded', on);
+  if (on){ renderMenu(); requestAnimationFrame(() => menu.querySelector('.mi:not([style*="none"])')?.focus({preventScroll:true})); }
+}
+$('btnMore').onclick = () => { openSheet(null); openMenu(!menu.classList.contains('open')); };
+menuScrim.onclick = () => openMenu(false);
+menu.addEventListener('click', e => { if (e.target.closest('.mi')) openMenu(false); });   // runs after the item's own handler
+$('miOffline').onclick = () => openSheet('off'); $('miImport').onclick = () => openSheet('import'); $('miPhotos').onclick = () => openSheet('photos');
+addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')){ openMenu(false); $('btnMore').focus(); } });
 scrim.onclick = () => openSheet(null);
 addEventListener('popstate', () => {
   if (!backArmed) return; backArmed = false;
   if (document.getElementById('updPop')) document.getElementById('updPop').remove();
-  if (Object.values(sheets).some(s => s.classList.contains('open'))){ openSheet(null); if (plan) armBack(); }
+  const anySheet = () => Object.values(sheets).some(s => s.classList.contains('open'));
+  if (viewerOpen()){ closeViewer(true); if (anySheet() || plan || place) armBack(); }   // Back closes the photo first, then the panel under it
+  else if (anySheet()){ openSheet(null); if (plan || place) armBack(); }
+  else if (place) endPlace();
   else if (plan) endPlan();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && backArmed) history.back(); });
@@ -707,20 +823,23 @@ function CORE(){
   const tag = (s, n) => { const m = new RegExp('<(?:\\w+:)?' + n + '\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?' + n + '>').exec(s); return m ? ent(m[1]) : ''; };
   const num = (s, re) => { const m = re.exec(s); return m ? parseFloat(m[1]) : NaN; };
   const LAT = /\blat\s*=\s*["']([^"']+)/, LON = /\blon\s*=\s*["']([^"']+)/, ELE = /<(?:\w+:)?ele>\s*([^<]+)/, TIME = /<(?:\w+:)?time>\s*([^<]+)/, HRX = /<(?:\w+:)?hr>\s*([^<]+)/;
-  function points(body, kind){ // -> {arr:number[] (lat, lon, ele), first time, x: [time, hr] per point when the track has heart rate}
+  function points(body, kind){ // -> {arr:number[] (lat, lon, ele), first time, x: [time, hr] per point when the track has times or heart rate}
     const re = new RegExp('<(?:\\w+:)?' + kind + '\\b([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?' + kind + '>)', 'g');
-    const arr = [], x = []; let m, t0 = null, anyHr = false; const hasHr = /<(?:\w+:)?hr>/.test(body);
+    const arr = [], x = []; let m, t0 = null, anyHr = false, nT = 0; const hasHr = /<(?:\w+:)?hr>/.test(body);
     while ((m = re.exec(body))){
       const lat = num(m[1], LAT), lon = num(m[1], LON); if (!isFinite(lat) || !isFinite(lon)) continue;
       const inner = m[2] || '', e = num(inner, ELE);
-      if (t0 == null || hasHr){ const tm = TIME.exec(inner); const v = tm ? Date.parse(tm[1].trim()) : NaN; if (t0 == null && isFinite(v)) t0 = v; if (hasHr){ const h = num(inner, HRX); if (h > 0) anyHr = true; x.push(isFinite(v) ? v : 0, h > 0 ? h : NaN); } }
+      // v1.7: keep the time of every point (photos are matched to the track by the time they were taken)
+      const tm = TIME.exec(inner), v = tm ? Date.parse(tm[1].trim()) : NaN; if (isFinite(v)){ nT++; if (t0 == null) t0 = v; }
+      const h = hasHr ? num(inner, HRX) : NaN; if (h > 0) anyHr = true;
+      x.push(isFinite(v) ? v : 0, h > 0 ? h : NaN);
       arr.push(lat, lon, isFinite(e) ? e : NaN);
     }
-    return {arr, t0, x:anyHr ? x : null};
+    return {arr, t0, x:anyHr || nT > 1 ? x : null, hr:anyHr};
   }
-  function widen(r){ // (lat, lon, ele) + (time, hr) -> stride 5
-    const n = r.arr.length / 3, a = new Float64Array(n * 5);
-    for (let i = 0; i < n; i++){ a[i*5] = r.arr[i*3]; a[i*5+1] = r.arr[i*3+1]; a[i*5+2] = r.arr[i*3+2]; a[i*5+3] = r.x ? r.x[i*2] : 0; a[i*5+4] = r.x ? r.x[i*2+1] : NaN; }
+  function widen(r, st){ // (lat, lon, ele) + time [+ hr] -> stride 4 or 5
+    const n = r.arr.length / 3, a = new Float64Array(n * st);
+    for (let i = 0; i < n; i++){ a[i*st] = r.arr[i*3]; a[i*st+1] = r.arr[i*3+1]; a[i*st+2] = r.arr[i*3+2]; a[i*st+3] = r.x ? r.x[i*2] : 0; if (st > 4) a[i*st+4] = r.x ? r.x[i*2+1] : NaN; }
     return a;
   }
   function header(text){
@@ -742,9 +861,9 @@ function CORE(){
         const sre = /<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>/g; let s;
         while ((s = sre.exec(body))){ const r = points(s[1], 'trkpt'); if (when == null) when = r.t0; if (r.arr.length >= 6) raw.push(r); }
       } else { const r = points(body, 'rtept'); when = r.t0; if (r.arr.length >= 6) raw.push(r); }
-      const withHr = raw.some(r => r.x), segs = raw.map(r => withHr ? widen(r) : Float64Array.from(r.arr));
+      const st = raw.some(r => r.hr) ? 5 : raw.some(r => r.x) ? 4 : 3, segs = raw.map(r => st > 3 ? widen(r, st) : Float64Array.from(r.arr));
       const ty = tag(head, 'type');
-      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:withHr ? 5 : 3, kind:/course|route|plan/i.test(ty) ? 'course' : /track|activity|hike|recorded/i.test(ty) ? 'track' : null});
+      if (segs.length) out.push({name:tag(head, 'name') || fname, desc:tag(head, 'desc'), when:when || docTime, segs, stride:st, kind:/course|route|plan/i.test(ty) ? 'course' : /track|activity|hike|recorded/i.test(ty) ? 'track' : null});
     }
     return out;
   }
@@ -869,7 +988,7 @@ async function backupAll(){
   const say = s => $('backupNote').textContent = s;
   try {
     if (FS && SHARE){
-      await FS.writeFile({path:name, data:GPX_HEAD, directory:'CACHE', encoding:'utf8'});
+      await FS.writeFile({path:name, data:GPX_HEAD + photoWpts(photos) + '\n', directory:'CACHE', encoding:'utf8'});
       let buf = '', i = 0;
       for (const t of list){
         buf += trkXML(t, await getSegs(t)); i++;
@@ -881,7 +1000,7 @@ async function backupAll(){
       await SHARE.share({title:name, url:uri, dialogTitle:'Save backup to Drive'});
       store.set('lastBackup', Date.now()); renderBackup();
     } else {
-      const parts = [GPX_HEAD]; for (const t of list) parts.push(trkXML(t, await getSegs(t))); parts.push(GPX_TAIL);
+      const parts = [GPX_HEAD, photoWpts(photos)]; for (const t of list) parts.push(trkXML(t, await getSegs(t))); parts.push(GPX_TAIL);
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, {type:'application/gpx+xml'})); a.download = name; a.click();
       store.set('lastBackup', Date.now()); renderBackup(); say(`Backup of ${list.length} tracks and courses downloaded.`);
     }
@@ -894,7 +1013,7 @@ function toGPX(t, segs){
 }
 const fileName = n => (n.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'track').slice(0, 60) + '.gpx';
 async function exportTrack(t){
-  const gpx = toGPX(t, await getSegs(t)), name = fileName(t.name);
+  const gpx = toGPX(t, await getSegs(t)).replace('<trk>', photoWpts(photosOf(t.id)) + '<trk>'), name = fileName(t.name);
   if (FS && SHARE){
     try {
       const r = await FS.writeFile({path:name, data:gpx, directory:'CACHE', encoding:'utf8'});
@@ -906,6 +1025,7 @@ async function exportTrack(t){
 }
 
 // ---------- tracks ----------
+let photos = [], photoTarget = null, place = null; // v1.7 photos (see 'photos pinned to tracks')
 let tracksLoaded = false, tracks = [], selId = store.get('selTrack', null), followId = store.get('followTrack', null);
 let hidden = new Set(store.get('hidden', []));
 const saveHidden = () => store.set('hidden', [...hidden]);
@@ -917,11 +1037,12 @@ let kindTab = store.get('kindTab', 'track'), importKind = store.get('importKind'
 const estTime = t => (t.dist / 4500 + (t.up || 0) / 600 + (t.down || 0) / 1200) * 3600e3;
 const bboxLL = b => [[b[0], b[1]], [b[2], b[3]]];
 function drawTrack(t){
+  photoMarkersSoon();
   lines.get(t.id)?.remove(); lines.delete(t.id);
   if (!t.visible && t.id !== selId && t.id !== followId){ hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); return; }
   const sel = t.id === selId || t.id === followId;
   const l = L.polyline(t.disp, {renderer:trackRenderer, color:sel ? COL.sel : isCourse(t) ? COL.course : (t.src === 'rec' ? COL.rec : COL.imp), weight:sel ? 6 : 4, opacity:.85, dashArray:isCourse(t) && !sel ? '10 7' : null});
-  l.on('click', () => { if (plan) return; selectTrack(t.id); openSheet('tracks'); });
+  l.on('click', () => { if (plan || place) return; selectTrack(t.id); openSheet('tracks'); });
   l.addTo(map); lines.set(t.id, l);
   if (sel) l.bringToFront();
   if (t.id === selId || hrLayers.has(t.id)) drawHrLine(t);
@@ -1115,10 +1236,10 @@ function renderTrackList(){
   const course = kindTab === 'course';
   const list = tracks.filter(t => isCourse(t) === course && (!q || t.name.toLowerCase().includes(q) || (t.file || '').toLowerCase().includes(q)))
     .sort(course ? (a, b) => a.name.localeCompare(b.name) : (a, b) => tWhen(b) - tWhen(a) || a.name.localeCompare(b.name));
-  const shown = list.slice(0, q ? 150 : listLimit);
+  const shown = list.slice(0, q ? 150 : listLimit), nph = new Map(); photos.forEach(p => nph.set(p.track, (nph.get(p.track) || 0) + 1));
   $('trackList').innerHTML = (list.length ? '' : `<p class="note">${!tracksLoaded ? 'Loading your tracks…' : q ? 'No match.' : course ? 'No courses yet. Import a GPX as a course to plan a hike.' : 'No tracks yet. Import GPX files or record one.'}</p>`) +
     shown.map(t => `<div class="item ${t.id===selId?'on':''} ${t.visible?'':'hid'}"><input type="checkbox" class="vis" data-vis="${t.id}" ${t.visible?'checked':''} aria-label="Show ${esc(t.name)} on map">
-      <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${isCourse(t) ? `${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''} · ~${hm(estTime(t))}` : `${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}`}</small></div>
+      <div data-tog="${t.id}"><b>${esc(t.name)}</b><small>${isCourse(t) ? `${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''} · ~${hm(estTime(t))}` : `${t.when || t.src === 'rec' ? new Date(tWhen(t)).toLocaleDateString() : 'no date'} · ${t.src === 'rec' ? 'Recorded here' : esc(t.file || 'Imported')} · ${km(t.dist)}${t.up ? ` · ↑${t.up} m` : ''}`}${nph.get(t.id) ? ` · <span class="cam">📷 ${nph.get(t.id)}</span>` : ''}</small></div>
       <div class="acts"><button class="btn ghost sm" data-sel="${t.id}" aria-label="Open ${esc(t.name)}">Open</button></div></div>`).join('') +
     (list.length > shown.length ? (q ? `<p class="note">Showing 150 of ${list.length}. Search more precisely.</p>` : `<div class="row"><button class="btn ghost sm" id="moreTracks">Show more (${list.length - shown.length} older)</button></div>`) : '');
 }
@@ -1140,12 +1261,13 @@ function selectTrack(id){
   [prev, id].forEach(x => { const t = tracks.find(y => y.id === x); if (t) drawTrack(t); });
   renderSelected(); renderTrackList();
 }
+const flatOf = segs => { const f = []; let d = 0; segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); f.push([p[0], p[1], d, p[2]]); })); const k = Math.max(1, Math.floor(f.length / 3000)); return f.filter((p, i) => i % k === 0 || i === f.length - 1); };
 async function loadProfile(t){
   const segs = await getSegs(t); const pts = []; let d = 0;
   segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2], p[0], p[1]]); }));
   // keep at most ~1500 points for drawing
   const step = Math.max(1, Math.floor(pts.length / 1500));
-  selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d, hr:hrProfileOf(segs)};
+  selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d, hr:hrProfileOf(segs), flat:flatOf(segs)};
   if (selProfile.hr && selId === t.id) renderSelected(); else drawProfile();
 }
 function renderSelected(){
@@ -1155,12 +1277,26 @@ function renderSelected(){
   $('selName').textContent = t.name; if ($('nameRow').dataset.id !== t.id) $('nameRow').style.display = 'none';
   $('selStats').innerHTML = statsHTML(t, isCourse(t) ? [['~' + hm(estTime(t)), 'walking time']] : []);
   renderAlarm();
-  const following = followId === t.id;
+  const following = followId === t.id, nPh = photosOf(t.id).length, moreOpen = $('selMore').dataset.id === t.id && $('selMore').classList.contains('open');
+  // three main actions; the rest sits behind "⋯"
   $('selBtns').innerHTML = `<button class="btn ${following ? 'red' : ''}" data-a="follow">${following ? 'Stop following' : isCourse(t) ? 'Follow this course' : 'Follow this track'}</button>
-    <button class="btn ghost sm" data-a="zoom">Zoom to</button><button class="btn ghost sm" data-a="name">Rename</button><button class="btn ghost sm" data-a="export">Share GPX</button>${selProfile?.id === t.id && selProfile.hr ? `<button class="btn ${hrColor ? '' : 'ghost '}sm" data-a="hrmap">♥ ${hrColor ? 'Zone colours on' : 'Colour by zone'}</button>` : ''}
-    <button class="btn ghost sm" data-a="ele" ${t.eleSrc === 'terrain' ? 'disabled' : ''}>${t.eleSrc === 'terrain' ? 'Elevation from terrain ✓' : 'Correct elevation'}</button>
-    <button class="btn ghost sm" data-a="kind">${isCourse(t) ? 'Move to tracks' : 'Make it a course'}</button>
-    <button class="btn del sm" data-a="del">Delete</button>`;
+    <button class="btn ghost" data-a="zoom">Zoom to</button>
+    <button class="btn ghost more" data-a="more" aria-expanded="${moreOpen}" aria-label="More actions for this track">⋯</button>`;
+  const I = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const mi = (a, icon, label, extra = '') => `<button class="mi" role="menuitem" data-a="${a}" ${extra}>${I(icon)}<span>${label}</span></button>`;
+  $('selMore').innerHTML =
+    mi('addph', '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 9"/>', 'Add photos') +
+    mi('name', '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/>', 'Rename') +
+    mi('export', '<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>', 'Share GPX') +
+    (nPh ? mi('shareph', '<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><rect x="4" y="14" width="16" height="7" rx="2"/>', `Share photos (${nPh})`) : '') +
+    (selProfile?.id === t.id && selProfile.hr ? mi('hrmap', '<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/>', hrColor ? 'Zone colours: on' : 'Colour by zone') : '') +
+    mi('ele', '<path d="m3 20 6-10 4 6 3-4 5 8Z"/>', t.eleSrc === 'terrain' ? 'Elevation from terrain ✓' : 'Correct elevation', t.eleSrc === 'terrain' ? 'disabled' : '') +
+    mi('kind', '<path d="M4 6h16M4 12h10M4 18h6"/>', isCourse(t) ? 'Move to tracks' : 'Make it a course') +
+    (following ? '' : `<div class="alarm"><label class="note" style="margin:0">Off-course alarm when following</label><div class="chips alarmChips"></div></div>`) +
+    `<button class="mi danger wide" role="menuitem" data-a="del">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}<span>Delete ${isCourse(t) ? 'course' : 'track'}${nPh ? ` and its ${plural(nPh, 'photo')}` : ''}</span></button>`;
+  $('selMore').classList.toggle('open', moreOpen); $('selMore').dataset.id = t.id;
+  $('followAlarm').classList.toggle('on', following);
+  renderAlarm(); renderSelPhotos(t);
   if (selProfile?.id !== t.id){ selProfile = null; drawProfile(); loadProfile(t); } else requestAnimationFrame(drawProfile);
 }
 async function saveName(){
@@ -1178,6 +1314,9 @@ $('selBtns').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   const t = tracks.find(x => x.id === selId); if (!t) return;
   const a = b.dataset.a;
+  if (a === 'more'){ const m = $('selMore'), on = !m.classList.contains('open'); m.classList.toggle('open', on); b.setAttribute('aria-expanded', on); if (on) requestAnimationFrame(() => m.scrollIntoView({block:'nearest', behavior:'smooth'})); return; }
+  if (a === 'addph'){ photoTarget = t.id; $('photoIn').click(); return; }
+  if (a === 'shareph'){ sharePhotos(photosOf(t.id), t.name); return; }
   if (a === 'zoom'){ map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]}); openSheet(null); }
   if (a === 'export') exportTrack(t);
   if (a === 'name'){ const r = $('nameRow'), show = r.style.display === 'none'; r.style.display = show ? '' : 'none'; r.dataset.id = t.id; if (show){ $('nameIn').value = t.name; $('nameIn').focus(); $('nameIn').select(); } }
@@ -1199,13 +1338,17 @@ $('selBtns').onclick = async e => {
     drawTrack(t); renderSelected(); renderTrackList(); return;
   }
   if (a === 'del'){
-    if (b.dataset.armed !== '1'){ arm(b, 'Tap again to delete', 'btn red sm'); return; }
+    if (b.dataset.armed !== '1'){ const sp = b.querySelector('span'); const was = sp.textContent; b.dataset.armed = '1'; sp.textContent = 'Tap again to delete'; b.style.background = 'rgba(229,72,77,.25)';
+      setTimeout(() => { if (b.isConnected && b.dataset.armed === '1'){ b.dataset.armed = ''; sp.textContent = was; b.style.background = ''; } }, 4000); return; }
+    await deletePhotos(photosOf(t.id));
     await db.delTrack(t.id); lines.get(t.id)?.remove(); lines.delete(t.id); hrLayers.get(t.id)?.remove(); hrLayers.delete(t.id); geomCache.delete(t.id);
     tracks = tracks.filter(x => x.id !== t.id); hidden.delete(t.id); saveHidden();
     if (followId === t.id){ stopFollowing(); updateGpsBox(); }
     profClear(); selId = null; store.del('selTrack'); renderSelected(); renderTrackList();
   }
 };
+
+$('selMore').onclick = e => $('selBtns').onclick(e);
 
 // Elevation profile. Touch or drag on it to see that spot on the map.
 let profCur = null, profMark = null;
@@ -1245,6 +1388,11 @@ function drawProfile(){
   g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = '#ff7a1a'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '11px system-ui';
   g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.textAlign = 'right'; g.fillText(km(d), W - 4, H - 3); g.textAlign = 'left';
+  // photo spots on this track: small camera dots on top of the profile
+  const cosL = Math.cos(rad(selProfile.flat?.[0]?.[0] || 0));
+  photosOf(t.id).forEach(ph => { if (ph.lat == null || !selProfile.flat?.length) return; let best = Infinity, dd = 0;
+    for (const q of selProfile.flat){ const dy = q[0] - ph.lat, dx = (q[1] - ph.lon) * cosL, o = dx * dx + dy * dy; if (o < best){ best = o; dd = q[2]; } }
+    const x = X(dd); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, H - B - 1, 4.5, 0, 7); g.fill(); g.stroke(); });
   if (profCur && profCur.id === t.id){ // finger on the profile: line, dot and label
     const p = profCur.p, x = X(p[0]), y = Y(p[1]);
     g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke();
@@ -1354,7 +1502,7 @@ let rec = store.get('rec', null); // {state:'on'|'paused', start, segs:[[...]], 
 let recLine = null, bgWatcher = null;
 
 function onPos(lat, lng, accuracy, altitude, time){
-  lastPos = {lat, lng, accuracy, altitude};
+  lastPos = {lat, lng, accuracy, altitude, at:Date.now()};
   const ll = [lat, lng];
   if (!me){
     me = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#2a7de1', fillOpacity:1}).addTo(map);
@@ -1377,7 +1525,7 @@ function updateGpsBox(){
       : 'waiting for GPS…') + '</div>';
   }
   if (gpsMsg) h += `<div class="fl">GPS: ${esc(gpsMsg)}</div>`;
-  gpsBox.innerHTML = h; gpsBox.style.display = 'block';
+  gpsBox.innerHTML = h; gpsBox.style.display = 'block'; syncCam();
 }
 // box at the bottom: GPS position, or the map centre when there is no fix, plus the zoom level
 map.on('zoomend moveend', updateGpsBox);
@@ -1413,9 +1561,10 @@ function checkArrived(acc){
 }
 function stopFollowing(){ followId = null; store.del('followTrack'); followPts = null; progress = null; wasUnderway = false; offState = {off:false, n:0, last:0}; syncBG(); }
 function renderAlarm(){
-  $('alarmChips').innerHTML = [[0, 'Off'], [30, '30 m'], [50, '50 m'], [100, '100 m']].map(([v, l]) => `<button class="chip ${alarm===v?'sel':''}" data-alarm="${v}">${l}</button>`).join('');
+  const html = [[0, 'Off'], [30, '30 m'], [50, '50 m'], [100, '100 m']].map(([v, l]) => `<button class="chip ${alarm===v?'sel':''}" data-alarm="${v}">${l}</button>`).join('');
+  document.querySelectorAll('#alarmChips, .alarmChips').forEach(c => c.innerHTML = html);
 }
-$('alarmChips').onclick = e => { const b = e.target.closest('[data-alarm]'); if (!b) return; alarm = +b.dataset.alarm; store.set('alarm', alarm); offState = {off:false, n:0, last:0}; renderAlarm(); if (alarm) NOTIF?.requestPermissions?.().catch(() => {}); };
+$('selBox').addEventListener('click', e => { const b = e.target.closest('[data-alarm]'); if (!b) return; alarm = +b.dataset.alarm; store.set('alarm', alarm); offState = {off:false, n:0, last:0}; renderAlarm(); if (alarm) NOTIF?.requestPermissions?.().catch(() => {}); });
 
 function gpsErr(e){ gpsMsg = e.code === 1 ? 'location permission denied. Allow it in Android settings → Apps → TrailMap.' : e.code === 2 ? 'no signal yet' : 'still searching…'; updateGpsBox(); }
 function startGPS(){
@@ -1528,7 +1677,9 @@ async function recStop(save){
 }
 async function recFinish(save){
   if (save) await recFillHr().catch(() => {});
-  const segs = rec.segs.filter(s => s.length > 1);
+  const segs = rec.segs.filter(s => s.length > 1), rid = 'rec-' + rec.start, recPhotos = photosOf(rid);
+  if (!save) await deletePhotos(recPhotos);
+  else if (!segs.length && recPhotos.length){ recPhotos.forEach(p => p.track = null); await db.putPhotos(recPhotos); }   // keep them as photo spots
   if (save && segs.length){
     const d = new Date(rec.start);
     const g = pack(segs), name = `Recording ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`;
@@ -1541,7 +1692,7 @@ async function recFinish(save){
 }
 function renderRecStats(){
   const pill = $('recPill'), on = !!rec;
-  $('btnTracks').classList.toggle('rec', rec?.state === 'on');
+  $('btnTracks').classList.toggle('rec', rec?.state === 'on'); syncCam();
   pill.style.display = on ? 'inline' : 'none';
   $('recBox').classList.toggle('idle', !on); $('recStats').style.display = on ? '' : 'none';
   if (!on) return;
@@ -1552,7 +1703,7 @@ function renderRecStats(){
 function renderRec(){
   renderRecStats();
   $('recBtns').innerHTML = !rec ? `<button class="btn red" data-r="start">● Start recording</button>`
-    : rec.state === 'on' ? `<button class="btn ghost" data-r="pause">Pause</button><button class="btn red" data-r="stop">Stop & save</button>`
+    : rec.state === 'on' ? `<button class="btn ghost" data-r="pause">Pause</button><button class="btn red" data-r="stop">Stop & save</button><button class="btn ghost sm" data-r="photo" aria-label="Take a photo">📷 Photo</button>`
     : `<button class="btn" data-r="resume">Resume</button><button class="btn red" data-r="stop">Stop & save</button><button class="btn ghost sm" data-r="discard">Discard</button>`;
   if (!rec) $('recNote').textContent = BG ? 'Keeps recording with the screen off.' : '';
   baroNote();
@@ -1564,7 +1715,8 @@ $('recBtns').onclick = e => {
   if (a === 'pause') recPause();
   if (a === 'resume') recResume();
   if (a === 'stop') recStop(true);
-  if (a === 'discard'){ if (b.dataset.armed !== '1'){ arm(b, 'Confirm discard', 'btn red sm'); return; } recStop(false); }
+  if (a === 'photo') takePhoto();
+  if (a === 'discard'){ if (b.dataset.armed !== '1'){ const n = photosOf('rec-' + rec.start).length; arm(b, n ? `Discard with ${plural(n, 'photo')}` : 'Confirm discard', 'btn red sm'); return; } recStop(false); }
 };
 setInterval(() => { if (rec?.state === 'on') renderRecStats(); }, 1000);
 
@@ -1737,6 +1889,314 @@ $('planSave').onclick = async () => {
   kindTab = 'course'; store.set('kindTab', kindTab); openSheet('tracks'); selectTrack(t.id);
 };
 
+// ---------- photos pinned to tracks (v1.7) ----------
+// A photo: {id, track (track id, 'rec-<start>' while recording, or null for a loose photo spot), lat, lon, time, caption, blob (≤2048 px JPEG), thumb (240 px), w, h}
+const photosOf = id => photos.filter(p => p.track === id).sort((a, b) => a.time - b.time);
+const thumbUrls = new Map();
+const thumbUrl = ph => { let u = thumbUrls.get(ph.id); if (!u && ph.thumb){ u = URL.createObjectURL(ph.thumb); thumbUrls.set(ph.id, u); } return u || ''; };
+const newPhotoId = () => 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+async function loadPhotos(){ photos = await db.photos(); renderPhotoMarkers(); if (selId) renderSelected(); }
+async function deletePhotos(list){
+  if (!list.length) return;
+  const ids = new Set(list.map(p => p.id)); await db.delPhotos([...ids]);
+  photos = photos.filter(p => !ids.has(p.id)); ids.forEach(id => { const u = thumbUrls.get(id); if (u){ URL.revokeObjectURL(u); thumbUrls.delete(id); } });
+  renderPhotoMarkers();
+}
+
+// EXIF: when the photo was taken and, if the phone kept it, where
+async function readExif(file){
+  try {
+    const v = new DataView(await file.slice(0, 262144).arrayBuffer());
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return {};
+    for (let o = 2; o + 10 < v.byteLength;){
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) return exifTiff(v, o + 10);
+      if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break;
+      o += 2 + len;
+    }
+  } catch(e){}
+  return {};
+}
+function exifTiff(v, t){
+  const le = v.getUint16(t) === 0x4949, u16 = o => v.getUint16(t + o, le), u32 = o => v.getUint32(t + o, le);
+  const ifd = o => { const m = {}; if (!o || t + o + 2 > v.byteLength) return m; const n = u16(o); for (let i = 0; i < n && t + o + 14 + i * 12 <= v.byteLength; i++){ const e = o + 2 + i * 12; m[u16(e)] = {type:u16(e + 2), count:u32(e + 4), off:e + 8}; } return m; };
+  const val = en => {
+    if (!en) return null; const size = {1:1, 2:1, 3:2, 4:4, 5:8, 7:1, 9:4, 10:8}[en.type] || 1, at = size * en.count > 4 ? u32(en.off) : en.off;
+    if (en.type === 2){ let s = ''; for (let i = 0; i < en.count - 1; i++){ const c = v.getUint8(t + at + i); if (!c) break; s += String.fromCharCode(c); } return s; }
+    if (en.type === 5){ const a = []; for (let i = 0; i < en.count; i++) a.push(u32(at + i * 8) / (u32(at + i * 8 + 4) || 1)); return a; }
+    return en.type === 3 ? u16(at) : en.type === 4 ? u32(at) : null;
+  };
+  const out = {};
+  try {
+    const i0 = ifd(u32(4)), ex = ifd(val(i0[0x8769])), gp = ifd(val(i0[0x8825]));
+    const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(val(ex[0x9003]) || val(i0[0x0132]) || '');
+    if (m){
+      const off = val(ex[0x9011]) || '';   // time zone of the photo, when the camera wrote it; else the phone's own
+      const tm = /^[+-]\d\d:\d\d$/.test(off) ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${off}`) : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+      if (isFinite(tm) && +m[1] > 1990) out.time = tm;
+    }
+    const la = val(gp[2]), lo = val(gp[4]);
+    if (la?.length === 3 && lo?.length === 3){
+      const deg = a => a[0] + a[1] / 60 + a[2] / 3600; let lat = deg(la), lon = deg(lo);
+      if (val(gp[1]) === 'S') lat = -lat; if (val(gp[3]) === 'W') lon = -lon;
+      if (isFinite(lat) && isFinite(lon) && (lat || lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180){ out.lat = lat; out.lon = lon; }
+    }
+  } catch(e){}
+  return out;
+}
+// Shrink to at most 2048 px (turned the right way up) plus a square thumbnail
+async function decodeImage(file){
+  try { return await createImageBitmap(file, {imageOrientation:'from-image'}); } catch(e){}
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+const canvasBlob = (cv, q) => new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('could not save the picture')), 'image/jpeg', q));
+async function makePhoto(file){
+  const bmp = await decodeImage(file).catch(() => null);
+  if (!bmp || !bmp.width) throw new Error("this picture format can't be read");
+  const W = bmp.width, H = bmp.height, k = Math.min(1, 2048 / Math.max(W, H)), cv = document.createElement('canvas');
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await canvasBlob(cv, .85);
+  const s = Math.min(W, H), tc = document.createElement('canvas'); tc.width = tc.height = 240;
+  const tg = tc.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(bmp, (W - s) / 2, (H - s) / 2, s, s, 0, 0, 240, 240);
+  const thumb = await canvasBlob(tc, .8); bmp.close?.();
+  return {blob, thumb, w:cv.width, h:cv.height};
+}
+// Where on the track was it taken? By time when the track has times (±15 min around the hike), else by the photo's own location
+async function placeOnTrack(t, ex){
+  const segs = await getSegs(t);
+  if (ex.time){
+    let a = null, b = null, first = Infinity, last = -Infinity;
+    for (const s of segs) for (const p of s){
+      if (!p[3]) continue; if (p[3] < first) first = p[3]; if (p[3] > last) last = p[3];
+      if (p[3] <= ex.time && (!a || p[3] > a[3])) a = p; if (p[3] >= ex.time && (!b || p[3] < b[3])) b = p;
+    }
+    if (isFinite(first) && ex.time >= first - 900000 && ex.time <= last + 900000){
+      const A = a || b, B = b || a, f = B[3] > A[3] ? (ex.time - A[3]) / (B[3] - A[3]) : 0;
+      return {lat:A[0] + (B[0] - A[0]) * f, lon:A[1] + (B[1] - A[1]) * f};
+    }
+  }
+  if (ex.lat != null){
+    let best = Infinity; for (const s of segs) for (const p of s){ const d = hav(p, [ex.lat, ex.lon]); if (d < best) best = d; }
+    if (best < 1500) return {lat:ex.lat, lon:ex.lon};
+  }
+  return null;
+}
+// Distance along a track and height for a photo spot
+async function alongTrack(t, ph){
+  const segs = await getSegs(t); let d = 0, best = Infinity, out = null;
+  segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); const o = hav(p, [ph.lat, ph.lon]); if (o < best){ best = o; out = {d, ele:p[2]}; } }));
+  return out;
+}
+
+// Gallery: add photos to a track
+$('photoIn').onchange = e => { const files = [...e.target.files]; e.target.value = ''; const id = photoTarget; photoTarget = null; if (files.length && id) addPhotos(files, id).catch(err => toast('Adding photos failed: ' + (err?.message || err))); };
+async function addPhotos(files, trackId){
+  const t = tracks.find(x => x.id === trackId); if (!t) return;
+  const say = m => { $('listNote').textContent = m; }, added = [], unplaced = [], bad = [];
+  for (const [i, f] of files.entries()){
+    say(`Adding photo ${i + 1} of ${files.length}…`);
+    try {
+      const ex = await readExif(f), pos = await placeOnTrack(t, ex);
+      const ph = {id:newPhotoId(), track:t.id, time:ex.time || f.lastModified || Date.now(), caption:'', added:Date.now(), ...(await makePhoto(f))};
+      if (pos){ Object.assign(ph, pos); await db.putPhoto(ph); photos.push(ph); added.push(ph); } else unplaced.push(ph);
+    } catch(err){ bad.push(`${f.name} (${err.message || err})`); logProblem(`Photo ${f.name}: ${err.message || err}`); }
+  }
+  let msg = added.length ? `Added ${plural(added.length, 'photo')} to ${t.name}.` : '';
+  if (unplaced.length) msg += ` ${plural(unplaced.length, 'photo')} didn't match the time of this hike: tap the map to place ${unplaced.length === 1 ? 'it' : 'them'}.`;
+  if (bad.length) msg += ` Skipped ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? ' …' : ''}.`;
+  say(msg.trim()); renderPhotoMarkers(); renderSelected(); renderTrackList();
+  if (unplaced.length) startPlace(unplaced, t);
+}
+
+// Camera: pinned to where you are; part of the recording or the route you follow
+const camTarget = () => rec ? 'rec-' + rec.start : followId || null;
+const takePhoto = () => $('camIn').click();
+$('btnCam').onclick = takePhoto; $('miCam').onclick = takePhoto; $('phCam').onclick = takePhoto;
+$('camIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const ex = await readExif(f), track = camTarget();
+    const ph = {id:newPhotoId(), track, time:Date.now(), caption:'', added:Date.now(), ...(await makePhoto(f))};
+    const fresh = lastPos && Date.now() - (lastPos.at || 0) < 180000 && lastPos.accuracy < 150;
+    const pos = fresh ? {lat:lastPos.lat, lon:lastPos.lng} : ex.lat != null ? {lat:ex.lat, lon:ex.lon} : null;
+    if (!pos){ startPlace([ph], null, 'No GPS position yet. Tap the map where you took this photo.'); return; }
+    Object.assign(ph, pos); await db.putPhoto(ph); photos.push(ph);
+    renderPhotoMarkers(); if (selId === track) renderSelected(); if (sheets.photos.classList.contains('open')) renderPhotoSheet();
+    toast(track ? `Photo pinned to ${rec ? 'this recording' : tracks.find(x => x.id === track)?.name || 'the route'}.` : 'Photo pinned here.', true);
+  } catch(err){ toast('Photo failed: ' + (err?.message || err)); logProblem('Camera photo: ' + (err?.message || err)); }
+};
+const syncCam = () => $('btnCam').classList.toggle('on', !!(rec || followId));
+
+// Photo markers on the map; photos that would overlap at this zoom are grouped with a count
+const photoLayer = L.layerGroup().addTo(map);
+let showPhotos = store.get('showPhotos', true);
+function photoVisible(ph){
+  if (ph.track == null || (rec && ph.track === 'rec-' + rec.start)) return true;
+  const t = tracks.find(x => x.id === ph.track); return !t || t.visible || t.id === selId || t.id === followId;
+}
+function renderPhotoMarkers(){
+  photoLayer.clearLayers(); if (!showPhotos || safeMode) return;
+  const list = photos.filter(ph => ph.lat != null && photoVisible(ph)); if (!list.length) return;
+  const cell = 54, groups = new Map();
+  for (const ph of list){ const pt = map.project([ph.lat, ph.lon]), k = Math.floor(pt.x / cell) + ':' + Math.floor(pt.y / cell); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ph); }
+  for (const g of groups.values()){
+    g.sort((a, b) => a.time - b.time); const ph = g[0];
+    const lat = g.reduce((a, p) => a + p.lat, 0) / g.length, lon = g.reduce((a, p) => a + p.lon, 0) / g.length;
+    const icon = L.divIcon({className:'pm', iconSize:[46, 46], iconAnchor:[23, 23], html:`<div class="${ph.track == null ? 'loose' : ''}" style="background-image:url('${thumbUrl(ph)}')">${g.length > 1 ? `<b>${g.length}</b>` : ''}</div>`});
+    L.marker([lat, lon], {icon, title:g.length > 1 ? `${g.length} photos` : (ph.caption || 'Photo'), alt:'Photo', riseOnHover:true}).on('click', () => {
+      if (plan || place) return;
+      if (g.length > 1 && map.getZoom() < 18){
+        const b = L.latLngBounds(g.map(p => [p.lat, p.lon]));
+        if (b.getNorthEast().distanceTo(b.getSouthWest()) > 3){ map.fitBounds(b.pad(.6), {maxZoom:19}); return; }
+      }
+      const same = ph.track != null ? photosOf(ph.track) : photos.filter(p => p.track == null).sort((a, b) => a.time - b.time);
+      openViewer(same, Math.max(0, same.findIndex(p => p.id === ph.id)));
+    }).addTo(photoLayer);
+  }
+}
+map.on('zoomend', renderPhotoMarkers);
+let pmT = null; const photoMarkersSoon = () => { clearTimeout(pmT); pmT = setTimeout(renderPhotoMarkers, 60); };
+$('showPhotos').onchange = e => { showPhotos = e.target.checked; store.set('showPhotos', showPhotos); renderPhotoMarkers(); };
+
+// Photo strip in the track panel
+function renderSelPhotos(t){
+  const list = photosOf(t.id), el = $('selPhotos');
+  el.classList.toggle('empty', !list.length);
+  el.innerHTML = list.map((ph, i) => `<button data-phi="${i}" style="background-image:url('${thumbUrl(ph)}')" aria-label="Photo ${i + 1} of ${list.length}${ph.caption ? ': ' + esc(ph.caption) : ''}"></button>`).join('')
+    + `<button class="add" data-add="1" aria-label="Add photos to this ${isCourse(t) ? 'course' : 'track'}"><span><b>＋</b>Photos</span></button>`
+    + (list.length ? '' : `<p>Pin photos from your gallery to this ${isCourse(t) ? 'course' : 'hike'}. They're placed by the time they were taken, or by their location.</p>`);
+}
+$('selPhotos').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !selId) return;
+  if (b.dataset.add){ photoTarget = selId; $('photoIn').click(); return; }
+  openViewer(photosOf(selId), +b.dataset.phi);
+};
+
+// Full-screen viewer: swipe or ‹ › through the photos of a track, caption, show on map, move, share, delete
+let vList = [], vIdx = 0, vUrl = null;
+function viewerOpen(){ return $('viewer').classList.contains('open'); }
+function openViewer(list, i){
+  if (!list.length) return; vList = list; vIdx = Math.min(Math.max(0, i), list.length - 1);
+  $('viewer').classList.add('open'); armBack(); showPhoto(); requestAnimationFrame(() => $('vClose').focus({preventScroll:true}));
+}
+function closeViewer(fromBack){
+  $('viewer').classList.remove('open'); if (vUrl){ URL.revokeObjectURL(vUrl); vUrl = null; } $('vImg').removeAttribute('src');
+  if (fromBack !== true && !plan && !place && !Object.values(sheets).some(s => s.classList.contains('open'))) disarmBack();
+}
+async function showPhoto(){
+  const ph = vList[vIdx]; if (!ph) return closeViewer();
+  if (vUrl) URL.revokeObjectURL(vUrl); vUrl = URL.createObjectURL(ph.blob); $('vImg').src = vUrl; $('vImg').style.transform = '';
+  $('vCount').textContent = vList.length > 1 ? `${vIdx + 1} / ${vList.length}` : '';
+  $('vCap').value = ph.caption || ''; $('vPrev').disabled = vIdx === 0; $('vNext').disabled = vIdx >= vList.length - 1;
+  const b = $('vDel'); b.dataset.armed = ''; b.textContent = 'Delete';
+  const t = tracks.find(x => x.id === ph.track);
+  const info = new Date(ph.time).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}) + (t ? ' · ' + t.name : rec && ph.track === 'rec-' + rec.start ? ' · this recording' : '');
+  $('vInfo').textContent = info;
+  if (t && ph.lat != null){ const a = await alongTrack(t, ph).catch(() => null); if (a && vList[vIdx] === ph) $('vInfo').textContent = info + ` · at ${km(a.d)}${a.ele != null ? ` · ${Math.round(a.ele)} m` : ''}`; }
+}
+const vStep = d => { const n = vIdx + d; if (n < 0 || n >= vList.length) return; vIdx = n; showPhoto(); };
+$('vPrev').onclick = () => vStep(-1); $('vNext').onclick = () => vStep(1); $('vClose').onclick = () => closeViewer();
+addEventListener('keydown', e => { if (!viewerOpen() || e.target === $('vCap')) return; if (e.key === 'ArrowLeft') vStep(-1); if (e.key === 'ArrowRight') vStep(1); });
+{ let x0 = null, y0 = 0;
+  $('vStage').addEventListener('pointerdown', e => { if (e.target.closest('.vnav')) return; x0 = e.clientX; y0 = e.clientY; });
+  $('vStage').addEventListener('pointermove', e => { if (x0 != null && Math.abs(e.clientX - x0) > Math.abs(e.clientY - y0)) $('vImg').style.transform = `translateX(${(e.clientX - x0) * .6}px)`; });
+  const end = e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; $('vImg').style.transform = ''; if (Math.abs(dx) > 60) vStep(dx < 0 ? 1 : -1); };
+  $('vStage').addEventListener('pointerup', end); $('vStage').addEventListener('pointercancel', () => { x0 = null; $('vImg').style.transform = ''; }); }
+$('vCap').onchange = async () => { const ph = vList[vIdx]; if (!ph) return; ph.caption = $('vCap').value.trim(); await db.putPhoto(ph).catch(e => toast('Saving the caption failed: ' + (e?.message || e))); renderPhotoMarkers(); };
+$('vCap').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('vMap').onclick = () => {
+  const ph = vList[vIdx]; if (!ph || ph.lat == null) return;
+  closeViewer(); openSheet(null); map.setView([ph.lat, ph.lon], Math.max(map.getZoom(), 16));
+  const ring = L.circleMarker([ph.lat, ph.lon], {radius:30, color:'#ff7a1a', weight:4, fill:false, interactive:false}).addTo(map); setTimeout(() => ring.remove(), 2500);
+};
+$('vMove').onclick = () => { const ph = vList[vIdx]; if (ph) startPlace([ph], tracks.find(x => x.id === ph.track) || null, 'Tap the map at the new spot for this photo.'); };
+$('vShare').onclick = () => { const ph = vList[vIdx]; if (ph) sharePhotos([ph], ph.caption || 'TrailMap photo'); };
+$('vDel').onclick = async () => {
+  const b = $('vDel'), ph = vList[vIdx]; if (!ph) return;
+  if (b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.dataset.armed === '1'){ b.dataset.armed = ''; b.textContent = 'Delete'; } }, 4000); return; }
+  await deletePhotos([ph]); vList = vList.filter(p => p !== ph);
+  if (!vList.length) closeViewer(); else { vIdx = Math.min(vIdx, vList.length - 1); showPhoto(); }
+  if (selId) renderSelected(); if (sheets.photos.classList.contains('open')) renderPhotoSheet(); renderTrackList();
+};
+
+// Place photos by tapping the map (no time match, no GPS yet, or Move)
+function startPlace(queue, t, hint){
+  if (plan) endPlan(true);
+  place = {queue, i:0, t, hint, placed:0};
+  if (viewerOpen()) closeViewer(true); openSheet(null); armBack();
+  $('placeBar').classList.add('on'); gpsBox.style.visibility = 'hidden'; map.getContainer().style.cursor = 'crosshair';
+  if (t && !map.getBounds().intersects(L.latLngBounds(bboxLL(t.bbox)))) map.fitBounds(bboxLL(t.bbox), {padding:[30, 30]});
+  renderPlace();
+}
+function renderPlace(){
+  const ph = place.queue[place.i], n = place.queue.length;
+  $('placeThumb').style.backgroundImage = `url('${thumbUrl(ph)}')`;
+  $('placeText').textContent = (place.hint || 'Tap the map where you took this photo.') + (n > 1 ? ` Photo ${place.i + 1} of ${n}, taken ${new Date(ph.time).toLocaleString([], {dateStyle:'short', timeStyle:'short'})}.` : '');
+  $('placeSkip').textContent = photos.includes(ph) ? 'Keep where it was' : n > 1 ? 'Skip this photo' : "Don't add it";
+  btnLoc.style.bottom = `${$('placeBar').offsetHeight + 14}px`;
+}
+function endPlace(){
+  const t = place?.t, n = place?.placed || 0; place = null;
+  if (!Object.values(sheets).some(s => s.classList.contains('open')) && !viewerOpen()) disarmBack();
+  $('placeBar').classList.remove('on'); gpsBox.style.visibility = ''; map.getContainer().style.cursor = ''; btnLoc.style.bottom = '';
+  if (n) toast(`${plural(n, 'photo')} placed.`, true);
+  if (t && selId === t.id) renderSelected(); renderTrackList();
+}
+function placeNext(){ place.i++; if (place.i >= place.queue.length) endPlace(); else renderPlace(); }
+map.on('click', async e => {
+  if (!place) return;
+  const ph = place.queue[place.i]; ph.lat = +e.latlng.lat.toFixed(6); ph.lon = +e.latlng.lng.toFixed(6);
+  try { await db.putPhoto(ph); if (!photos.includes(ph)) photos.push(ph); place.placed++; } catch(err){ toast('Saving the photo failed: ' + (err?.message || err)); }
+  renderPhotoMarkers(); placeNext();
+});
+$('placeSkip').onclick = placeNext; $('placeCancel').onclick = endPlace;
+
+// Photos panel: all photos, grouped by hike
+function photoGroups(){
+  const by = new Map(); photos.forEach(p => { const k = p.track ?? ''; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+  return [...by.entries()].map(([k, list]) => {
+    list.sort((a, b) => a.time - b.time); const t = tracks.find(x => x.id === k);
+    return {k, list, name:t ? t.name : rec && k === 'rec-' + rec.start ? 'Current recording' : 'Photo spots', when:list[list.length - 1].time, day:t ? tWhen(t) : list[0].time};
+  }).sort((a, b) => b.when - a.when);
+}
+function renderPhotoSheet(){
+  $('showPhotos').checked = showPhotos; $('phShareAll').disabled = !photos.length;
+  const mb = photos.reduce((a, p) => a + (p.blob?.size || 0) + (p.thumb?.size || 0), 0) / 1048576;
+  $('photoNote').textContent = photos.length ? `${plural(photos.length, 'photo')}, ${mb.toFixed(1)} MB. Tap one to see it full size.`
+    : 'No photos yet. While you record or follow a route, tap the camera button on the map. To add photos from your gallery, open a track and tap ＋ Photos.';
+  $('photoGrid').innerHTML = photoGroups().map(g => `<div class="ph"><b>${esc(g.name)}</b><small>${new Date(g.day).toLocaleDateString()} · ${plural(g.list.length, 'photo')}</small></div>
+    <div class="pgrid">${g.list.map((p, i) => `<button data-g="${esc(g.k)}" data-i="${i}" style="background-image:url('${thumbUrl(p)}')" aria-label="${esc(p.caption || 'Photo ' + (i + 1))}"></button>`).join('')}</div>`).join('');
+}
+$('photoGrid').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const g = photoGroups().find(x => String(x.k) === b.dataset.g); if (g) openViewer(g.list, +b.dataset.i); };
+$('phShareAll').onclick = () => sharePhotos(photos.slice().sort((a, b) => a.time - b.time), 'TrailMap photos');
+function renderMenu(){
+  $('miPhotosSub').textContent = photos.length ? plural(photos.length, 'photo') : 'None yet';
+  $('miCamSub').textContent = rec ? 'Added to this recording' : followId ? 'Added to the route you follow' : 'Pinned to where you are';
+}
+
+// Share as JPEG files (Drive, Photos, WhatsApp …)
+const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+async function sharePhotos(list, title){
+  if (!list.length) return;
+  const base = fileName(title).replace(/\.gpx$/, ''), nameOf = (ph, i) => list.length > 1 ? `${base} ${String(i + 1).padStart(2, '0')}.jpg` : `${base}.jpg`;
+  if (FS && SHARE){
+    try {
+      if (list.length > 3) toast(`Preparing ${plural(list.length, 'photo')}…`, true);
+      const files = [];
+      for (const [i, ph] of list.entries()){ const r = await FS.writeFile({path:nameOf(ph, i), data:await blobB64(ph.blob), directory:'CACHE'}); files.push(r.uri); }
+      await SHARE.share({title, files, dialogTitle:'Share photos'});
+    } catch(e){ if (!/cancel/i.test(e?.message || '')){ toast('Sharing failed: ' + (e?.message || e)); logProblem('Share photos: ' + (e?.message || e)); } }
+    return;
+  }
+  const files = list.map((ph, i) => new File([ph.blob], nameOf(ph, i), {type:'image/jpeg'}));
+  if (navigator.canShare?.({files})){ try { await navigator.share({files, title}); return; } catch(e){ if (e.name === 'AbortError') return; } }
+  files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); });
+}
+// photo spots as GPX waypoints (images can't go inside a GPX file)
+const photoWpts = list => list.filter(p => p.lat != null).map(p => `<wpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(p.time).toISOString()}</time><name>${esc(p.caption || 'Photo')}</name><type>photo</type></wpt>`).join('');
+
 // ---------- online indicator & start ----------
 const net = () => { $('netdot').style.background = navigator.onLine ? '#3ccf6e' : '#e5484d'; $('netdot').title = navigator.onLine ? 'online' : 'offline'; };
 addEventListener('online', () => { net(); if (enlarged){ enlarged = false; baseLayers[baseId].redraw(); overOn.forEach(id => overLayers[id].redraw()); } }); addEventListener('offline', net); net();
@@ -1745,11 +2205,12 @@ applyLayers(); applyFade(); renderAreas(); updateGpsBox();
 const stopped = store.get('importing', null);
 if (stopped){ store.del('importing'); logProblem(`An import stopped at file ${stopped.n}/${stopped.total}: ${stopped.file}`); $('importNote').textContent = $('listNote').textContent = `Last import stopped at file ${stopped.n} of ${stopped.total}: ${stopped.file}. The tracks imported before it are kept.`; }
 if (safeMode){ $('safeBox').style.display = ''; logProblem('Started in safe mode after ' + (boots - 1) + ' failed starts'); }
-$('safeGo').onclick = () => { safeMode = false; store.set('boot', 0); $('safeBox').style.display = 'none'; redrawAll(); };
+$('safeGo').onclick = () => { safeMode = false; store.set('boot', 0); $('safeBox').style.display = 'none'; redrawAll(); renderPhotoMarkers(); };
 // a route you stopped walking days ago shouldn't start the GPS each time the app opens
 if (followId && Date.now() - store.get('followSeen', Date.now()) > 48 * 3600e3){ followId = null; store.del('followTrack'); }
 loadTracks().catch(e => { logProblem('Loading tracks failed: ' + e.message); $('listNote').textContent = 'Loading your tracks failed: ' + e.message; }).then(async () => {
   await prepFollow().catch(() => {}); updateGpsBox(); takeShared(); if (followId) syncBG();
+  loadPhotos().catch(e => logProblem('Loading photos failed: ' + (e?.message || e)));
   renderBackup(); setTimeout(() => refreshStats().catch(e => logProblem('Stats refresh: ' + e.message)), 1500);
   if (rec){
     if (rec.state === 'on'){ const lp = rec.segs.flat().pop(); rec.state = 'paused'; rec.pauseAt = lp?.[3] || Date.now(); rec.segs.push([]); store.set('rec', rec); }
@@ -1762,6 +2223,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
 (() => {
   const HR = plugin('HeartRate'), btn = $('btnHr'), pill = $('hrPill'), sheet = $('hrSheet');
   if (!HR) { btn.style.display = 'none'; return; } // native only
+  const hrOn = v => { btn.classList.toggle('on', v); $('btnMore').classList.toggle('hr', v); $('miHrSub').textContent = v ? 'Connected · tap to manage' : 'Connect your watch'; };
   let saved = store.get('hrDev', null), last = 0, found = [], on = false, hist = [];
   const cv = $('hrGraph'), cx = cv.getContext('2d');
   function draw(){
@@ -1793,7 +2255,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   }
   async function connect(d){
     try{ await HR.connect({id: d.id, name: d.name}); }catch(e){ toast(e.message || String(e)); return; }
-    saved = d; store.set('hrDev', d); on = true; btn.classList.add('on');
+    saved = d; store.set('hrDev', d); on = true; hrOn(true);
     pill.style.display = 'flex'; $('hrBpm').textContent = '--'; sub('connecting…'); closeHr();
   }
   HR.addListener('found', d => { if (!found.some(x => x.id === d.id)) { found.push(d); render(); } });
@@ -1806,7 +2268,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   HR.addListener('state', d => {
     const m = {scanning:'Searching…', scanstop: found.length ? 'Tap your watch to connect.' : 'Nothing found. Is Broadcast Heart Rate on?',
       connecting:'connecting…', connected:'bpm', lost:'reconnecting…', btoff:'Bluetooth off', noservice:'no heart rate on this device'};
-    if (d.state === 'off' && on) { on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; return; } // Stop in the notification
+    if (d.state === 'off' && on) { on = false; hist = []; hrOn(false); pill.style.display = 'none'; return; } // Stop in the notification
     if (d.state.startsWith('scan')) { $('hrNote').textContent = m[d.state] || ('Search failed (' + d.state + ')'); }
     else if (m[d.state] && on) sub(m[d.state]);
   });
@@ -1819,7 +2281,7 @@ if ('serviceWorker' in navigator && !Cap?.isNativePlatform?.()) navigator.servic
   pill.onclick = openHr;
   $('hrScan').onclick = scan;
   $('hrClose').onclick = closeHr;
-  $('hrStop').onclick = async () => { try { await HR.disconnect(); } catch(e){ logProblem('HR disconnect: ' + (e?.message || e)); } on = false; hist = []; btn.classList.remove('on'); pill.style.display = 'none'; closeHr(); };
+  $('hrStop').onclick = async () => { try { await HR.disconnect(); } catch(e){ logProblem('HR disconnect: ' + (e?.message || e)); } on = false; hist = []; hrOn(false); pill.style.display = 'none'; closeHr(); };
   $('hrList').onclick = e => { const b = e.target.closest('[data-hr]'); if (!b) return;
     const d = found.find(x => x.id === b.dataset.hr) || saved; HR.stopScan(); connect(d); };
   // heart rate for recorded tracks: the reading nearest to a point's time (within 5 s)
