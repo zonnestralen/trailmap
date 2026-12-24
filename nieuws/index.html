@@ -35,7 +35,10 @@ header small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertica
 .busy::after{content:"";position:absolute;inset:0;width:35%;border-radius:2px;background:linear-gradient(90deg,transparent,var(--acc2),var(--acc),transparent);animation:bz 1.2s ease-in-out infinite}@keyframes bz{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
 
 /* map */
-#map{height:44vh;min-height:240px;background:var(--sea);flex:none}
+#map{height:30vh;min-height:0;background:var(--sea);flex:none;transition:height .22s ease}
+.fold{flex:none;width:100%;height:24px;border:0;border-bottom:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mute);font-size:11.5px;font-weight:650;letter-spacing:.02em;touch-action:none;user-select:none;-webkit-user-select:none;cursor:ns-resize;position:relative;z-index:550}
+.fold i{width:34px;height:4px;border-radius:2px;background:var(--line);flex:none}
+.fold:active i{background:var(--mute)}
 .leaflet-container{background:var(--sea);font:inherit}
 @media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.68) invert(1) contrast(.9) hue-rotate(190deg) saturate(.45)}}
 .leaflet-bar{border:0!important;box-shadow:var(--sh2)!important;border-radius:12px!important;overflow:hidden}
@@ -58,6 +61,12 @@ main{flex:1;overflow:auto;overscroll-behavior:contain}
 .chip .tag{margin:0}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 2px #fff8}
 .status{padding:8px 16px 4px;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:3px;margin:10px 12px 0;padding:3px;border-radius:12px;background:var(--line)}
+.seg button{flex:1;border:0;background:none;border-radius:9px;min-height:34px;font-size:14.5px;font-weight:650;color:var(--ink2)}
+.seg button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:var(--sh1)}
+.filters .chips{max-height:64px;transition:max-height .2s ease,opacity .2s ease,padding .2s ease}
+.filters.tuck .chips{max-height:0;opacity:0;padding-top:0;overflow:hidden}
+.filters.incm #cats{display:none}
 
 /* list */
 ol{list-style:none;margin:0;padding:6px 0 24px}
@@ -68,7 +77,11 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
 .kind{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--c);margin-bottom:3px}
 .kind::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
 .meta{font-size:13px;color:var(--mute);margin-top:4px;line-height:1.45}
-.sum{font-size:14.5px;line-height:1.5;color:var(--ink2);margin:7px 0 0}
+.sum{font-size:14.5px;line-height:1.5;color:var(--ink2);margin:7px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.item.on .sum{display:block}
+.place.go{color:var(--acc);font-weight:700}
+.spark{display:block;margin-top:7px;color:var(--c)}
+.tag.boil{background:var(--st);color:#fff}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin:6px -6px 0;padding-top:2px;border-top:1px dashed var(--line)}
 .item a{font-size:14px;color:var(--acc);font-weight:650;text-decoration:none;display:inline-flex;align-items:center;min-height:38px;padding:0 8px}
 .place{border:0;background:none;color:var(--mute);font-size:13.5px;font-weight:550;min-height:38px;padding:0 8px;border-radius:8px}
@@ -127,9 +140,35 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
 @media (orientation:landscape) and (min-width:700px){
   body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,1fr);grid-template-rows:auto minmax(0,1fr)}
   header{grid-column:1/-1}
-  #map{height:auto;min-height:0}
-  main{border-left:1px solid var(--line)}
+  #map{height:auto!important;min-height:0;grid-row:2}
+  .fold{display:none}
+  main{border-left:1px solid var(--line);grid-row:2}
 }
+/* timeline sheet */
+.sheet.tall>div{height:94vh;max-height:94vh}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 11px;box-shadow:var(--sh1);font-size:14px;font-weight:600;line-height:1.35}
+.fact b{display:block;font-size:11px;color:var(--mute);font-weight:750;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.fact small{display:block;font-weight:450;color:var(--mute);font-size:12.5px;margin-top:2px}
+.fact.w{grid-column:1/-1}.fact q{font-weight:500;color:var(--ink2);display:block;margin-top:3px}
+.tlh{font-size:12px;font-weight:750;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:6px 0 -2px}
+.tday{font-size:12.5px;font-weight:750;color:var(--ink2);margin:10px 0 6px 64px}
+.te{display:grid;grid-template-columns:46px 18px minmax(0,1fr)}
+.te time{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums;padding:1px 6px 0 0;text-align:right}
+.rail{position:relative}
+.rail::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--line)}
+.rail::after{content:"";position:absolute;left:3px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--pc,var(--acc));box-shadow:0 0 0 3px var(--bg)}
+.te .bd{padding:0 0 14px 8px}
+.te .src{font-size:12px;color:var(--mute);font-weight:650}
+.te .tt{font-size:14.5px;font-weight:600;line-height:1.35;color:var(--ink);text-decoration:none}
+.te a.tt::after{content:" ↗";color:var(--acc)}
+.te .sub{font-size:13px;color:var(--ink2);margin-top:2px}
+.te ul{margin:4px 0 0;padding-left:16px;font-size:13px;color:var(--ink2)}.te li{margin:2px 0}
+.phs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ph{font-size:11px;font-weight:700;padding:0 7px;line-height:18px;border-radius:9px;background:color-mix(in srgb,var(--pc) 16%,transparent);color:var(--pc)}
+.gap{margin:-4px 0 10px 64px;font-size:12px;color:var(--mute);font-style:italic}
+.tlacts{display:flex;flex-wrap:wrap;gap:8px}.tlacts .chip{box-shadow:var(--sh1)}
+#tlNote{font:inherit;font-size:15px;min-height:80px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical;flex:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="look.css">
@@ -144,9 +183,11 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
   <div class="busy" id="busy" aria-hidden="true"></div>
 </header>
 <div id="map" role="region" aria-label="Kaart met berichten"></div>
+<button class="fold" id="fold" aria-controls="map" aria-expanded="true"><i></i><span id="foldT">Kaart verbergen</span><i></i></button>
 <main>
   <div class="filters">
     <div class="search" id="srch" hidden><input id="q" type="search" placeholder="Zoek op titel, plaats, straat of bron…" aria-label="Zoek in berichten" autocomplete="off" enterkeyhint="search"><button class="x" id="qx" aria-label="Zoeken sluiten">✕</button></div>
+    <div class="seg" id="mode" role="tablist" aria-label="Weergave"><button role="tab" data-m="list">Berichten</button><button role="tab" data-m="inc">Voorvallen</button></div>
     <div class="chips" id="cats" role="group" aria-label="Soort bericht"></div>
     <div class="chips" id="per" role="group" aria-label="Periode"></div>
     <div class="status" id="status"></div>
@@ -163,7 +204,11 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
   <button class="big" id="bfBtn">Archief opnieuw ophalen (12 maanden)</button><span class="note" id="bfRes"></span>
   <div><strong style="font-size:15px">Niet relevant</strong><div class="note" id="blkNote"></div><div class="blk" id="blkList"></div></div>
   <span class="note" id="ver"></span>
-  <details><summary>Over de bronnen en de regels</summary><p class="note">Bronnen: Waterstoring.nl (officiële meldingen van Evides), Omroep Zeeland en Rijnmond (RSS), Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel over water gaat en een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). <b>RCA</b>-kandidaat: een storing met kookadvies, 5 of meer berichten, of nieuws op 3 of meer verschillende dagen. Kaart © OpenStreetMap-bijdragers.</p></details>
+  <details><summary>Over de bronnen en de regels</summary><p class="note">Bronnen: Waterstoring.nl (officiële meldingen van Evides), Omroep Zeeland en Rijnmond (RSS), Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel over water gaat en een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). <b>RCA</b>-kandidaat: een storing met kookadvies, 5 of meer berichten, of nieuws op 3 of meer verschillende dagen. <b>Voorvallen</b>: storingsberichten over hetzelfde voorval bij elkaar, met een tijdlijn. Fasen (oorzaak, kookadvies, herstel…) en getallen (huishoudens, postcodes) komen uit de tekst van de berichten; controleer ze altijd in de bron. Kaart © OpenStreetMap-bijdragers.</p></details>
+</div></div>
+<div class="sheet tall" id="tlSheet" role="dialog" aria-label="Tijdlijn van het voorval"><div class="set">
+  <div class="sh"><strong id="tlT">Tijdlijn</strong><button class="x" data-close="tlSheet" aria-label="Sluiten">✕</button></div>
+  <div id="tlBody" style="display:flex;flex-direction:column;gap:12px"></div>
 </div></div>
 <div class="sheet" id="diagSheet" role="dialog" aria-label="Diagnose"><div class="set">
   <div class="sh"><strong>Diagnose</strong><button class="x" data-close="diagSheet" aria-label="Sluiten">✕</button></div>
@@ -284,6 +329,7 @@ const fmt = s => { const d = pd(s); return isNaN(d) ? '' : DF.format(d); };
 const dayCache = new Map();
 const dayNo = s => { let n = dayCache.get(s); if (n === undefined){ n = Math.round(pd(s) / 864e5); dayCache.set(s, n); } return n; };
 function chips(){
+  document.querySelectorAll('#mode [data-m]').forEach(b => b.setAttribute('aria-selected', b.dataset.m === mode)); document.querySelector('.filters').classList.toggle('incm', mode === 'inc');
   $('cats').innerHTML = [['all','Alles',''], ...Object.entries(CATS).map(([k,[l,v]]) => [k,l,v])].map(([k,l,v]) => `<button class="chip" data-c="${k}" aria-pressed="${cat===k}">${v?`<span class="dot" style="background:var(${v})"></span>`:''}${l}</button>`).join('');
   requestAnimationFrame(() => document.querySelectorAll('.chips [aria-pressed=true]').forEach(c => c.scrollIntoView({block:'nearest', inline:'nearest'})));
   $('per').innerHTML = PERS.map(([k,l]) => `<button class="chip" data-p="${k}" aria-pressed="${per===k}">${l}</button>`).join('') + `<button class="chip" data-rca="1" aria-pressed="${rcaOnly}"><span class="tag rca" style="margin:0">RCA</span>alleen kandidaten</button>`;
@@ -326,14 +372,22 @@ function computeRca(){
     const why = [boil && 'kookadvies', n >= 5 && `${n} berichten`, days >= 3 && `${days} dagen in het nieuws`].filter(Boolean);
     if (why.length) g.items.forEach(i => rca[i.id] = why.join(' · '));
   });
+  // voorvallen: every located group of storing stories; the id follows its oldest story so notes stay attached
+  incs = []; incOf = {}; incById = {};
+  groups.filter(g => typeof g.lat === 'number').forEach(g => { const id = 'v' + g.items[g.items.length - 1].id, inc = {id, g, items:g.items, why:rca[g.items[0].id] || ''};
+    incs.push(inc); incById[id] = inc; g.items.forEach(i => incOf[i.id] = id); });
 }
+let incs = [], incOf = {}, incById = {};
 let rcaOnly = store.get('rcaOnly', false);
 let qn = '';
 const hay = i => norm([i.title, i.summary, i.place, i.street, i.source].filter(Boolean).join(' '));
-const visible = () => { const now = new Date(); return Object.values(items).filter(i => !isHidden(i) && (!qn || hay(i).includes(qn)) && (!rcaOnly || rca[i.id]) && (cat==='all' || i.cat===cat) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
+let mode = store.get('mode', 'list') === 'inc' ? 'inc' : 'list', selInc = null;
+const visible = () => { const now = new Date(), c = mode === 'inc' ? 'storing' : cat; return Object.values(items).filter(i => !isHidden(i) && (!qn || hay(i).includes(qn)) && (!rcaOnly || rca[i.id]) && (c==='all' || i.cat===c) && (per==='all' || (now - pd(i.date)) / 864e5 <= +per)).sort((a,b) => pd(b.date) - pd(a.date) || (b.seen||0) - (a.seen||0)); };
 function pick(id, fly, ids){
   sel = id; const on = new Set(ids || [id]); document.querySelectorAll('.item').forEach(el => el.classList.toggle('on', on.has(el.dataset.id)));
   const m = marks[id]; if (m){ if (fly) map.flyTo(m.getLatLng(), items[id]?.prec === 'street' ? 16 : 12, {duration:.6}); m.openPopup(); }
+  if (mode === 'inc'){ selInc = incOf[id] || null; document.querySelectorAll('.item.inc').forEach(el => el.classList.toggle('on', el.dataset.inc === selInc));
+    if (!fly) document.querySelector(`.item[data-inc="${CSS.escape(selInc || '')}"]`)?.scrollIntoView({block:'nearest', behavior:'smooth'}); return; }
   if (!fly){ let el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
     if (!el){ const k = visible().findIndex(i => i.id === id); if (k >= listMax){ listMax = k + 50; render(); el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`); } }
     el?.scrollIntoView({block:'nearest', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }
@@ -355,39 +409,47 @@ function render(){
     const where = `${exact && i.street ? esc(i.street) + ', ' : ''}${esc(i.place || '')}`;
     const rcaLine = gr ? `<br><span class="tag rca" style="margin:0">RCA-kandidaat</span> ${esc(gr)}` : '';
     const pop = n > 1
-      ? `<div class="pop"><b>${n} berichten over dit voorval</b><br>${where}${rcaLine}<ul>${g.items.slice(0, 10).map(j => `<li><button class="pl" data-pid="${esc(j.id)}">${esc(fmt(j.date))} · ${esc(j.source || '')}: ${esc(j.title)}</button></li>`).join('')}</ul>${n > 10 ? `<small>en nog ${n - 10}…</small>` : ''}</div>`
-      : `<b>${esc(i.title)}</b><br>${where} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}${rcaLine}`;
+      ? `<div class="pop"><b>${n} berichten over dit voorval</b><br>${where}${rcaLine}<ul>${g.items.slice(0, 10).map(j => `<li><button class="pl" data-pid="${esc(j.id)}">${esc(fmt(j.date))} · ${esc(j.source || '')}: ${esc(j.title)}</button></li>`).join('')}</ul>${n > 10 ? `<small>en nog ${n - 10}…</small>` : ''}${incOf[i.id] ? `<button class="pl" data-tlp="${esc(i.id)}" style="color:var(--acc);font-weight:700;margin-top:6px">Tijdlijn van dit voorval ›</button>` : ''}</div>`
+      : `<div class="pop"><b>${esc(i.title)}</b><br>${where} · ${esc(fmt(i.date))}${exact ? '' : '<br><i>Alleen plaats bekend, niet de straat</i>'}${i.how ? '<br><small>Locatie: ' + esc(i.how) + '</small>' : ''}${i.geoMiss ? '<br><small>Straat “' + esc(i.geoMiss) + '” niet gevonden</small>' : ''}${rcaLine}${incOf[i.id] && i.cat === 'storing' ? `<br><button class="pl" data-tlp="${esc(i.id)}" style="color:var(--acc);font-weight:700;margin-top:6px">Tijdlijn ›</button>` : ''}</div>`;
     const m = L.marker(ll, {icon, zIndexOffset:n * 10, title:n > 1 ? `${n} berichten: ${i.place || ''}` : i.title, alt:i.title, riseOnHover:true}).bindPopup(pop, {maxWidth:280}).on('click', () => pick(i.id, false, g.items.map(j => j.id)));
     m.addTo(layer); g.items.forEach(j => marks[j.id] = m);
   });
   const tot = Object.keys(items).length, onMap = v.filter(i => marks[i.id]).length;
   $('status').textContent = (qn ? `Zoeken: “${$('q').value.trim()}” · ` : '') + (v.length ? `${v.length} bericht${v.length===1?'':'en'} · ${onMap} op de kaart (${groups.length} pin${groups.length===1?'':'s'})` : 'Geen berichten') + ` · ${tot} opgeslagen`;
+  if (mode === 'inc'){ renderIncs(v, groups); return; }
   const shown = Math.min(v.length, listMax);
   $('list').innerHTML = v.slice(0, shown).map(i => { const c = CATS[i.cat] || CATS.organisatie, url = /^https:\/\//.test(i.url||'') ? i.url : '', isNew = (i.seen||0) > lastOpen && lastOpen > 0;
     return `<li class="item${i.id===sel?' on':''}" data-id="${esc(i.id)}" style="--c:var(${c[1]})"><div><div class="kind">${esc(c[0])}</div>
       <h2><button class="ttl" data-sel="${esc(i.id)}"${typeof i.lat === 'number' ? '' : ' aria-describedby="noloc"'}>${esc(i.title)}</button>${isNew?'<span class="tag new">nieuw</span>':''}${i.official?'<span class="tag off">officieel</span>'+(i.closed?'<span class="tag">afgesloten</span>':'<span class="tag live">loopt</span>'):''}${rca[i.id]?`<span class="tag rca" title="${esc(rca[i.id])}">RCA</span>`:''}</h2>
       <div class="meta">${esc(fmt(i.date))} · ${i.prec==='street'&&i.street?esc(i.street)+', ':''}${i.place?esc(i.place):'<span class="tag">geen plaats</span>'}${i.place&&i.prec!=='street'?'<span class="tag">± plaats</span>':''}${i.source?' · '+esc(i.source):''}</div>
       ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:''}${rca[i.id]?`<div class="meta">RCA-kandidaat: ${esc(rca[i.id])}</div>`:''}
-      <div class="acts">${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${i.official ? 'Bekijk melding' : 'Lees artikel'} ↗</a>`:''}<button class="place" data-place="${esc(i.id)}">plaats wijzigen</button><button class="place" data-nr="${esc(i.id)}">niet relevant</button></div>
+      <div class="acts">${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${i.official ? 'Bekijk melding' : 'Lees artikel'} ↗</a>`:''}${incOf[i.id] ? `<button class="place go" data-tlof="${esc(i.id)}">tijdlijn</button>` : ''}<button class="place" data-place="${esc(i.id)}">plaats wijzigen</button><button class="place" data-nr="${esc(i.id)}">niet relevant</button></div>
     </div></li>`; }).join('') + (shown < v.length ? `<li class="empty"><button class="chip" data-more="1">Toon meer (${v.length - shown} over)</button></li>` : '') || emptyState();
-  if (fitNext && groups.length){ fitNext = false; const b = L.latLngBounds(groups.map(g => [g.lat, g.lng])); map.fitBounds(b.pad(.15), {maxZoom:11, animate:false}); }
+  fitPins(groups);
+}
+function fitPins(groups){
+  if (fitNext && groups.length && $('map').clientHeight > 60){ fitNext = false; const b = L.latLngBounds(groups.map(g => [g.lat, g.lng])); map.fitBounds(b.pad(.15), {maxZoom:11, animate:false}); }
 }
 // map zooms to the pins on start and after a filter change, not after every refresh
 let fitNext = true, mapTouched = false, listMax = 150;
 let rq = 0; const renderSoon = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; render(); }); };
 $('map').addEventListener('pointerdown', () => mapTouched = true, {passive:true});
 // a story in a pin's pop-up: show it in the list (capture: Leaflet stops clicks inside pop-ups)
-$('map').addEventListener('click', e => { const b = e.target.closest?.('[data-pid]'); if (b) pick(b.dataset.pid, false); }, true);
+$('map').addEventListener('click', e => { const t = e.target.closest?.('[data-tlp]'); if (t){ openTl(incOf[t.dataset.tlp]); return; } const b = e.target.closest?.('[data-pid]'); if (b) pick(b.dataset.pid, false); }, true);
 function emptyState(){
   const tot = Object.keys(items).length;
   if (!tot) return `<li class="empty">${busy ? 'Nieuws wordt opgehaald…' : 'Nog geen berichten. Tik ↻ om nieuws op te halen.'}</li>`;
-  const tips = [qn && '<button class="chip" data-fix="q">Wis zoekterm</button>', per !== '365' && '<button class="chip" data-fix="per">Toon het hele jaar</button>', cat !== 'all' && '<button class="chip" data-fix="cat">Alle soorten</button>', rcaOnly && '<button class="chip" data-fix="rca">Niet alleen RCA</button>'].filter(Boolean);
-  return `<li class="empty">Geen berichten voor dit filter.${tips.length ? '<br>' + tips.join('') : ''}</li>`;
+  const tips = [qn && '<button class="chip" data-fix="q">Wis zoekterm</button>', per !== '365' && '<button class="chip" data-fix="per">Toon het hele jaar</button>', mode !== 'inc' && cat !== 'all' && '<button class="chip" data-fix="cat">Alle soorten</button>', rcaOnly && '<button class="chip" data-fix="rca">Niet alleen RCA</button>'].filter(Boolean);
+  return `<li class="empty">${mode === 'inc' ? 'Geen voorvallen voor dit filter.' : 'Geen berichten voor dit filter.'}${tips.length ? '<br>' + tips.join('') : ''}</li>`;
 }
 $('list').onclick = e => {
   if (e.target.closest('[data-more]')){ listMax += 300; render(); return; }
   const fx = e.target.closest('[data-fix]'); if (fx){ const k = fx.dataset.fix; if (k === 'q'){ setQ(''); return; } if (k === 'per'){ per = '365'; store.set('per', per); } else if (k === 'cat'){ cat = 'all'; store.set('cat', cat); } else { rcaOnly = false; store.set('rcaOnly', false); } fitNext = true; listMax = 150; chips(); render(); return; }
   if (e.target.closest('a')) return;
+  const tb = e.target.closest('[data-tl]'); if (tb){ openTl(tb.dataset.tl); return; }
+  const tf = e.target.closest('[data-tlof]'); if (tf){ openTl(incOf[tf.dataset.tlof]); return; }
+  const im = e.target.closest('[data-incmap]'); if (im){ flyInc(im.dataset.incmap); return; }
+  const ic = e.target.closest('.item.inc'); if (ic){ openTl(ic.dataset.inc); return; }
   const pb = e.target.closest('[data-place]'); if (pb){ openSheet(pb.dataset.place); return; }
   const nb = e.target.closest('[data-nr]'); if (nb){ openNr(nb.dataset.nr); return; }
   const li = e.target.closest('.item'); if (li) pick(li.dataset.id, true);
@@ -487,7 +549,7 @@ function parseRss(xml, src){
     if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));
     if (src === 'bing'){ try { const u = new URL(link).searchParams.get('url'); if (u) link = u; } catch(e){} source = source || it.getElementsByTagName('News:Source')[0]?.textContent || ''; }
     const desc = strip(g('description')); const dt = new Date(g('pubDate'));
-    return {trusted: src === 'google', title: title.trim(), url: link.trim(), source, desc: src === 'google' ? '' : desc, date: isNaN(dt) ? ymd(new Date()) : ymd(dt)};
+    return {trusted: src === 'google', title: title.trim(), url: link.trim(), source, desc: src === 'google' ? '' : desc, date: isNaN(dt) ? ymd(new Date()) : ymd(dt), ts: isNaN(dt) ? 0 : +dt};
   });
 }
 async function articlePlace(it){
@@ -583,7 +645,7 @@ function ingest(list, known, todo, d){
     const k = norm(g.title); if (!k || known.has(k)){ d.dup = (d.dup || 0) + 1; continue; } known.add(k);
     if (g.date > ymd(new Date(Date.now() + 864e5))) g.date = ymd(new Date());   // feeds sometimes send a date in the future
     const id = hash(k), text = g.title + ' ' + g.desc, place = pickPlace(findPlaces(g.title)) || pickPlace(findPlaces(g.desc));
-    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now(), evides:/evides/i.test(text), boil:BOILRX.test(text)};
+    const it = {id, title:g.title, date:g.date, source:g.source, url:g.url, summary:g.desc && g.desc !== g.title ? g.desc.slice(0, 220) : '', cat:catOf(text), place:place || null, seen:Date.now(), ts:g.ts || 0, evides:/evides/i.test(text), boil:BOILRX.test(text)};
     if (place){ [it.lat, it.lng] = PL[place]; it.prec = 'town'; it.how = 'plaats uit titel'; } else todo.push(it);
     items[id] = it; added++;
   }
@@ -727,7 +789,7 @@ async function fetchWaterstoring(){
       const base = {id, title:`${typ} in ${x.incidentCity || 'onbekende plaats'}${boil ? ' (kookadvies)' : ''}`, date:ymd(new Date(sec(x.incidentStartDate) * 1000 || now)),
         source:'Waterstoring.nl', url:'https://waterstoring.nl/evides', official:true, boil,
         summary:[addr && addr.slice(0, 160), fx.length && 'Gevolgen: ' + fx.join(', '), 'Status: ' + (WS_STATUS[x.incidentStatus] || x.incidentStatus)].filter(Boolean).join('. '),
-        cat:WS_STORING.has(x.incidentType) || boil ? 'storing' : 'project', place, openSeen:now};
+        cat:WS_STORING.has(x.incidentType) || boil ? 'storing' : 'project', place, openSeen:now, start:sec(x.incidentStartDate) * 1000 || 0, endExp:sec(x.incidentEndDate) * 1000 || 0};
       if (!it){ items[id] = {...base, seen:now}; added++; } else { Object.assign(it, base); delete it.closed; }
       const t = items[id];
       if (!t.manual && isFinite(lat) && isFinite(lng) && lat){ t.lat = lat; t.lng = lng; t.prec = 'street'; t.street = addr.split(/[,;]/)[0].slice(0, 60); t.how = 'officiële locatie (Waterstoring.nl)'; t.geoTried = true; t.tried = true; }
@@ -827,18 +889,26 @@ async function exportXlsx(){
       'Breedtegraad': typeof i.lat === 'number' ? +i.lat.toFixed(5) : '', 'Lengtegraad': typeof i.lng === 'number' ? +i.lng.toFixed(5) : '',
       'Bron': i.source || '', 'Link': i.url || '', 'Opgehaald op': i.seen ? new Date(i.seen) : '', 'Handmatig aangepast': i.manual ? 'ja' : '',
       'RCA-kandidaat': rca[i.id] || '', 'Kookadvies': i.boil || BOILRX.test(i.title + ' ' + (i.summary || '')) ? 'ja' : '', 'Officiële melding': i.official ? 'ja' : '', 'Verborgen': isHidden(i) ? 'ja' : '',
-      'Status melding': i.official ? (i.closed ? 'afgesloten' : 'loopt') : '', 'Laatst open gezien': i.official && i.openSeen ? new Date(i.openSeen) : '', 'Afgesloten gezien': i.closedSeen ? new Date(i.closedSeen) : ''
+      'Voorval': incOf[i.id] ? incInfo(incById[incOf[i.id]]).label : '', 'Status melding': i.official ? (i.closed ? 'afgesloten' : 'loopt') : '', 'Laatst open gezien': i.official && i.openSeen ? new Date(i.openSeen) : '', 'Afgesloten gezien': i.closedSeen ? new Date(i.closedSeen) : ''
     }));
     const ws = XLSX.utils.json_to_sheet(rows, {cellDates:true, dateNF:'yyyy-mm-dd'});
     const range = XLSX.utils.decode_range(ws['!ref']);
     for (let r = 1; r <= range.e.r; r++){
       const d = ws[XLSX.utils.encode_cell({r, c:0})]; if (d) d.z = 'yyyy-mm-dd';
-      for (const c of [11, 18, 19]){ const f = ws[XLSX.utils.encode_cell({r, c})]; if (f && f.t === 'd') f.z = 'yyyy-mm-dd hh:mm'; }
+      for (const c of [11, 19, 20]){ const f = ws[XLSX.utils.encode_cell({r, c})]; if (f && f.t === 'd') f.z = 'yyyy-mm-dd hh:mm'; }
       const l = ws[XLSX.utils.encode_cell({r, c:10})]; if (l && /^https?:\/\//.test(l.v)) l.l = {Target:l.v};
     }
-    ws['!cols'] = [12, 60, 70, 14, 18, 24, 14, 12, 12, 20, 50, 17, 10, 30, 10, 10, 10, 13, 17, 17].map(w => ({wch:w}));
+    ws['!cols'] = [12, 60, 70, 14, 18, 24, 14, 12, 12, 20, 50, 17, 10, 30, 10, 10, 10, 26, 13, 17, 17].map(w => ({wch:w}));
     ws['!autofilter'] = {ref: ws['!ref']};
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Nieuws');
+    // one row per voorval, and every timeline entry, for the RCA file
+    const incRows = [...incs].sort((a, b) => incInfo(b).last.localeCompare(incInfo(a).last)).map(inc => { const I = incInfo(inc), F = Object.fromEntries(tlFacts(inc, tlEntries(inc)).map(f => [f.k, f.text]));
+      return {'Voorval': I.label, 'Titel': I.title, 'Plaats': I.place, 'Straat': I.street, 'Eerste bericht': pd(I.first), 'Laatste bericht': pd(I.last), 'Dagen': I.days, 'Berichten': inc.items.length, 'Bronnen': I.srcs.join(', '),
+        'Kookadvies': F.boil || '', 'Getroffen (genoemd)': F.aff || '', 'Postcodes (genoemd)': F.pc || '', 'Oorzaak (genoemd)': F.cause || '', 'Officiële melding': F.off || '', 'RCA-kandidaat': inc.why, 'Notities': incNotes[inc.id] || ''}; });
+    if (incRows.length){ const s2 = XLSX.utils.json_to_sheet(incRows, {cellDates:true, dateNF:'yyyy-mm-dd'}); s2['!cols'] = [26, 50, 16, 22, 12, 12, 7, 9, 40, 30, 24, 16, 60, 40, 30, 50].map(w => ({wch:w})); s2['!autofilter'] = {ref:s2['!ref']}; XLSX.utils.book_append_sheet(wb, s2, 'Voorvallen');
+      const tRows = []; incs.forEach(inc => tlEntries(inc).forEach(e => tRows.push({'Voorval': incInfo(inc).label, 'Tijd': new Date(e.t), 'Tijd bekend': e.exact ? 'ja' : 'alleen datum', 'Bron': e.src, 'Titel': e.title, 'Fasen': e.ph.map(k => PHL[k]).join(', '), 'Details': [e.sub, ...(e.facts || [])].filter(Boolean).join(' | '), 'Link': e.url || ''})));
+      const s3 = XLSX.utils.json_to_sheet(tRows, {cellDates:true}); const r3 = XLSX.utils.decode_range(s3['!ref']); for (let r = 1; r <= r3.e.r; r++){ const c = s3[XLSX.utils.encode_cell({r, c:1})]; if (c) c.z = 'yyyy-mm-dd hh:mm'; }
+      s3['!cols'] = [26, 17, 12, 20, 60, 28, 70, 50].map(w => ({wch:w})); s3['!autofilter'] = {ref:s3['!ref']}; XLSX.utils.book_append_sheet(wb, s3, 'Tijdlijnen'); }
     const name = `Evides nieuws ${ymd(new Date())}.xlsx`;
     if (FS && SHARE){
       const b64 = XLSX.write(wb, {type:'base64', bookType:'xlsx'});
@@ -874,6 +944,194 @@ let updLastAuto = 0;
 function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(true); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
 
+// ---------- voorvallen list ----------
+const fmtRange = (a, b) => { if (a === b) return fmt(a); const x = pd(a), y = pd(b);
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() ? `${x.getDate()}–${DF.format(y)}` : `${fmt(a)} – ${fmt(b)}`; };
+function incInfo(inc){
+  if (inc.info) return inc.info;
+  const its = inc.items, off = its.find(i => i.official), g = inc.g, lead = off || g.lead || its[0];
+  const dates = its.map(i => i.date).sort(), first = dates[0], last = dates[dates.length - 1];
+  const srcs = [...new Set(its.map(i => i.source).filter(Boolean))];
+  const place = g.lead?.place || lead.place || '', street = g.prec === 'street' ? (g.lead?.street || lead.street || '') : '';
+  return inc.info = {off, lead, first, last, days:dayNo(last) - dayNo(first) + 1, srcs, place, street,
+    boil:its.some(i => i.boil || BOILRX.test(i.title + ' ' + (i.summary || '') + ' ' + (i.facts || []).join(' '))),
+    title:off ? off.title.replace(/ \(kookadvies\)$/, '') : lead.title, label:first + ' ' + (place || 'onbekend')};
+}
+function spark(inc){
+  const I = incInfo(inc), n = Math.min(I.days, 21), end = dayNo(I.last), per = new Array(n).fill(0);
+  inc.items.forEach(i => { const k = n - 1 - (end - dayNo(i.date)); if (k >= 0) per[k]++; });
+  if (n < 2) return ''; const max = Math.max(...per), w = 7;
+  return `<svg class="spark" width="${n * w}" height="18" viewBox="0 0 ${n * w} 18" aria-hidden="true">${per.map((v, k) => `<rect x="${k * w}" y="${v ? 18 - Math.max(3, 18 * v / max) : 16}" width="${w - 2}" height="${v ? Math.max(3, 18 * v / max) : 2}" rx="1.5" fill="currentColor" opacity="${v ? 1 : .25}"/>`).join('')}</svg>`;
+}
+const offTags = o => o ? '<span class="tag off">officieel</span>' + (o.closed ? '<span class="tag">afgesloten</span>' : '<span class="tag live">loopt</span>') : '';
+function renderIncs(v, groups){
+  const ids = new Set(v.map(i => i.id)), L2 = incs.filter(inc => inc.items.some(i => ids.has(i.id)))
+    .sort((a, b) => incInfo(b).last.localeCompare(incInfo(a).last) || b.items.length - a.items.length);
+  const nr = L2.filter(x => x.why).length, loose = v.filter(i => !incOf[i.id]).length;
+  $('status').textContent = (qn ? `Zoeken: “${$('q').value.trim()}” · ` : '') + (L2.length ? `${L2.length} voorval${L2.length === 1 ? '' : 'len'}${nr ? ` · ${nr} RCA-kandida${nr === 1 ? 'at' : 'ten'}` : ''} · ${v.length} storingsbericht${v.length === 1 ? '' : 'en'}` : 'Geen voorvallen') + (loose ? ` · ${loose} zonder plaats` : '');
+  const shown = Math.min(L2.length, listMax);
+  $('list').innerHTML = L2.slice(0, shown).map(inc => { const I = incInfo(inc), n = inc.items.length, where = [I.street, I.place].filter(Boolean).join(', ');
+    return `<li class="item inc${selInc === inc.id ? ' on' : ''}" data-inc="${esc(inc.id)}" style="--c:var(--st)"><div>
+      <div class="kind">Voorval · ${n} bericht${n === 1 ? '' : 'en'}</div>
+      <h2><button class="ttl" data-tl="${esc(inc.id)}">${esc(I.title)}</button>${offTags(I.off)}${I.boil ? '<span class="tag boil">kookadvies</span>' : ''}${inc.why ? `<span class="tag rca" title="${esc(inc.why)}">RCA</span>` : ''}</h2>
+      <div class="meta">${esc(fmtRange(I.first, I.last))}${I.days > 1 ? ` (${I.days} dagen)` : ''} · ${esc(where || 'plaats onbekend')} · ${I.srcs.length} bron${I.srcs.length === 1 ? '' : 'nen'}</div>
+      ${spark(inc)}${inc.why ? `<div class="meta">RCA-kandidaat: ${esc(inc.why)}</div>` : ''}${incNotes[inc.id] ? `<div class="meta">✎ ${esc(incNotes[inc.id].slice(0, 90))}${incNotes[inc.id].length > 90 ? '…' : ''}</div>` : ''}
+      <div class="acts"><button class="place go" data-tl="${esc(inc.id)}">Tijdlijn ›</button><button class="place" data-incmap="${esc(inc.id)}">op de kaart</button></div>
+    </div></li>`; }).join('') + (shown < L2.length ? `<li class="empty"><button class="chip" data-more="1">Toon meer (${L2.length - shown} over)</button></li>` : '') || emptyState();
+  fitPins(groups);
+}
+function flyInc(id){
+  const inc = incById[id]; if (!inc) return; if (!mapH) setMapH(lastH);
+  selInc = id; document.querySelectorAll('.item.inc').forEach(el => el.classList.toggle('on', el.dataset.inc === id));
+  setTimeout(() => { map.invalidateSize(); map.once('moveend', () => marks[inc.items[0].id]?.openPopup()); map.flyTo([inc.g.lat, inc.g.lng], inc.g.prec === 'street' ? 15 : 12, {duration:.6}); }, mapH ? 0 : 260);
+}
+$('mode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === mode) return; mode = b.dataset.m; store.set('mode', mode); fitNext = true; listMax = 150; sel = null; document.querySelector('main').scrollTop = 0; chips(); render(); };
+
+// ---------- timeline per voorval ----------
+// phases are read from the words in titles, summaries and fetched article sentences
+const LIFTRX = /kookadvies (is |wordt )?(ingetrokken|opgeheven|vervalt|vervallen|voorbij|beëindigd)|(mag|kan|kunt) (weer|gewoon) (ongekookt|zonder koken|uit de kraan)/i;
+const PH = [
+  ['melding', null, 'Officiële melding', '--acc'],
+  ['breuk', /leidingbreuk|breuk|lekkage|\blek\b|gesprongen|scheur/i, 'Breuk of lek', '--st'],
+  ['oorzaak', /oorzaak|veroorzaakt|graafwerk|graafschade|graafmachine|vorst|ouderdom|verzakking|aannemer|(werd|is) geraakt|lekgeprikt|kapotgetrokken/i, 'Oorzaak', '--or'],
+  ['zonder', /zonder (drink)?water|geen (drink)?water|droog (gevallen|staan)/i, 'Zonder water', '--st'],
+  ['druk', /lage (water)?druk|drukval|weinig druk/i, 'Lage druk', '--pr'],
+  ['overlast', /wateroverlast|\bonder water|ondergelopen|geiser|fontein|ondergespoeld/i, 'Wateroverlast', '--pr'],
+  ['bruin', /bruin water|verkleurd|troebel/i, 'Bruin water', '--or'],
+  ['kook', BOILRX, 'Kookadvies', '--st'],
+  ['opgeheven', LIFTRX, 'Kookadvies opgeheven', '--kw'],
+  ['herstel', /hersteld|opgelost|weer (drink)?water|gerepareerd|reparatie|herstelwerk|lek is gedicht/i, 'Herstel', '--kw'],
+  ['dicht', null, 'Afgesloten', '--mute']];
+const PHL = Object.fromEntries(PH.map(p => [p[0], p[2]])), PHC = Object.fromEntries(PH.map(p => [p[0], p[3]]));
+const phasesOf = t => { const lift = LIFTRX.test(t); return PH.filter(([k, rx]) => rx && !(k === 'kook' && lift) && rx.test(t)).map(p => p[0]); };
+const fdt = t => new Date(t).toLocaleString('nl-NL', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+const hm = t => new Date(t).toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'});
+const dur = ms => { const h = ms / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + ' min' : h < 96 ? Math.round(h) + ' uur' : Math.round(h / 24) + ' dagen'; };
+function tlEntries(inc){
+  const E = [];
+  for (const i of inc.items){
+    const text = [i.title, i.summary, ...(i.facts || [])].join(' . ');
+    if (i.official){
+      E.push({t:i.start || +pd(i.date), exact:!!i.start, src:'Waterstoring.nl', title:i.title, url:i.url, ph:['melding', ...phasesOf(text)], sub:i.summary, item:i});
+      if (i.closedSeen) E.push({t:i.closedSeen, exact:true, src:'Waterstoring.nl', title:'Melding staat niet meer op Waterstoring.nl', ph:['dicht'],
+        sub:i.openSeen ? `Laatst open gezien ${fdt(i.openSeen)}; het einde ligt tussen die twee momenten.` : '', item:i});
+    } else E.push({t:i.ts || +pd(i.date), exact:!!i.ts, src:i.source || '', title:i.title, url:/^https:\/\//.test(i.url || '') ? i.url : '', ph:phasesOf(text), sub:i.summary, facts:i.facts, item:i});
+  }
+  return E.sort((a, b) => a.t - b.t);
+}
+const AFFRX = /(\d{1,3}(?:\.\d{3})+|\d+)\s+(huishoudens|woningen|adressen|aansluitingen|klanten|huizen|bedrijven|inwoners)/gi;
+const PCRX = /\b((?:2[6-9]|3[0-3]|4[0-7])\d\d)\b(?!\s*(?:huish|won|adres|aansl|klant|huiz|bedr|inwon|meter|m\b|km|euro|uur|liter|mm))/gi;
+const CAUSERX = PH.find(p => p[0] === 'oorzaak')[1];
+// facts for the top of the timeline (k: key for Excel, l: label, text, small: extra line, w: full width)
+function tlFacts(inc, E){
+  const I = incInfo(inc), n = inc.items.length, F = [], texts = E.map(e => [e.title, e.sub, ...(e.facts || [])].filter(Boolean).join(' . '));
+  const firstOf = k => E.find(e => e.ph.includes(k)), at = e => e.exact ? fdt(e.t) : fmt(ymd(new Date(e.t)));
+  F.push({k:'per', l:'Periode', text:fmtRange(I.first, I.last), small:I.days > 1 ? `${I.days} dagen in het nieuws` : 'één dag'});
+  F.push({k:'n', l:'Berichten', text:`${n} uit ${I.srcs.length} bron${I.srcs.length === 1 ? '' : 'nen'}`, small:I.srcs.slice(0, 5).join(', ') + (I.srcs.length > 5 ? '…' : '')});
+  const kb = firstOf('kook'), lift = firstOf('opgeheven');
+  F.push({k:'boil', l:'Kookadvies', text:kb ? 'ja, eerst genoemd ' + at(kb) : I.boil ? 'ja' : 'niet genoemd', small:lift ? 'opgeheven genoemd ' + at(lift) : ''});
+  const aff = {}; texts.forEach(t => { for (const m of t.matchAll(AFFRX)){ const v = +m[1].replace(/\./g, ''), u = m[2].toLowerCase(); if (v > 1 && v < 2e6 && v > (aff[u] || 0)) aff[u] = v; } });
+  const affT = Object.entries(aff).map(([u, v]) => 'tot ' + v.toLocaleString('nl-NL') + ' ' + u).join(', ');
+  F.push({k:'aff', l:'Getroffen (genoemd)', text:affT || 'niet genoemd'});
+  const pcs = new Set(); texts.forEach(t => { if (/kookadvies|postcode/i.test(t)) for (const m of t.matchAll(PCRX)) pcs.add(m[1]); });
+  if (pcs.size) F.push({k:'pc', l:'Postcodes (genoemd)', text:[...pcs].sort().join(', ')});
+  const o = I.off;
+  if (o){ const st = o.start ? 'start ' + fdt(o.start) : 'start onbekend';
+    let small = o.closed ? (o.start && o.openSeen && o.closedSeen ? `duur tussen ${dur(o.openSeen - o.start)} en ${dur(o.closedSeen - o.start)}` : 'afgesloten') : (o.start ? 'loopt nu ' + dur(Date.now() - o.start) : 'loopt');
+    if (!o.closed && o.endExp) small += ' · verwacht klaar ' + fdt(o.endExp);
+    F.push({k:'off', l:'Waterstoring.nl', text:(o.closed ? 'afgesloten · ' : 'loopt · ') + st, small, w:true}); }
+  else F.push({k:'off', l:'Waterstoring.nl', text:'geen officiële melding gevonden', small:'Waterstoring.nl toont alleen lopende meldingen; de app kent ze vanaf de eerste keer ophalen.', w:true});
+  const cause = []; E.forEach(e => [...(e.facts || []), e.sub, e.title].flatMap(x => String(x || '').split(/(?<=[.!?])\s+/)).forEach(x => { if (x && CAUSERX.test(x) && cause.length < 3 && !cause.some(c => c.s === x)) cause.push({s:x, src:e.src}); }));
+  F.push({k:'cause', l:'Oorzaak (genoemd)', text:cause.length ? cause.map(c => `“${c.s}” (${c.src})`).join(' ') : 'nog niet genoemd in de berichten', q:cause, w:true});
+  if (inc.why) F.push({k:'rca', l:'RCA-kandidaat', text:inc.why, w:true});
+  return F;
+}
+let incNotes = store.get('incNotes', {}), tlId = null, noteT = 0;
+function openTl(id){ if (!incById[id]) return; tlId = id; tlRender(); openS('tlSheet'); }
+function tlRender(){
+  const inc = incById[tlId]; if (!inc){ closeS('tlSheet'); return; }
+  const I = incInfo(inc), E = tlEntries(inc), F = tlFacts(inc, E), where = [I.street, I.place].filter(Boolean).join(', ');
+  $('tlT').textContent = I.title;
+  let h = `<div class="meta" style="margin-top:-4px">${esc(where || 'plaats onbekend')}${offTags(I.off)}${I.boil ? '<span class="tag boil">kookadvies</span>' : ''}${inc.why ? '<span class="tag rca">RCA</span>' : ''}</div>`;
+  h += '<div class="facts">' + F.map(f => `<div class="fact${f.w ? ' w' : ''}"><b>${esc(f.l)}</b>${f.q && f.q.length ? f.q.map(c => `<q>${esc(c.s)}</q><small>${esc(c.src)}</small>`).join('') : esc(f.text)}${f.small ? `<small>${esc(f.small)}</small>` : ''}</div>`).join('') + '</div>';
+  const cand = inc.items.filter(i => !i.official && /^https:\/\//.test(i.url || '') && !/news\.google\.com/.test(i.url) && !i.factsT), viaG = inc.items.filter(i => /news\.google\.com/.test(i.url || '')).length;
+  h += `<div class="tlacts"><button class="chip" data-tla="copy">Kopieer tijdlijn</button><button class="chip" data-tla="share">Deel</button>${cand.length ? `<button class="chip" data-tla="facts">Details uit ${cand.length} artikel${cand.length === 1 ? '' : 'en'} halen</button>` : ''}<button class="chip" data-tla="map">Op de kaart</button></div>`;
+  h += `<div class="note" id="tlRes">${viaG ? `${viaG} bericht${viaG === 1 ? '' : 'en'} via Google News zonder directe link: die artikelen kan de app niet lezen.` : ''}</div>`;
+  h += '<div class="tlh">Tijdlijn</div><div class="tl">';
+  let day = '', prev = 0;
+  E.forEach(e => { const d = ymd(new Date(e.t));
+    if (prev && dayNo(d) - dayNo(ymd(new Date(prev))) > 1){ const g = dayNo(d) - dayNo(ymd(new Date(prev))) - 1; h += `<div class="gap">${g} dag${g === 1 ? '' : 'en'} zonder nieuws</div>`; }
+    if (d !== day){ day = d; h += `<div class="tday">${esc(new Date(e.t).toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'}))}</div>`; }
+    const pc = e.ph.length ? PHC[e.ph[0]] : '--line';
+    h += `<div class="te" style="--pc:var(${pc})"><time>${e.exact ? hm(e.t) : ''}</time><div class="rail"></div><div class="bd"><div class="src">${esc(e.src)}${e.exact ? '' : ' · tijd onbekend'}</div>`
+      + (e.url ? `<a class="tt" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : `<div class="tt">${esc(e.title)}</div>`)
+      + (e.sub && e.sub !== e.title ? `<div class="sub">${esc(e.sub)}</div>` : '')
+      + (e.facts?.length ? `<ul>${e.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '')
+      + (e.ph.length ? `<div class="phs">${e.ph.map(k => `<span class="ph" style="--pc:var(${PHC[k]})">${esc(PHL[k])}</span>`).join('')}</div>` : '') + '</div></div>';
+    prev = e.t; });
+  h += '</div><div class="tlh">Eigen notities</div><textarea id="tlNote" placeholder="Bijvoorbeeld: wat je weet uit de storingsdienst, vervolgacties, link naar het RCA-dossier. Blijft alleen op deze telefoon."></textarea>';
+  $('tlBody').innerHTML = h; $('tlNote').value = incNotes[tlId] || '';
+}
+$('tlBody').addEventListener('input', e => { if (e.target.id !== 'tlNote') return; const id = tlId, v = e.target.value; clearTimeout(noteT);
+  noteT = setTimeout(() => { if (v.trim()) incNotes[id] = v; else delete incNotes[id]; store.set('incNotes', incNotes); }, 400); });
+function tlText(inc){
+  const I = incInfo(inc), E = tlEntries(inc), F = tlFacts(inc, E), L3 = [`Voorval: ${I.title}`, `Plaats: ${[I.street, I.place].filter(Boolean).join(', ') || 'onbekend'}`];
+  F.forEach(f => L3.push(`${f.l}: ${f.text}${f.small ? ' (' + f.small + ')' : ''}`));
+  L3.push('', 'Tijdlijn:');
+  E.forEach(e => { L3.push(`${e.exact ? ymd(new Date(e.t)) + ' ' + hm(e.t) : ymd(new Date(e.t)) + ' --:--'}  ${e.src ? e.src + ': ' : ''}${e.title}${e.ph.length ? ' [' + e.ph.map(k => PHL[k]).join(', ') + ']' : ''}`);
+    if (e.sub && e.sub !== e.title) L3.push('    ' + e.sub); (e.facts || []).forEach(f => L3.push('    – ' + f)); if (e.url) L3.push('    ' + e.url); });
+  if (incNotes[inc.id]) L3.push('', 'Notities:', incNotes[inc.id]);
+  L3.push('', `Uit Evides Nieuws, ${fdt(Date.now())}. Fasen en getallen zijn uit de berichttekst gehaald; controleer ze in de bron.`);
+  return L3.join('\n');
+}
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; } catch(e){}
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch(e){} ta.remove(); return ok;
+}
+const FACTRX = /oorzaak|veroorzaakt|graaf|vorst|kookadvies|huishoudens|woningen|adressen|aansluitingen|hersteld|reparatie|zonder (drink)?water|geen water|leidingbreuk|lekkage|drukval|lage druk|monteur|verwacht/i;
+async function fetchFacts(inc){
+  const todo = inc.items.filter(i => !i.official && /^https:\/\//.test(i.url || '') && !/news\.google\.com/.test(i.url) && !i.factsT);
+  let ok = 0, bad = 0, done = 0; const note = () => { const el = $('tlRes'); if (el) el.textContent = `Artikelen lezen… ${done}/${todo.length}`; }; note();
+  for (let k = 0; k < todo.length; k += 3) await Promise.all(todo.slice(k, k + 3).map(async i => {
+    try { const html = await getText(i.url), txt = strip(html.replace(/<(script|style|nav|footer|header|aside|form)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 40000);
+      const out = []; for (const sn of txt.split(/(?<=[.!?])\s+(?=[A-Z0-9“"‘'])/)){ const t = sn.trim(); if (t.length >= 30 && t.length <= 300 && FACTRX.test(t) && /water|leiding|evides|kookadvies|lek/i.test(t) && !out.includes(t)) out.push(t); if (out.length >= 4) break; }
+      i.facts = out; i.factsT = Date.now(); if (!i.boil && out.some(t => BOILRX.test(t))) i.boil = true; ok++; }
+    catch(e){ i.factsErr = nice(e); bad++; } finally { done++; note(); } }));
+  ver++; save(); render(); if (tlId === inc.id && sheets.includes('tlSheet')) tlRender();
+  const el = $('tlRes'); if (el) el.textContent = `${ok} artikel${ok === 1 ? '' : 'en'} gelezen${bad ? `, ${bad} lukte niet` : ''}.` + (ok && !inc.items.some(i => i.facts?.length) ? ' Geen bruikbare zinnen gevonden.' : '');
+}
+$('tlBody').addEventListener('click', async e => { const b = e.target.closest('[data-tla]'); if (!b) return; const inc = incById[tlId]; if (!inc) return; const a = b.dataset.tla;
+  if (a === 'copy') toast(await copyText(tlText(inc)) ? 'Tijdlijn gekopieerd. Plak hem in je RCA-document.' : 'Kopiëren lukte niet.');
+  else if (a === 'share'){ const text = tlText(inc), title = 'Tijdlijn ' + incInfo(inc).label;
+    try { if (SHARE) await SHARE.share({title, text, dialogTitle:'Tijdlijn delen'}); else if (navigator.share) await navigator.share({title, text}); else toast(await copyText(text) ? 'Delen kan hier niet; tijdlijn gekopieerd.' : 'Delen lukte niet.'); }
+    catch(err){ if (!/cancel|abort/i.test(err?.message || err?.name || '')) toast('Delen lukte niet: ' + nice(err)); } }
+  else if (a === 'facts'){ if (offline()){ toast('Geen internet.'); return; } b.disabled = true; await fetchFacts(inc); }
+  else if (a === 'map'){ closeS('tlSheet'); flyInc(inc.id); }
+});
+
+// ---------- fold-away map: tap the bar to hide or show, drag it to resize ----------
+const SNAP = [0, 18, 30, 45, 65];
+let mapH = store.get('mapH', 30), lastH = mapH || 30;
+if (!SNAP.includes(mapH)) mapH = 30;
+function setMapH(vh, keep = true){
+  mapH = vh; if (vh) lastH = vh; $('map').style.height = vh + 'vh'; document.body.classList.toggle('mapoff', !vh);
+  $('fold').setAttribute('aria-expanded', !!vh); $('foldT').textContent = vh ? 'Kaart verbergen' : 'Kaart tonen'; if (keep) store.set('mapH', vh);
+  setTimeout(() => { map.invalidateSize(); if (vh && fitNext) render(); }, 260);
+}
+{ let y0 = 0, h0 = 0, drag = false, down = false; const f = $('fold'), mp = $('map');
+  f.addEventListener('pointerdown', e => { down = true; drag = false; y0 = e.clientY; h0 = mp.clientHeight; f.setPointerCapture?.(e.pointerId); });
+  f.addEventListener('pointermove', e => { if (!down) return; const dy = e.clientY - y0; if (!drag && Math.abs(dy) < 6) return;
+    drag = true; mp.style.transition = 'none'; mp.style.height = Math.max(0, Math.min(innerHeight * .72, h0 + dy)) + 'px'; });
+  const up = () => { if (!down) return; down = false; mp.style.transition = ''; if (!drag) return;
+    const vh = mp.clientHeight / innerHeight * 100, best = SNAP.reduce((a, b) => Math.abs(b - vh) < Math.abs(a - vh) ? b : a); setMapH(best); };
+  f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
+  f.addEventListener('click', () => { if (drag){ drag = false; return; } setMapH(mapH ? 0 : lastH); }); }
+// the filter chips step aside while scrolling down the list, and come back when scrolling up
+{ const m = document.querySelector('main'), fl = document.querySelector('.filters'); let y0 = 0;
+  m.addEventListener('scroll', () => { const y = m.scrollTop; if (y > y0 + 8 && y > 90) fl.classList.add('tuck'); else if (y < y0 - 8 || y < 40) fl.classList.remove('tuck'); if (Math.abs(y - y0) > 8) y0 = y; }, {passive:true});
+  $('status').addEventListener('click', () => fl.classList.remove('tuck')); }
+
 // ---------- search ----------
 let qT = 0;
 function setQ(v){ $('q').value = v; qn = norm(v); listMax = 150; fitNext = true; render(); }
@@ -887,6 +1145,7 @@ addEventListener('online', () => { if (Date.now() - store.get('fetched', 0) > 15
 addEventListener('offline', () => { if (!busy) $('upd').textContent = 'Geen internet. Je ziet de opgeslagen berichten.'; });
 
 // ---------- start ----------
+setMapH(mapH, false);
 chips(); render(); stamp(); loadFile();
 store.set('lastOpen', Date.now());
 if (Date.now() - store.get('fetched', 0) > 15 * 60e3) setTimeout(() => refresh(false), 600);
