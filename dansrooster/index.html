@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#201a2b" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#b01a5e">
 <script src="look.js"></script>
 <title>Dansrooster</title>
 <link rel="stylesheet" href="style.css">
@@ -15,7 +14,7 @@
 <header>
   <h1 id="title">Timetable</h1>
   <button class="chip" id="filter" type="button" data-filter hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7.500 12h9M10.500 18h3"/></svg>Filters<b id="filterN"></b></button>
-  <button class="icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button>
+  <button class="l-icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg></button>
 </header>
 <button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Update now</b></button>
 <div class="note" id="updFail" role="status" hidden></div>
@@ -46,12 +45,11 @@
 
 <dialog id="filters" class="sheet" aria-labelledby="fTitle"><div id="fBody"></div></dialog>
 
-<dialog id="set" class="page" aria-labelledby="setTitle"><form method="dialog">
-  <div class="bar"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
+<dialog id="set" class="l-set" aria-labelledby="setTitle"><form method="dialog">
+  <div class="l-top"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
   <div class="card"><h2>Appearance</h2><div data-appearance></div></div>
-  <div class="card upcard"><button class="btn go wide" type="button" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
-  <div class="card">
-    <div class="row"><label for="remind"><b>Remind me of my lessons</b><small>For every lesson and party you starred</small></label><input class="switch" type="checkbox" role="switch" id="remind"></div>
+  <div class="card"><h2>Reminders</h2>
+    <div class="row"><label for="remind"><b>Remind me of my lessons</b><small>For every lesson and party you starred</small></label><input class="l-switch" type="checkbox" role="switch" id="remind"></div>
     <div class="row"><label for="lead">How long before</label><select class="pick" id="lead"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="480">8 hours</option><option value="1440">1 day</option></select></div>
     <div class="row"><small id="remMsg">Can come a few minutes later than planned.</small><button class="btn" type="button" id="test">Try it</button></div>
   </div>
@@ -59,10 +57,11 @@
     <div class="row"><span><b>Widget with your next lesson</b><small id="wMsg" role="status">On your home screen, for what you starred</small></span><button class="btn" type="button" id="addW">Add</button></div>
   </div>
   <div class="card">
-    <div class="row"><label for="changes"><b>Tell me when my lessons change</b><small>Another time, room, teacher or date</small></label><input class="switch" type="checkbox" role="switch" id="changes"></div>
-    <div class="row"><label for="partiesOn"><b>Tell me about new parties</b><small>And when a new season is out</small></label><input class="switch" type="checkbox" role="switch" id="partiesOn"></div>
+    <div class="row"><label for="changes"><b>Tell me when my lessons change</b><small>Another time, room, teacher or date</small></label><input class="l-switch" type="checkbox" role="switch" id="changes"></div>
+    <div class="row"><label for="partiesOn"><b>Tell me about new parties</b><small>And when a new season is out</small></label><input class="l-switch" type="checkbox" role="switch" id="partiesOn"></div>
     <p class="quiet">The app looks at the school's timetable twice a day, around 9:00 and 16:30.</p>
   </div>
+  <div class="card upcard"><h2>Updates</h2><button class="btn go wide" type="button" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
   <div class="card"><p class="quiet" style="margin:0">Times, prices and descriptions come straight from the timetable of Dos Bailadores. This app is not made by the school.</p><button class="btn wide" type="button" data-go="https://dosbailadores.nl/lesrooster/">Open the school's website</button></div>
 </form></dialog>
 <dialog id="updDlg" class="sheet" aria-labelledby="updTitle"><div class="upd">
