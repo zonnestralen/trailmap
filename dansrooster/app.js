@@ -4,13 +4,12 @@ const $ = id => document.getElementById(id), N = window.Capacitor?.Plugins?.Dans
 const DAY = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const STYLE = {la:'Salsa', cuban:'Cuban', rueda:'Rueda', lady:'Ladies', fusion:'Bach.', domin:'Domin.', kizomba:'Kizom.', zouk:'Zouk', brazil:'Brazil', belly:'Belly', other:'Other'};
 const STYLES = {la:'LA style', cuban:'Cuban', rueda:'Rueda', lady:'Ladystyling', fusion:'Bachata fusion', domin:'Bachata dominicana', kizomba:'Kizomba', zouk:'Zouk', brazil:'Brazilian', belly:'Belly dance', other:'Other'}, SALSA = ['la', 'cuban', 'rueda', 'lady'];
-// Official school holidays for region Midden, which Leiderdorp is in (rijksoverheid.nl). The breaks of the dance school itself come from its own page.
-const HOLIDAYS = [['2026-10-17', '2026-10-25'], ['2026-12-19', '2027-01-03'], ['2027-02-20', '2027-02-28'], ['2027-04-24', '2027-05-02'], ['2027-07-17', '2027-08-29'], ['2027-10-16', '2027-10-24'], ['2027-12-25', '2028-01-09'], ['2028-02-26', '2028-03-05'], ['2028-04-29', '2028-05-07'], ['2028-07-08', '2028-08-20']];
-const LEVEL = ['', 'Beginner', 'Intermediate', 'Advanced'];
+const LEVEL = ['All', 'Beginner', 'Intermediate', 'Advanced'];
+let HOLIDAYS = []; // official school holidays, from Logic.java
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/></svg>';
 const map = l => 'geo:0,0?q=' + encodeURIComponent(l.where || 'Rietschans 67, 2352 BB Leiderdorp');
 let D = {lessons:[], periods:[], breaks:[]}, C = {stars:[], remind:true, lead:60, changes:true, parties:true}, news = [], cal = {}, allowed = true;
-let F = {styles:SALSA, style:'', level:0, day:0, season:'', all:false}, month = '', day = '', tab = 'week', shown = null, busy = false, failed = '';
+let F = {styles:SALSA, level:0, day:0, season:'', all:false}, month = '', day = '', tab = 'week', shown = null, busy = false, failed = '';
 try { F = Object.assign(F, JSON.parse(localStorage.filter || '{}')); } catch (e) { /* start without filters */ }
 
 // ---------- small helpers ----------
@@ -37,7 +36,8 @@ const sig = l => l.time + l.dates.join() + l.room;
 
 // ---------- the timetable ----------
 const season = () => D.periods.some(p => p.id === F.season) ? F.season : D.period;
-const fits = l => (!F.style || l.style === F.style) && (!F.level || !l.level || l.level === F.level);
+const fits = l => !F.level || !l.level || l.level === F.level;
+const salsa = () => F.styles.length === SALSA.length && SALSA.every(s => F.styles.includes(s));
 function row(l, sub, past = over(l)){
   return `<div class="item ${cls(l)}${past ? ' past' : ''}"><button class="open" type="button" data-open="${l.id}"><time>${l.time}</time><span><b>${esc(l.title)}</b><span>${sub}</span></span></button>${starBtn(l)}</div>`;
 }
@@ -45,21 +45,20 @@ const place = l => [l.who, l.room].filter(Boolean).map(esc).join(', ') + (l.full
 function week(){
   const every = D.lessons.filter(l => l.kind === 'lesson' && l.period === season()), all = every.filter(chosen), days = [...new Set(all.map(l => l.day))].sort();
   if (!days.includes(F.day)) F.day = 0;
-  if (F.style && !all.some(l => l.style === F.style)) F.style = '';
-  $('season').hidden = D.periods.length < 2; $('season').innerHTML = D.periods.map(p => `<option value="${p.id}"${p.id === season() ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  $('styles').innerHTML = !every.length ? '' : `<button class="chip pickst" type="button" data-pick>Styles<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 4.500L6 8l3.500-3.500"/></svg></button><button class="chip" type="button" data-style="" aria-pressed="${!F.style}">${F.styles.every(s => SALSA.includes(s)) ? 'All salsa' : 'All'}</button>` + Object.keys(STYLES).filter(s => all.some(l => l.style === s)).map(s => `<button class="chip ${s}" type="button" data-style="${s}" aria-pressed="${F.style === s}"><i></i>${STYLES[s]}</button>`).join('');
-  $('levels').innerHTML = !all.length ? '' : ['All levels', ...LEVEL.slice(1)].map((t, i) => `<button class="chip" type="button" data-level="${i}" aria-pressed="${F.level === i}">${t}</button>`).join('');
+  // What the filters leave out must be visible without opening them.
+  const only = [F.level ? ['level', LEVEL[F.level]] : 0, season() !== D.period ? ['season', D.periods.find(p => p.id === season()).name] : 0, F.day ? ['day', DAY[F.day]] : 0].filter(Boolean);
+  $('only').hidden = !only.length || !every.length; $('only').innerHTML = only.map(([k, t]) => `<button class="chip" type="button" data-drop="${k}" aria-label="Remove filter ${esc(t)}"><span>${esc(t)}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 2.500l7 7M9.500 2.500l-7 7"/></svg></button>`).join('');
   const hours = [...new Set(all.map(l => l.time.slice(0, 2)))].sort();
   $('grid').style.gridTemplateColumns = `22px repeat(${days.length},1fr)`;
   $('grid').innerHTML = !all.length ? '' : '<span></span>' + days.map(d => `<button class="d" type="button" data-day="${d}" aria-pressed="${F.day === d}" aria-label="${DAY[d]}">${DAY[d].slice(0, 3)}</button>`).join('') + hours.map(h => `<span class="h">${+h}</span>` + days.map(d => '<div class="cell">' + all.filter(l => l.day === d && l.time.startsWith(h)).map(l =>
     `<button class="tile ${l.style}${starred(l) ? ' on' : ''}${fits(l) && (!F.day || F.day === d) ? '' : ' dim'}" type="button" data-open="${l.id}" aria-label="${esc(`${l.title}, ${DAY[d]} ${l.time}`)}"><small>${l.time.endsWith(':00') ? STYLE[l.style] : l.time}</small><b${l.short.length > 2 ? ' class="w"' : ''}>${esc(l.short)}</b></button>`).join('') + '</div>').join('')).join('');
   const list = all.filter(l => fits(l) && (!F.day || l.day === F.day)), first = all.map(l => l.start).filter(Boolean).sort()[0], br = D.breaks.filter(b => b[1] >= today());
   $('facts').textContent = !all.length ? '' : [first > today() ? `Lessons start on ${long(first)}.` : '', ...br.map(b => b[0] === b[1] ? `No lessons on ${long(b[0])}.` : `No lessons from ${short(b[0])} to ${short(b[1])}.`)].filter(Boolean).join(' ');
-  $('days').innerHTML = !all.length ? (every.length ? '<div class="empty"><b>No lessons in your styles</b><p>Choose which dance styles you want to see.</p><button class="btn wide" type="button" data-pick>Choose styles</button></div>' : busy ? '<div class="empty"><b>Getting the timetable…</b></div>' : `<div class="empty"><b>No lessons to show</b><p>${failed ? 'The timetable could not be loaded yet.' : 'The school has no lessons on its timetable at the moment.'}</p><button class="btn wide" type="button" data-again>Try again</button></div>`)
-    : !list.length ? '<div class="empty"><b>Nothing fits this choice</b><p>Pick another style, level or day.</p><button class="btn wide" type="button" data-reset>Show everything</button></div>'
+  $('days').innerHTML = !all.length ? (every.length ? '<div class="empty"><b>No lessons in your styles</b><p>Choose which dance styles you want to see.</p><button class="btn wide" type="button" data-filter>Choose styles</button></div>' : busy ? '<div class="empty"><b>Getting the timetable…</b></div>' : `<div class="empty"><b>No lessons to show</b><p>${failed ? 'The timetable could not be loaded yet.' : 'The school has no lessons on its timetable at the moment.'}</p><button class="btn wide" type="button" data-again>Try again</button></div>`)
+    : !list.length ? '<div class="empty"><b>Nothing fits this choice</b><p>Pick another level or day.</p><button class="btn wide" type="button" data-reset>Show everything</button></div>'
     : days.filter(d => list.some(l => l.day === d)).map(d => `<h2>${DAY[d]}</h2><div class="list">${list.filter(l => l.day === d).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0).map(l => row(l, place(l) + (l.start && l.start !== first && l.start > today() && apart(l.start) - apart(first) > 6 ? `<br>Starts ${short(l.start)}` : ''))).join('')}</div>`).join('');
   const n = coming()[0], el = $('next'); el.hidden = !n;
-  if (n) { el.className = 'next ' + cls(n.l); el.dataset.open = n.l.id; el.innerHTML = `<span>${near(n.d)}</span><time>${n.l.time}</time><b>${esc(n.l.title)}</b><span>${place(n.l)}</span>`; }
+  if (n) { el.className = 'next ' + cls(n.l); el.dataset.open = n.l.id; el.innerHTML = `<span>${near(n.d)}${n.l.room ? ', ' + esc(n.l.room) : ''}</span><time>${n.l.time}</time><b>${esc(n.l.title)}</b>`; }
 }
 /** Every date of the starred lessons and parties that is still to come, in order. A lesson stays until an hour after its start. */
 function coming(){
@@ -71,7 +70,7 @@ const addMonths = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + 
 const plus = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 const span = b => b[0] === b[1] ? short(b[0]) : `${short(b[0])} to ${short(b[1])}`;
 /** What is on that day: starred lessons or all lessons in the chosen styles, and always the parties. */
-const on = d => D.lessons.filter(l => l.dates.includes(d) && (l.kind !== 'lesson' || (F.all ? chosen(l) : starred(l)))).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+const on = d => D.lessons.filter(l => l.dates.includes(d) && (l.kind !== 'lesson' || (F.all ? chosen(l) && fits(l) : starred(l)))).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
 function calendarTab(){
   const t = today(), dates = D.lessons.flatMap(l => l.dates).concat(t).sort(), min = dates[0].slice(0, 7), max = dates[dates.length - 1].slice(0, 7);
   if (!month) { month = t.slice(0, 7); day = t; }
@@ -99,11 +98,16 @@ function calendarTab(){
     ${l.length ? `<div class="list">${l.map(x => row(x, x.kind === 'lesson' ? [nth(x, x.dates.indexOf(day)), place(x)].filter(Boolean).join('<br>') + (unsure(x, day) ? CHECK : '') : [x.kind === 'trial' ? 'Free' : esc(x.price), x.end ? 'until ' + x.end : ''].filter(Boolean).join(', '), day < t)).join('')}</div>` : ''}
     ${off ? `<p class="quiet">The school has no lessons from ${span(off)}. Courses move on a week.</p>` : !l.length ? `<p class="quiet">${hol ? 'School holiday. ' : ''}${!F.all && !C.stars.length ? 'You have no starred lessons yet. Tap a star in the timetable, or look at all lessons.' : 'Nothing on this day.'}</p>` : ''}`;
 }
-function picker(){
-  const n = s => D.lessons.filter(l => l.kind === 'lesson' && l.style === s && l.period === season()).length, list = Object.keys(STYLES).filter(n);
-  $('pBody').innerHTML = `<div class="lhead"><h1 id="pTitle">Your dance styles</h1><span></span><button class="icon" type="button" data-shut aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="acts"><button class="btn" type="button" data-set="salsa">Only salsa</button><button class="btn" type="button" data-set="all">Everything</button></div>
-    <div class="card">${list.map(s => `<div class="row ${s}"><label for="st-${s}"><i class="dot"></i><b>${STYLES[s]}</b><small>${n(s)} ${n(s) > 1 ? 'lessons' : 'lesson'} a week</small></label><input class="switch" type="checkbox" role="switch" id="st-${s}" data-sw="${s}"${F.styles.includes(s) ? ' checked' : ''}></div>`).join('')}</div>`;
+// ---------- the filters ----------
+function filters(){
+  const of = D.lessons.filter(l => l.kind === 'lesson' && l.period === season()), n = s => of.filter(l => l.style === s && fits(l)).length, list = Object.keys(STYLES).filter(s => of.some(l => l.style === s)), left = of.filter(l => chosen(l) && fits(l)).length;
+  const every = list.every(s => F.styles.includes(s)), chip = (on, data, text) => `<button class="chip" type="button" ${data} aria-pressed="${on}">${text}</button>`;
+  $('fBody').innerHTML = `<div class="lhead"><h1 id="fTitle">Filters</h1><span></span><button class="icon" type="button" data-shut aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    ${D.periods.length > 1 ? `<h2>Season</h2><select class="pick wide" id="season" aria-label="Season">${D.periods.map(p => `<option value="${p.id}"${p.id === season() ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}
+    <h2>Level</h2><div class="wrap" role="group" aria-label="Level">${LEVEL.map((t, i) => chip(F.level === i, `data-level="${i}"`, t)).join('')}</div>
+    <h2>Dance styles</h2><div class="wrap" role="group" aria-label="Quick choice">${chip(salsa() && !every, 'data-set="salsa"', 'Only salsa')}${chip(every, 'data-set="all"', 'Everything')}</div>
+    <div class="card styles">${list.map(s => `<label class="${s}"><input type="checkbox" data-sw="${s}"${F.styles.includes(s) ? ' checked' : ''}><i class="dot"></i><b>${STYLES[s]}</b><small>${n(s)}</small></label>`).join('')}</div>
+    <div class="foot"><button class="btn main wide" type="button" data-shut>${left ? `Show ${left} ${left > 1 ? 'lessons' : 'lesson'} a week` : 'No lessons fit, close'}</button></div>`;
 }
 
 function mine(){
@@ -128,7 +132,9 @@ function parties(){
 function draw(){
   document.querySelectorAll('main>section').forEach(s => { s.hidden = s.id !== 'v-' + tab; });
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-  $('title').textContent = {week:F.styles.every(s => SALSA.includes(s)) ? 'Salsa timetable' : 'Dance timetable', cal:'Calendar', mine:'My lessons', party:'Parties'}[tab];
+  const off = Object.keys(STYLES).some(s => !F.styles.includes(s) && D.lessons.some(l => l.style === s)), k = (off ? 1 : 0) + (F.level ? 1 : 0);
+  $('filter').hidden = tab !== 'week' && !(tab === 'cal' && F.all) || !D.lessons.length; $('filterN').textContent = k || ''; $('filter').setAttribute('aria-label', k ? `Filters, ${k} on` : 'Filters');
+  $('title').textContent = {week:'Timetable', cal:'Calendar', mine:'My lessons', party:'Parties'}[tab];
   ({week, cal:calendarTab, mine, party:parties})[tab]();
   $('msg').hidden = !failed; $('msg').textContent = failed + (failed && D.lessons.length ? ' You see the last saved timetable.' : '');
   $('news').innerHTML = !news.length ? '' : `<div class="note">${news.map(n => `<p><b>${esc(n.title)}</b>${esc(n.text)}</p>`).join('')}<button class="btn" type="button" id="seen">Got it</button></div>`;
@@ -138,10 +144,17 @@ function draw(){
 // ---------- one lesson ----------
 async function openLesson(id){
   const l = byId(id); if (!l) return;
-  shown = {id, end:l.end || '', text:'Loading the description…', note:''}; sheet(); history.pushState({...history.state, dlg:'lesson'}, ''); $('lesson').showModal(); $('lesson').scrollTop = 0;
+  shown = {id, end:l.end || '', text:'Loading the description…', note:''}; sheet(); if (!$('lesson').open) { history.pushState({...history.state, dlg:'lesson'}, ''); $('lesson').showModal(); } $('lesson').scrollTop = 0;
   const s = shown;
   try { const r = await N.info({id}); s.text = r.text || 'The school gives no description.'; s.end = r.end; } catch (e) { s.text = 'The description could not be loaded. ' + (e.message || ''); }
   if (shown === s) sheet();
+}
+/** A lesson that was tapped on the widget: put away what is open and show it. */
+async function tapped(){
+  let id = ''; try { id = (await N.tapped()).id; } catch (e) { /* no widget here */ }
+  if (!id || !byId(id) || shown?.id === id) return;
+  const o = document.querySelector('dialog[open]:not(#lesson)'); if (o) { o.close(); await new Promise(r => setTimeout(r, 300)); } // its own step back in the history comes first
+  openLesson(id);
 }
 function sheet(){
   const l = byId(shown.id); if (!l) return;
@@ -184,30 +197,35 @@ function goTab(t){
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if ('all' in d) { F.all = !!d.all; day = ''; return keep(); } if (d.month) { month = addMonths(month, +d.month); return draw(); } if (d.date) { day = d.date; return draw(); }
-  if ('pick' in d) { picker(); history.pushState({...history.state, dlg:'pick'}, ''); return $('pick').showModal(); } if ('shut' in d) return $('pick').close();
-  if (d.set) { F.styles = d.set === 'salsa' ? SALSA : Object.keys(STYLES); F.style = ''; keep(); return picker(); }
+  if ('filter' in d) { filters(); history.pushState({...history.state, dlg:'filters'}, ''); return $('filters').showModal(); } if ('shut' in d) return $('filters').close();
+  if (d.set) { F.styles = d.set === 'salsa' ? SALSA : Object.keys(STYLES); keep(); return filters(); }
+  if (d.drop) { F[d.drop] = d.drop === 'season' ? '' : 0; return keep(); }
   if (d.star) star(d.star); else if (d.open) openLesson(d.open); else if (d.tab) goTab(d.tab); else if (d.tabto) goTab(d.tabto);
-  else if ('style' in d) { F.style = d.style; keep(); } else if (d.level) { F.level = +d.level; keep(); } else if (d.day) { F.day = F.day === +d.day ? 0 : +d.day; keep(); }
-  else if ('reset' in d) { F.style = ''; F.level = F.day = 0; keep(); } else if ('again' in d) refresh();
+  else if (d.level) { F.level = +d.level; keep(); filters(); } else if (d.day) { F.day = F.day === +d.day ? 0 : +d.day; keep(); }
+  else if ('reset' in d) { F.level = F.day = 0; keep(); } else if ('again' in d) refresh();
   else if ('close' in d) $('lesson').close(); else if ('cal' in d) calendar(b);
   else if ('signup' in d) go(`https://widget.danceadmin.com/application-form/dosbailadores/?period_id=${byId(shown.id).period}&lang=nl`); else if (d.go) go(d.go);
   else if (b.id === 'seen') { news = []; N?.clearNews(); draw(); }
 });
 async function go(url){ try { await N.open({url}); } catch (e) { if (shown) { shown.note = e.message; sheet(); } } }
-$('season').onchange = e => { F.season = e.target.value; keep(); };
-for (const id of ['lesson', 'pick']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).close(); });
-$('pick').addEventListener('change', e => { const s = e.target.dataset.sw; F.styles = e.target.checked ? [...F.styles, s] : F.styles.filter(x => x !== s); if (F.style === s) F.style = ''; keep(); });
+for (const id of ['lesson', 'filters']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).close(); });
+$('filters').addEventListener('change', e => {
+  const s = e.target.dataset.sw, id = s ? `[data-sw="${s}"]` : '#season';
+  if (s) F.styles = e.target.checked ? [...F.styles, s] : F.styles.filter(x => x !== s); else F.season = e.target.value;
+  keep(); filters(); $('filters').querySelector(id).focus();
+});
 $('lesson').addEventListener('close', () => { shown = null; });
-for (const id of ['lesson', 'pick', 'set', 'updDlg']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
+for (const id of ['lesson', 'filters', 'set', 'updDlg']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
 addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && !history.state?.dlg) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
 function settings(){ $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
 $('gear').onclick = () => { settings(); drawUpdate(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
 for (const [id, k] of [['remind', 'remind'], ['changes', 'changes'], ['partiesOn', 'parties']]) $(id).onchange = async e => { C[k] = e.target.checked; await saveCfg(); if (C[k]) try { await N?.askNotifications(); } catch (x) { /* shown below */ } settings(); };
 $('lead').onchange = e => { C.lead = +e.target.value; saveCfg(); };
+$('addW').onclick = async () => { try { await N.addWidget(); $('wMsg').textContent = 'Choose “Add” in the message of your phone.'; } catch (e) { $('wMsg').textContent = e.message; } };
 $('test').onclick = async () => { try { await N.testReminder(); $('remMsg').textContent = 'Sent. Look at your notifications.'; } catch (e) { $('remMsg').textContent = e.message; } };
 
 // ---------- data ----------
-function take(r){ if (r.data?.lessons) D = r.data; C = Object.assign(C, r.cfg); news = r.news || []; cal = r.cal || {}; allowed = r.allowed; }
+function take(r){ if (r.data?.lessons) D = r.data; C = Object.assign(C, r.cfg); news = r.news || []; cal = r.cal || {}; allowed = r.allowed; HOLIDAYS = r.holidays || []; }
 let last = 0;
 async function refresh(){
   if (busy || !N) return; busy = true; draw();
@@ -219,6 +237,7 @@ let seenDay = today();
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) return;
   if (today() !== seenDay) { seenDay = today(); draw(); }
+  if (N) tapped();
   if (Date.now() - last > 15 * 60e3) refresh(); else if (N) { try { take(await N.load()); draw(); } catch (e) { /* keep what is shown */ } }
 });
 
@@ -273,10 +292,10 @@ async function install(){
 }
 $('upd').onclick = install; $('updGo').onclick = install; $('updLater').onclick = () => $('updDlg').close();
 $('updBtn').onclick = () => { if (newer()) install(); else checkUpdate(); };
-for (const id of ['lesson', 'pick', 'set', 'updDlg']) $(id).addEventListener('close', () => setTimeout(popUpdate, 400)); // was waiting for this one to close
+for (const id of ['lesson', 'filters', 'set', 'updDlg']) $(id).addEventListener('close', () => setTimeout(popUpdate, 400)); // was waiting for this one to close
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - upd.tried > 20e3) checkUpdate(); });
 addEventListener('online', () => setTimeout(() => { if (upd.failed) checkUpdate(); }, 2000));
 setInterval(() => { if ($('set').open) drawUpdate(); }, 30e3);
 
 // ---------- start ----------
-(async () => { history.replaceState(null, ''); if (N) try { take(await N.load()); } catch (e) { failed = e.message; } else failed = 'The timetable works in the Android app.'; draw(); refresh(); drawUpdate(); checkUpdate(); })();
+(async () => { history.replaceState(null, ''); if (N) try { take(await N.load()); } catch (e) { failed = e.message; } else failed = 'The timetable works in the Android app.'; draw(); refresh(); drawUpdate(); if (N) await tapped(); checkUpdate(); })();

@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -101,6 +102,20 @@ public class LogicTest {
         is("due", Logic.due(d, stars, 60, LocalDateTime.parse("2027-01-11T17:59"), LocalDateTime.parse("2027-01-11T18:08")).size(), 1);
         is("too late to remind", Logic.due(d, stars, 60, LocalDateTime.parse("2027-01-11T17:59"), LocalDateTime.parse("2027-01-11T19:30")).size(), 0);
         is("no stars", Logic.next(d, new JSONArray(), 60, t), null);
+
+        // widget
+        LocalDateTime w = LocalDateTime.parse("2027-01-11T19:30");
+        List<Logic.Due> next = Logic.coming(d, new JSONArray("[\"8059\",\"8068\",\"8061\"]"), w, 4);
+        StringBuilder b = new StringBuilder(); for (Logic.Due x : next) b.append(x.lesson.getString("title")).append(' ').append(Logic.day(x.starts, w, true)).append("; ");
+        is("coming lessons", b, "Salsa 2 Now; Salsa 6 Today; Salsa 1 beginners Tomorrow; Salsa 2 Mon 18 Jan; ");
+        is("long day", Logic.day(next.get(3).starts, w, false), "Monday 18 January");
+        is("place", Logic.place(next.get(3), breaks), "Studio 2 Black, lesson 2 of 10");
+        is("drawn again when the lesson is over", Logic.redraw(next, w), "2027-01-11T20:00");
+        is("drawn again at midnight", Logic.redraw(next, LocalDateTime.parse("2027-01-11T21:10")), "2027-01-12T00:00");
+        is("a lesson is gone after an hour", Logic.coming(d, new JSONArray("[\"8059\"]"), LocalDateTime.parse("2027-01-11T20:00"), 1).get(0).starts, "2027-01-18T19:00");
+        String sunday = null; for (JSONObject x : m.values()) if (x.getString("kind").equals("lesson") && x.getInt("day") == 7) sunday = x.getString("id");
+        is("school holiday that the school does not list", Logic.place(Logic.coming(d, new JSONArray().put(sunday), LocalDateTime.parse("2027-02-20T12:00"), 1).get(0), breaks), "School holiday: check with the school");
+        is("nothing starred", Logic.coming(d, new JSONArray(), w, 4).size(), 0);
         System.out.println(bad == 0 ? "all passed" : bad + " failed");
         System.exit(bad > 0 ? 1 : 0);
     }
