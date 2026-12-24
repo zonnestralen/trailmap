@@ -6,21 +6,49 @@ const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exe
 let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
 (async () => {
   adb('root'); await sleep(3000); adb('wait-for-device');
-  adb('install -r ' + path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk'));
-  for (const p of ['POST_NOTIFICATIONS', 'READ_CALENDAR', 'WRITE_CALENDAR']) adb(`shell pm grant ${APP} android.permission.${p}`);
   adb('shell settings put global hide_error_dialogs 1');
   // The emulator has no account, so give it a calendar of its own.
   adb(`shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=test&account_type=LOCAL' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:Test --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:test"`);
   let ws, id = 0; const wait = new Map();
-  adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(6000);
-  adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
-  const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise(r => ws.onopen = r); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
+  const connect = async () => {
+    ws?.close(); await sleep(6000);
+    adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
+    const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise(r => ws.onopen = r); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
+  };
+  const open = async () => { adb(`shell am start -W -n ${APP}/.MainActivity`); await connect(); };
+  const install = file => { adb('install -r ' + file); for (const p of ['POST_NOTIFICATIONS', 'READ_CALENDAR', 'WRITE_CALENDAR']) adb(`shell pm grant ${APP} android.permission.${p}`); };
   const run = async js => { const r = await new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({id, method:'Runtime.evaluate', params:{expression:`(async()=>{${js}})()`, awaitPromise:true, returnByValue:true, userGesture:true}})); }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const until = async (js, s = 60) => { for (let i = 0; i < s; i++) { if (await run('return !!(' + js + ')')) return true; await sleep(1000); } return false; };
   const events = () => (adb(`shell content query --uri content://com.android.calendar/events --projection title:dtstart:deleted`).match(/^Row.*deleted=0/gm) || []);
 
-  is('live timetable on the phone', await until('D.lessons.length && !busy'), await run('return D.lessons.length + " lessons and parties, breaks " + JSON.stringify(D.breaks) + " " + failed')); shot('1-week');
+  // ---------- updating for real: the first release, then the newest release from the link in its pop-up, then this build ----------
+  const get = async (url, name) => { const r = await fetch(url), f = path.join(require('os').tmpdir(), name); if (!r.ok) throw new Error(url + ' ' + r.status); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return f; };
+  install(await get('https://github.com/zonnestralen/trailmap/releases/download/dansrooster-4/Dansrooster.apk', 'old.apk')); await open();
+  is('first release loads', await until('D.lessons.length && !busy'));
+  await run(`await star(D.lessons.find(l => l.kind === 'lesson').id)`); const mine = await run('return C.stars[0]');
+  const link = await until(`document.querySelector('#updPop a')`, 15) && await run(`return document.querySelector('#updPop a').href`);
+  is('first release shows its pop-up', !!link, link); shot('01-old-pop-up');
+  if (link) { adb(`shell am force-stop ${APP}`); install(await get(link, 'newest.apk')); await open(); is('newest release installs over it and keeps the star', await run('return C.stars[0]') === mine && +link.match(/dansrooster-(\d+)/)[1] === await run('return BUILD'), 'build ' + await run('return BUILD')); }
+  adb(`shell am force-stop ${APP}`); install(path.join(__dirname, '..', 'signed', 'Dansrooster.apk')); await open();
+  is('this build installs over that and keeps the star', await run('return C.stars[0]') === mine, 'build ' + await run('return BUILD'));
+  is('up to date', await until(`/^Up to date with build .*checked just now/.test($('updState').textContent)`, 20), await run(`return $('updState').textContent`));
+
+  // This code again, but numbered 1, so that every release is newer.
+  ws.close(); adb('uninstall ' + APP); install(path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')); await open();
+  const pop = `document.querySelector('dialog[open]')?.id === 'updDlg'`;
+  is('pop-up at the start', await until(pop, 20), await run(`return $('updTitle').textContent + ' ' + $('updHave').textContent`)); shot('02-pop-up');
+  adb('shell input keyevent 4'); await sleep(1500); is('back closes it and the bar stays', await run(`return !(${pop}) && !$('upd').hidden`)); shot('03-bar');
+  const before = await run(`return upd.tried`); adb('shell input keyevent 3'); await sleep(21000); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(5000);
+  is('checks again on return', await run(`return upd.tried`) > before);
+  adb('shell cmd connectivity airplane-mode enable'); await sleep(3000);
+  is('no connection is said', await run(`await checkUpdate(); return /^Could not check/.test(upd.failed)`), await run('return upd.failed'));
+  adb('shell cmd connectivity airplane-mode disable'); is('checks by itself once connected', await until(`!upd.failed && !upd.busy && Date.now() - localStorage.checked < 60e3`, 60));
+  await run(`$('gear').click()`); await sleep(800); shot('04-settings'); await run(`$('updBtn').click()`); await sleep(5000);
+  const top = adb('shell dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) || ''; is('the big button opens the download outside the app', !top.includes(APP) && await run('return upd.sent'), top.trim());
+  adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500); await run(`$('set').close()`); await sleep(1000);
+
+  is('live timetable on the phone', await until('D.lessons.length && !busy && !failed'), await run('return D.lessons.length + " lessons and parties, breaks " + JSON.stringify(D.breaks) + " " + failed')); shot('1-week');
   const pick = await run(`const l = D.lessons.find(l => l.kind === 'lesson' && ahead(l).length > 1); await star(l.id); await openLesson(l.id); return {id:l.id, title:l.title, n:ahead(l).length, text:shown.text}`); await sleep(1500);
   is('description', pick.text.length > 60 && !pick.text.startsWith('The description'), pick.title); shot('2-lesson');
   await run(`await calendar(document.querySelector('[data-cal]'))`); is('calendar filled', events().length === pick.n, events().length + ' of ' + pick.n + ': ' + await run('return shown.note')); shot('3-calendar');

@@ -92,7 +92,7 @@ jobs:
         with:
           tag_name: dansrooster-${{ github.run_number }}
           name: Dansrooster build ${{ github.run_number }}
-          body: "Install Dansrooster.apk on your Android phone: the lessons and parties of Dos Bailadores in a week view and a calendar, with reminders for the ones you star."
+          body_path: dansrooster/whats-new.txt # the app shows this as "What is new"
           files: dansrooster/Dansrooster.apk
           make_latest: false
 
@@ -109,6 +109,7 @@ jobs:
 
   # The real app on an Android 15 emulator: live timetable, stars, calendar, reminder and the background check
   phone:
+    needs: build # for the signed APK, to update a real older release
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -126,8 +127,13 @@ jobs:
 
       - name: Build test APK
         run: |
-          bash dansrooster/setup-android.sh 0
+          bash dansrooster/setup-android.sh 1 # older than every release, so the update message must appear
           cd dansrooster/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dansrooster-apk
+          path: dansrooster/signed
 
       - name: Allow hardware acceleration
         run: |

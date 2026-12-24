@@ -14,7 +14,8 @@
   <h1 id="title">Salsa this week</h1>
   <button class="icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button>
 </header>
-<div class="note" id="upd" hidden></div>
+<button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Update now</b></button>
+<div class="note" id="updFail" role="status" hidden></div>
 <div class="note" id="msg" role="status" hidden></div>
 <div id="news"></div>
 
@@ -46,6 +47,7 @@
 
 <dialog id="set" class="page" aria-labelledby="setTitle"><form method="dialog">
   <div class="bar"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
+  <div class="card upcard"><button class="btn go wide" type="button" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
   <div class="card">
     <div class="row"><label for="remind"><b>Remind me of my lessons</b><small>For every lesson and party you starred</small></label><input class="switch" type="checkbox" role="switch" id="remind"></div>
     <div class="row"><label for="lead">How long before</label><select class="pick" id="lead"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="480">8 hours</option><option value="1440">1 day</option></select></div>
@@ -57,8 +59,12 @@
     <p class="quiet">The app looks at the school's timetable twice a day, around 9:00 and 16:30.</p>
   </div>
   <div class="card"><p class="quiet" style="margin:0">Times, prices and descriptions come straight from the timetable of Dos Bailadores. This app is not made by the school.</p><button class="btn wide" type="button" data-go="https://dosbailadores.nl/lesrooster/">Open the school's website</button></div>
-  <footer>Dansrooster build __BUILD__ · <a href="#" id="updCheck">Check for updates</a> <span id="updResult"></span></footer>
 </form></dialog>
+<dialog id="updDlg" class="sheet" aria-labelledby="updTitle"><div class="upd">
+  <h1 id="updTitle"></h1><p class="quiet" id="updHave" role="status"></p>
+  <div id="updNew"><h2>What is new</h2><ul id="updList"></ul></div>
+  <button class="btn go wide" type="button" id="updGo">Update now</button><button class="btn wide" type="button" id="updLater">Later</button>
+</div></dialog>
 <script src="app.js"></script>
 </body>
 </html>

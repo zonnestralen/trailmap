@@ -198,10 +198,10 @@ $('season').onchange = e => { F.season = e.target.value; keep(); };
 for (const id of ['lesson', 'pick']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).close(); });
 $('pick').addEventListener('change', e => { const s = e.target.dataset.sw; F.styles = e.target.checked ? [...F.styles, s] : F.styles.filter(x => x !== s); if (F.style === s) F.style = ''; keep(); });
 $('lesson').addEventListener('close', () => { shown = null; });
-for (const id of ['lesson', 'pick', 'set']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
+for (const id of ['lesson', 'pick', 'set', 'updDlg']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
 addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && !history.state?.dlg) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
 function settings(){ $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
-$('gear').onclick = () => { settings(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
+$('gear').onclick = () => { settings(); drawUpdate(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
 for (const [id, k] of [['remind', 'remind'], ['changes', 'changes'], ['partiesOn', 'parties']]) $(id).onchange = async e => { C[k] = e.target.checked; await saveCfg(); if (C[k]) try { await N?.askNotifications(); } catch (x) { /* shown below */ } settings(); };
 $('lead').onchange = e => { C.lead = +e.target.value; saveCfg(); };
 $('test').onclick = async () => { try { await N.testReminder(); $('remMsg').textContent = 'Sent. Look at your notifications.'; } catch (e) { $('remMsg').textContent = e.message; } };
@@ -222,50 +222,61 @@ document.addEventListener('visibilitychange', async () => {
   if (Date.now() - last > 15 * 60e3) refresh(); else if (N) { try { take(await N.load()); draw(); } catch (e) { /* keep what is shown */ } }
 });
 
-// ---------- update check (same approach as the other apps in this repo) ----------
+// ---------- updates ----------
+// Looks for a newer build at every start and every return to the app. A newer build gives a pop-up at each start,
+// and a bar at the top that stays until it is installed.
 const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
-async function checkUpdate(manual){
-  const out = $('updResult');
-  if (!BUILD) { if (manual) out.textContent = 'Update check works in the Android app.'; return; }
-  if (manual) out.textContent = 'Checking…';
+const API = 'https://api.github.com/repos/zonnestralen/trailmap/';
+const upd = {newest:+localStorage.newest || 0, text:localStorage.newestText || '', busy:false, failed:'', sent:false, popped:false, tried:0};
+const newer = () => BUILD > 0 && upd.newest > BUILD;
+function ago(){
+  const t = +localStorage.checked || 0, m = Math.floor((Date.now() - t) / 6e4);
+  return !t ? 'not checked yet' : m < 1 ? 'checked just now' : m < 60 ? `checked ${m} min ago` : `checked ${new Date(t).toLocaleString('en-GB', {weekday:'long', hour:'2-digit', minute:'2-digit'})}`;
+}
+function drawUpdate(){
+  const how = 'Your browser is downloading Dansrooster.apk. Open that file, then tap Update.';
+  $('upd').hidden = !newer(); $('updBarText').textContent = upd.sent ? how : `Build ${upd.newest} is ready`;
+  $('updBarGo').textContent = upd.sent ? 'Again' : 'Update now'; $('updFail').hidden = !upd.failed || newer(); $('updFail').textContent = upd.failed;
+  $('updBtn').disabled = upd.busy || !BUILD; $('updBtn').textContent = newer() ? (upd.sent ? 'Download again' : `Update now to build ${upd.newest}`) : upd.busy ? 'Checking…' : 'Check for updates';
+  $('updState').textContent = !BUILD ? 'Updates work in the Android app.' : newer() ? (upd.sent ? how : `You have build ${BUILD}.`) : upd.busy ? `You have build ${BUILD}.` : upd.failed ? `${upd.failed} You have build ${BUILD}.` : `Up to date with build ${BUILD}, ${ago()}.`;
+  $('updTitle').textContent = `Dansrooster build ${upd.newest} is ready`; $('updGo').textContent = upd.sent ? 'Download again' : 'Update now'; $('updLater').textContent = upd.sent ? 'Close' : 'Later'; $('updHave').textContent = upd.sent ? how : `You have build ${BUILD}.`;
+  const l = upd.text.split('\n').filter(x => x.startsWith('- ')); $('updNew').hidden = !l.length || upd.sent;
+  $('updList').replaceChildren(...l.map(x => Object.assign(document.createElement('li'), {textContent:x.slice(2)})));
+}
+/** Once per start, and never on top of something that is open. */
+function popUpdate(){
+  if (!newer() || upd.popped || document.hidden || document.querySelector('dialog[open]')) return;
+  upd.popped = true; history.pushState({...history.state, dlg:'updDlg'}, ''); $('updDlg').showModal();
+}
+async function api(path){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  try { const r = await fetch(API + path, {cache:'no-store', signal:c.signal}); if (!r.ok) throw new Error('GitHub answered ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+}
+async function checkUpdate(){
+  if (upd.busy || !BUILD) return; upd.busy = true; upd.failed = ''; upd.tried = Date.now(); drawUpdate();
   try {
     // All dansrooster-N tags in one call (a releases page can fill up with the other apps' builds).
-    const j = await (await fetch('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/dansrooster-', {cache:'no-store'})).json();
-    const n = Math.max(0, ...j.map(r => /^refs\/tags\/dansrooster-(\d+)$/.exec(r.ref || '')).filter(Boolean).map(m => +m[1]));
-    if (n > BUILD) {
-      const url = `https://github.com/zonnestralen/trailmap/releases/download/dansrooster-${n}/Dansrooster.apk`;
-      const html = `Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Dansrooster.apk</a>`;
-      out.innerHTML = html; $('upd').innerHTML = html; $('upd').hidden = false;
-      if (!manual) updPopup({title:'Update available', text:`Dansrooster build ${n} is ready (you have ${BUILD}).`, url, install:'Install', later:'Later'});
-    } else if (manual) out.textContent = `You're on the latest build (${BUILD}).`;
-  } catch (e) { if (manual) out.textContent = 'Could not reach GitHub. Try again later.'; }
+    const n = Math.max(0, ...(await api('git/matching-refs/tags/dansrooster-')).map(r => +(/^refs\/tags\/dansrooster-(\d+)$/.exec(r.ref || '')?.[1] || 0)));
+    if (!n) throw new Error('GitHub shows no builds');
+    if (n > BUILD && (n !== upd.newest || !upd.text)) { // only offer it once the file is really there
+      const r = await api('releases/tags/dansrooster-' + n);
+      if ((r.assets || []).some(a => a.name === 'Dansrooster.apk')) { upd.newest = n; upd.text = r.body || ''; upd.sent = false; }
+    } else upd.newest = n;
+    localStorage.newest = upd.newest; localStorage.newestText = upd.text; localStorage.checked = Date.now();
+  } catch (e) { upd.failed = navigator.onLine ? `Could not check for updates (${e.name === 'AbortError' ? 'no answer' : e.message}).` : 'Could not check for updates, because there is no connection.'; }
+  upd.busy = false; drawUpdate(); popUpdate();
 }
-$('updCheck').addEventListener('click', e => { e.preventDefault(); checkUpdate(true); });
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updPopShown = false, updLastAuto = 0;
-function updPopup(o){ // o: {title, text, url, install, later}
-  if (updPopShown || document.getElementById('updPop')) return;
-  updPopShown = true;
-  const d = document.createElement('div'); d.id = 'updPop';
-  d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px';
-  d.innerHTML = '<div style="background:#201a2b;color:#f1ecf7;border-radius:14px;padding:18px 18px 14px;max-width:340px;width:100%;font:15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.5)">'
-    + '<div data-t style="font-weight:700;font-size:17px;margin-bottom:6px"></div><div data-x style="color:#a99fb8"></div>'
-    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">'
-    + '<button data-l type="button" style="background:none;border:1px solid #4a4060;color:#f1ecf7;border-radius:9px;padding:9px 16px;font:inherit"></button>'
-    + '<a data-i target="_blank" rel="noopener" style="background:#c2185b;color:#fff;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none"></a></div></div>';
-  d.querySelector('[data-t]').textContent = o.title; d.querySelector('[data-x]').textContent = o.text;
-  d.querySelector('[data-l]').textContent = o.later; const a = d.querySelector('[data-i]'); a.textContent = o.install; a.href = o.url;
-  const close = () => d.remove();
-  d.querySelector('[data-l]').onclick = close; a.addEventListener('click', () => setTimeout(close, 300));
-  d.addEventListener('click', e => { if (e.target === d) close(); });
-  document.body.appendChild(d);
+async function install(){
+  const url = `https://github.com/zonnestralen/trailmap/releases/download/dansrooster-${upd.newest}/Dansrooster.apk`;
+  try { await N.open({url}); upd.sent = true; upd.failed = ''; } catch (e) { upd.sent = false; upd.failed = 'The download could not be opened.'; }
+  drawUpdate();
 }
-function updAuto(){ if (!BUILD || updPopShown || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto, 3000);
+$('upd').onclick = install; $('updGo').onclick = install; $('updLater').onclick = () => $('updDlg').close();
+$('updBtn').onclick = () => { if (newer()) install(); else checkUpdate(); };
+for (const id of ['lesson', 'pick', 'set', 'updDlg']) $(id).addEventListener('close', () => setTimeout(popUpdate, 400)); // was waiting for this one to close
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - upd.tried > 20e3) checkUpdate(); });
+addEventListener('online', () => { if (upd.failed) checkUpdate(); });
+setInterval(() => { if ($('set').open) drawUpdate(); }, 30e3);
 
 // ---------- start ----------
-(async () => { history.replaceState(null, ''); if (N) try { take(await N.load()); } catch (e) { failed = e.message; } else failed = 'The timetable works in the Android app.'; draw(); refresh(); })();
+(async () => { history.replaceState(null, ''); if (N) try { take(await N.load()); } catch (e) { failed = e.message; } else failed = 'The timetable works in the Android app.'; draw(); refresh(); drawUpdate(); checkUpdate(); })();
