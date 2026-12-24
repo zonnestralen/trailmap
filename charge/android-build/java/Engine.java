@@ -45,6 +45,7 @@ public final class Engine {
             def(o, "reserve", 20.0); def(o, "limit", 90.0);
             def(o, "kw", 3.3); def(o, "eff", 90.0); def(o, "maxHours", 6.0);
             def(o, "plug", 0.5); def(o, "from", 21.0); def(o, "to", 7.0);
+            def(o, "fixed", 0.0);
             def(o, "fee", 0.01652); def(o, "tax", 0.0916); def(o, "vat", 21.0);
             if (!o.has("notify")) o.put("notify", true);
             if (!o.has("notifyAt")) o.put("notifyAt", "20:00");
@@ -53,7 +54,7 @@ public final class Engine {
             clamp(o, "capacity", 10, 200); clamp(o, "cons", 5, 50); clamp(o, "km", 0, 1000);
             clamp(o, "reserve", 0, 90); clamp(o, "limit", 20, 100); clamp(o, "kw", 0.5, 50);
             clamp(o, "eff", 50, 100); clamp(o, "maxHours", 1, 24); clamp(o, "from", 0, 23); clamp(o, "to", 0, 23);
-            clamp(o, "plug", 0, 20); clamp(o, "vat", 0, 50);
+            clamp(o, "plug", 0, 20); clamp(o, "vat", 0, 50); clamp(o, "fixed", 0, 2);
             if (o.getDouble("reserve") >= o.getDouble("limit")) o.put("reserve", Math.max(0, o.getDouble("limit") - 10));
         } catch (Exception ignored) { }
         return o;
@@ -305,6 +306,8 @@ public final class Engine {
 
             JSONArray arr = new JSONArray();
             JSONObject newLog = new JSONObject();
+            JSONObject hist = obj(p, "hist");
+            String lastStarted;
             for (int i = 0; i < r.n; i++) {
                 Planner.Night nt = in.nights[i];
                 Calendar date = Calendar.getInstance(AMS);
@@ -323,14 +326,22 @@ public final class Engine {
                         .put("inProgress", !now.before(win[0])).put("first", nt.date.equals(day(n0)));
                 arr.put(o);
                 // Remember what the plan charges each night, to estimate the battery later.
-                if (now.before(win[0])) newLog.put(nt.date, r.batt[i]);
+                if (now.before(win[0])) {
+                    newLog.put(nt.date, r.batt[i]);
+                    History.record(hist, nt.date, r.grid[i], r.batt[i], r.cost50[i], r.nightAvg50[i],
+                            knownCount.get(i)[0] == knownCount.get(i)[1]);
+                }
             }
             // Keep logged nights that already started (they were decided before they began).
             for (Iterator<String> it = log.keys(); it.hasNext(); ) {
                 String k = it.next();
                 if (!newLog.has(k) && k.compareTo(day(at(now, -14, 12))) >= 0) newLog.put(k, log.get(k));
             }
-            p.edit().putString("log", newLog.toString()).apply();
+            // The newest night that has started: night 0 once it began, else the one before it.
+            lastStarted = now.before(window(cfg, n0)[0]) ? day(at(n0, -1, 12)) : day(n0);
+            History.prune(hist, day(at(now, -History.KEEP_DAYS, 12)));
+            p.edit().putString("log", newLog.toString()).putString("hist", hist.toString()).apply();
+            out.put("months", History.months(hist, lastStarted, cfg.optDouble("cons"), cfg.optDouble("fixed", 0)));
 
             out.put("nights", arr);
             out.put("startPct", Math.max(0, r.startAfterPreUse) / cap * 100);

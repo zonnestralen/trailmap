@@ -69,29 +69,60 @@ details.how p{margin:6px 0}
 .chip{display:inline-block;margin-top:10px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--track)}
 .chip.sure{color:var(--ok)}.chip.close{color:var(--amber)}.chip.low{color:var(--red)}
 
-/* chart */
-#chart svg{display:block;width:100%;height:auto}
-#chart .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:6px}
-#chart .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-
-/* nights */
-.night{display:grid;grid-template-columns:76px 1fr auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
-.night:first-of-type{border-top:0}
-.night.go{position:relative}
-.night.go::before{content:"";position:absolute;left:-18px;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--ok)}
-.night .when{font-weight:700;line-height:1.2}
-.night .when small{display:block;font-weight:500;color:var(--mute);font-size:12px}
-.night .act{font-weight:700;text-align:right;white-space:nowrap}
-.night .act.go{color:var(--ok)}
-.night .act small{display:block;font-weight:500;color:var(--mute);font-size:12px}
-.band{position:relative;height:22px}
-.band .rng{position:absolute;top:9px;height:4px;border-radius:2px;background:var(--hair)}
-.band .mid{position:absolute;top:4px;width:4px;height:14px;border-radius:2px;margin-left:-2px}
-.band .lbl{position:absolute;top:-2px;font-size:13px;font-weight:700;transform:translateX(8px);white-space:nowrap}
-.night .meta{grid-column:2 / 4;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mute)}
-.drive{min-height:30px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:600}
+/* coming nights strip */
+.phead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.phead h2{margin:0}
+#strip{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin:12px -6px 0;position:relative}
+.col{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:0;padding:8px 0 7px;border-radius:14px;border:1.5px solid transparent;background:none;font-weight:600}
+.col:active{transform:none}
+.col.go{background:light-dark(#e6f0fd,#12305e)}
+.col[aria-selected=true]{border-color:var(--ok)}
+.col .dl{font-size:11.5px;letter-spacing:-.01em;font-weight:700;color:var(--mute);white-space:nowrap}
+.col[aria-selected=true] .dl,.col.go .dl{color:var(--ink)}
+.col .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.col.go .ic{background:var(--ok);color:light-dark(#fff,#04101f)}
+.col:not(.go) .ic::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--hair)}
+.pill{position:relative;width:16px;height:64px;border-radius:8px;background:var(--track);overflow:hidden}
+.pill i{position:absolute;left:0;right:0;bottom:0;background:light-dark(#2b86e0,#4d9ef5)}
+.col:not(.go) .pill i{background:light-dark(#8fb6e3,#2f5d96)}
+.pill b{position:absolute;left:0;right:0;height:2px;background:var(--red);opacity:.85}
+.col .pc{font-size:12px;font-weight:700;line-height:1}
+.col .pc small{font-weight:600;color:var(--mute);font-size:10px}
+.col .bp{font-size:11px;color:var(--mute);font-weight:600;line-height:1}
+.col.low .bp{color:var(--red)}
+.col .dr{height:12px;color:var(--mute);display:grid;place-items:center}
+.col .dr.off{opacity:.35}
+.slegend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin-top:8px}
+.slegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+#detail{margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
+#detail .dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#detail .dh b{font-size:17px}
+#detail .dact{font-size:20px;font-weight:800;margin:6px 0 8px}
+#detail .dact.go{color:var(--ok)}
+#detail .dact small{font-size:14px;font-weight:600;color:var(--mute)}
+.drow{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:14px}
+.drow span{color:var(--mute)}
+.drow b{text-align:right}
+.drow.low b{color:var(--red)}
+.band{position:relative;height:18px;margin:2px 0 6px}
+.band .rng{position:absolute;top:7px;height:4px;border-radius:2px;background:var(--hair)}
+.band .all{position:absolute;top:8px;left:0;right:0;height:2px;background:var(--track)}
+.band .mid{position:absolute;top:2px;width:4px;height:14px;border-radius:2px;margin-left:-2px}
+.band .tk{position:absolute;top:6px;width:2px;height:6px;margin-left:-1px;background:var(--mute);opacity:.5}
+.drive{min-height:36px;padding:0 12px;border-radius:99px;font-size:13px;font-weight:600;margin-top:6px}
 .drive[aria-pressed=false]{color:var(--mute);text-decoration:line-through}
 .drive.over{border-color:var(--blue)}
+
+/* months */
+#months .big{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#months .big b{font-size:34px;font-weight:800;letter-spacing:-.02em}
+#months .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+#months .stats div{background:var(--track);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--mute)}
+#months .stats b{display:block;font-size:16px;color:var(--ink)}
+#months .mrow{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:6px 0;font-size:13px}
+#months .bar{height:10px;border-radius:5px;background:var(--track);position:relative;overflow:hidden}
+#months .bar i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:5px}
+#months .bar s{position:absolute;top:0;bottom:0;background:light-dark(#9cc6f5,#2a5a99);text-decoration:none}
 
 /* totals */
 #totals p{margin:0 0 6px}
@@ -102,7 +133,6 @@ details.how p{margin:6px 0}
 @keyframes spin{to{transform:rotate(360deg)}}
 #bat.unset #batBtn{background:var(--ok);border-color:var(--ok);color:light-dark(#fff,#04101f)}
 #tonight .retry{margin-top:12px}
-.night.low .act small,.night.low .meta .lowtxt{color:var(--red);font-weight:600}
 #hint{display:none;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--hair);font-size:14px}
 .skel{color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -164,19 +194,16 @@ legend{font-weight:700;margin-bottom:8px}
   <div><button type="button" class="retry" id="retry" hidden>Try again</button></div>
 </section>
 
-<section class="card" id="chart" hidden>
-  <h2>Battery over the coming days</h2>
-  <div id="svg"></div>
-  <div class="legend"><span><i style="background:var(--ok)"></i>Charging night</span><span><i style="background:var(--blue)"></i>Battery %</span><span><i style="background:var(--red);height:2px"></i>Reserve</span></div>
-</section>
-
 <section class="card" id="plan" hidden>
-  <h2>Nights</h2>
-  <div class="small mute" style="margin:-4px 0 4px">Price = average of the night's cheapest hours, incl. fees, energy tax and VAT. Line = forecast band (p10–p90).</div>
-  <div id="nights"></div>
+  <div class="phead"><h2>Coming nights</h2><span class="small mute" id="planSum"></span></div>
+  <div id="strip" role="tablist" aria-label="Coming nights"></div>
+  <div class="slegend"><span><i style="background:var(--ok)"></i>Charge night</span><span><i style="background:var(--track)"></i>Battery in the morning</span><span><i style="background:var(--red);height:2px"></i>Reserve</span></div>
+  <div id="detail" role="tabpanel"></div>
 </section>
 
 <section class="card" id="totals" hidden></section>
+
+<section class="card" id="months" hidden></section>
 
 <footer>
   <p id="src"></p>
@@ -223,6 +250,7 @@ legend{font-weight:700;margin-bottom:8px}
       <label>Supplier fee (€)<input name="fee" type="number" inputmode="decimal" step="0.00001"></label>
       <label>Energy tax (€)<input name="tax" type="number" inputmode="decimal" step="0.00001"></label>
       <label>VAT (%)<input name="vat" type="number" inputmode="numeric" step="1"></label>
+      <label>Compare with a fixed price (€/kWh incl. VAT, 0 = off)<input name="fixed" type="number" inputmode="decimal" step="0.001" min="0"></label>
     </div></fieldset>
     <fieldset><legend>Evening notification</legend><div class="fields">
       <label class="chk full"><input name="notify" type="checkbox"> Tell me tonight's advice every evening</label>
@@ -246,6 +274,7 @@ const N=plugin('Charge')||window.MOCK_CHARGE||{state:async()=>({state:JSON.strin
 
 let S=null;
 const DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const DAYL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const d12=s=>new Date(s+'T12:00:00');
 const wd=s=>DAY[d12(s).getDay()];
 const hh=h=>String(h).padStart(2,'0')+':00';
@@ -270,11 +299,6 @@ const tfmt=ms=>{const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString
   return d.toDateString()===now.toDateString()?'today '+t:DAY[d.getDay()]+' '+t};
 const load=mode=>call('state',{mode});
 
-function nightName(n,i){
-  if(i===0&&n.inProgress)return 'Now';
-  if(n.first!==false&&i===0)return 'Tonight';
-  return wd(n.date);
-}
 const dm=s=>d12(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 
 function render(){
@@ -324,42 +348,23 @@ function render(){
   }else chip.hidden=true;
   if(err)chip.hidden=true;
   // nights
-  $('plan').hidden=!ns.length;$('chart').hidden=!ns.length;$('totals').hidden=!ns.length;
+  $('plan').hidden=!ns.length;$('totals').hidden=!ns.length;
+  renderMonths(s);
   if(!ns.length){$('src').textContent=srcText(s);return}
-  let lo=Infinity,hi=-Infinity;
-  for(const n of ns){lo=Math.min(lo,n.avg10);hi=Math.max(hi,n.avg90)}
-  const span=Math.max(0.01,hi-lo);
-  const x=v=>((v-lo)/span*62).toFixed(1)+'%';
   const med=s.totals.ref;
-  $('nights').innerHTML='';
-  ns.forEach((n,i)=>{
-    const el=document.createElement('div');el.className='night'+(n.grid>0.05?' go':'')+(n.commute&&n.eveningPct<cfg.reserve-0.5?' low':'');
-    const go=n.grid>0.05;
-    const known=n.known===n.hours?'known price':n.known>0?'partly known':'forecast';
-    const col=n.avg50<=med*0.95?'var(--ok)':n.avg50>=med*1.05?'var(--red)':'var(--amber)';
-    const wide=n.avg90-n.avg10>0.005;
-    el.innerHTML=`<div class="when">${nightName(n,i)}<small>${i===0&&n.first!==false?wd(n.date)+' → '+wd(n.next):dm(n.date)}</small></div>
-      <div class="band" title="${known}">${wide?`<div class="rng" style="left:${x(n.avg10)};width:calc(${x(n.avg90)} - ${x(n.avg10)})"></div>`:''}
-        <div class="mid" style="left:${x(n.avg50)};background:${col}"></div>
-        <div class="lbl" style="left:${x(n.avg50)}">${ct(n.avg50)} ct${wide?` <span class="mute small" style="font-weight:500">${ct(n.avg10)}–${ct(n.avg90)}</span>`:''}</div></div>
-      <div class="act${go?' go':''}">${go?'Charge':'Skip'}<small>${go?'+'+n.batt.toFixed(0)+' kWh · '+eur(n.cost50):'morning '+pct(n.morningPct)}</small></div>
-      <div class="meta">${go?`<span>${n.from>=0?(n.contiguous?'':'~')+hh(n.from)+'–'+hh(n.to):''} · ${pct(n.morningPct-n.batt/cfg.capacity*100)} → ${pct(n.morningPct)}</span>`:''}
-        <button type="button" class="drive${n.commuteOver?' over':''}" aria-pressed="${n.commute}" data-date="${n.next}" data-drive="${n.commute}">${wd(n.next)}: ${n.commute?'drive '+Math.round(cfg.km)+' km':'no drive'}</button>
-        <span>${known}${n.inProgress?' · '+n.hours+' h left':''}</span>${n.commute&&n.eveningPct<cfg.reserve-0.5?`<span class="lowtxt">${pct(n.eveningPct)} after the drive</span>`:''}</div>`;
-    $('nights').append(el);
-  });
-  // chart
-  drawChart(s);
+  renderStrip(s);
   // totals
   const T=s.totals;
+  const nc=ns.filter(n=>n.grid>0.05).length;
+  $('planSum').textContent=nc?`${nc} charge${nc>1?'s':''} · ${eur(T.cost50)}`:'no charging needed';
   const save=T.baseline-T.cost50;
-  $('totals').innerHTML=T.grid>0.05?`<h2>Cost of this plan</h2>
+  $('totals').innerHTML=T.grid>0.05?`<h2>Cost of these nights</h2>
     <p><b>${T.batt.toFixed(0)} kWh</b> into the car for <b>${eur(T.cost50)}</b> (${ct(T.cost50/T.grid)} ct/kWh from the grid).</p>
     <p class="mute">If prices land at the low or high end of the forecast band: ${eur(T.cost10)} – ${eur(T.cost90)}.</p>
     <p>Plugging in every night for the same energy: ${eur(T.baseline)}. ${save>0.05?`<span class="save">You save about ${eur(save)} (${Math.round(save/T.baseline*100)}%).</span>`:'About the same.'}</p>
     ${s.shortfall?`<p style="color:var(--red)">${s.shortfallNight<0?`The battery starts below your ${cfg.reserve}% reserve, so the plan charges as soon as it can.`:`Even with this plan the battery dips below your ${cfg.reserve}% reserve: ${Math.round(cfg.kw*cfg.maxHours*cfg.eff/100)} kWh a night doesn't cover the driving. Charge longer, at work, or at a fast charger.`}</p>`:''}
     <p class="small mute">The last night with a full forecast is ${wd(ns[ns.length-1].date)}. Energy left at the end counts at a typical night price (${ct(med)} ct), so the plan doesn't empty the car to look cheap.</p>`
-    :`<h2>Cost of this plan</h2><p>No charging needed in the coming ${ns.length} nights.</p>`;
+    :`<h2>Cost of these nights</h2><p>No charging needed in the coming ${ns.length} nights.</p>`;
   $('src').innerHTML=srcText(s);
 }
 
@@ -370,23 +375,82 @@ function srcText(s){
   return `Prices: EnergyZero (today and tomorrow) plus a rough own forecast for later days, fetched ${t}. jeroen.nl couldn't be reached.`;
 }
 
-function drawChart(s){
-  const ns=s.nights,cfg=s.cfg,W=340,H=150,pl=30,pr=8,pt=10,pb=24;
-  const pts=[{x:0,v:s.battery.pct}];
-  if(s.preUse)pts.push({x:0.35,v:s.startPct});
-  ns.forEach((n,i)=>{pts.push({x:i+0.8,v:n.morningPct});pts.push({x:i+1.5,v:n.eveningPct})});
-  const X=v=>pl+v/(ns.length+0.6)*(W-pl-pr),Y=v=>pt+(1-v/100)*(H-pt-pb);
-  let g='';
-  for(const v of [0,25,50,75,100])g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--hair)"/><text x="${pl-4}" y="${Y(v)+4}" font-size="10" text-anchor="end" fill="var(--mute)">${v}</text>`;
-  ns.forEach((n,i)=>{
-    if(n.grid>0.05)g+=`<rect x="${X(i+0.35)}" y="${pt}" width="${X(i+0.8)-X(i+0.35)}" height="${H-pt-pb}" fill="var(--ok)" opacity=".22"/>`;
-    g+=`<text x="${X(i+1.15)}" y="${H-8}" font-size="10" text-anchor="middle" fill="var(--mute)">${wd(n.next)}</text>`;
-  });
-  g+=`<text x="${X(0)}" y="${H-8}" font-size="10" text-anchor="start" fill="var(--mute)">now</text>`;
-  g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(cfg.reserve)}" y2="${Y(cfg.reserve)}" stroke="var(--red)" stroke-dasharray="4 3"/>`;
-  g+=`<polyline fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>X(p.x).toFixed(1)+','+Y(Math.max(0,Math.min(100,p.v))).toFixed(1)).join(' ')}"/>`;
-  pts.forEach(p=>g+=`<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.5" fill="var(--blue)"/>`);
-  $('svg').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Battery percentage over the coming days">${g}</svg>`;
+// ---------- coming nights strip ----------
+let sel=0;
+const BOLT='<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>';
+const CAR='<svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true"><path fill="currentColor" d="M5 6l2-4.5C7.4.6 8.2 0 9.2 0h5.6c1 0 1.8.6 2.2 1.5L19 6h1a2 2 0 0 1 2 2v5h-2.2a2.5 2.5 0 0 1-4.6 0H8.8a2.5 2.5 0 0 1-4.6 0H2V8a2 2 0 0 1 2-2zm2.2 0h9.6l-1.5-3.6a.8.8 0 0 0-.7-.4H9.4a.8.8 0 0 0-.7.4z"/></svg>';
+function priceCol(v,med){return v<=med*0.95?'var(--ok)':v>=med*1.05?'var(--red)':'var(--amber)'}
+function renderStrip(s){
+  const ns=s.nights,cfg=s.cfg,med=s.totals.ref;
+  if(sel>=ns.length)sel=0;
+  const clampP=v=>Math.max(0,Math.min(100,v));
+  $('strip').innerHTML=ns.map((n,i)=>{
+    const go=n.grid>0.05,low=n.commute&&n.eveningPct<cfg.reserve-0.5;
+    const lbl=i===0&&n.inProgress?'Now':i===0&&n.first!==false?'Tonight':wd(n.date);
+    return `<button type="button" class="col${go?' go':''}${low?' low':''}" role="tab" aria-selected="${i===sel}" data-i="${i}"
+      aria-label="${lbl}: ${go?'charge, +'+Math.round(n.batt)+' kWh':'skip'}, ${ct(n.avg50)} cents, battery ${pct(n.morningPct)} in the morning">
+      <span class="dl">${lbl}</span><span class="ic">${go?BOLT:''}</span>
+      <span class="pill"><i style="height:${clampP(n.morningPct)}%"></i><b style="bottom:${clampP(cfg.reserve)}%"></b></span>
+      <span class="bp">${pct(n.morningPct)}</span>
+      <span class="pc" style="color:${priceCol(n.avg50,med)}">${ct(n.avg50)}<small>ct</small></span>
+      <span class="dr${n.commute?'':' off'}" title="${wd(n.next)}: ${n.commute?'drive':'no drive'}">${n.commute?CAR:'–'}</span></button>`;
+  }).join('');
+  renderDetail(s);
+}
+function renderDetail(s){
+  const ns=s.nights,cfg=s.cfg,med=s.totals.ref,n=ns[sel],i=sel;
+  const go=n.grid>0.05;
+  let lo=Infinity,hi=-Infinity;for(const m of ns){lo=Math.min(lo,m.avg10,m.avg50);hi=Math.max(hi,m.avg90,m.avg50)}
+  const span=Math.max(0.01,hi-lo),x=v=>((v-lo)/span*100).toFixed(1)+'%';
+  const known=n.known===n.hours?'known price':n.known>0?'partly known':'forecast';
+  const name=i===0&&n.inProgress?'Tonight (now)':i===0&&n.first!==false?'Tonight':DAYL[d12(n.date).getDay()]+' night';
+  const before=n.morningPct-n.batt/cfg.capacity*100,low=n.commute&&n.eveningPct<cfg.reserve-0.5;
+  const wide=n.avg90-n.avg10>0.005;
+  $('detail').innerHTML=`<div class="dh"><b>${name}</b><span class="small mute">${dm(n.date)} ${hh(cfg.from)} → ${wd(n.next)} ${hh(cfg.to)}</span></div>
+    <div class="dact${go?' go':''}">${go?`Charge +${Math.round(n.batt)} kWh <small>${eur(n.cost50)} · ${ct(n.cost50/n.grid)} ct/kWh</small>`:`Skip <small>${pct(n.morningPct)} is enough</small>`}</div>
+    ${go&&n.from>=0?`<div class="drow"><span>Expected charging hours</span><b>${n.contiguous?'':'~'}${hh(n.from)}–${hh(n.to)}</b></div>`:''}
+    <div class="drow"><span>Battery</span><b>${go?pct(before)+' → ':''}${pct(n.morningPct)} in the morning</b></div>
+    ${n.commute?`<div class="drow${low?' low':''}"><span>After ${wd(n.next)}'s drive</span><b>${pct(n.eveningPct)}${low?' · below reserve':''}</b></div>`:''}
+    <div class="drow"><span>Night price (${known}${n.inProgress?', '+n.hours+' h left':''})</span><b style="color:${priceCol(n.avg50,med)}">${ct(n.avg50)} ct${wide?` <span class="mute" style="font-weight:500">${ct(n.avg10)}–${ct(n.avg90)}</span>`:''}</b></div>
+    <div class="band" aria-hidden="true"><div class="all"></div>${ns.map(m=>`<div class="tk" style="left:${x(m.avg50)}"></div>`).join('')}${wide?`<div class="rng" style="left:${x(n.avg10)};width:calc(${x(n.avg90)} - ${x(n.avg10)})"></div>`:''}<div class="mid" style="left:${x(n.avg50)};background:${priceCol(n.avg50,med)}"></div></div>
+    <div class="small mute">Price = average of the night's cheapest ${cfg.maxHours} hours, incl. fees, energy tax and VAT. The line shows the forecast band (p10–p90); the ticks are the other nights.</div>
+    <button type="button" class="drive${n.commuteOver?' over':''}" aria-pressed="${n.commute}" data-date="${n.next}" data-drive="${n.commute}">${wd(n.next)}: ${n.commute?'drive '+Math.round(cfg.km)+' km':'no drive'}</button>`;
+}
+$('strip').addEventListener('click',e=>{const b=e.target.closest('.col');if(!b||!S)return;sel=+b.dataset.i;
+  $('strip').querySelectorAll('.col').forEach(c=>c.setAttribute('aria-selected',c===b));renderDetail(S)});
+$('strip').addEventListener('keydown',e=>{if(!S||!S.nights)return;const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;
+  e.preventDefault();sel=Math.max(0,Math.min(S.nights.length-1,sel+d));renderStrip(S);$('strip').querySelectorAll('.col')[sel].focus()});
+
+// ---------- monthly cost and savings ----------
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function renderMonths(s){
+  const ms=s.months,cfg=s.cfg||{},el=$('months');
+  if(!ms){el.hidden=true;return}
+  el.hidden=false;
+  const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const planned=(s.nights||[]).filter(n=>!n.inProgress&&n.date.slice(0,7)===cur&&n.grid>0.05).reduce((a,n)=>a+n.cost50,0);
+  const m=ms.find(x=>x.month===cur)||{month:cur,nights:0,charges:0,grid:0,batt:0,cost:0,km:0,assumed:0};
+  const mname=k=>MON[+k.slice(5,7)-1];
+  if(!ms.length&&!planned){el.innerHTML=`<h2>Monthly cost</h2><p>Tracking starts tonight. Each night is saved with its price, so this card fills up with what charging costs you per month and what picking the cheap nights saves.</p>`;return}
+  const per100=m.km>0?m.cost/m.km*100:0;
+  const fresh=!ms.length?`<p class="small mute">Tracking starts with tonight: past nights from before this version aren't known.</p>`:'';
+  const saved=m.saved||0;
+  let h=`<h2>Monthly cost</h2>
+    ${fresh}<div class="big"><span>${mname(m.month)} so far</span><b>${eur(m.cost)}</b></div>
+    <div class="stats"><div><b>${Math.round(m.batt)} kWh</b>${m.charges} charge${m.charges===1?'':'s'}</div><div><b>${m.grid>0.05?ct(m.cost/m.grid)+' ct':'–'}</b>per kWh</div><div><b>${per100?eur(per100):'–'}</b>per 100 km</div></div>
+    ${m.grid>0.05&&m.avg?`<p>${saved>0.05?`<span class="save">Saved ${eur(saved)}</span> compared with`:saved<-0.05?`${eur(-saved)} more than`:'About the same as'} plugging in every night (month average ${ct(m.avg)} ct/kWh).</p>`:''}
+    ${m.fixed?`<p>On a fixed price of ${ct(cfg.fixed)} ct/kWh this would have cost ${eur(m.fixed)}: ${m.fixed-m.cost>0.05?`<span class="save">${eur(m.fixed-m.cost)} cheaper</span> on Zonneplan.`:`${eur(m.cost-m.fixed)} dearer on Zonneplan.`}</p>`:''}
+    ${planned>0.05?`<p class="mute">Planned for the rest of ${mname(cur)} (coming nights): ${eur(planned)}, so about ${eur(m.cost+planned)} in total.</p>`:''}`;
+  const past=ms.filter(x=>x.month!==cur).slice(0,6);
+  if(past.length){
+    const mx=Math.max(...past.map(x=>Math.max(x.cost,x.baseline||0)),0.01);
+    h+=`<div class="small mute" style="margin-top:8px">Earlier months · dark: paid, light: what every-night charging would have added</div>`+past.map(x=>`<div class="mrow"><span>${mname(x.month).slice(0,3)}</span>
+      <div class="bar"><i style="width:${(x.cost/mx*100).toFixed(1)}%"></i>${x.saved>0?`<s style="left:${(x.cost/mx*100).toFixed(1)}%;width:${(x.saved/mx*100).toFixed(1)}%"></s>`:''}</div>
+      <span><b>${eur(x.cost)}</b>${x.saved>0.05?` <span class="save small">−${eur(x.saved)}</span>`:''}</span></div>`).join('');
+  }
+  const assumed=ms.slice(0,2).reduce((a,x)=>a+x.assumed,0);
+  h+=`<p class="small mute" style="margin-top:8px">Costs use the plan made before each night at that evening's prices${assumed?`; ${assumed} recent charge${assumed>1?'s are':' is'} counted as planned (not confirmed)`:''}. Market prices plus Zonneplan's fee, energy tax and VAT, without the fixed monthly costs.</p>`;
+  el.innerHTML=h;
 }
 
 // ---------- battery input ----------
@@ -417,7 +481,7 @@ for(const [id,done] of [['lcYes',true],['lcNo',false]])$(id).addEventListener('c
 });
 
 // ---------- driving days ----------
-$('nights').addEventListener('click',e=>{
+$('detail').addEventListener('click',e=>{
   const b=e.target.closest('.drive');if(!b)return;
   const date=b.dataset.date,cur=b.dataset.drive==='true';
   const d=d12(date).getDay(),def=S.cfg.days==='daily'||(d>0&&d<6);
@@ -427,7 +491,7 @@ $('nights').addEventListener('click',e=>{
 
 // ---------- settings ----------
 document.querySelectorAll('select.hrs').forEach(s=>{for(let h=0;h<24;h++)s.add(new Option(hh(h),h))});
-const NUM=['km','cons','capacity','reserve','limit','kw','maxHours','from','to','eff','plug','fee','tax','vat'];
+const NUM=['km','cons','capacity','reserve','limit','kw','maxHours','from','to','eff','plug','fee','tax','vat','fixed'];
 function openSettings(){
   const f=$('setForm'),c=S&&S.cfg||{};
   for(const k of NUM)f.elements[k].value=c[k]==null?'':String(Math.round(c[k]*1e5)/1e5);
