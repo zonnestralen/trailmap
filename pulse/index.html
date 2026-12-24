@@ -253,9 +253,54 @@ main{gap:8px}
 #graphBox{flex:1 1 0;height:auto;min-height:150px;margin:4px 0 10px}
 #graph{flex:1 1 0;cursor:pointer}
 body.gfull #graphBox{margin:0}
+/* below the graph: zones and numbers during a training, this week when idle */
+#graphBox{margin-bottom:14px}
+#lapInfo:not(:empty),#recInfo:not(:empty){margin-top:10px}
+#live{display:none;margin-top:14px}
+#live #zTimes{margin:8px 0 14px}
+body.trng #live{display:block}
+#weekCard{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;margin-top:14px;padding:10px 14px;border-radius:18px;text-align:left;font-weight:400;background:linear-gradient(180deg,#0e3373,#0a2858);border:1px solid rgba(255,255,255,.12)}
+#weekCard .t{flex:1;min-width:0;font-size:13px;color:var(--mut);line-height:1.45}
+#weekCard .t b{display:block;font-size:17px;font-weight:700;color:#fff}
+#weekCard .mini{display:flex;align-items:flex-end;gap:4px;height:36px;flex:none}
+#weekCard .mini i{width:7px;min-height:3px;border-radius:2px 2px 0 0;background:#8ec5ff}
+#weekCard .mini i.no{background:rgba(255,255,255,.22)}
+#weekCard svg{width:18px;height:18px;flex:none;opacity:.7}
+body.trng #weekCard,body.gfull #weekCard,body.gfull #live{display:none}
+/* weekly overview */
+.wnav{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.wnav div{flex:1;text-align:center;font-size:17px;font-weight:700}
+.wnav small{display:block;font-size:12px;font-weight:400;color:var(--mut)}
+.wnav button{width:44px;padding:0;font-size:20px}
+.wnav button:disabled{opacity:.3}
+.wtiles{display:flex;gap:8px;margin:10px 0}
+.wtiles div{flex:1;min-width:0;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:12px;color:var(--mut)}
+.wtiles b{display:block;font-size:23px;font-weight:750;color:#fff;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.bars{display:flex;position:relative;height:138px;margin-top:4px}
+.bars button{flex:1;min-width:0;min-height:0;padding:0;border-radius:8px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:12px;font-weight:600;color:var(--mut);letter-spacing:0}
+.bars button:active{transform:none}
+.bars .v{color:#fff;font-variant-numeric:tabular-nums;height:18px;line-height:18px}
+.bars i{display:block;width:22px;border-radius:4px 4px 0 0;background:#8ec5ff}
+.bars i.z{height:2px;border-radius:0;background:rgba(255,255,255,.2)}
+.bars .d{height:22px;line-height:22px;width:100%;border-top:1px solid rgba(255,255,255,.2);white-space:nowrap}
+.bars.pk i:not(.z){opacity:.45}
+.bars .sel i:not(.z){opacity:1;background:#fff}
+.bars .sel .d{color:#fff}
+.bars .ref{position:absolute;left:0;right:0;border-top:1.5px dashed rgba(235,243,255,.72);pointer-events:none}
+.wr{display:grid;gap:8px;align-items:center;font-size:14px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums}
+.wr:first-child{border-top:0}
+.wr .r{text-align:right}
+.wr svg{width:18px;height:18px;vertical-align:-4px;margin-right:6px}
+.wz{grid-template-columns:104px 1fr 56px 40px}
+.wz u{display:block;height:8px;border-radius:0 4px 4px 0;min-width:2px}
+.wt{grid-template-columns:1fr 34px 64px 44px}
+button.ws{width:100%;min-height:48px;padding:8px 0;border-radius:0;background:none;text-align:left;font-weight:400;grid-template-columns:1fr 64px 44px;border:0;border-top:1px solid rgba(255,255,255,.1)}
+button.ws:first-child{border-top:0}
+#btnWeek{margin:4px 0 0}
+@media (max-height:700px) and (orientation:portrait){#graphBox{margin-bottom:10px !important}#live,#weekCard{margin-top:10px}#weekCard{min-height:58px}#live #zTimes{margin:4px 0 8px}#lapInfo:not(:empty),#recInfo:not(:empty){margin-top:6px}}
 .tab{padding:0 7px}
 #btnTurn{padding:0 8px}
-@media (max-height:700px) and (orientation:portrait){#bpm{font-size:min(17vw,10vh)}#graphBox{margin:2px 0 6px}#acts button{min-height:44px}main{gap:4px}}
+@media (max-height:700px) and (orientation:portrait){#bpm{font-size:min(17vw,10vh)}#acts button{min-height:44px}main{gap:4px}}
 .types{display:flex;gap:8px;margin:10px 0}
 .types button{flex:1;min-width:0;padding:0 6px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
 .types button.sel{border-color:#fff;background:rgba(255,255,255,.2)}
@@ -295,8 +340,9 @@ body.gfull #graphBox{margin:0}
     <div id="graphBox"><div id="gBig" aria-hidden="true">--</div><div id="tabs"></div><canvas id="graph" role="img" aria-label="Heart rate graph"></canvas><div class="rng"><span id="rngL">−1 min</span><span id="rng"></span><span>now</span></div></div>
     <div id="acts"><button class="ghost" id="btnLap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg><span>Lap</span></button><button class="ghost" id="btnRec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg><span>Recovery</span></button><button class="ghost" id="btnLog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg><span>Log</span></button></div>
     <div id="lapInfo"></div><div id="recInfo"></div>
-    <div id="zBar"></div><div class="stats" id="zTimes"></div>
-    <div class="stats"><div><b id="sMin">--</b>min</div><div><b id="sAvg">--</b>avg</div><div><b id="sMax">--</b>max</div><div><b id="sLoad">0</b>load</div><div><b id="sTime">0:00</b>time</div></div>
+    <div id="live"><div id="zBar"></div><div class="stats" id="zTimes"></div>
+    <div class="stats"><div><b id="sAvg">--</b>avg</div><div><b id="sMax">--</b>max</div><div><b id="sLoad">0</b>load</div></div></div>
+    <button id="weekCard" aria-label="Weekly overview"></button>
   </div>
 </main>
 <div id="scrim"></div>
@@ -306,6 +352,10 @@ body.gfull #graphBox{margin:0}
   <div id="list"></div>
   <div class="row"><button id="scan">Search</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button></div>
   <p class="note" style="margin-top:14px">Pulse keeps receiving in the background (see the notification; tap <b>Stop</b> there to end). The screen stays on while Pulse is open.</p>
+</div>
+<div class="sheet" id="sheetWk" role="dialog" aria-modal="true" aria-labelledby="sheetWkT" aria-hidden="true">
+  <div class="grab"></div><div class="hd"><h2 id="sheetWkT">Weekly overview</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
+  <div id="wk"></div>
 </div>
 <div class="sheet" id="sheetTr" role="dialog" aria-modal="true" aria-labelledby="sheetTrT" aria-hidden="true">
   <div class="grab"></div><div class="hd"><h2 id="sheetTrT">Start training</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
@@ -364,7 +414,7 @@ body.gfull #graphBox{margin:0}
 <div id="toast" role="status"></div>
 <div class="sheet" id="sheet2" role="dialog" aria-modal="true" aria-labelledby="sheet2T" aria-hidden="true">
   <div class="grab"></div><div class="hd"><h2 id="sheet2T">Log</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
-  <div class="sec"><h3>Sessions</h3><p class="note" id="loadNote"></p><div class="chips" id="sesBar"></div><div class="tbl ses" id="sesLog"></div></div>
+  <div class="sec"><h3>Sessions</h3><p class="note" id="loadNote"></p><button class="ghost" id="btnWeek">Weekly overview</button><div class="chips" id="sesBar"></div><div class="tbl ses" id="sesLog"></div></div>
   <div class="sec"><h3>Laps <span id="lapWhen" style="font-weight:400;opacity:.6;font-size:13px">this session</span></h3><div class="tbl laps" id="lapLog"></div></div>
   <div class="sec"><h3>Recovery tests</h3>
   <p class="note">Tap <b>Recovery</b> right when you stop a hard effort. Pulse measures how far your heart rate drops in 60 seconds. A bigger drop means faster recovery; compare it with your own earlier tests.</p>
@@ -563,9 +613,9 @@ function zoneBar(){
 }
 
 // ---------- graph ----------
-const WINS = [60000, 120000, 300000, 600000, 1800000, 3600000, 7200000];
-const wLabel = w => w >= 3600000 ? w / 3600000 + 'h' : w / 60000 + 'm';
-let win = store.get('win', 60000); if (!WINS.includes(win)) win = 60000;
+const WINS = [60000, 300000, 1800000, 7200000];
+const wLabel = w => w >= 3600000 ? w / 3600000 + ' h' : w / 60000 + ' min';
+let win = store.get('win', 60000); win = WINS.find(w => w >= win) || WINS[0];   // a range from before (2, 10 min, 1 h) becomes the next longer one
 function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" style="${$('zone').style.cssText}">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}" aria-pressed="${w===win}" aria-label="Show last ${w >= 3600000 ? w / 3600000 + ' hour' + (w > 3600000 ? 's' : '') : w / 60000 + ' minute' + (w > 60000 ? 's' : '')}">${wLabel(w)}</button>`).join('') + `<button class="tab gx" id="gLap"${on ? '' : ' style="display:none"'}>Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win >= 3600000 ? win / 3600000 + ' h' : win / 60000 + ' min'); }
 function setG(v){ HR?.orient?.({landscape: v, portrait: !v})?.catch?.(() => {}); if (!HR) { document.body.classList.toggle('gfull', v); tabs(); draw(); } }
 const landMQ = matchMedia('(orientation: landscape)');
@@ -620,7 +670,7 @@ function draw(){
   cx.setLineDash([]);
   if (!pts.length){
     $('rng').textContent = '';
-    const msg = on ? 'Waiting for heart rate…' : hist.length ? `No data in the last ${wLabel(win).replace('m', ' min').replace('h', ' h')}` : 'Connect your watch to see your heart rate';
+    const msg = on ? 'Waiting for heart rate…' : hist.length ? `No data in the last ${wLabel(win)}` : 'Connect your watch to see your heart rate';
     cx.font = `${14 * dpr}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     const tw = cx.measureText(msg).width + 24 * dpr, th = 30 * dpr;
     cx.fillStyle = 'rgba(8,30,70,.88)'; cx.beginPath(); cx.roundRect ? cx.roundRect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th, th / 2) : cx.rect(L + PW / 2 - tw / 2, H / 2 - th / 2, tw, th); cx.fill();
@@ -661,13 +711,12 @@ setInterval(() => {
   if (document.hidden) return;   // nothing to show; the watch link, alarm and voice run natively
   const st = on && last && Date.now() - last > 5000; if (st) $('big').classList.add('stale'); document.body.classList.toggle('stale', !!st);
   if (st && /^Live/.test($('sub').textContent)) sub('No data – is Broadcast Heart Rate still on?', 'wait');
-  if (on){ const s = since ? Math.floor((Date.now() - since) / 1000) : 0; $('sTime').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   $('big').classList.toggle('none', $('bpm').textContent === '--');
-  zoneBar(); lapInfo(); recTick(); trainBar(); $('btnRec').disabled = !on; $('btnLap').disabled = !on || !since;
+  zoneBar(); lapInfo(); recTick(); trainBar(); weekCard(); $('btnRec').disabled = !on; $('btnLap').disabled = !on || !since;
   const gl = $('gLap'); if (gl) gl.style.display = on && since ? '' : 'none';
   $('sLoad').textContent = Math.round(load);
   if (openS?.id === 'sheet2' && on && Math.floor(Date.now() / 1000) % 5 === 0){ renderSessions(); renderLog(); }   // log open: keep the live rows fresh
-  $('sMin').textContent = n ? mn : '--'; $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
+  $('sMax').textContent = n ? mx : '--'; $('sAvg').textContent = n ? Math.round(sum / n) : '--';
   draw();
 }, 1000);
 addEventListener('resize', draw);
@@ -747,6 +796,7 @@ const typeBtns = (sel, attr) => Object.keys(TYPES).map(k => `<button ${attr}="${
 let trType = store.get('type', 'spinning');   // last choice; the type of the running training
 function trainBar(){
   $('train').classList.toggle('on', !!(on && since)); $('train').classList.toggle('rdy', on);
+  document.body.classList.toggle('trng', !!(on && since));
   if (since){ $('trType').textContent = TYPES[typeOf({type: trType})].n; $('trTime').textContent = fmtD(Math.max(0, Date.now() - since)); }
 }
 const pickT = () => $('trPick').innerHTML = typeBtns(trType, 'data-typ');
@@ -886,14 +936,75 @@ function renderSessions(){
     : ['all', ...Object.keys(TYPES)].map(k => `<button data-f="${k}" class="${k === sesF ? 'sel' : ''}" aria-pressed="${k === sesF}">${k === 'all' ? 'All' : TYPES[k].n}</button>`).join('') + '<button data-a="pick" class="end">Select</button>';
   const zb = s => `<span class="zb">${(s.zt || []).map((v, i) => v ? `<i style="flex:${v};background:${zColor(i + 1)}"></i>` : '').join('')}</span>`;
   const ty = s => `<span class="ty">${TYPES[typeOf(s)].i}${TYPES[typeOf(s)].n}</span>`;
-  const c = on ? curRec() : null, rows = (c && !picking ? [{...c, live: true}] : []).concat(list.slice(0, 60));
+  const c = on ? curRec() : null, shown = Math.max(60, list.findIndex(s => s.t === openSes) + 1), rows = (c && !picking ? [{...c, live: true}] : []).concat(list.slice(0, shown));
   $('sesLog').innerHTML = rows.length ? '<div class="h"><span>when</span><span>duration</span><span>bpm</span><span>zones</span><span class="r">load</span></div>' + rows.map(s => s.live
     ? `<div class="now"><span><i class="liv"></i>Now</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b><span class="ln">${ty(s)}</span></div>`
     : `<div data-t="${s.t}" role="${picking ? 'checkbox' : 'button'}" tabindex="0" ${picking ? `aria-checked="${picked.has(s.t)}" class="${picked.has(s.t) ? 'pick' : ''}"` : `aria-expanded="${openSes === s.t}"`}><span>${dayStr(s.t)}</span><span>${fmtD(s.dur)}</span><span>${s.avg}<small> / ${s.max}</small></span>${zb(s)}<b>${s.load}</b>`
       + `<span class="ln">${picking ? `<i class="cb" style="font-style:normal">${picked.has(s.t) ? '✓' : ''}</i>` : ''}${ty(s)}${picking ? '' : `<span class="up">${icuBtn(s)}</span>`}</span>${openSes === s.t ? sesDetail(s) : ''}</div>`).join('')
-      + (list.length > 60 ? `<p class="empty">Showing the newest 60 of ${list.length}.</p>` : '')
+      + (list.length > shown ? `<p class="empty">Showing the newest ${shown} of ${list.length}.</p>` : '')
     : `<p class="empty">${on && since ? 'This training shows here once it has heart rate data.' : sessions.length ? `No ${TYPES[sesF]?.n || ''} sessions.` : 'No sessions yet. Tap ▶ at the top of the main screen; when you finish, Pulse asks if you want to save it.'}</p>`;
 }
+
+// ---------- weekly overview (Monday to Sunday, saved trainings only) ----------
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const dayIdx = t => (new Date(t).getDay() + 6) % 7;
+const weekStart = (t, off = 0) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - dayIdx(t) + off * 7); return d.getTime(); };
+const sumOf = (l, k) => l.reduce((a, s) => a + (s[k] || 0), 0);
+const inRange = (a, b) => sessions.filter(s => s.t >= a && s.t < b);
+const dMon = t => new Date(t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+const weekName = w => { const e = new Date(w); e.setDate(e.getDate() + 6); return (new Date(w).getMonth() === e.getMonth() ? new Date(w).getDate() : dMon(w)) + '–' + dMon(e); };
+const hm = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h' : m + ' min'; };
+const chev = svgI('<path d="M9 5l7 7-7 7"/>');
+let wkAt = 0, wkDay = null, wkHtml = '';
+function weekCard(){
+  const w = weekStart(Date.now()), l = inRange(w, weekStart(w, 1)), day = DAYS.map((_, i) => sumOf(l.filter(s => dayIdx(s.t) === i), 'load')), top = Math.max(1, ...day);
+  const h = `<span class="t"><b>${l.length ? `Load ${sumOf(l, 'load')} this week` : 'This week'}</b>${l.length ? `${l.length} training${l.length > 1 ? 's' : ''} · ${hm(sumOf(l, 'dur'))}` : 'No trainings yet'}</span><span class="mini" aria-hidden="true">${day.map(v => `<i class="${v ? '' : 'no'}" style="height:${Math.round(v / top * 36)}px"></i>`).join('')}</span>${chev}`;
+  if (h !== wkHtml){ wkHtml = h; $('weekCard').innerHTML = h; }
+}
+// columns from one baseline; tapping one selects it. ref = {v, n}: dashed line with its name
+function barsHtml(items, sel, attr, ref){
+  const top = Math.max(1, ...items.map(o => o.v), ref ? ref.v : 0), H = 98;
+  return `<div class="bars${sel == null ? '' : ' pk'}">` + items.map(o => `<button ${attr}="${o.k}" class="${o.k === sel ? 'sel' : ''}" aria-pressed="${o.k === sel}" aria-label="${o.a}: load ${o.v}"><span class="v">${o.lab ? o.v : ''}</span><i class="${o.v ? '' : 'z'}" style="${o.v ? `height:${Math.max(3, Math.round(o.v / top * H))}px` : ''}"></i><span class="d">${o.n}</span></button>`).join('')
+    + (ref && ref.v ? `<span class="ref" style="bottom:${22 + Math.round(ref.v / top * H)}px"></span>` : '') + '</div>';
+}
+function renderWeek(){
+  const now = Date.now(), cur = weekStart(now), w = wkAt = wkAt || cur, end = weekStart(w, 1), l = inRange(w, end), first = sessions.length ? weekStart(sessions[sessions.length - 1].t) : cur;
+  const load = sumOf(l, 'load'), live = w === cur, prev = weekStart(w, -1);
+  // the running week is compared with last week up to the same day and time
+  const cut = new Date(now); cut.setDate(cut.getDate() - 7);
+  const pl = sumOf(inRange(prev, live ? cut.getTime() : w), 'load'), diff = load - pl;
+  const cmp = prev < first ? 'This is your first week in the Log.' : (diff ? `Load is <b>${Math.abs(diff)} ${diff > 0 ? 'higher' : 'lower'}</b> than` : 'Load is the same as') + (live ? ' last week at this moment' : ' the week before') + ` (${pl}).`;
+  let h = `<div class="wnav"><button class="ghost" data-w="-1" aria-label="Previous week"${w <= first ? ' disabled' : ''}>‹</button><div>${weekName(w)}<small>${live ? 'this week' : w === weekStart(now, -1) ? 'last week' : new Date(w).getFullYear()}</small></div><button class="ghost" data-w="1" aria-label="Next week"${live ? ' disabled' : ''}>›</button></div>`
+    + `<div class="wtiles"><div><b>${load}</b>load</div><div><b>${hm(sumOf(l, 'dur'))}</b>time</div><div><b>${l.length}</b>training${l.length === 1 ? '' : 's'}</div></div><p class="note" style="margin:0 0 4px">${cmp}</p>`;
+  // per day
+  const byDay = DAYS.map((_, i) => l.filter(s => dayIdx(s.t) === i)), pickD = wkDay != null && byDay[wkDay].length ? wkDay : null;
+  const list = (pickD == null ? l : byDay[pickD]).slice().sort((a, b) => a.t - b.t);
+  h += `<div class="sec"><h3>Load per day</h3>${barsHtml(DAYS.map((d, i) => ({k: i, n: d, a: d, v: sumOf(byDay[i], 'load'), lab: byDay[i].length})), pickD, 'data-day')}`
+    + `<div style="margin-top:8px">${list.map(s => `<button class="wr ws" data-ses="${s.t}"><span>${TYPES[typeOf(s)].i}${DAYS[dayIdx(s.t)]} ${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})} · ${TYPES[typeOf(s)].n}</span><span class="r">${fmtD(s.dur)}</span><b class="r">${s.load}</b></button>`).join('') || '<p class="empty">No trainings this week.</p>'}</div></div>`;
+  if (l.length){
+    const z = [0, 1, 2, 3, 4].map(i => l.reduce((a, s) => a + (s.zt?.[i] || 0), 0)), zs = z.reduce((a, b) => a + b, 0), zm = Math.max(1, ...z);
+    h += `<div class="sec"><h3>Time in zones</h3>${zs ? '<div>' + ZONES.map((q, i) => `<div class="wr wz"><span>${q.n} ${q.name}</span><u style="width:${z[i] / zm * 100}%;background:${z[i] ? q.c : 'transparent'}"></u><span class="r">${fmtD(z[i] * 1000)}</span><span class="r">${Math.round(z[i] / zs * 100)}%</span></div>`).join('') + '</div>' : '<p class="empty">No time in the zones this week.</p>'}</div>`;
+    h += `<div class="sec"><h3>Per workout</h3><div>${Object.keys(TYPES).map(k => [k, l.filter(s => typeOf(s) === k)]).filter(x => x[1].length).map(([k, x]) => `<div class="wr wt"><span>${TYPES[k].i}${TYPES[k].n}</span><span class="r">${x.length}×</span><span class="r">${fmtD(sumOf(x, 'dur'))}</span><b class="r">${sumOf(x, 'load')}</b></div>`).join('')}</div></div>`;
+    const lo = l.reduce((a, s) => s.dur > a.dur ? s : a), mxS = l.reduce((a, s) => s.max > a.max ? s : a), rc = recLog.filter(r => r.t >= w && r.t < end).sort((a, b) => b.drop - a.drop)[0];
+    const row = (n, v, d) => `<div class="wr" style="grid-template-columns:1fr auto"><span>${n}</span><span class="r"><b>${v}</b> · ${d}</span></div>`;
+    h += `<div class="sec"><h3>Highlights</h3><div>${row('Longest training', fmtD(lo.dur), DAYS[dayIdx(lo.t)])}${row('Highest heart rate', mxS.max + ' bpm', DAYS[dayIdx(mxS.t)])}${rc ? row('Best recovery in 60 s', signed(rc.drop) + ' bpm', DAYS[dayIdx(rc.t)]) : ''}</div></div>`;
+  }
+  // eight weeks, with the average of the four full weeks before the one in view
+  const back = Math.round((cur - w) / 6048e5), last = back < 8 ? cur : w, wk8 = [7, 6, 5, 4, 3, 2, 1, 0].map(i => weekStart(last, -i));
+  const b4 = [1, 2, 3, 4].map(i => weekStart(w, -i)).filter(x => x >= first), avg = b4.length === 4 ? Math.round(b4.reduce((a, x) => a + sumOf(inRange(x, weekStart(x, 1)), 'load'), 0) / 4) : 0;
+  h += `<div class="sec"><h3>Load per week</h3>${barsHtml(wk8.map(x => ({k: x, n: new Date(x).getDate() + '/' + (new Date(x).getMonth() + 1), a: 'Week of ' + dMon(x), v: sumOf(inRange(x, weekStart(x, 1)), 'load'), lab: x === w})), w, 'data-wk', avg ? {v: avg} : null)}<p class="note">${avg ? `Dashed line: <b>${avg}</b>, the average of the 4 weeks before. ` : ''}Tap a week to open it. Weeks start on Monday.</p></div>`;
+  $('wk').innerHTML = h;
+}
+const openWeek = () => { wkAt = 0; wkDay = null; renderWeek(); showS($('sheetWk')); };
+$('weekCard').onclick = $('btnWeek').onclick = openWeek;
+$('wk').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.ses){ openSes = +d.ses; sesF = 'all'; picking = false; picked.clear(); renderLog(); renderSessions(); showS($('sheet2')); $('sesLog').querySelector(`[data-t="${openSes}"]`)?.scrollIntoView({block: 'center'}); return; }
+  if (d.w){ wkAt = weekStart(wkAt, +d.w); wkDay = null; }
+  else if (d.wk){ wkAt = +d.wk; wkDay = null; $('sheetWk').scrollTop = 0; }
+  else if (d.day) wkDay = wkDay === +d.day ? null : +d.day;
+  renderWeek();
+};
 
 // ---------- laps ----------
 let laps = [];   // {t0, t1, sum, n, max}
@@ -1117,7 +1228,7 @@ const setZ = () => { const a = +$('inMax').value, b = +$('inRest').value, ok = a
   $('zWarn').style.display = ok ? 'none' : ''; $('zWarn').textContent = ok ? '' : `Not saved: max must be at most 240 and at least 30 above resting (25–110). Still using ${hrMax} / ${hrRest}.`;
   if (ok){ zKey = ''; hrMax = a; hrRest = b; store.set('max', a); store.set('rest', b); zoneTable(); draw(); pushAlarm(); pushVoice(); if (hist.length) showZone(hist[hist.length-1][1]); } };
 $('inMax').onchange = $('inRest').onchange = setZ;
-zoneTable(); applyFull(); zoneBar(); draw(); pushAlarm(); pushVoice(); pushAuto(); renderAsk(); trainBar(); catchUp();
+zoneTable(); applyFull(); zoneBar(); draw(); pushAlarm(); pushVoice(); pushAuto(); renderAsk(); trainBar(); weekCard(); catchUp();
 
 // reconnect to the last watch on start
 if (saved && HR) { $('dev').textContent = saved.name; connect(saved, true); }
