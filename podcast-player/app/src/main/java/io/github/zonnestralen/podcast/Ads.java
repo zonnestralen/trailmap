@@ -39,7 +39,7 @@ final class Ads {
     static void downloaded(Context c, long ep) {
         Db db = Db.get(c);
         if (two(c)) db.scan(ep, TWO, Db.WAIT, "Waiting", 0);
-        if (speech(c)) db.scan(ep, SPEECH, Db.WAIT, "Waiting for the phone to charge", 0);
+        if (speech(c) || Search.transcribe(c) && !db.indexed(ep, Db.PHONE)) db.scan(ep, SPEECH, Db.WAIT, "Waiting for the phone to charge", 0);
     }
 
     interface Clock { boolean stop(); }
@@ -53,7 +53,7 @@ final class Ads {
             if (!compare(c, db, e, clock)) left = true;
             Repo.changed();
         }
-        if (speech(c)) {
+        if (speech(c) || Search.transcribe(c)) {
             for (Db.Ep e : db.toScan(SPEECH)) {
                 if (!db.english(e.show)) {
                     db.scan(e.id, SPEECH, Db.FAILED, "Only works for English podcasts", 0);
@@ -257,6 +257,7 @@ final class Ads {
             StringBuilder head = new StringBuilder();
             for (AdWords.Word x : all) if (x.start < AdWords.OPENING_WITHIN_MS) head.append(x.start).append(' ').append(x.end).append(' ').append(x.w).append('\n');
             db.opening(e.id, e.show, head.toString());
+            Search.heard(db, e.id); // what was said, for search; stays after the download goes
             openings(db, e.show);
             db.scan(e.id, SPEECH, Db.DONE, parts.isEmpty() ? "No sponsor phrases heard" : describe(parts), 0);
             Repo.prefs(c).edit().remove("now:" + e.id).apply();

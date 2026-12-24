@@ -25,6 +25,8 @@ final class Feed {
 
     static final class Item {
         String guid = "", title = "", url = "", image = "", desc = "", chapters = "";
+        /** The podcast's own transcript (Podcasting 2.0), the best kind offered: its address and type. */
+        String transcript = "", transcriptType = "";
         long pub, durMs;
     }
 
@@ -82,11 +84,21 @@ final class Feed {
                 if (item.url.isEmpty() && !url.isEmpty() && !type.startsWith("image") && !type.startsWith("video")) item.url = url;
             } else if (n.equals("podcast:chapters") && item != null) {
                 item.chapters = val(a, "url");
+            } else if (n.equals("podcast:transcript") && item != null) {
+                String u = val(a, "url"), ty = val(a, "type");
+                if (!u.isEmpty() && rank(ty) > rank(item.transcriptType)) { item.transcript = u; item.transcriptType = ty.isEmpty() ? "text/plain" : ty; }
             } else if (n.equals("itunes:image")) {
                 String href = val(a, "href");
                 if (item != null) item.image = href;
                 else if (!href.isEmpty()) image = href;
             }
+        }
+
+        /** Timed kinds first: they let a search jump to the moment. */
+        private int rank(String type) {
+            if (type == null || type.isEmpty()) return 0;
+            String t = type.toLowerCase(Locale.ROOT);
+            return t.contains("json") ? 5 : t.contains("vtt") ? 4 : t.contains("srt") || t.contains("subrip") ? 3 : t.contains("html") ? 2 : 1;
         }
 
         private String val(Attributes a, String k) {

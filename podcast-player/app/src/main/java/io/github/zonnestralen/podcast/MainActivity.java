@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
     private FrameLayout root, content;
     private LinearLayout column, header, tabs;
     private TextView heading;
-    private ImageButton back, refresh, settings;
+    private ImageButton back, refresh, settings, search;
     private TextView skipBar, undoBar;
     private Mini mini;
     private Sheet sheet;
@@ -212,8 +212,10 @@ public class MainActivity extends Activity {
         heading.setPadding(dp(8), 0, dp(8), 0);
         refresh = icon(R.drawable.ic_refresh, "Check for new episodes", 48, 12, v -> refresh(true));
         settings = icon(R.drawable.ic_settings, "Settings", 48, 12, v -> go("settings"));
+        search = icon(R.drawable.ic_search, "Search", 48, 12, v -> go("find"));
         header.addView(back);
         header.addView(heading, lp(0, WRAP, 1));
+        header.addView(search);
         header.addView(refresh);
         header.addView(settings);
         column.addView(header, MATCH, dp(60));
@@ -392,7 +394,9 @@ public class MainActivity extends Activity {
         back.setVisibility(home() ? View.GONE : View.VISIBLE);
         refresh.setVisibility(home() ? View.VISIBLE : View.GONE);
         settings.setVisibility(home() ? View.VISIBLE : View.GONE);
-        heading.setText(home() ? "ChrisCast" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings" : "");
+        search.setVisibility(home() ? View.VISIBLE : View.GONE);
+        heading.setText(home() ? "ChrisCast" : p.equals("add") ? "Add podcast" : p.equals("settings") ? "Settings"
+                : p.equals("find") ? "Search" : p.startsWith("find:") ? "In this episode" : "");
         tabs.removeAllViews();
         String at = stack.peekLast(); // the tab this page was opened from
         tab("New", R.drawable.ic_list_new, "new", at);
@@ -406,6 +410,7 @@ public class MainActivity extends Activity {
         im.hideSoftInputFromWindow(root.getWindowToken(), 0);
         if (p.equals("add")) { addPage(); return; }
         if (p.equals("settings")) { settingsPage(); return; }
+        if (p.startsWith("find")) { findPage(); return; }
         if (!p.startsWith("ep:")) {
             rows = new Rows(p);
             content.addView(rows.view, MATCH, MATCH);
@@ -459,6 +464,10 @@ public class MainActivity extends Activity {
         if (p.equals("settings")) {
             // the switches show their own state; built again only for news about updates, and never while the key is being typed
             if (!settingsSig().equals(settingsShown) && !(getCurrentFocus() instanceof EditText)) settingsPage();
+            return;
+        }
+        if (p.startsWith("find")) { // only news from the index (more episodes searchable) redraws the results
+            if (!Search.status.equals(findStatus)) runFind();
             return;
         }
         if (swiping) { reloadLater = true; return; } // rows must not change under the finger
@@ -957,7 +966,7 @@ public class MainActivity extends Activity {
                 .append('|').append(summarizing.contains(e.id));
         if (a != null) {
             b.append('|').append(a.upNext).append('|').append(a.two).append(a.speech).append('|').append(a.chapters).append('|').append(a.summary == null ? 0 : a.summary.hashCode())
-                    .append('|').append(a.heard);
+                    .append('|').append(a.heard).append('|').append(a.transcript);
             for (long[] m : a.marks) b.append(',').append(m[0]);
             for (Db.Scan sc : new Db.Scan[]{a.twoScan, a.speechScan}) if (sc != null) b.append('|').append(sc.state).append(sc.note);
             for (List<long[]> ads : java.util.Arrays.asList(a.twoAds, a.speechAds)) for (long[] x : ads) b.append(';').append(x[0]).append('-').append(x[1]);
@@ -1030,6 +1039,18 @@ public class MainActivity extends Activity {
         qp.leftMargin = dp(10);
         b2.addView(q, qp);
         l.addView(b2);
+        if (ai != null && ai.transcript > 0) {
+            TextView f = button("Read and search the transcript", false, v -> go("find:" + e.id + ":" + list));
+            f.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.ic_search, R.color.accent), null, null, null);
+            f.setCompoundDrawablePadding(dp(8));
+            LinearLayout.LayoutParams fp = lp(MATCH, WRAP, 0);
+            fp.bottomMargin = dp(6);
+            l.addView(f, fp);
+            TextView fn = text(ai.transcript == Db.PODCAST ? "Transcript from the podcast. Tap a line to play from there."
+                    : "Transcribed on this phone, so names can be off. Tap a line to play from there.", 13, R.color.dim, false);
+            fn.setPadding(0, 0, 0, dp(4));
+            l.addView(fn);
+        }
         summaryBlock(l, e, ai);
         if (ai != null && !ai.marks.isEmpty()) {
             section(l, "Bookmarks");
@@ -1052,8 +1073,10 @@ public class MainActivity extends Activity {
             if (known != null) chapters(ch, known, e, list); // fetched before: no waiting, no jump
             else Repo.net.execute(() -> {
                 try {
-                    org.json.JSONArray a = new org.json.JSONObject(new String(Net.get(ai.chapters, 2 << 20), StandardCharsets.UTF_8)).getJSONArray("chapters");
+                    String js = new String(Net.get(ai.chapters, 2 << 20), StandardCharsets.UTF_8);
+                    org.json.JSONArray a = new org.json.JSONObject(js).getJSONArray("chapters");
                     chapterCache.put(ai.chapters, a);
+                    Repo.io.execute(() -> Search.chapters(Db.get(this), e.id, js));
                     Repo.main.post(() -> chapters(ch, a, e, list));
                 } catch (Exception ignored) {
                     // no chapters after all
@@ -1140,6 +1163,314 @@ public class MainActivity extends Activity {
         player.play();
     }
 
+    // ---------- search inside episodes
+
+    private EditText findBox;
+    private LinearLayout findOut;
+    private String findStatus = "";
+    private static boolean indexKicked;
+    private static final java.util.Map<String, String> findQueries = new java.util.HashMap<>();
+    private final Runnable findNow = this::runFind;
+
+    android.graphics.drawable.Drawable tinted(int res, int color) {
+        android.graphics.drawable.Drawable d = getDrawable(res).mutate();
+        d.setTint(col(color));
+        d.setBounds(0, 0, dp(20), dp(20));
+        return d;
+    }
+
+    /** "find": all episodes; "find:EP:LIST": one episode, its whole transcript until something is typed. */
+    private void findPage() {
+        String p = stack.peek();
+        boolean one = p.startsWith("find:");
+        LinearLayout page = box(true);
+        LinearLayout field = box(false);
+        field.setPadding(dp(14), 0, dp(4), 0);
+        GradientDrawable fb = round(col(R.color.card), 26);
+        fb.setStroke(dp(1), col(R.color.line));
+        field.setBackground(fb);
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(R.drawable.ic_search);
+        ic.setImageTintList(ColorStateList.valueOf(col(R.color.dim)));
+        field.addView(ic, lp(dp(22), dp(22), 0));
+        findBox = new EditText(this);
+        findBox.setHint(one ? "Search in this episode" : "Words said, titles, notes");
+        findBox.setSingleLine(true);
+        findBox.setTextSize(16);
+        findBox.setTextColor(col(R.color.text));
+        findBox.setHintTextColor(col(R.color.dim));
+        findBox.setBackground(null);
+        findBox.setPadding(dp(10), 0, dp(4), 0);
+        findBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        findBox.setContentDescription("Search");
+        field.addView(findBox, lp(0, dp(52), 1));
+        ImageButton clear = icon(R.drawable.ic_close, "Clear", 44, 12, v -> findBox.setText(""));
+        clear.setImageTintList(ColorStateList.valueOf(col(R.color.dim)));
+        field.addView(clear);
+        LinearLayout.LayoutParams fp = lp(MATCH, WRAP, 0);
+        fp.leftMargin = fp.rightMargin = dp(16);
+        fp.topMargin = dp(4);
+        fp.bottomMargin = dp(6);
+        page.addView(field, fp);
+        ScrollView sv = new ScrollView(this);
+        findOut = box(true);
+        findOut.setPadding(dp(20), dp(4), dp(20), dp(24));
+        sv.addView(findOut);
+        page.addView(sv, lp(MATCH, 0, 1));
+        content.addView(page, MATCH, MATCH);
+        String had = findQueries.get(p);
+        if (had != null) { findBox.setText(had); findBox.setSelection(had.length()); }
+        clear.setVisibility(had == null || had.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        findBox.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void onTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void afterTextChanged(android.text.Editable a) {
+                clear.setVisibility(a.length() == 0 ? View.INVISIBLE : View.VISIBLE);
+                Repo.main.removeCallbacks(findNow);
+                Repo.main.postDelayed(findNow, 250);
+            }
+        });
+        findBox.setOnEditorActionListener((v, a, ev) -> {
+            remember(findBox.getText().toString());
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(findBox.getWindowToken(), 0);
+            runFind();
+            return true;
+        });
+        if (!indexKicked) { // the first search in a while: fetch what isn't in the index yet
+            indexKicked = true;
+            android.content.Context app = getApplicationContext();
+            Repo.net.execute(() -> Search.work(app, () -> false));
+        }
+        runFind();
+        if (!one) findBox.post(() -> {
+            findBox.requestFocus();
+            getSystemService(InputMethodManager.class).showSoftInput(findBox, 0);
+        });
+    }
+
+    private void remember(String q) {
+        q = q.trim();
+        if (q.isEmpty()) return;
+        List<String> l = new ArrayList<>();
+        l.add(q);
+        for (String r : Repo.prefs(this).getString("recent_find", "").split("\n"))
+            if (!r.isEmpty() && !r.equalsIgnoreCase(q) && l.size() < 6) l.add(r);
+        Repo.prefs(this).edit().putString("recent_find", TextUtils.join("\n", l)).apply();
+    }
+
+    private void runFind() {
+        String p = stack.peek();
+        if (p == null || !p.startsWith("find") || findBox == null) return;
+        String q = findBox.getText().toString().trim();
+        findQueries.put(p, q);
+        String[] x = p.split(":", 3);
+        long only = x.length == 3 ? Long.parseLong(x[1]) : 0;
+        String list = x.length == 3 ? x[2] : "";
+        String status = Search.status;
+        int mine = ++version;
+        Db db = Db.get(this);
+        Repo.io.execute(() -> {
+            Db.Ep one = only > 0 ? db.ep(only) : null;
+            List<Db.Hit> hits = q.isEmpty() ? (only > 0 ? db.transcript(only) : new ArrayList<>()) : db.find(q, only, only > 0 ? 400 : 200);
+            List<Db.Ep> eps = only == 0 && !q.isEmpty() ? db.findEps(q, 40) : new ArrayList<>();
+            java.util.Map<Long, Db.Ep> of = new java.util.HashMap<>();
+            if (one != null) of.put(one.id, one);
+            for (Db.Hit h : hits) if (!of.containsKey(h.ep)) { Db.Ep e = db.ep(h.ep); if (e != null && !e.hidden) of.put(h.ep, e); }
+            int[] cov = db.coverage();
+            int tr = only > 0 ? db.transcriptOf(only) : 0;
+            Repo.main.post(() -> {
+                if (mine != version || !p.equals(stack.peek()) || findOut == null) return;
+                findStatus = status;
+                findResults(q, only, list, one, hits, eps, of, cov, tr);
+            });
+        });
+    }
+
+    private void findResults(String q, long only, String list, Db.Ep one, List<Db.Hit> hits, List<Db.Ep> eps,
+                             java.util.Map<Long, Db.Ep> of, int[] cov, int tr) {
+        findOut.removeAllViews();
+        if (only > 0) {
+            if (one == null) return;
+            findOut.addView(epHead(one, tr == Db.PODCAST ? "Transcript from the podcast" : tr == Db.PHONE ? "Transcribed on this phone" : "No transcript yet"));
+            if (hits.isEmpty()) {
+                findOut.addView(note(!q.isEmpty() ? "“" + q + "” isn't in this episode's transcript or chapters."
+                        : "This episode has no transcript yet. Podcasts that publish one get it fetched automatically; for the others, switch on "
+                        + "“Transcribe downloaded episodes” in Settings and download the episode."));
+                return;
+            }
+            if (!q.isEmpty()) findOut.addView(count(hits.size() == 1 ? "1 moment" : hits.size() + " moments"));
+            long now = player != null && PlayService.epOf(player.getCurrentMediaItem()) == only ? player.getCurrentPosition() : -1;
+            View here = null;
+            for (int i = 0; i < hits.size(); i++) {
+                Db.Hit h = hits.get(i);
+                boolean playing = q.isEmpty() && now >= 0 && h.at >= 0 && h.at <= now && (i + 1 == hits.size() || hits.get(i + 1).at > now);
+                View m = moment(h, one, list, playing);
+                if (playing) here = m;
+                findOut.addView(m);
+            }
+            View go = here;
+            if (go != null) findOut.post(() -> ((ScrollView) findOut.getParent()).smoothScrollTo(0, Math.max(0, go.getTop() - dp(120))));
+            return;
+        }
+        if (q.isEmpty()) {
+            findOut.addView(note("Find the episode where something was said, and play it from that moment. Search looks in titles, show notes, chapters and transcripts."));
+            String recent = Repo.prefs(this).getString("recent_find", "");
+            if (!recent.isEmpty()) {
+                section(findOut, "Recent");
+                LinearLayout chips = box(false);
+                android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+                hs.setHorizontalScrollBarEnabled(false);
+                hs.addView(chips);
+                for (String r : recent.split("\n")) {
+                    TextView c = button(r, false, v -> { findBox.setText(r); findBox.setSelection(r.length()); });
+                    LinearLayout.LayoutParams cp = lp(WRAP, WRAP, 0);
+                    cp.rightMargin = dp(8);
+                    chips.addView(c, cp);
+                }
+                findOut.addView(hs);
+            }
+            section(findOut, "Searchable");
+            findOut.addView(coverage(cov));
+            return;
+        }
+        java.util.Map<Long, List<Db.Hit>> by = new java.util.LinkedHashMap<>();
+        for (Db.Hit h : hits) if (of.containsKey(h.ep)) by.computeIfAbsent(h.ep, k -> new ArrayList<>()).add(h);
+        if (!by.isEmpty()) {
+            section(findOut, "Said in episodes");
+            int shown = 0;
+            for (java.util.Map.Entry<Long, List<Db.Hit>> en : by.entrySet()) {
+                if (shown++ >= 25) break;
+                Db.Ep e = of.get(en.getKey());
+                String elist = "show:" + e.show;
+                List<Db.Hit> l = en.getValue();
+                l.sort((a, b) -> Long.compare(a.at, b.at));
+                findOut.addView(epHead(e, e.showTitle + " · " + Text.when(e.pub)));
+                for (int i = 0; i < Math.min(3, l.size()); i++) findOut.addView(moment(l.get(i), e, elist, false));
+                if (l.size() > 3) {
+                    TextView more = text((l.size() - 3) + " more in this episode  ›", 14, R.color.accent, true);
+                    more.setPadding(dp(76), dp(6), 0, dp(10));
+                    more.setOnClickListener(v -> { remember(q); findQueries.put("find:" + e.id + ":" + elist, q); go("find:" + e.id + ":" + elist); });
+                    findOut.addView(more);
+                }
+            }
+        }
+        java.util.List<Db.Ep> rest = new ArrayList<>();
+        for (Db.Ep e : eps) if (!by.containsKey(e.id)) rest.add(e);
+        if (!rest.isEmpty()) {
+            section(findOut, "In titles and show notes");
+            for (Db.Ep e : rest) {
+                View h = epHead(e, e.showTitle + " · " + Text.when(e.pub) + Text.length(e));
+                findOut.addView(h);
+            }
+        }
+        if (by.isEmpty() && rest.isEmpty()) findOut.addView(note("Nothing found for “" + q + "”."));
+        section(findOut, "Searchable");
+        findOut.addView(coverage(cov));
+    }
+
+    private TextView note(String s) {
+        TextView t = text(s, 15, R.color.dim, false);
+        t.setLineSpacing(0, 1.2f);
+        t.setPadding(0, dp(12), 0, dp(4));
+        return t;
+    }
+
+    private TextView count(String s) {
+        TextView t = text(s, 13, R.color.dim, true);
+        t.setPadding(0, dp(12), 0, dp(4));
+        return t;
+    }
+
+    /** How much can be searched inside, and how to get more. */
+    private View coverage(int[] cov) {
+        LinearLayout l = box(true);
+        String s = (cov[0] == 0 ? "No transcripts yet" : cov[0] == 1 ? "1 episode with a transcript" : cov[0] + " episodes with a transcript")
+                + (cov[1] > 0 ? ", " + cov[1] + " more with chapters only" : "") + "."
+                + (!Search.status.isEmpty() ? " " + Search.status : cov[2] > 0 ? " " + cov[2] + " transcripts still to fetch." : "");
+        l.addView(note(s));
+        if (!Search.transcribe(this)) {
+            l.addView(note("Few podcasts publish transcripts. Switch on “Transcribe downloaded episodes” and the phone writes down what is said in "
+                    + "downloaded English episodes while it charges. Free, and nothing leaves the phone."));
+            TextView b = button("Open Settings", false, v -> go("settings"));
+            LinearLayout.LayoutParams bp = lp(WRAP, WRAP, 0);
+            bp.topMargin = dp(8);
+            l.addView(b, bp);
+        }
+        return l;
+    }
+
+    /** An episode in the results: cover, title, a line under it; tap for its page. */
+    private View epHead(Db.Ep e, String sub) {
+        LinearLayout r = box(false);
+        r.setPadding(0, dp(14), 0, dp(6));
+        ImageView c = cover(8);
+        Art.into(c, e.art, false);
+        r.addView(c, lp(dp(56), dp(56), 0));
+        LinearLayout t = box(true);
+        t.setPadding(dp(14), 0, 0, 0);
+        TextView n = text(e.title, 16, R.color.text, true);
+        n.setMaxLines(2);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        t.addView(n);
+        TextView d = text(sub, 13, R.color.dim, false);
+        d.setSingleLine();
+        d.setEllipsize(TextUtils.TruncateAt.END);
+        d.setPadding(0, dp(2), 0, 0);
+        t.addView(d);
+        r.addView(t, lp(0, WRAP, 1));
+        r.setOnClickListener(v -> { remember(findBox.getText().toString()); go("ep:" + e.id + ":show:" + e.show); });
+        r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 10)));
+        r.setContentDescription(e.title);
+        return r;
+    }
+
+    /** One moment: its time and the words around the match; tap to play from just before it. */
+    private View moment(Db.Hit h, Db.Ep e, String list, boolean playing) {
+        LinearLayout r = box(false);
+        r.setGravity(Gravity.TOP);
+        r.setPadding(dp(6), dp(8), dp(6), dp(8));
+        TextView t = text(h.at >= 0 ? "▶ " + Text.clock(h.at) : "", 14, R.color.accent, true);
+        t.setSingleLine();
+        r.addView(t, lp(dp(70), WRAP, 0));
+        TextView w = text("", 15, R.color.text, false);
+        w.setLineSpacing(0, 1.2f);
+        w.setText(marked(h.snip, h.src));
+        r.addView(w, lp(0, WRAP, 1));
+        if (playing) r.setBackground(round((col(R.color.accent) & 0x00FFFFFF) | 0x1F000000, 10));
+        if (h.at >= 0) {
+            android.graphics.drawable.Drawable bg = playing ? round((col(R.color.accent) & 0x00FFFFFF) | 0x1F000000, 10) : null;
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), bg, round(0xFFFFFFFF, 10)));
+            r.setOnClickListener(v -> {
+                remember(findBox.getText().toString());
+                playAt(e, list, Math.max(0, h.at - 1500));
+                toast("Playing from " + Text.clock(h.at));
+            });
+            r.setContentDescription("Play from " + Text.clock(h.at) + ": " + w.getText());
+        }
+        return r;
+    }
+
+    /** A snippet with its matches in bold on a light accent; chapter titles say so. */
+    private CharSequence marked(String snip, int src) {
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        if (src == Db.CHAPTER) {
+            b.append("Chapter  ");
+            b.setSpan(new android.text.style.ForegroundColorSpan(col(R.color.dim)), 0, b.length(), 0);
+        }
+        int from = -1;
+        String s = snip == null ? "" : snip;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == 1) from = b.length();
+            else if (ch == 2 && from >= 0) {
+                b.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), from, b.length(), 0);
+                b.setSpan(new android.text.style.BackgroundColorSpan((col(R.color.accent) & 0x00FFFFFF) | 0x2E000000), from, b.length(), 0);
+                from = -1;
+            } else b.append(ch);
+        }
+        return b;
+    }
+
     // ---------- summary by Claude
 
     private static final java.util.Set<Long> summarizing = new HashSet<>();
@@ -1196,6 +1527,7 @@ public class MainActivity extends Activity {
         List<long[]> marks;
         String chapters, summary;
         boolean heard;
+        int transcript; // 0 none, else where it comes from (Db.PHONE or Db.PODCAST)
         Db.Scan twoScan, speechScan;
         List<long[]> twoAds, speechAds;
     }
@@ -1207,6 +1539,7 @@ public class MainActivity extends Activity {
         a.chapters = db.chapters(e.id);
         a.summary = Claude.saved(this, e.id);
         a.heard = Claude.heard(db, e.id);
+        a.transcript = db.transcriptOf(e.id);
         a.two = Ads.two(this);
         a.speech = Ads.speech(this);
         a.twoScan = db.scan(e.id, Ads.TWO);
@@ -1342,6 +1675,15 @@ public class MainActivity extends Activity {
         toggle(l, "Listen for sponsor phrases", "Transcribes episodes on the phone while the phone charges on wifi (or right away with Check now), and skips from “support for this show comes from” "
                 + "until the show is back. Also finds host-read ads, but can miss or cut. Gets a 40 MB English speech model once"
                 + (Ads.haveModel(this) ? " (already on the phone)." : "."), Ads.speech(this), on -> switched("ads_speech", Ads.SPEECH, on));
+
+        section(l, "Search inside episodes");
+        TextView fs = text("Search (the magnifier at the top) looks in titles, show notes, chapters and transcripts. Transcripts that podcasts publish "
+                + "themselves are fetched for free. Nothing costs money and nothing leaves the phone.", 14, R.color.dim, false);
+        fs.setPadding(0, 0, 0, dp(8));
+        l.addView(fs);
+        toggle(l, "Transcribe downloaded episodes", "For podcasts without a transcript of their own: the phone writes down what is said while it charges on wifi, "
+                + "so you can search it and jump to the moment. English podcasts only; uses the same 40 MB speech model as Listen for sponsor phrases"
+                + (Ads.haveModel(this) ? " (already on the phone)." : "."), Search.transcribe(this), on -> switched("transcribe", Ads.SPEECH, on));
 
         section(l, "Summaries");
         TextView sn = text("With your own Claude API key, each episode page gets a Summarize button. A summary costs a few cents on your API account. "
@@ -1691,13 +2033,18 @@ public class MainActivity extends Activity {
     private final class Sheet {
         final LinearLayout view;
         final ImageView art = cover(18);
-        final TextView title = text("", 21, R.color.text, true), show = text("", 16, R.color.dim, false);
+        final TextView title = text("", 22, R.color.text, true), show = text("", 14, R.color.dim, false);
+        final TextView about = text("", 14, R.color.text, false); // the first lines of the show notes; tap for the episode page
         final TextView chapter = text("", 14, R.color.accent, true); // the chapter playing now, when the episode has chapters
+        final LinearLayout next = box(true); // Up next: the following episodes of the list that is playing
+        String nextFor = "";
+        TextView findIt; // "Transcript", when the episode has one
+        Db.Ep cur;
         org.json.JSONArray chaps;
         long chapEp = -1;
         final TextView at = text("0:00", 13, R.color.dim, false), left = text("", 13, R.color.dim, false);
         final SeekBar seek = new SeekBar(MainActivity.this);
-        final ImageButton play, next;
+        final ImageButton play;
         final ProgressBar wait = new ProgressBar(MainActivity.this);
         boolean open, dragging;
 
@@ -1752,19 +2099,28 @@ public class MainActivity extends Activity {
                     super.onMeasure(w, hh);
                 }
             };
+            art.setElevation(dp(8));
             mid.addView(art, new FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER));
             view.addView(mid, lp(MATCH, 0, 1));
 
+            // as in NYT Player: title, a line about it, the start of the notes, then the controls
             LinearLayout t = box(true);
-            t.setPadding(dp(32), dp(16), dp(32), dp(8));
-            title.setMaxLines(2);
-            title.setMinLines(2);
-            title.setGravity(Gravity.BOTTOM);
+            t.setPadding(dp(28), dp(16), dp(28), dp(6));
+            title.setMaxLines(3);
             title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setLineSpacing(0, 1.08f);
             t.addView(title);
-            show.setSingleLine();
-            show.setPadding(0, dp(4), 0, 0);
+            show.setMaxLines(2);
+            show.setEllipsize(TextUtils.TruncateAt.END);
+            show.setPadding(0, dp(6), 0, 0);
             t.addView(show);
+            about.setMaxLines(2);
+            about.setEllipsize(TextUtils.TruncateAt.END);
+            about.setLineSpacing(0, 1.1f);
+            about.setAlpha(0.85f);
+            about.setPadding(0, dp(8), 0, 0);
+            about.setVisibility(View.GONE);
+            t.addView(about);
             chapter.setSingleLine();
             chapter.setEllipsize(TextUtils.TruncateAt.END);
             chapter.setPadding(0, dp(6), 0, 0);
@@ -1784,7 +2140,7 @@ public class MainActivity extends Activity {
             seek.setMax(10000);
             seek.setProgressTintList(ColorStateList.valueOf(col(R.color.accent)));
             seek.setThumbTintList(ColorStateList.valueOf(col(R.color.accent)));
-            seek.setPadding(dp(32), dp(14), dp(32), dp(14));
+            seek.setPadding(dp(28), dp(14), dp(28), dp(14));
             seek.setContentDescription("Position");
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar b, int p, boolean user) { if (user) times(target(p)); }
@@ -1796,18 +2152,16 @@ public class MainActivity extends Activity {
             });
             view.addView(seek, MATCH, WRAP);
             LinearLayout c = box(false);
-            c.setPadding(dp(32), 0, dp(32), 0);
+            c.setPadding(dp(28), 0, dp(28), 0);
             c.addView(at, lp(0, WRAP, 1));
             c.addView(left);
             view.addView(c, MATCH, WRAP);
 
             LinearLayout b = box(false);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(16), dp(12), dp(16), dp(12));
-            b.addView(new View(MainActivity.this), lp(dp(52), 1, 0)); // balances Next, so Play is centred
-            b.addView(space());
+            b.setPadding(dp(16), dp(10), dp(16), dp(10));
             b.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_back_15, "Back 15 seconds", 64, 12, v -> { if (player != null) player.seekBack(); }));
-            b.addView(space());
+            b.addView(new View(MainActivity.this), dp(28), 1);
             FrameLayout f = new FrameLayout(MainActivity.this);
             play = icon(R.drawable.ic_play, "Play", 80, 20, v -> toggle());
             play.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44888888), round(col(R.color.accent), 40), null));
@@ -1816,36 +2170,109 @@ public class MainActivity extends Activity {
             wait.setIndeterminateTintList(ColorStateList.valueOf(col(R.color.on_accent)));
             f.addView(wait, new FrameLayout.LayoutParams(dp(66), dp(66), Gravity.CENTER));
             b.addView(f, dp(80), dp(80));
-            b.addView(space());
+            b.addView(new View(MainActivity.this), dp(28), 1);
             b.addView(icon(androidx.media3.session.R.drawable.media3_icon_skip_forward_30, "Forward 30 seconds", 64, 12, v -> { if (player != null) player.seekForward(); }));
-            b.addView(space());
-            next = icon(R.drawable.ic_next, "Next episode", 52, 11, v -> { if (player != null) { player.seekToNextMediaItem(); player.play(); } });
-            b.addView(next);
             view.addView(b, MATCH, WRAP);
             // to the end of the ad playing now, or 30 s on; a part skipped by hand is remembered as an ad
-            TextView skip = button("Skip ad", false, v -> {
-                if (player != null) player.sendCustomCommand(PlayService.SKIP_AD, Bundle.EMPTY);
-            });
-            TextView mark = button("Bookmark", false, v -> {
+            LinearLayout extra = box(false);
+            extra.setGravity(Gravity.CENTER);
+            extra.setPadding(dp(12), dp(4), dp(12), dp(14));
+            extra.addView(pill("Skip ad", v -> { if (player != null) player.sendCustomCommand(PlayService.SKIP_AD, Bundle.EMPTY); }));
+            extra.addView(pill("Bookmark", v -> {
                 if (player == null) return;
                 player.sendCustomCommand(PlayService.BOOKMARK, Bundle.EMPTY);
                 toast("Bookmarked at " + Text.clock(player.getCurrentPosition()));
+            }));
+            findIt = pill("Transcript", v -> {
+                if (cur == null) return;
+                String l = list();
+                close();
+                go("find:" + cur.id + ":" + l);
             });
-            LinearLayout extra = box(false);
-            extra.setGravity(Gravity.CENTER);
-            extra.addView(skip);
-            LinearLayout.LayoutParams mp = lp(WRAP, WRAP, 0);
-            mp.leftMargin = dp(12);
-            extra.addView(mark, mp);
-            LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(MATCH, WRAP);
-            kp.bottomMargin = dp(20);
-            view.addView(extra, kp);
+            findIt.setVisibility(View.GONE);
+            extra.addView(findIt);
+            view.addView(extra, MATCH, WRAP);
+
+            next.setPadding(dp(20), 0, dp(20), dp(12));
+            view.addView(next, MATCH, WRAP);
         }
 
-        private View space() {
-            View v = new View(MainActivity.this);
-            v.setLayoutParams(lp(0, 1, 1));
-            return v;
+        /** A light rounded button, as in NYT Player. */
+        private TextView pill(String label, View.OnClickListener click) {
+            TextView t = text(label, 14, R.color.text, true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(16), dp(8), dp(16), dp(8));
+            t.setMinHeight(dp(42));
+            GradientDrawable g = round((col(R.color.card) & 0x00FFFFFF) | 0x99000000, 21);
+            g.setStroke(Math.max(1, dp(1)), col(R.color.line));
+            t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), g, null));
+            t.setOnClickListener(click);
+            LinearLayout.LayoutParams p = lp(WRAP, WRAP, 0);
+            p.setMarginStart(dp(4));
+            p.setMarginEnd(dp(4));
+            t.setLayoutParams(p);
+            return t;
+        }
+
+        /** The list the episode playing was started from ("new", "next", "show:ID"…). */
+        private String list() {
+            MediaItem i = player == null ? null : player.getCurrentMediaItem();
+            String[] p = i == null ? new String[0] : i.mediaId.split(":", 3);
+            return p.length == 3 ? p[2] : "new";
+        }
+
+        /** Up next: the following two or three episodes of the list that is playing; tap one to play it. */
+        private void upNext() {
+            if (player == null) return;
+            int at = player.getCurrentMediaItemIndex(), n = player.getMediaItemCount();
+            int room = root.getHeight() > dp(780) ? 3 : 2;
+            List<Integer> after = new ArrayList<>();
+            for (int i = at + 1; i < n && after.size() < room; i++) after.add(i);
+            String l = list();
+            StringBuilder key = new StringBuilder(l);
+            for (int i : after) key.append('|').append(player.getMediaItemAt(i).mediaId);
+            if (key.toString().equals(nextFor)) return;
+            nextFor = key.toString();
+            next.removeAllViews();
+            if (after.isEmpty()) return;
+            String name = l.equals("new") ? "New" : l.equals("next") ? "Play queue" : l.equals("cont") ? "Continue" : l.equals("done") ? "Listened"
+                    : String.valueOf(player.getMediaMetadata().artist == null ? "" : player.getMediaMetadata().artist);
+            TextView h = text(("Up next" + (name.isEmpty() ? "" : " · " + name)).toUpperCase(java.util.Locale.ROOT), 12, R.color.dim, true);
+            h.setLetterSpacing(0.08f);
+            h.setSingleLine();
+            h.setEllipsize(TextUtils.TruncateAt.END);
+            h.setPadding(dp(8), dp(4), dp(8), dp(4));
+            next.addView(h);
+            for (int i : after) {
+                MediaItem it = player.getMediaItemAt(i);
+                LinearLayout r = box(false);
+                r.setPadding(dp(8), dp(5), dp(8), dp(5));
+                ImageView c = cover(6);
+                long ep = PlayService.epOf(it);
+                Repo.io.execute(() -> {
+                    Db.Ep e = Db.get(MainActivity.this).ep(ep);
+                    if (e != null) Repo.main.post(() -> Art.into(c, e.art, false));
+                });
+                r.addView(c, lp(dp(40), dp(40), 0));
+                LinearLayout tt = box(true);
+                tt.setPadding(dp(12), 0, 0, 0);
+                TextView a = text(String.valueOf(it.mediaMetadata.title), 14, R.color.text, true);
+                a.setSingleLine();
+                a.setEllipsize(TextUtils.TruncateAt.END);
+                tt.addView(a);
+                if (it.mediaMetadata.artist != null && !l.startsWith("show:")) {
+                    TextView b = text(String.valueOf(it.mediaMetadata.artist), 12, R.color.dim, false);
+                    b.setSingleLine();
+                    b.setEllipsize(TextUtils.TruncateAt.END);
+                    tt.addView(b);
+                }
+                r.addView(tt, lp(0, WRAP, 1));
+                int index = i;
+                r.setOnClickListener(v -> { if (player != null && index < player.getMediaItemCount()) { player.seekToDefaultPosition(index); player.play(); } });
+                r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22888888), null, round(0xFFFFFFFF, 10)));
+                r.setContentDescription("Play next: " + a.getText());
+                next.addView(r, MATCH, WRAP);
+            }
         }
 
         private long target(int p) { return player == null ? 0 : Math.max(0, player.getDuration()) * p / seek.getMax(); }
@@ -1870,7 +2297,7 @@ public class MainActivity extends Activity {
             if (player.getCurrentMediaItem() == null) { if (open) close(); return; }
             MediaMetadata m = player.getMediaMetadata();
             title.setText(m.title);
-            show.setText(m.artist);
+            if (cur == null || cur.id != PlayService.epOf(player.getCurrentMediaItem())) show.setText(m.artist);
             artwork(art, m, true);
             long ep = PlayService.epOf(player.getCurrentMediaItem());
             if (ep != chapEp) episodeChanged(ep);
@@ -1878,8 +2305,7 @@ public class MainActivity extends Activity {
             play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
             play.setContentDescription(on ? "Pause" : "Play");
             wait.setVisibility(busy() ? View.VISIBLE : View.INVISIBLE);
-            next.setEnabled(player.hasNextMediaItem());
-            next.setAlpha(player.hasNextMediaItem() ? 1 : 0.3f);
+            upNext();
             progress();
         }
 
@@ -1887,19 +2313,34 @@ public class MainActivity extends Activity {
         private void episodeChanged(long ep) {
             chapEp = ep;
             chaps = null;
+            cur = null;
             chapter.setVisibility(View.GONE);
+            about.setVisibility(View.GONE);
+            findIt.setVisibility(View.GONE);
             android.content.Context app = getApplicationContext();
             Repo.io.execute(() -> {
                 Db db = Db.get(app);
                 Db.Ep e = db.ep(ep);
                 String url = db.chapters(ep);
+                int tr = db.transcriptOf(ep);
+                Repo.main.post(() -> {
+                    if (chapEp != ep || e == null) return;
+                    cur = e;
+                    show.setText(e.showTitle + (e.pub > 0 ? " · " + Text.when(e.pub) : ""));
+                    String notes = e.desc == null ? "" : e.desc.replaceAll("\\s+", " ").trim();
+                    about.setText(notes);
+                    about.setVisibility(notes.isEmpty() ? View.GONE : View.VISIBLE);
+                    findIt.setVisibility(tr > 0 ? View.VISIBLE : View.GONE);
+                });
                 Repo.net.execute(() -> {
                     org.json.JSONArray a = null;
                     if (url != null && !url.isEmpty()) {
                         a = chapterCache.get(url);
                         if (a == null) try {
-                            a = new org.json.JSONObject(new String(Net.get(url, 2 << 20), StandardCharsets.UTF_8)).getJSONArray("chapters");
+                            String js = new String(Net.get(url, 2 << 20), StandardCharsets.UTF_8);
+                            a = new org.json.JSONObject(js).getJSONArray("chapters");
                             chapterCache.put(url, a);
+                            Repo.io.execute(() -> Search.chapters(Db.get(app), ep, js));
                         } catch (Exception ignored) {
                             // no chapters
                         }
@@ -1918,7 +2359,7 @@ public class MainActivity extends Activity {
                     Repo.main.post(() -> {
                         if (chapEp != ep) return;
                         chaps = found;
-                        view.setBackgroundColor(c == null ? col(R.color.bg) : mix(col(R.color.bg), c, 0.22f));
+                        view.setBackgroundColor(c == null ? col(R.color.bg) : mix(col(R.color.bg), c, 0.26f));
                         progress();
                     });
                 });
