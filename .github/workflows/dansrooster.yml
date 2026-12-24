@@ -146,7 +146,7 @@ jobs:
         with:
           api-level: 35
           # lavapipe, because the default software renderer crashed the emulator in the Weerjaren test
-          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim -memory 4096
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim -memory 4096 -dns-server 8.8.8.8,1.1.1.1
           target: google_apis
           arch: x86_64
           profile: pixel_6
