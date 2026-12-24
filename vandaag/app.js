@@ -39,7 +39,7 @@ function tile(id) {
   const a = app(id), s = tiles[id] || {}, t = s.tile, b = el('button', 'tile' + (HALF.includes(id) ? ' half' : '')); b.type = 'button'; b.dataset.id = id;
   const lab = el('div', 'lab'); if (icons[id]) { const i = el('img'); i.src = icons[id]; i.alt = ''; lab.append(i); }
   lab.append(el('span', '', t?.label || a.name)); b.append(lab);
-  const ask = (text, cta, go) => { b.classList.add('ask'); b.append(el('p', '', text), el('span', 'cta', cta)); b.onclick = go; return b; };
+  const ask = (text, cta, go) => { b.append(el('p', '', text), el('span', 'cta', cta)); b.onclick = go; return b; };
   if (a.build < 0 || s.state === 'missing') return ask(`${a.name} is not on this phone.`, 'Install', openUpdates);
   if (s.state === 'old') return ask(newer(a) ? `Update ${a.name} to see it here.` : `${a.name} can't show itself here yet.`, newer(a) ? 'Update' : 'Open', newer(a) ? openUpdates : () => N.open({id}));
   b.onclick = () => N.open({id});
@@ -64,7 +64,6 @@ function drawTiles() {
   const had = document.activeElement?.dataset?.id;
   $('tiles').replaceChildren(...TILES.filter(id => !hidden.includes(id)).map(tile));
   if (had) $('tiles').querySelector(`[data-id="${had}"]`)?.focus({preventScroll:true});
-  document.querySelector('.tile:not(.half,.ask)')?.classList.add('l-hero');
   // one half tile on its own gets the whole width
   const h = [...document.querySelectorAll('.tile.half')]; if (h.length === 1) h[0].classList.remove('half');
 }
@@ -147,9 +146,17 @@ $('pin').onclick = async () => { try { await N.pin(); } catch (e) { $('pinMsg').
 $('all').onclick = () => install(apps.filter(newer)); $('allowGo').onclick = () => { localStorage.allowing = Date.now(); N.allow(); }; // Android closes Vandaag when the switch goes on
 $('reload').onclick = () => { refresh(); check(); };
 
+const dark = matchMedia('(prefers-color-scheme:dark)');
+function theme() {
+  const t = localStorage.theme || 'auto'; $('theme').value = t;
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const d = t === 'dark' || t === 'auto' && dark.matches; N?.bars?.({dark:d, colour:d ? '#121418' : '#f2f3f5'}); // --bg
+}
+$('theme').onchange = () => { localStorage.theme = $('theme').value; theme(); }; dark.onchange = theme;
+
 const TILE_NAMES = {spits:'Traffic', luchtig:'Rain', charge:'Charging', dansrooster:'Next dance lesson', klimaat:'Condensation'};
 for (const id of TILES) {
-  const r = el('div', 'row'), l = el('label', '', TILE_NAMES[id]), c = el('input'); l.htmlFor = c.id = 'show-' + id; c.type = 'checkbox'; c.className = 'l-switch'; c.setAttribute('role', 'switch'); c.checked = !hidden.includes(id);
+  const r = el('div', 'row'), l = el('label', '', TILE_NAMES[id]), c = el('input'); l.htmlFor = c.id = 'show-' + id; c.type = 'checkbox'; c.setAttribute('role', 'switch'); c.checked = !hidden.includes(id);
   c.onchange = () => { hidden = c.checked ? hidden.filter(x => x !== id) : [...hidden, id]; localStorage.hidden = JSON.stringify(hidden); drawTiles(); if (c.checked) refresh(); };
   r.append(l, c); $('which').append(r);
 }
@@ -157,7 +164,7 @@ for (const id of TILES) {
 const date = () => { const d = new Date(), part = o => d.toLocaleDateString('en-GB', o); $('date').textContent = `${part({weekday:'long'})} ${d.getDate()} ${part({month:'short'})}`; };
 
 async function start() {
-  date(); $('ver').textContent = BUILD ? `Vandaag build ${BUILD}` : 'Vandaag';
+  date(); theme(); $('ver').textContent = BUILD ? `Vandaag build ${BUILD}` : 'Vandaag';
   if (!N) { $('tiles').replaceChildren(el('p', 'quiet', 'Vandaag works as an Android app.')); return; }
   N.addListener?.('install', async e => {
     jobs[e.id] = e;

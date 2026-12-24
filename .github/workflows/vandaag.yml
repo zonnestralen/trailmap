@@ -8,7 +8,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'vandaag/**'
-      - 'look/**'
+      - 'tile/**'
       - 'tile/**'
       - '.github/workflows/vandaag.yml'
   workflow_dispatch:
@@ -140,7 +140,7 @@ jobs:
               python3 android-build/patch_manifest.py android/app/src/main/AndroidManifest.xml
               cp android-build/java/*.java android/app/src/main/java/io/github/zonnestralen/charge/
               cp -r android-build/res/* android/app/src/main/res/
-              bash ../tile/add.sh io.github.zonnestralen.charge ChargeTile && bash ../look/add.sh www && npx cap sync android)
+              bash ../tile/add.sh io.github.zonnestralen.charge ChargeTile && npx cap sync android)
             else bash $a/setup-android.sh 999; fi
             (cd $a/android && chmod +x gradlew && ./gradlew assembleDebug -q)
             "$SIGN" sign --ks "$RUNNER_TEMP/k.keystore" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out vandaag/signed/$a.apk $a/android/app/build/outputs/apk/debug/app-debug.apk

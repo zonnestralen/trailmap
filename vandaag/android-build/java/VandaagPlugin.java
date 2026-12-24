@@ -133,4 +133,13 @@ public class VandaagPlugin extends Plugin implements Installer.Screen {
             call.reject("Hold your finger on an empty spot of the home screen, choose Widgets, then Vandaag.");
         else call.resolve();
     }
+
+    /** Gives the bars of the phone the colours of the page. */
+    @PluginMethod
+    public void bars(PluginCall call) {
+        boolean dark = Boolean.TRUE.equals(call.getBoolean("dark"));
+        int colour = android.graphics.Color.parseColor(call.getString("colour", "#000000"));
+        getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).bars(colour, dark));
+        call.resolve();
+    }
 }
