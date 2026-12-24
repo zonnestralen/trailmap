@@ -56,15 +56,19 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     /** The fourth tab: topics as a grid of photo tiles, then your other lists and the aerial photo. */
     private static final String BROWSE = "nyt:browse";
     static final String OPEN = "open:";
+    /** Plays the morning mix (car row, phone button, voice "morning mix"). */
+    static final String MIX = "mix:morning";
+    /** A headline being read out in the headline round (media id prefix). */
+    static final String HEAD = "head:";
 
     // Lists as the phone names them in the "list" extra
-    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:", LIST_AUTHOR = "author:", LIST_FORYOU = "foryou", LIST_HIST = "history";
+    static final String LIST_SAVED = "saved", LIST_TOP = "top", LIST_TOPIC = "topic:", LIST_AUTHOR = "author:", LIST_FORYOU = "foryou", LIST_HIST = "history", LIST_MIX = "mix";
     private static final String FORYOU = "nyt:foryou";
     private static final String SHOW_TOP10 = "top10", NOT_FOR_ME = "notforme";
     /** The list the queue shows (also when nothing plays: then Top 10 for you). */
     private String queueList;
 
-    private static final String REMOVE = "remove", BACK15 = "back15", FWD30 = "fwd30";
+    private static final String REMOVE = "remove", BACK15 = "back15", FWD30 = "fwd30", HL_PLAY = "hlplay", HL_SAVE = "hlsave";
     private static final String GEARHEAD = "com.google.android.projection.gearhead";
     private static final String CHANNEL = "playback";
     private static final String ACT_TOGGLE = "io.github.zonnestralen.vista.TOGGLE";
@@ -117,6 +121,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         session = new MediaSession(this, "NYT Player");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() {
+                if (headlining) return; // the headlines are being read
                 if (player != null) {
                     if (prepared) resumePlayer(); else wantPlay = true;
                 } else if (previewing) {
@@ -130,13 +135,15 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             }
             @Override public void onPlayFromMediaId(String id, Bundle extras) {
                 if (id == null) return;
-                if (!id.startsWith(OPEN)) { stopArticle(); showPhoto(true); return; }
+                if (MIX.equals(id)) { startMix("Morning mix"); return; }
+                if (!id.startsWith(OPEN)) { stopHeadlines(); stopArticle(); showPhoto(true); return; }
                 String url = id.substring(OPEN.length());
                 if (extras != null && extras.getString("title") != null) titles.put(id, extras.getString("title"));
                 String list = extras != null && extras.containsKey("list") ? extras.getString("list") : listOf.get(url);
                 openArticle(id, list);
             }
             @Override public void onPause() {
+                if (headlining) { stopHeadlines(); showPhoto(false); return; }
                 if (previewing) { stopPreview(); wantPlay = false; state(PlaybackState.STATE_PAUSED); return; }
                 if (player == null && currentId != null) { wantPlay = false; state(PlaybackState.STATE_PAUSED); return; } // still looking for the audio
                 if (player == null) { showPhoto(false); return; }
@@ -147,14 +154,15 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 state(PlaybackState.STATE_PAUSED);
             }
             @Override public void onStop() {
+                stopHeadlines();
                 stopArticle();
                 showPhoto(false);
             }
             @Override public void onSeekTo(long pos) { seek(pos); }
             @Override public void onRewind() { if (prepared) seek(player.getCurrentPosition() - 15_000); }
             @Override public void onFastForward() { if (prepared) seek(player.getCurrentPosition() + 30_000); }
-            @Override public void onSkipToNext() { if (currentId == null) vista.next(); else skip(1); }
-            @Override public void onSkipToPrevious() { if (currentId != null) skip(-1); }
+            @Override public void onSkipToNext() { if (headlining) nextHeadline("", 1); else if (currentId == null) vista.next(); else skip(1); }
+            @Override public void onSkipToPrevious() { if (headlining) nextHeadline("", -1); else if (currentId != null) skip(-1); }
             @Override public void onSkipToQueueItem(long id) {
                 if (id < 0 || id >= queue.size()) return;
                 Nyt.Article a = queue.get((int) id);
@@ -162,7 +170,9 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
                 openArticle(OPEN + a.url, queueList);
             }
             @Override public void onCustomAction(String action, Bundle extras) {
-                if (REMOVE.equals(action)) removeCurrent();
+                if (HL_PLAY.equals(action)) playHeadline();
+                else if (HL_SAVE.equals(action)) saveHeadline();
+                else if (REMOVE.equals(action)) removeCurrent();
                 else if (BACK15.equals(action)) onRewind();
                 else if (FWD30.equals(action)) onFastForward();
                 else if (NOT_FOR_ME.equals(action)) notForMe();
@@ -252,6 +262,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void openArticle(String id, String list) {
         final String url = id.substring(OPEN.length());
         final String title = titles.containsKey(id) ? titles.get(id) : Nyt.titleFromUrl(url);
+        stopHeadlines();
         drops = 0;
         earlyEnd = -1_000_000;
         savePosition();
@@ -272,7 +283,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         state(PlaybackState.STATE_CONNECTING);
         nyt.log("Play: " + title);
         pendingAudio = null;
-        final boolean preview = wantsPreview(url, list);
+        final boolean preview = wantsPreview(url, list) || introText != null;
         String offline = Offline.local(this, url);
         if (offline != null) { // saved on the phone: no network needed
             nyt.log("  playing the saved copy");
@@ -408,8 +419,10 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         nyt.setHeard(url);
         nyt.addHistory(url, currentTitle, true);
         boolean fromSaved = LIST_SAVED.equals(currentList) || (currentList == null && nyt.isSaved(url));
+        boolean fromMix = LIST_MIX.equals(currentList);
         if (nyt.isSaved(url)) { nyt.remove(url); nyt.log("  removed from ListenList"); }
         refreshLists();
+        if (fromMix) { mixNext(url); return; }
         List<Nyt.Article> saved = nyt.saved();
         if (fromSaved && !saved.isEmpty()) { // ListenList plays on; other lists stop after each article
             Nyt.Article next = saved.get(0);
@@ -458,27 +471,32 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     /** Only for articles you haven't started, picked from a list (not ListenList: you chose those already). */
     private boolean wantsPreview(String url, String list) {
         if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("preview", true)) return false;
-        if (LIST_SAVED.equals(list) || LIST_HIST.equals(list) || list == null) return false;
+        if (LIST_SAVED.equals(list) || LIST_HIST.equals(list) || LIST_MIX.equals(list) || list == null) return false;
+        if (url.equals(pickedFromHeadline)) return false; // you just heard its headline
         return nyt.position(url) < 5000 && !nyt.heard(url);
     }
 
     private void preview(String audio) {
         pendingAudio = audio;
-        if (!ttsReady || !wantPlay || !focus()) { startPlayer(audio); return; }
+        if (!ttsReady || !wantPlay || !focus()) { introText = null; startPlayer(audio); return; }
         final String id = currentId;
         String[] ab = nyt.about(currentUrl);
         String summary = ab != null ? firstSentence(ab[1]) : "";
         String by = ab != null && !ab[0].isEmpty() ? ". By " + ab[0] : "";
         String len = nyt.duration(currentUrl) > 0 ? ". " + Math.max(1, Math.round(nyt.duration(currentUrl) / 60000.0)) + " minutes" : "";
+        String say = currentTitle + by + len + ". " + summary;
+        boolean intro = introText != null;
+        if (intro) { say = introText + " " + (LIST_MIX.equals(currentList) ? "First: " + currentTitle + "." : say); introText = null; }
         previewing = true;
-        articleMeta("Preview · next ⏭ skips it, otherwise it starts", 0);
+        articleMeta(intro ? "Morning mix · " + mixList.size() + (mixList.size() == 1 ? " article" : " articles")
+                : "Preview · next ⏭ skips it, otherwise it starts", 0);
         state(PlaybackState.STATE_PLAYING);
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
             @Override public void onStart(String u) {}
             @Override public void onDone(String u) { main.post(() -> afterPreview(u)); }
             @Override public void onError(String u) { main.post(() -> afterPreview(u)); }
         });
-        int ok = tts.speak(currentTitle + by + len + ". " + summary, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id);
+        int ok = tts.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id);
         if (ok != android.speech.tts.TextToSpeech.SUCCESS) { previewing = false; startPlayer(audio); return; }
         final int turn = ++previewTurn; // if the voice never reports back, the article starts anyway
         main.postDelayed(() -> { if (turn == previewTurn) { if (previewing) tts.stop(); afterPreview(id); } }, 45_000);
@@ -502,6 +520,188 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         s = s.trim();
         int dot = s.indexOf(". ");
         return dot > 20 && dot < 240 ? s.substring(0, dot + 1) : s.length() > 240 ? s.substring(0, 240) : s;
+    }
+
+    // ---------- Morning mix ----------
+
+    /** The mix this run plays: a snapshot taken when it starts, so it doesn't change under you. */
+    private final List<Nyt.Article> mixList = new ArrayList<>();
+    /** Spoken before the first article of the mix (the intro), then cleared. */
+    private String introText;
+    /** An article picked during the headline round: no second preview for it. */
+    private String pickedFromHeadline;
+
+    /** Starts the morning mix: what you stopped halfway, then ListenList, as long as the drive. */
+    private void startMix(String why) {
+        stopHeadlines();
+        List<Nyt.Article> mix = nyt.morningMix();
+        mixList.clear();
+        mixList.addAll(mix);
+        nyt.log(why + ": morning mix, " + mix.size() + " articles, " + minutes(nyt.mixLength(mix)) + " min");
+        if (mix.isEmpty()) {
+            stopArticle();
+            if (nyt.mixHeadlines()) { startHeadlines("Your ListenList is empty."); return; }
+            showPhoto(false);
+            return;
+        }
+        long min = minutes(nyt.mixLength(mix));
+        introText = nyt.mixIntro() ? greeting() + " Your morning mix: " + mix.size() + (mix.size() == 1 ? " article" : " articles")
+                + ", about " + min + " minutes." : null;
+        Nyt.Article first = mix.get(0);
+        titles.put(OPEN + first.url, first.title);
+        openArticle(OPEN + first.url, LIST_MIX);
+    }
+
+    private static String greeting() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
+    }
+
+    private static long minutes(long ms) { return Math.max(1, Math.round(ms / 60000.0)); }
+
+    /** After an article of the mix: the next one you haven't heard, else the headline round, else the end. */
+    private void mixNext(String done) {
+        boolean after = false;
+        for (Nyt.Article a : mixList) {
+            if (a.url.equals(done)) { after = true; continue; }
+            if (after && !nyt.heard(a.url)) {
+                nyt.log("Next in the mix: " + a.title);
+                titles.put(OPEN + a.url, a.title);
+                openArticle(OPEN + a.url, LIST_MIX);
+                return;
+            }
+        }
+        if (nyt.mixHeadlines()) startHeadlines("That was your mix.");
+        else { stopArticle(); endMix("That was your morning mix."); }
+    }
+
+    // ---------- Headline round: Top 10 for you read out; you pick, nothing plays by itself ----------
+
+    private final List<Nyt.Article> heads = new ArrayList<>();
+    private int headAt = -1, headTurn;
+    private boolean headlining;
+
+    private void startHeadlines(String opening) {
+        stopArticle();
+        heads.clear();
+        heads.addAll(nyt.headlines(mixList, 5));
+        if (heads.isEmpty() || !ttsReady || !focus()) { endMix(opening + " That's all for now."); return; }
+        headlining = true;
+        headAt = -1;
+        nyt.log("Headline round: " + heads.size() + " headlines");
+        nextHeadline(opening + " Here are " + heads.size() + " headlines for you. Press Play this to hear one, or Save to keep it for later.", 1);
+    }
+
+    /** Reads the next (step 1) or previous (step -1) headline; past the last one the round ends. */
+    private void nextHeadline(String prefix, int step) {
+        if (!headlining) return;
+        if (tts != null) tts.stop();
+        headAt = Math.max(0, headAt + step);
+        if (headAt >= heads.size()) { stopHeadlines(); endMix("That's all for this morning. Enjoy your day."); return; }
+        Nyt.Article a = heads.get(headAt);
+        String[] ab = nyt.about(a.url);
+        String summary = ab != null ? firstSentence(ab[1]) : (a.summary != null ? firstSentence(android.text.Html.fromHtml(a.summary, 0).toString()) : "");
+        long d = nyt.duration(a.url);
+        String say = (prefix.isEmpty() ? "" : prefix + " ") + "Headline " + (headAt + 1) + ". " + a.title + ". " + summary
+                + (d > 0 ? " " + minutes(d) + " minutes." : "");
+        headMeta(a);
+        final String id = HEAD + headAt;
+        final int turn = ++headTurn;
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            @Override public void onStart(String u) {}
+            @Override public void onDone(String u) { main.post(() -> afterHeadline(u, turn)); }
+            @Override public void onError(String u) { main.post(() -> afterHeadline(u, turn)); }
+        });
+        if (tts.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id) != android.speech.tts.TextToSpeech.SUCCESS) {
+            stopHeadlines();
+            showPhoto(false);
+            return;
+        }
+        main.postDelayed(() -> { if (turn == headTurn && headlining) nextHeadline("", 1); }, 60_000); // the voice never reported back
+    }
+
+    /** A short pause after each headline, so there is time to press Play this or Save. */
+    private void afterHeadline(String utterance, int turn) {
+        if (!headlining || turn != headTurn || !(HEAD + headAt).equals(utterance)) return;
+        main.postDelayed(() -> { if (headlining && turn == headTurn) nextHeadline("", 1); }, 3500);
+    }
+
+    private void headMeta(Nyt.Article a) {
+        String sub = "Headline " + (headAt + 1) + " of " + heads.size() + " · " + MainActivity.section(a.url);
+        MediaMetadata.Builder m = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, HEAD + a.url)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, a.title)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, a.title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, sub)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, sub)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Morning mix · headlines");
+        String uri = ArtProvider.article(this, a.url, 720).toString();
+        m.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri).putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
+         .putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI, uri);
+        session.setMetadata(m.build());
+        PlaybackState.Builder b = new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                        | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
+                .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                .addCustomAction(new PlaybackState.CustomAction.Builder(HL_PLAY, "Play this", R.drawable.ic_play).build())
+                .addCustomAction(new PlaybackState.CustomAction.Builder(HL_SAVE, "Save to ListenList", R.drawable.ic_l_bookmark).build());
+        session.setPlaybackState(b.build());
+        List<MediaSession.QueueItem> q = new ArrayList<>();
+        for (int i = 0; i < heads.size(); i++) {
+            Nyt.Article h = heads.get(i);
+            q.add(new MediaSession.QueueItem(new MediaDescription.Builder().setMediaId(OPEN + h.url).setTitle(h.title)
+                    .setSubtitle(join(MainActivity.section(h.url), carLength(h.url))).setIconUri(ArtProvider.article(this, h.url, 256)).build(), i));
+        }
+        queue.clear();
+        queue.addAll(heads);
+        queueList = LIST_FORYOU;
+        session.setQueue(q);
+        session.setQueueTitle("Headlines");
+    }
+
+    /** "Play this": the headline you are hearing starts (no second preview). */
+    private void playHeadline() {
+        if (!headlining || headAt < 0 || headAt >= heads.size()) return;
+        Nyt.Article a = heads.get(headAt);
+        stopHeadlines();
+        pickedFromHeadline = a.url;
+        nyt.log("Headline round: playing " + a.title);
+        titles.put(OPEN + a.url, a.title);
+        openArticle(OPEN + a.url, LIST_FORYOU);
+    }
+
+    /** "Save": keeps the headline in ListenList (for tomorrow's mix) and goes on to the next one. */
+    private void saveHeadline() {
+        if (!headlining || headAt < 0 || headAt >= heads.size()) return;
+        Nyt.Article a = heads.get(headAt);
+        nyt.add(a.url, a.title);
+        nyt.log("Headline round: saved " + a.title);
+        refreshLists();
+        nextHeadline("Saved.", 1);
+    }
+
+    private void stopHeadlines() {
+        if (!headlining) return;
+        headlining = false;
+        headTurn++;
+        if (tts != null) tts.stop();
+        queue.clear();
+        session.setQueue(null);
+    }
+
+    /** A closing line (if the intro is on), then the aerial photo again. */
+    private void endMix(String line) {
+        mixList.clear();
+        showPhoto(false);
+        if (nyt.mixIntro() && ttsReady && line != null && !line.trim().isEmpty() && focus()) {
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String u) {}
+                @Override public void onDone(String u) { main.post(VistaMediaService.this::abandonFocus); }
+                @Override public void onError(String u) { main.post(VistaMediaService.this::abandonFocus); }
+            });
+            tts.speak(line.trim(), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "mix:end");
+        }
     }
 
     // ---------- Not for me ----------
@@ -536,6 +736,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     private void playSearch(String query) {
         if (query == null || query.trim().isEmpty()) { session.getController().getTransportControls().play(); return; }
         final String q = query.trim();
+        if (q.toLowerCase(Locale.US).matches(".*\\b(morning mix|my mix|the mix|mix)\\b.*")) { startMix("Voice"); return; }
+        stopHeadlines();
         stopArticle();
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Searching: " + q)
@@ -661,6 +863,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
 
     /** The articles of the current list, as the session queue (shown in the car player). */
     private List<Nyt.Article> listArticles(String list) {
+        if (LIST_MIX.equals(list)) return mixList.isEmpty() ? nyt.morningMix() : mixList;
         if (LIST_FORYOU.equals(list)) return nyt.forYou();
         if (LIST_HIST.equals(list)) {
             List<Nyt.Article> h = new ArrayList<>();
@@ -675,6 +878,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     }
 
     private String listName(String list) {
+        if (LIST_MIX.equals(list)) return "Morning mix";
         if (LIST_FORYOU.equals(list)) return "Top 10 for you";
         if (LIST_HIST.equals(list)) return "Played this week";
         if (list == null || LIST_SAVED.equals(list)) return "ListenList";
@@ -722,6 +926,7 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         int at = -1;
         for (int i = 0; i < queue.size(); i++) if (queue.get(i).url.equals(currentUrl)) at = i;
         int to = at + step;
+        if (to >= queue.size() && LIST_MIX.equals(currentList) && nyt.mixHeadlines()) { startHeadlines(""); return; }
         if (to < 0 || to >= queue.size()) { nyt.log("  no " + (step > 0 ? "next" : "previous") + " article in " + listName(currentList)); return; }
         Nyt.Article a = queue.get(to);
         titles.put(OPEN + a.url, a.title);
@@ -771,6 +976,11 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
     }
 
     private void onFocusChange(int change) {
+        if (headlining && (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)) {
+            stopHeadlines(); // a call or another app: the round ends; the mix can be started again
+            showPhoto(false);
+            return;
+        }
         if (previewing && (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)) {
             stopPreview(); // a call or another app: stop talking; Play starts the article itself
             wantPlay = false;
@@ -907,6 +1117,8 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
             nyt.log("Car connected: other audio is playing, not starting");
             return;
         }
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        if (nyt.mixInCar() && h >= 4 && h < 10 && !nyt.morningMix().isEmpty()) { startMix("Car connected"); return; }
         resumeLast("Car connected");
     }
 
@@ -1011,6 +1223,17 @@ public class VistaMediaService extends MediaBrowserService implements Vista.List
         String last = nyt.lastUrl(), title = nyt.lastTitle();
         boolean halfway = last != null && title != null && !last.equals(currentUrl) && !nyt.heard(last) && nyt.position(last) > 30_000;
         List<Nyt.Article> fy = new ArrayList<>(nyt.forYou());
+        List<Nyt.Article> mix = nyt.morningMix();
+        if (!mix.isEmpty() || nyt.mixHeadlines()) { // one tap: your picks for the drive, then the headlines
+            Bundle ex = new Bundle();
+            ex.putString(GROUP, "Morning mix");
+            String sub = mix.isEmpty() ? "ListenList is empty · headlines only"
+                    : mix.size() + (mix.size() == 1 ? " article · " : " articles · ") + minutes(nyt.mixLength(mix)) + " min"
+                    + (nyt.mixHeadlines() ? " · then headlines" : "");
+            MediaDescription d = new MediaDescription.Builder().setMediaId(MIX).setTitle("Play my morning mix").setSubtitle(sub)
+                    .setIconUri(ArtProvider.tile(this, "mix", mix)).setExtras(ex).build();
+            items.add(new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE));
+        }
         if (halfway) {
             Nyt.Article a = new Nyt.Article(title, last, null);
             String list = nyt.lastList();
