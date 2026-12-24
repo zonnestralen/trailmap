@@ -22,7 +22,11 @@ async function tap(re, seconds = 40) {
 }
 
 (async () => {
-  adb('root'); await sleep(3000); adb('wait-for-device'); adb('shell settings put global hide_error_dialogs 1');
+  for (let i = 0; ; i++) { // just after starting, the emulator can be offline for a moment
+    try { adb('wait-for-device'); adb('root'); await sleep(3000); adb('wait-for-device'); if (adb('shell id -u').trim() === '0') break; } catch (e) { if (i > 8) throw e; }
+    if (i > 8) throw new Error('no root on the emulator'); await sleep(3000);
+  }
+  adb('shell settings put global hide_error_dialogs 1');
   // Some emulator starts have Wi-Fi without internet; reconnect until Android calls a network VALIDATED.
   const linked = () => /NetworkAgentInfo.*VALIDATED/.test(adb('shell dumpsys connectivity').replace(/NOT_VALIDATED/g, '')); let online = false;
   for (let i = 0; i < 6 && !online; i++) {
