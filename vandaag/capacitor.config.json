@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.vandaag",
+  "appName": "Vandaag",
+  "webDir": "www",
+  "backgroundColor": "#F2F3F5",
+  "android": {
+    "allowMixedContent": false
+  }
+}

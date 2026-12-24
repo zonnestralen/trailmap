@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_card">#1D2026</color>
+    <color name="w_ink">#F1F3F6</color>
+    <color name="w_mute">#A5ADBA</color>
+    <color name="w_good">#4CCB82</color>
+    <color name="w_warn">#FFB547</color>
+    <color name="w_bad">#FF6B70</color>
+    <color name="w_info">#7DB8FF</color>
+    <color name="w_none">#596170</color>
+</resources>

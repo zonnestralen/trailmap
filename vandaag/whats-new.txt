@@ -1,0 +1,6 @@
+All your apps on one screen.
+
+- Five live tiles: traffic, rain, charging, condensation and your next dance lesson
+- Every app opens from here
+- Update all: Vandaag downloads and installs new builds of every app
+- A home-screen widget with the same tiles

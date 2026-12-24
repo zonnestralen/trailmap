@@ -12,6 +12,7 @@ M=android/app/src/main
 python3 android-build/patch_manifest.py $M/AndroidManifest.xml
 cp android-build/java/*.java $M/java/io/github/zonnestralen/dansrooster/
 cp -r android-build/res/* $M/res/
+bash ../tile/add.sh io.github.zonnestralen.dansrooster DansTile # the tile in Vandaag
 npx cap sync android
 # Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
 R="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"

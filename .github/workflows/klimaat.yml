@@ -8,6 +8,7 @@ on:
     branches: [main, 'claude/**']
     paths:
       - 'klimaat/**'
+      - 'tile/**'
       - '.github/workflows/klimaat.yml'
   workflow_dispatch:
 
