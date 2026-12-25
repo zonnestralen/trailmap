@@ -12,28 +12,15 @@ jobs:
       - run: |
           mkdir p; i=0
           while read -r u; do i=$((i+1)); code=$(curl -sSL -m 30 -A 'Dansrooster' -o p/$i.html -w '%{http_code} %{url_effective}' "$u" || true); echo "$i $u -> $code" >> p/index.txt; done <<'U'
-          https://labodeguita.nl/robots.txt
-          https://boterwaag.nl/robots.txt
-          https://have-fun.weticket.io/robots.txt
-          https://www.floralislisse.nl/robots.txt
-          https://musicon.nl/robots.txt
-          https://leidseschouwburg-stadsgehoorzaal.nl/robots.txt
-          https://www.cubansalsa.nl/robots.txt
-          https://havefun.eu/robots.txt
-          https://labodeguita.nl/events/
-          https://labodeguita.nl/events/friday-night-social-8-januari-2027/
-          https://boterwaag.nl/agenda/
-          https://boterwaag.nl/evenement/salsa-night-80/
-          https://have-fun.weticket.io
-          https://el-monte-events.weticket.io
-          https://salsalis.weticket.io
-          https://el-monte-events.weticket.io/the-hague-salsa-night-the-latin-heart-beat-van-den-haag
-          https://www.floralislisse.nl/cursus/salsa
-          https://musicon.nl/programma/categorie/salsa/
-          https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/vrijmibo-salsa-friday/
-          https://leidseschouwburg-stadsgehoorzaal.nl/cafe-caat/agenda/
-          https://havefun.eu/
-          https://www.cubansalsa.nl/en/privacy
+          https://www.bimhuis.nl/robots.txt
+          https://www.bimhuis.nl/en/salsa-panorama/
+          https://www.bimhuis.nl/en/calendar/evelyn-dupuy/
+          https://musicon.nl/programma/categorie/latin/
+          https://leidseschouwburg-stadsgehoorzaal.nl/agenda/
+          https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/salsa-friday-op-donderdag/
+          https://el-monte-events.weticket.io/latin-party-the-church-winter-edition-1
+          https://salsalis.weticket.io/salsalis-latin-sunday-new-year
+          https://have-fun.weticket.io/latin-allfun-happy-new-year-party-1
           U
           cat p/index.txt
           tar cJf p.txz p; echo BEGIN64; base64 -w 4000 p.txz; echo END64
