@@ -1,6 +1,7 @@
 package io.github.zonnestralen.luchtig;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -311,7 +312,40 @@ final class Logic {
     static String sunText(long sunrise, double chance) {
         String s = "Sunrise " + clock(sunrise);
         if (Double.isNaN(chance)) return s;
-        return s + (chance >= 0.6 ? " likely visible" : chance >= 0.3 ? " maybe visible" : " likely hidden") + " (" + Math.max(5, Math.min(95, Math.round(chance * 20) * 5)) + "%)";
+        return s + (chance >= 0.6 ? " likely visible" : chance >= 0.3 ? " maybe visible" : " likely hidden") + " (" + percent(chance) + "%)";
+    }
+
+    /** A chance in steps of 5%, and never quite certain. */
+    static long percent(double chance) { return Math.max(5, Math.min(95, Math.round(chance * 20) * 5)); }
+
+    // ---------- the mornings ahead ----------
+
+    /** Sunrise tomorrow, on the coming Saturday and on the coming Sunday, in order; a day that is both comes once. */
+    static long[] mornings(long now, double lat, double lon) {
+        long[] all = new long[3];
+        int n = 0;
+        for (int d = 1; d <= 7; d++) {
+            Calendar c = day(now, d);
+            if (d == 1 || isoDay(c) >= 6) all[n++] = sunrise(c, lat, lon);
+        }
+        return Arrays.copyOf(all, n);
+    }
+
+    /** Marks the best morning (score, then the chance of seeing the sun, then the first) and those three or more days off, which may still change. */
+    static JSONArray compare(JSONObject[] runs, long now) throws Exception {
+        JSONObject best = null;
+        int scored = 0;
+        long sure = day(now, 3).getTimeInMillis() / 1000 - 12 * 3600; // the start of that day, give or take a clock change
+        JSONArray out = new JSONArray();
+        for (JSONObject r : runs) {
+            out.put(r.put("mayChange", r.optLong("at") >= sure));
+            if (r.has("error")) continue;
+            scored++;
+            int more = best == null ? 1 : r.optInt("score") - best.optInt("score");
+            if (more > 0 || more == 0 && r.optInt("sunChance") > best.optInt("sunChance")) best = r;
+        }
+        if (scored > 1) best.put("best", true);
+        return out;
     }
 
     // ---------- commute ----------

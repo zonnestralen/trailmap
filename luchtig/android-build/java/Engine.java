@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -88,19 +89,23 @@ final class Engine {
         return new JSONObject().put("lat", x[0]).put("lon", x[1]);
     }
 
-    /** Run score for the hour that starts at each given moment; a run around sunrise also gets the chance to see it. */
-    static JSONObject[] runs(JSONObject cfg, long now, long sunrise, long... at) throws Exception {
+    static JSONObject[] runs(JSONObject cfg, long now, long sunrise, long... at) throws Exception { return runs(cfg, now, new long[]{sunrise}, at); }
+
+    /** Run score for the hour that starts at each given moment; a run around one of the sunrises also gets the chance to see it. */
+    static JSONObject[] runs(JSONObject cfg, long now, long[] sunrises, long... at) throws Exception {
         JSONObject p = place(cfg, "runPlace");
-        double az = Logic.sunAzimuth(sunrise, p.optDouble("lat"));
+        double az = Logic.sunAzimuth(sunrises[0], p.optDouble("lat")); // moves less than 5 degrees in a week
         JSONArray all = forecast(p, towards(p, 25, az), towards(p, 80, az));
         JSONObject om = all.getJSONObject(0);
-        double sun = Logic.sunChance(om, all.getJSONObject(1), all.getJSONObject(2), sunrise);
         List<double[]> radar = radar(p, now);
         JSONObject[] out = new JSONObject[at.length];
         for (int i = 0; i < at.length; i++) {
-            boolean dawn = Math.abs(at[i] - sunrise) < 1800;
-            out[i] = Logic.run(Logic.window(om, radar, at[i], at[i] + 3600), cfg, dawn ? sun : Double.NaN);
-            if (dawn) out[i].put("sun", Logic.sunText(sunrise, sun)).put("sunLikely", sun >= 0.6);
+            long dawn = 0;
+            for (long s : sunrises) if (Math.abs(at[i] - s) < 1800) dawn = s;
+            double sun = dawn == 0 ? Double.NaN : Logic.sunChance(om, all.getJSONObject(1), all.getJSONObject(2), dawn);
+            out[i] = Logic.run(Logic.window(om, radar, at[i], at[i] + 3600), cfg, sun);
+            if (dawn != 0) out[i].put("sun", Logic.sunText(dawn, sun)).put("sunLikely", sun >= 0.6);
+            if (!Double.isNaN(sun)) out[i].put("sunChance", Logic.percent(sun));
             out[i].put("at", at[i]).put("place", p.optString("name"));
         }
         return out;
@@ -114,15 +119,19 @@ final class Engine {
         return Logic.commute(new String[]{a.optString("name"), b.optString("name")}, w, cfg).put("at", dep);
     }
 
-    /** For the app's cards: running now, running at the next sunrise, and the next drive home. */
+    /** For the app's cards: running now, at the next sunrise and on the mornings ahead, and the next drive home. */
     static JSONObject checks(Context c) throws Exception {
         JSONObject cfg = cfg(c), o = new JSONObject();
         long now = System.currentTimeMillis() / 1000;
         JSONObject p = place(cfg, "runPlace");
         long sun = Logic.nextSunrise(now, p.optDouble("lat"), p.optDouble("lon"), null);
         try {
-            JSONObject[] r = runs(cfg, now, sun, now, sun);
-            o.put("now", r[0]).put("sunrise", r[1]);
+            long[] ahead = Logic.mornings(now, p.optDouble("lat"), p.optDouble("lon")), dawns = new long[ahead.length + 1], at = new long[ahead.length + 2];
+            at[0] = now;
+            at[1] = dawns[0] = sun;
+            for (int i = 0; i < ahead.length; i++) at[i + 2] = dawns[i + 1] = ahead[i];
+            JSONObject[] r = runs(cfg, now, dawns, at);
+            o.put("now", r[0]).put("sunrise", r[1]).put("mornings", Logic.compare(Arrays.copyOfRange(r, 2, r.length), now));
         } catch (Exception e) { o.put("runError", String.valueOf(e.getMessage())); }
         long dep = Logic.nextCommute(now, cfg, 0);
         if (dep > 0) try { o.put("commute", commute(cfg, now, dep)); } catch (Exception e) { o.put("commuteError", String.valueOf(e.getMessage())); }

@@ -14,7 +14,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // ---------- time and numbers ----------
 const TZ = 'Europe/Amsterdam', now = () => Date.now() / 1000;
 const fmt = o => { const f = new Intl.DateTimeFormat('en-GB', {timeZone:TZ, ...o}); return s => f.format(new Date(s * 1000)); };
-const hm = fmt({hour:'2-digit', minute:'2-digit', hourCycle:'h23'}), wd = fmt({weekday:'short'}), wdl = fmt({weekday:'long'}), dnum = fmt({day:'numeric'}), dmon = fmt({day:'numeric', month:'long'});
+const hm = fmt({hour:'2-digit', minute:'2-digit', hourCycle:'h23'}), wd = fmt({weekday:'short'}), wdl = fmt({weekday:'long'}), dnum = fmt({day:'numeric'}), dmon = fmt({day:'numeric', month:'long'}), dshort = fmt({day:'numeric', month:'short'});
 const dkeyF = new Intl.DateTimeFormat('en-CA', {timeZone:TZ, year:'numeric', month:'2-digit', day:'2-digit'}), dkey = s => dkeyF.format(new Date(s * 1000));
 const dayName = s => dkey(s) === dkey(now()) ? 'Today' : dkey(s) === dkey(now() + 86400) ? 'Tomorrow' : wdl(s);
 const ok = v => v !== null && v !== undefined && !Number.isNaN(v);
@@ -243,16 +243,29 @@ function drawStrip(){
 
 let C = null;
 const SUNRISE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="light-dark(#b36b00,#f7b733)" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px;margin-right:6px"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v4M4.5 10.5l2 2M19.5 10.5l-2 2"/></svg>';
+const tone = n => n >= 6 ? 'var(--good)' : n >= 4 ? 'var(--warn)' : 'var(--bad)', runText = r => r.line.replace(/^\d+\/10: /, '').replace(/^./, c => c.toUpperCase());
+/** One morning ahead: the score and four facts, and the reasons behind a tap. */
+function morning(r, open){
+  const fact = (v, name) => `<div><b>${esc(v)}</b>${name}</div>`;
+  const day = `<div class="day"><b>${esc(dayName(r.at))}</b><span class="small mute">${esc(dshort(r.at))}</span>${r.best ? '<span class="tag best">Best</span>' : ''}${r.mayChange ? '<span class="tag">may change</span>' : ''}</div>`;
+  if (r.error) return `<div class="morn"><div class="score"><div class="num" style="font-size:38px;width:44px">–</div><div>${day}<div class="small mute">${esc(r.error)}</div></div></div></div>`;
+  return `<details class="morn" data-day="${dkey(r.at)}"${open ? ' open' : ''}><summary><div class="num" style="color:${tone(r.score)}" aria-label="${r.score} out of 10">${r.score}</div>${day}`
+    + `<div class="facts">${fact(deg(r.feels), 'feels like')}${r.rain >= .05 ? fact(mm(r.rain), 'rain') : fact('Dry', 'rain')}${fact(r.bft + ' Bft', 'wind')}${fact(ok(r.sunChance) ? r.sunChance + '%' : '–', 'sunrise')}</div>`
+    + `<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>`
+    + `<div class="why">${esc(runText(r))}${r.sun ? `<div>${SUNRISE}${esc(r.sun)}</div>` : ''}<ul>${r.why.length ? r.why.map(w => `<li>${esc(w.text)}</li>`).join('') : '<li>Nothing counts against it.</li>'}${r.mayChange ? '<li>This is still days away, so the forecast may change.</li>' : ''}</ul></div></details>`;
+}
 function drawChecks(){
   if (!C) return;
   const card = (r, name) => r.error ? `<div class="score"><div class="num">–</div><div><b>${esc(name)}</b><div class="small mute">${esc(r.error)}</div></div></div>`
-    : `<div class="score"><div class="num" style="color:${r.score >= 6 ? 'var(--good)' : r.score >= 4 ? 'var(--warn)' : 'var(--bad)'}">${r.score}<small>of 10</small></div><div style="flex:1"><b>${esc(name)}</b><div>${esc(r.line.replace(/^\d+\/10: /, '').replace(/^./, c => c.toUpperCase()))}</div>`
+    : `<div class="score"><div class="num" style="color:${tone(r.score)}">${r.score}<small>of 10</small></div><div style="flex:1"><b>${esc(name)}</b><div>${esc(runText(r))}</div>`
       + (r.sun ? `<div style="font-size:15px">${SUNRISE}${esc(r.sun)}</div>` : '')
       + (r.why.length ? `<div class="small mute">${r.why.map(w => esc(w.text)).join(' · ')}</div>` : '') + '</div></div>';
-  const runs = [C.now && [C.now, 'Now'], C.sunrise && [C.sunrise, `${dayName(C.sunrise.at)} at sunrise`]].filter(Boolean);
+  const ahead = C.mornings || [], listed = C.sunrise && ahead.some(m => m.at === C.sunrise.at); // the next sunrise only gets its own row while it is today's
+  const runs = [C.now && [C.now, 'Now'], C.sunrise && !listed && [C.sunrise, `${dayName(C.sunrise.at)} at sunrise`]].filter(Boolean);
+  const open = [...document.querySelectorAll('.morn[open]')].map(d => d.dataset.day); // a refresh leaves the reasons open
   $('runPlaceName').textContent = cfg.runPlace?.name || '';
   $('runBody').className = runs.length ? '' : 'mute';
-  $('runBody').innerHTML = runs.map(r => card(...r)).join('') || 'Could not get the weather for your run place.';
+  $('runBody').innerHTML = runs.map(r => card(...r)).join('') + (ahead.length ? '<h3 class="ahead">Mornings ahead, at sunrise</h3>' + ahead.map(m => morning(m, open.includes(dkey(m.at)))).join('') : '') || 'Could not get the weather for your run place.';
   const d = C.commute;
   $('driveWhen').textContent = d ? `${dayName(d.at)} ${hm(d.at)}` : '';
   $('driveBody').className = d && !d.error ? '' : 'mute';
@@ -700,37 +713,61 @@ $('permBtn').onclick = async () => { await N?.askNotifications?.(); $('permMsg')
 // Enter in a field must not close the page; only Done does.
 $('setForm').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
 $('setForm').noValidate = true;
-$('gear').onclick = () => { fillSettings(); dirty = false; history.pushState({dlg:1}, ''); $('setDlg').showModal(); $('setDlg').scrollTop = 0; };
+$('gear').onclick = () => { fillSettings(); drawUpdate(); dirty = false; history.pushState({...history.state, dlg:'set'}, ''); $('setDlg').showModal(); $('setDlg').scrollTop = 0; };
 $('setDlg').addEventListener('close', async () => { if (history.state?.dlg) history.back(); if (dirty) { await saving; refresh(true); } });
-addEventListener('popstate', () => { if ($('setDlg').open) return $('setDlg').close(); if ((history.state?.tab || 'today') !== tab) show(history.state?.tab || 'today'); });
+addEventListener('popstate', () => { for (const d of ['setDlg', 'updDlg']) if ($(d).open) return $(d).close(); if ((history.state?.tab || 'today') !== tab) show(history.state?.tab || 'today'); });
 
-// ---------- update check (same approach as the other apps in this repo) ----------
+// ---------- updates (the same layout and steps as Dansrooster) ----------
+// Looks for a newer build at every start and every return to the app. A newer build gives a pop-up at each start,
+// and a bar at the top that stays until it is installed.
 const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
-async function checkUpdate(manual){
-  const out = $('updResult');
-  if (!BUILD) { if (manual) out.textContent = 'Update check works in the Android app.'; return; }
-  if (manual) out.textContent = 'Checking…';
+const API = 'https://api.github.com/repos/zonnestralen/trailmap/', saw = store.get('upd', {});
+const upd = {newest:saw.newest || 0, text:saw.text || '', checked:saw.checked || 0, busy:false, failed:'', sent:false, popped:false, tried:0};
+const newer = () => BUILD > 0 && upd.newest > BUILD;
+function ago(){
+  const m = Math.floor((now() - upd.checked) / 60);
+  return !upd.checked ? 'not checked yet' : m < 1 ? 'checked just now' : m < 60 ? `checked ${m} min ago` : `checked ${wdl(upd.checked)} ${hm(upd.checked)}`;
+}
+function drawUpdate(){
+  const how = 'Your browser is downloading Luchtig.apk. Open that file, then tap Update.', have = `You have build ${BUILD}.`;
+  $('upd').hidden = !newer(); $('updBarText').textContent = upd.sent ? how : upd.failed ? upd.failed : `Build ${upd.newest} is ready`; $('updBarGo').textContent = upd.sent ? 'Again' : 'Update now';
+  $('updBtn').disabled = upd.busy || !BUILD; $('updBtn').textContent = newer() ? (upd.sent ? 'Download again' : `Update now to build ${upd.newest}`) : upd.busy ? 'Checking…' : 'Check for updates';
+  $('updState').textContent = !BUILD ? 'Updates work in the Android app.' : upd.sent && newer() ? how : upd.failed ? `${upd.failed} ${have}` : newer() || upd.busy ? have : `Up to date with build ${BUILD}, ${ago()}.`;
+  $('updTitle').textContent = `Luchtig build ${upd.newest} is ready`; $('updHave').textContent = upd.sent ? how : upd.failed ? `${upd.failed} ${have}` : have;
+  $('updGo').textContent = upd.sent ? 'Download again' : 'Update now'; $('updLater').textContent = upd.sent ? 'Close' : 'Later';
+  const l = upd.text.split('\n').filter(x => x.startsWith('- ')); $('updNew').hidden = !l.length || upd.sent;
+  $('updList').replaceChildren(...l.map(x => Object.assign(document.createElement('li'), {textContent:x.slice(2)})));
+}
+/** Once per start, and never on top of something that is open. */
+function popUpdate(){
+  if (!newer() || upd.popped || document.hidden || document.querySelector('dialog[open]')) return;
+  upd.popped = true; history.pushState({...history.state, dlg:'upd'}, ''); $('updDlg').showModal();
+}
+async function checkUpdate(){
+  if (upd.busy || !BUILD) return;
+  upd.busy = true; upd.failed = ''; upd.tried = now(); drawUpdate();
   try {
     // All luchtig-N tags in one call (a releases page can fill up with the other apps' builds).
-    const j = await get('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/luchtig-');
-    const n = Math.max(0, ...j.map(r => /^refs\/tags\/luchtig-(\d+)$/.exec(r.ref || '')).filter(Boolean).map(m => +m[1]));
-    if (n > BUILD) {
-      const url = `https://github.com/zonnestralen/trailmap/releases/download/luchtig-${n}/Luchtig.apk`;
-      const html = `Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Luchtig.apk</a>`;
-      out.innerHTML = html; Look.bar($('upd'), n, url);
-      if (!manual) updPopup({title:'Update ready', text:`Luchtig build ${n} is ready (you have ${BUILD}).`, url});
-    } else if (manual) out.textContent = `You're on the latest build (${BUILD}).`;
-  } catch (e) { if (manual) out.textContent = 'Could not reach GitHub. Try again later.'; }
+    const n = Math.max(0, ...(await get(API + 'git/matching-refs/tags/luchtig-')).map(r => +(/^refs\/tags\/luchtig-(\d+)$/.exec(r.ref || '')?.[1] || 0)));
+    if (!n) throw new Error('GitHub shows no builds');
+    if (n > BUILD && (n !== upd.newest || !upd.text)) { // only offer it once the file is really there
+      const r = await get(API + 'releases/tags/luchtig-' + n);
+      if ((r.assets || []).some(a => a.name === 'Luchtig.apk')) { upd.newest = n; upd.text = r.body || ''; upd.sent = false; }
+    } else upd.newest = n;
+    upd.checked = now(); store.set('upd', {newest:upd.newest, text:upd.text, checked:upd.checked});
+  } catch (e) { console.warn('update check', e); upd.failed = newer() ? '' : navigator.onLine ? 'Could not check for updates.' : 'Could not check for updates, because there is no connection.'; }
+  upd.busy = false; drawUpdate(); popUpdate();
 }
-$('updCheck').addEventListener('click', e => { e.preventDefault(); checkUpdate(true); });
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto, 3000);
+async function install(){
+  try { await N.download({url:`https://github.com/zonnestralen/trailmap/releases/download/luchtig-${upd.newest}/Luchtig.apk`}); upd.sent = true; upd.failed = ''; } catch (e) { upd.sent = false; upd.failed = 'The download could not be opened.'; }
+  drawUpdate();
+}
+$('upd').onclick = install; $('updGo').onclick = install; $('updLater').onclick = () => $('updDlg').close();
+$('updBtn').onclick = () => { if (newer()) install(); else checkUpdate(); };
+$('updDlg').addEventListener('close', () => { if (history.state?.dlg) history.back(); });
+$('setDlg').addEventListener('close', () => setTimeout(popUpdate, 400)); // was waiting for Settings to close
+document.addEventListener('visibilitychange', () => { if (!document.hidden && now() - upd.tried > 20) checkUpdate(); });
+addEventListener('online', () => setTimeout(() => { if (upd.failed) checkUpdate(); }, 2000));
 
 // ---------- start ----------
 (async () => {
@@ -739,6 +776,7 @@ setTimeout(updAuto, 3000);
   // Show the last known weather at once, then refresh it.
   const c = store.get('w', null);
   if (c && now() - c.W.got < 6 * 3600) { here = c.here; W = c.W; station = store.get('station', null); draw(); }
+  drawUpdate(); checkUpdate();
   await refresh(true);
   if (N && (cfg.commuteOn || cfg.runOn) && !store.get('asked', false)) { store.set('asked', true); N.askNotifications?.(); }
 })();

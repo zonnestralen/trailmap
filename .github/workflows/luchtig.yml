@@ -96,7 +96,7 @@ jobs:
         with:
           tag_name: luchtig-${{ github.run_number }}
           name: Luchtig build ${{ github.run_number }}
-          body: "Install Luchtig.apk on your Android phone: rain, wind, 14 day plume, drive home alert and a run score at sunrise."
+          body_path: luchtig/whats-new.txt # the app shows this as "What is new"
           files: luchtig/Luchtig.apk
           make_latest: false
 
@@ -130,7 +130,7 @@ jobs:
 
       - name: Build test APKs
         run: |
-          bash luchtig/setup-android.sh 0
+          bash luchtig/setup-android.sh 1   # an old build, so the app offers the newest one
           rm -r luchtig/android/app/src/androidTest/java/com   # Capacitor's example test
           mkdir -p luchtig/android/app/src/androidTest/java/io/github/zonnestralen/{luchtig,car}
           cp luchtig/android-test/*.java luchtig/android/app/src/androidTest/java/io/github/zonnestralen/luchtig/
