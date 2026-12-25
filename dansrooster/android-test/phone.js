@@ -75,6 +75,13 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   // Parties of the other organisers, read by the phone itself.
   is('parties elsewhere are read', await until(`D.sites?.every(s => s.tried) && D.events.length > 5`, 90), await run('return JSON.stringify({read:D.sites?.filter(s => !s.failed).map(s => s.key), failed:D.sites?.filter(s => s.failed).map(s => s.key + " " + s.why), parties:D.events?.map(e => e.start + " " + e.time + " " + e.title + " " + e.city)})'));
   is('most sites could be read', await run('return D.sites.filter(s => !s.failed).length >= 9'));
+  // Sabaki with keys that do not exist: the real service must refuse the second one, and nothing may stay behind.
+  await run(`$('gear').click()`); await sleep(500);
+  const paste = key => run(`$('sabKey').value = ${JSON.stringify(key)}; $('sabSave').click()`), msg = () => run(`return $('sabMsg').textContent`);
+  await paste('hello'); await sleep(800); is('a text without a key is refused', /does not look like/.test(await msg()), await msg());
+  await paste('https://partner.sabaki.dance/mcp/u/sk_live_' + 'This_key_does_not_exist_123'); is('Sabaki refuses a key that does not exist', await until(`/does not accept/.test($('sabMsg').textContent)`, 60), await msg());
+  await run(`$('sabMsg').scrollIntoView({block:'center'})`); await sleep(400); shot('80-sabaki');
+  is('and it is not kept', await run(`const r = await N.load(); return !r.sabaki && !r.data.sites.some(s => s.key === 'sabaki') && r.data.events.length > 5`)); await run(`$('set').close()`); await sleep(600);
   await run(`goTab('party')`); await sleep(600); shot('8-parties');
   const sw = await run(`const n = () => document.querySelectorAll('#parties .item').length, a = n(); document.querySelector('[data-region=denhaag]').click(); const b = n(); const kept = C.off.join(); document.querySelector('[data-region=denhaag]').click(); return {a, b, kept, c:n()}`);
   is('a region can be switched off and on', sw.b < sw.a && sw.c === sw.a && sw.kept === 'denhaag', JSON.stringify(sw));

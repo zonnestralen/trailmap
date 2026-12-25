@@ -11,6 +11,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -87,16 +89,20 @@ final class Store {
         JSONObject data = data(c);
         JSONArray saved = data.optJSONArray("events") == null ? new JSONArray() : data.getJSONArray("events"), before = data.optJSONArray("sites") == null ? new JSONArray() : data.getJSONArray("sites"), sites = new JSONArray();
         long now = System.currentTimeMillis();
+        String key = prefs(c).getString("sabaki", "");
+        List<String[]> all0 = new ArrayList<>(Arrays.asList(Parties.SITES));
+        if (!key.isEmpty()) all0.add(Parties.SABAKI);
         ExecutorService pool = Executors.newFixedThreadPool(4);
         Map<String, Future<List<JSONObject>>> busy = new HashMap<>();
         try {
-            for (String[] s : Parties.SITES) {
+            for (String[] s : all0) {
                 JSONObject b = new JSONObject();
                 for (int i = 0; i < before.length(); i++) if (before.getJSONObject(i).getString("key").equals(s[0])) b = before.getJSONObject(i);
                 sites.put(new JSONObject().put("key", s[0]).put("name", s[1]).put("region", s[2]).put("ok", b.optLong("ok")).put("tried", b.optLong("tried")).put("failed", b.optBoolean("failed")));
-                if (now - b.optLong("tried") > (b.optBoolean("failed") ? HOUR : HALF_DAY)) busy.put(s[0], pool.submit(() -> Parties.read(s[0], s[1], s[3], saved, url -> http(url, null), today)));
+                if (now - b.optLong("tried") > (b.optBoolean("failed") ? HOUR : HALF_DAY)) busy.put(s[0], pool.submit(() -> s == Parties.SABAKI ? Parties.sabaki(url -> http(url, null, key), today) : Parties.read(s[0], s[1], s[3], saved, url -> http(url, null), today)));
             }
             JSONArray all = Parties.merge(saved, "hand", Parties.byHand(today), today);
+            if (key.isEmpty()) all = Parties.merge(all, "sabaki", new ArrayList<>(), today);
             for (int i = 0; i < sites.length(); i++) {
                 JSONObject s = sites.getJSONObject(i);
                 Future<List<JSONObject>> f = busy.get(s.getString("key"));
@@ -104,7 +110,7 @@ final class Store {
                 s.put("tried", now);
                 try { all = Parties.merge(all, s.getString("key"), f.get(60, TimeUnit.SECONDS), today); s.put("ok", now).put("failed", false); } catch (Exception e) { s.put("failed", true).put("why", String.valueOf(e)); }
             }
-            all = Parties.tidy(all);
+            all = Parties.tidy(all, stars(c));
             synchronized (Store.class) { // the timetable may have been saved in the meantime
                 JSONArray found = Parties.changes(saved, all, stars(c), today), keep = new JSONArray(), had = news(c);
                 for (int i = 0; i < found.length(); i++) keep.put(found.getJSONObject(i).put("at", today.toString()));
@@ -127,11 +133,34 @@ final class Store {
         return new JSONObject().put("text", text).put("end", Logic.end(l, text));
     }
 
-    private static String http(String url, String form) throws Exception {
+    /** Keeps the key for Sabaki on this phone and reads its parties at once. An empty text takes the key away. */
+    static void sabaki(Context c, String pasted) throws Exception {
+        String key = Parties.key(pasted);
+        if (key.isEmpty() && !pasted.trim().isEmpty()) throw new Exception("That does not look like a Sabaki link or key. It should contain sk_ followed by letters and numbers.");
+        JSONObject data = data(c);
+        JSONArray sites = data.optJSONArray("sites"), keep = new JSONArray();
+        if (sites != null) for (int i = 0; i < sites.length(); i++) if (!sites.getJSONObject(i).getString("key").equals("sabaki")) keep.put(sites.getJSONObject(i));
+        prefs(c).edit().putString("sabaki", key).putString("data", data.put("sites", keep).toString()).apply();
+        parties(c);
+        if (key.isEmpty()) return;
+        sites = data(c).getJSONArray("sites");
+        for (int i = 0; i < sites.length(); i++) {
+            JSONObject s = sites.getJSONObject(i);
+            if (!s.getString("key").equals("sabaki") || !s.optString("why").matches("(?s).*answered 40[13].*")) continue;
+            prefs(c).edit().putString("sabaki", "").apply();
+            parties(c);
+            throw new Exception("Sabaki does not accept this key. Copy it again from sabaki.dance/developers.");
+        }
+    }
+
+    private static String http(String url, String form) throws Exception { return http(url, form, ""); }
+
+    private static String http(String url, String form, String key) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10000);
         h.setReadTimeout(20000);
         h.setRequestProperty("User-Agent", "Dansrooster (Android)");
+        if (!key.isEmpty()) h.setRequestProperty("Authorization", "Bearer " + key);
         try {
             if (form != null) {
                 h.setDoOutput(true);

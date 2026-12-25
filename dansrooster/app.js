@@ -8,7 +8,7 @@ const LEVEL = ['All', 'Beginner', 'Intermediate', 'Advanced'];
 let HOLIDAYS = []; // official school holidays, from Logic.java
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/></svg>';
 const map = l => 'geo:0,0?q=' + encodeURIComponent(l.where || 'Rietschans 67, 2352 BB Leiderdorp');
-let D = {lessons:[], periods:[], breaks:[]}, C = {stars:[], remind:true, lead:60, changes:true, parties:true, off:[]}, news = [], cal = {}, allowed = true;
+let D = {lessons:[], periods:[], breaks:[]}, C = {stars:[], remind:true, lead:60, changes:true, parties:true, off:[]}, news = [], cal = {}, sabaki = false, allowed = true;
 let F = {styles:SALSA, level:0, day:0, season:'', all:false}, month = '', day = '', tab = 'week', shown = null, busy = false, failed = '';
 try { F = Object.assign(F, JSON.parse(localStorage.filter || '{}')); } catch (e) { /* start without filters */ }
 
@@ -39,7 +39,7 @@ const inRegion = l => !C.off.includes(l.away ? l.region : 'dos');
 const spot = l => l.away ? (!l.room || l.where.startsWith(l.room) ? l.where : `${l.room}, ${l.where}`) : l.where && !l.where.startsWith('Rietschans') ? l.where : 'Dos Bailadores, Rietschans 67, Leiderdorp';
 const until = l => l.end ? 'until ' + l.end : '';
 /** What is under the name of a party: the place, then what it costs. */
-const about = l => `${l.cancelled ? '<em class="gone">Cancelled</em><br>' : ''}<span class="spot">${esc(spot(l))}</span>` + (l.away ? `${[l.who !== l.room ? esc(l.who) : '', esc(l.price), until(l), l.music === 'latin' ? 'style not stated' : l.music === 'mix' ? 'Latin mix' : '', l.weekly ? 'every week' : ''].filter(Boolean).join(', ')}`
+const about = l => `${l.cancelled ? '<em class="gone">Cancelled</em><br>' : ''}<span class="spot">${esc(spot(l))}</span>` + (l.away ? `${[l.who !== l.room ? esc(l.who) : '', esc(l.price), until(l), l.music === 'latin' ? 'style not stated' : l.music === 'mix' ? 'Latin mix' : '', l.weekly ? 'every week' : '', l.sabaki ? 'via Sabaki' : ''].filter(Boolean).join(', ')}`
   : [l.kind === 'trial' ? 'Free' : esc(l.price), esc(l.ticket), until(l), l.full ? 'sign-up closed' : ''].filter(Boolean).join(', '));
 const sig = l => l.time + l.dates.join() + l.room + (l.kind === 'lesson' ? '' : l.where); // the place is in the event too
 
@@ -181,7 +181,7 @@ function sheet(){
     <p class="when">${les && many ? DAY[l.day] + 's' : l.start ? near(l.start) : DAY[l.day]}, ${l.time}${shown.end ? ' to ' + shown.end : ''}</p>
     <dl class="fact">${[[l.away ? 'Organiser' : 'Teachers', l.who], ['Place', !l.away && l.kind !== 'lesson' ? spot(l) : ''], [l.away ? 'Place' : 'Room', l.away ? spot(l) : l.room], ['Music', l.away ? (l.music === 'latin' ? 'Latin, style not stated' : l.music === 'mix' ? 'Latin mix, with salsa' : 'Salsa') : ''], ['Style', l.style && (l.style === 'other' || l.style === 'brazil' ? l.tag : STYLES[l.style])], ['Price', l.kind === 'trial' ? 'Free' : [l.price, l.ticket && l.ticket.toLowerCase(), many && `for ${l.dates.length} lessons`].filter(Boolean).join(', ')]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
     ${many ? `<ul class="dates" aria-label="Lesson dates">${chips}</ul>` : ''}${l.dates.some(d => d >= t && unsure(l, d)) ? '<p class="quiet">The dates with a question mark are in the official school holiday, but not in the break on the school\'s website. Check with the school.</p>' : ''}
-    ${l.cancelled ? '<p class="when gone">Cancelled</p>' : ''}${l.note || l.weekly || l.byHand ? `<p class="quiet">${esc(l.note || (l.weekly ? 'This evening returns every week. The app does not know when a week is skipped, so check the page before you go.' : 'This date was looked up by hand on 25 December 2026. Check the page before you go.'))}</p>` : ''}<div class="acts">${l.away ? `<button class="btn main" type="button" data-go="${esc(l.url)}">Open the page of this party</button>` : `<button class="btn main" type="button" data-signup${l.full ? ' disabled' : ''}>${l.full ? 'Sign-up is closed' : 'Sign up on the website'}</button>`}
+    ${l.cancelled ? '<p class="when gone">Cancelled</p>' : ''}${l.note || l.weekly || l.byHand ? `<p class="quiet">${esc(l.note || (l.weekly ? 'This evening returns every week. The app does not know when a week is skipped, so check the page before you go.' : 'This date was looked up by hand on 25 December 2026. Check the page before you go.'))}</p>` : ''}<div class="acts">${l.away ? `<button class="btn main" type="button" data-go="${esc(l.url)}">${l.sabaki ? 'Open on Sabaki' : 'Open the page of this party'}</button>` : `<button class="btn main" type="button" data-signup${l.full ? ' disabled' : ''}>${l.full ? 'Sign-up is closed' : 'Sign up on the website'}</button>`}
     <button class="btn" type="button" data-cal${c || todo && !l.cancelled ? '' : ' disabled'}>${label}</button><button class="btn" type="button" data-go="${esc(map(l))}">Navigate there</button></div>
     <p class="quiet" role="status">${esc(shown.note || (l.full || l.away ? '' : `On the form, pick “${l.raw}”${les ? ` on ${DAY[l.day]} at ${l.time}` : ''}.`))}</p>
     <p class="about" lang="nl">${esc(shown.text)}</p>`;
@@ -232,15 +232,27 @@ $('filters').addEventListener('change', e => {
 $('lesson').addEventListener('close', () => { shown = null; });
 for (const id of ['lesson', 'filters', 'set', 'updDlg']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
 addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && history.state?.dlg !== o.id) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
-function settings(){ $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
+/** How many parties only Sabaki knew, and when it was asked last. */
+function sabState(){
+  const s = (D?.sites || []).find(s => s.key === 'sabaki'), n = D ? D.lessons.filter(l => l.sabaki && !over(l)).length : 0;
+  return !sabaki ? 'The key stays on this phone.' : s?.failed ? 'On, but Sabaki could not be read just now. The app tries again later.' : `On. ${n ? `${n} ${n > 1 ? 'parties' : 'party'} found that the other pages do not have.` : 'Nothing new at the moment.'}`;
+}
+function settings(){ $('sabOff').hidden = sabaki; $('sabStop').hidden = !sabaki; $('sabMsg').textContent = sabState(); $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
 $('gear').onclick = () => { settings(); drawUpdate(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
 for (const [id, k] of [['remind', 'remind'], ['changes', 'changes'], ['partiesOn', 'parties']]) $(id).onchange = async e => { C[k] = e.target.checked; await saveCfg(); if (C[k]) try { await N?.askNotifications(); } catch (x) { /* shown below */ } settings(); };
+async function setSabaki(key){
+  $('sabSave').disabled = $('sabStop').disabled = true; $('sabMsg').textContent = key ? 'Asking Sabaki…' : '';
+  try { const r = await N.setSabaki({key}), mine = {...C}; take(r); C = mine; $('sabKey').value = ''; draw(); settings(); } catch (e) { $('sabMsg').textContent = e.message; }
+  $('sabSave').disabled = $('sabStop').disabled = false;
+}
+$('sabSave').onclick = () => $('sabKey').value.trim() ? setSabaki($('sabKey').value) : $('sabKey').focus(); $('sabStop').onclick = () => setSabaki('');
+$('sabKey').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('sabSave').click(); } };
 $('lead').onchange = e => { C.lead = +e.target.value; saveCfg(); };
 $('addW').onclick = async () => { try { await N.addWidget(); $('wMsg').textContent = 'Choose “Add” in the message of your phone.'; } catch (e) { $('wMsg').textContent = e.message; } };
 $('test').onclick = async () => { try { await N.testReminder(); $('remMsg').textContent = 'Sent. Look at your notifications.'; } catch (e) { $('remMsg').textContent = e.message; } };
 
 // ---------- data ----------
-function take(r){ if (r.data?.lessons) { D = r.data; D.lessons = D.lessons.concat(D.events || []); } C = Object.assign(C, r.cfg); news = r.news || []; cal = r.cal || {}; allowed = r.allowed; HOLIDAYS = r.holidays || []; }
+function take(r){ if (r.data?.lessons) { D = r.data; D.lessons = D.lessons.concat(D.events || []); } C = Object.assign(C, r.cfg); news = r.news || []; cal = r.cal || {}; allowed = r.allowed; sabaki = !!r.sabaki; HOLIDAYS = r.holidays || []; }
 let last = 0;
 async function refresh(){
   if (busy || !N) return; busy = true; draw();

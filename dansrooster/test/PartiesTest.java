@@ -59,8 +59,36 @@ public class PartiesTest {
         is("Bimhuis", site("bimhuis", web, day), "2026-12-27 21:00- | Salsa Panorama: Evelyn Dupuy | Bimhuis | Piet Heinkade 3, Amsterdam | \u20ac 19 to \u20ac 23 | salsa");
         is("Caat", site("caat", web, day), "2027-01-28 18:00-21:00 | Salsa Friday on Thursday | Caf\u00e9 Caat | Catharinahof, Leiden | Free | salsa");
         is("no Thursday party on New Year's Eve", site("thursday", web, day).substring(0, 22), "2027-01-07 19:15-23:15");
-        is("Musicon's live night replaces the weekly one", Parties.tidy(Parties.merge(Parties.merge(new JSONArray(), "hand", Parties.byHand(LocalDate.of(2027, 1, 25)), LocalDate.of(2027, 1, 25)), "musicon", Parties.read("musicon", "Musicon", "https://musicon.nl/programma/categorie/salsa/", new JSONArray(), web, day), LocalDate.of(2027, 1, 25))).toString().split("2027-01-28-2100").length, 1);
+        is("Musicon's live night replaces the weekly one", Parties.tidy(Parties.merge(Parties.merge(new JSONArray(), "hand", Parties.byHand(LocalDate.of(2027, 1, 25)), LocalDate.of(2027, 1, 25)), "musicon", Parties.read("musicon", "Musicon", "https://musicon.nl/programma/categorie/salsa/", new JSONArray(), web, day), LocalDate.of(2027, 1, 25)), new JSONArray()).toString().split("2027-01-28-2100").length, 1);
         for (String[] s : Parties.SITES) { String got; try { site(s[0], url -> "<html>nothing here</html>", day); got = "read"; } catch (Exception e) { got = "refused"; } is(s[0] + ": another page is not taken for an empty agenda", got, "refused"); }
+    }
+
+    static String event(String id, String title, String start, String place, String address, String city, String type, String styles, String about) {
+        return new JSONObject().put("eventId", id).put("eventUrl", "https://sabaki.dance/event/" + id + "?utm_source=partner-api").put("title", title).put("startDateTime", start).put("endDateTime", JSONObject.NULL).put("locationName", place).put("locationAddress", address)
+                .put("locationCity", city == null ? JSONObject.NULL : city).put("eventType", type).put("danceStyles", new JSONArray(styles.split(","))).put("description", about).put("organizerName", JSONObject.NULL).put("startTimeUnconfirmed", id.equals("new")).toString();
+    }
+
+    /** Events in the shape that Sabaki documents. */
+    static void sabaki() throws Exception {
+        LocalDate day = LocalDate.of(2026, 12, 25);
+        String one = "{\"items\":[" + event("burcht", "Leiden Cuban Salsa Party met DJ Rafi bij de Burcht!", "2027-01-03T13:00:00.000Z", "Grand Caf\u00e9 de Burcht", "Burgsteeg 14, 2312 JS Leiden", "Leiden", "party", "Salsa", "") + "," + event("dos", "Dos Bailadores Latin Tuesday", "2027-01-05T18:30:00Z", "DC Dance", "Rietschans 67", "Leiderdorp", "party", "Salsa", "")
+                + "," + event("far", "Salsa Social", "2027-01-05T19:00:00Z", "Coconuts", "Stadhuisplein 1, Rotterdam", "Rotterdam", "party", "Salsa", "") + "],\"nextCursor\":\"a+b\"}";
+        String two = "{\"items\":[" + event("town", "Cuban Salsa Party met DJ Rafi!", "2027-07-21T19:00:00Z", "Leiden", "", "Leiderdorp, Zuid-Holland, Netherlands", "PARTY", "Salsa", "Meer info volgt.") + "," + event("series", "Saturday, October 10 \u2013 SnowWorld Salsa & Bachata", "2027-04-10T19:30:00Z", "SnowWorld Zoetermeer", "Buytenparklaan 30", "Leidschendam, South Holland, Netherlands", "PARTY", "Salsa", "") + "," + event("new", "Salsa on the Beach", "2027-07-10T18:00:00Z", "Strandtent Zon", "Koningin Wilhelminaboulevard 9, 2202 GR Noordwijk", null, "party", "Salsa,Bachata", "Entree \u20ac 8") + "," + event("les", "Salsa for beginners", "2027-01-06T19:00:00Z", "Studio", "Laan 1, Den Haag", "The Hague", "class", "Salsa", "")
+                + "," + event("kiz", "Kizomba Night", "2027-01-06T19:00:00Z", "Studio", "Laan 1, Den Haag", "The Hague", "party", "Kizomba", "") + "," + event("snow", "Latin Winter", "2027-02-20T20:30:00Z", "SnowWorld Zoetermeer", "Buytenparklaan 30, 2717 AX Zoetermeer", "Zoetermeer", "party", "Salsa", "") + "]}";
+        java.util.List<JSONObject> got = Parties.sabaki(url -> url.endsWith("&cursor=a%2Bb") ? two : one, day);
+        JSONArray all = Parties.tidy(Parties.merge(Parties.merge(new JSONArray(), "hand", Parties.byHand(day), day), "sabaki", got, day), new JSONArray());
+        StringBuilder b = new StringBuilder();
+        for (Object o : all) { JSONObject p = (JSONObject) o; if (p.optBoolean("sabaki")) b.append(p.getString("start") + " " + p.getString("time") + " " + p.getString("title") + " | " + p.getString("room") + " | " + p.getString("where") + " | " + p.getString("region") + " | " + p.getString("price") + "; "); }
+        is("Sabaki: only what is new, in the region and a party", b.toString().trim(), "2027-02-20 21:30 Latin Winter | SnowWorld | Buytenparklaan 30, Zoetermeer | snowworld | ; 2027-04-10 21:30 SnowWorld Salsa & Bachata | SnowWorld | Buytenparklaan 30, Zoetermeer | snowworld | ; 2027-07-10 20:00 Salsa on the Beach | Strandtent Zon | Koningin Wilhelminaboulevard 9, Noordwijk | leiden | \u20ac 8; 2027-07-21 21:00 Cuban Salsa Party met DJ Rafi! | Place not known yet | Leiden | leiden | ;");
+        is("the evening at De Burcht stays the organiser's", all.toString().contains("\"sabaki-burcht\""), false);
+        is("a starred one stays", Parties.tidy(Parties.merge(Parties.merge(new JSONArray(), "hand", Parties.byHand(day), day), "sabaki", got, day), new JSONArray().put("sabaki-burcht")).toString().contains("\"sabaki-burcht\""), true);
+        is("weekly evenings are not pushed out", Parties.tidy(Parties.merge(new JSONArray(), "hand", Parties.byHand(day), day), new JSONArray()).toString().split("Salsa Night").length > 3, true);
+        String key = "sk_live_" + "Example_only-0123456789";
+        is("key in a pasted link", Parties.key(" https://partner.sabaki.dance/mcp/u/" + key + "\n"), key);
+        is("key by itself", Parties.key(key), key);
+        is("no key", Parties.key("https://sabaki.dance/developers"), "");
+        String no; try { Parties.sabaki(url -> "{\"error\":1}", day); no = "read"; } catch (Exception e) { no = "refused"; }
+        is("another answer is not taken for an empty list", no, "refused");
     }
 
     static void live() throws Exception {
@@ -75,6 +103,7 @@ public class PartiesTest {
         is("Alphen a/d Rijn", Parties.region("Alphen a/d Rijn"), "alphen");
         is("outside the region", Parties.region("Zoetermeer") + Parties.region("Amsterdam"), "");
 
+        sabaki();
         is("salsa in the title", Parties.music("The Hague Salsa Night", ""), "salsa");
         is("salsa in the text", Parties.music("Friday Night Social", "Salsa in one room, bachata in the other"), "salsa");
         is("general Latin", Parties.music("Latin Party @The Church", ""), "latin");

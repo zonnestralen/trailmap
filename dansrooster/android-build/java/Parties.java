@@ -1,12 +1,15 @@
 package io.github.zonnestralen.dansrooster;
 
+import java.net.URLEncoder;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -65,7 +68,7 @@ final class Parties {
         List<JSONObject> all = new ArrayList<>();
         for (int i = 0; i < old.length(); i++) if (now == null || !old.getJSONObject(i).getString("site").equals(site)) all.add(old.getJSONObject(i));
         if (now != null) all.addAll(now);
-        all.sort((a, b) -> (a.optString("start") + a.optString("time") + a.optString("id")).compareTo(b.optString("start") + b.optString("time") + b.optString("id")));
+        all.sort((a, b) -> (a.optString("start") + a.optString("time") + a.optBoolean("sabaki") + a.optString("id")).compareTo(b.optString("start") + b.optString("time") + b.optBoolean("sabaki") + b.optString("id"))); // the organiser's own page goes first
         JSONArray out = new JSONArray();
         Set<String> seen = new HashSet<>();
         for (JSONObject p : all) {
@@ -347,6 +350,86 @@ final class Parties {
         return out;
     }
 
+    // ---------- new parties, found by Sabaki ----------
+    /** The open events service of sabaki.dance: every dance event around Leiden, Den Haag and Alphen. It asks for a key and for a link to its page with each event. */
+    static final String[] SABAKI = {"sabaki", "Sabaki", "", "https://partner.sabaki.dance/v1/events?countryCodes=NL&lat=52.13&lng=4.46&radiusKm=25&limit=500"};
+
+    /** The key in what was pasted: the key itself, or a link that contains it. Empty when there is none. */
+    static String key(String pasted) { Matcher m = Pattern.compile("sk_[A-Za-z0-9_-]{16,}").matcher(pasted); return m.find() ? m.group() : ""; }
+
+    static List<JSONObject> sabaki(Get web, LocalDate today) throws Exception {
+        List<JSONObject> out = new ArrayList<>();
+        String next = "";
+        for (int page = 0; page < 6; page++) {
+            JSONObject r = new JSONObject(web.get(SABAKI[3] + (next.isEmpty() ? "" : "&cursor=" + URLEncoder.encode(next, "UTF-8"))));
+            JSONArray all = r.optJSONArray("items");
+            if (all == null) throw different();
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject e = all.getJSONObject(i), p = found(e);
+                if (p != null && p.getString("start").compareTo(today.toString()) >= 0) out.add(p);
+            }
+            next = text(r, "nextCursor");
+            if (next.isEmpty()) break;
+        }
+        return out;
+    }
+
+    private static String text(JSONObject o, String key) { return o.isNull(key) ? "" : o.optString(key).trim(); }
+
+    /** One event of Sabaki as a party, or null when it is no salsa or Latin party in the region. */
+    private static JSONObject found(JSONObject e) throws Exception {
+        String title = Logic.flat(text(e, "title")), place = Logic.flat(text(e, "locationName")), address = Logic.flat(text(e, "locationAddress")), city = text(e, "locationCity"), about = Logic.flat(text(e, "description"));
+        String all = (title + " " + place + " " + address).toLowerCase(Locale.ROOT);
+        if (all.matches(".*(rietschans|dos bailadores|dc dance|zumba).*")) return null; // in the timetable already
+        boolean snow = all.matches(".*(snowworld|buytenparklaan).*");
+        city = town(city);
+        if (city.isEmpty()) city = town(address);
+        if (city.isEmpty()) city = town(place);
+        if (city.isEmpty() && !snow) return null;
+        if (region(city).equals("denhaag") && city.toLowerCase(Locale.ROOT).matches("the hague|'s-gravenhage")) city = "Den Haag";
+        String music = music(title, about + " " + e.optJSONArray("danceStyles")), type = text(e, "eventType").toLowerCase(Locale.ROOT);
+        if (music.isEmpty() || type.matches(".*(class|course|workshop|lesson|bootcamp|congress).*") && !title.toLowerCase(Locale.ROOT).matches(".*(party|feest|social).*")) return null;
+        LocalDateTime from = here(text(e, "startDateTime")), to = text(e, "endDateTime").isEmpty() ? null : here(text(e, "endDateTime"));
+        Matcher s = Pattern.compile("([^,(]*[^\\d,(\\s][^,(]* \\d+[ -]?[a-zA-Z]?)(?=\\s*(,|\\)|$))").matcher(address.matches(".*\\d.*") ? address : place);
+        String street = s.find() ? s.group(1).trim() : "";
+        if (!region(place).isEmpty()) { city = place; place = ""; } // only a town is known
+        title = title.replaceFirst("(?i)^[a-z]+day,? [a-z]+ \\d{1,2} [\u2013-] ", ""); // a series keeps the date of its first evening in the title
+        if (place.isEmpty() || place.contains(",")) place = place.contains("(") ? place.substring(0, place.indexOf('(')).trim() : street.isEmpty() ? place.replaceFirst(",.*", "") : street;
+        JSONObject p = party("sabaki", title, from.toLocalDate(), from.toLocalTime().toString().substring(0, 5), to == null || !to.isAfter(from) || to.isAfter(from.plusHours(16)) ? "" : to.toLocalTime().toString().substring(0, 5), Logic.flat(text(e, "organizerName")), snow ? "SnowWorld" : place, street, snow ? "Zoetermeer" : city, price(about), music, text(e, "eventUrl"));
+        if (snow) p.put("region", "snowworld");
+        if (p.getString("room").isEmpty()) p.put("room", "Place not known yet").put("where", city);
+        return p.put("id", "sabaki-" + e.getString("eventId")).put("sabaki", true).put("note", "Found by Sabaki, not on an organiser's page that this app reads." + (e.optBoolean("startTimeUnconfirmed") ? " The start time is not confirmed." : "") + " Check the page before you go.");
+    }
+
+    private static LocalDateTime here(String s) { return OffsetDateTime.parse(s).atZoneSameInstant(ZoneId.of("Europe/Amsterdam")).toLocalDateTime(); }
+
+    /** The first town of the region that an address names, or empty. */
+    private static String town(String address) {
+        for (String part : address.split(",")) {
+            String t = part.replaceFirst("^\\s*\\d{4}\\s?[A-Z]{2}\\s+", "").trim();
+            if (!region(t).isEmpty()) return t;
+        }
+        return "";
+    }
+
+    /** Words that say nothing about which party it is. */
+    private static final Set<String> COMMON = new HashSet<>(Arrays.asList(("salsa latin latino bachata kizomba merengue reggaeton cuban cubaanse party feest fiesta night nacht avond social dance dans dansen event edition editie special live workshop free gratis friday thursday wednesday sunday saturday monday tuesday vrijdag donderdag woensdag zondag zaterdag maandag dinsdag "
+            + "new year years winter summer zomer kerst christmas the het een van der den met with and bij for from haag hague leiden alphen aan rijn noordwijk noordwijkerhout katwijk lisse nederland netherlands holland grand cafe café club bar zaal grote markt straat").split(" ")));
+
+    private static Set<String> names(JSONObject p) {
+        Set<String> out = new HashSet<>();
+        for (String w : (p.optString("title") + " " + p.optString("room") + " " + p.optString("who") + " " + p.optString("where")).toLowerCase(Locale.ROOT).split("[^\\p{L}]+")) if (w.length() > 2 && !COMMON.contains(w)) out.add(w);
+        return out;
+    }
+
+    /** The same evening in the words of someone else: that day, in that town, and a name in common. */
+    private static boolean twin(JSONObject a, JSONObject b) {
+        if (!a.optString("start").equals(b.optString("start")) || !a.optString("region").equals(b.optString("region"))) return false;
+        Set<String> n = names(a);
+        n.retainAll(names(b));
+        return !n.isEmpty();
+    }
+
     // ---------- evenings that return every week ----------
     /** On and around Christmas and New Year a weekly evening is often different, so those days are left out. */
     private static boolean feast(LocalDate d) { String s = d.toString().substring(5); return s.compareTo("12-24") >= 0 && s.compareTo("12-26") <= 0 || s.equals("12-31") || s.equals("01-01"); }
@@ -370,8 +453,7 @@ final class Parties {
         List<JSONObject> out = new ArrayList<>(weekly(DayOfWeek.WEDNESDAY, today, "hand", "Salsa Night", "22:00", "", "De Boterwaag", "De Boterwaag", "Grote Markt 8a", "Den Haag", "Free", "https://boterwaag.nl/salsa-avonden/"));
         out.addAll(weekly(DayOfWeek.THURSDAY, today, "hand", "Latin Night", "21:00", "01:00", "Musicon", "Musicon", "Soestdijksekade 345", "Den Haag", "€ 4", "https://musicon.nl/programma/"));
         out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 1, 3), "16:00", "20:00", "DJ Rafi", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "€ 15", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true));
-        out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 2, 21), "14:00", "", "DJ Peluche", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true)
-                .put("note", "Looked up by hand on 25 December 2026. On 3 January the workshop starts at 14:00 and the party at 16:00, so this may be the time of the workshop. Check the page before you go."));
+        out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 2, 21), "16:00", "20:00", "DJ Peluche", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "€ 15", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true).put("note", "Rueda workshop at 14:00, for people with at least half a year of experience."));
         out.add(party("hand", "Latin AllFun End of the Year Party", LocalDate.of(2026, 12, 30), "19:15", "23:15", "Latin AllFun", "Lodge Alphen", "De Bijlen 4", "Alphen aan den Rijn", "", "salsa", "https://havefun.eu/").put("byHand", true));
         out.add(party("hand", "Lovumba x MingleMush Grand Opening", LocalDate.of(2026, 12, 26), "21:00", "03:00", "Lovumba", "MingleMush", "Anna van Buerenplein 712", "Den Haag", "", "mix", "https://www.minglemush.nl/event2/lovumba-x-minglemush-grand-opening/").put("byHand", true));
         for (int i = 0; i < 3; i++) { // every first Sunday of the month
@@ -383,9 +465,17 @@ final class Parties {
     }
 
     /** Takes out a weekly evening when the same place announces something of its own that day. */
-    static JSONArray tidy(JSONArray all) throws JSONException {
+    static JSONArray tidy(JSONArray found, JSONArray stars) throws JSONException {
+        JSONArray all = new JSONArray();
+        for (int round = 0; round < 2; round++) for (int i = 0; i < found.length(); i++) { // Sabaki also knows the parties that the organisers' own pages gave already
+            JSONObject p = found.getJSONObject(i);
+            if (p.optBoolean("sabaki") != (round == 1)) continue;
+            boolean known = false;
+            if (round == 1 && !stars.toString().contains("\"" + p.getString("id") + "\"")) for (int k = 0; k < all.length() && !known; k++) known = twin(p, all.getJSONObject(k));
+            if (!known) all.put(p);
+        }
         Set<String> own = new HashSet<>();
-        for (int i = 0; i < all.length(); i++) if (!all.getJSONObject(i).optBoolean("weekly")) own.add(all.getJSONObject(i).getString("start") + all.getJSONObject(i).getString("room"));
+        for (int i = 0; i < all.length(); i++) if (!all.getJSONObject(i).optBoolean("weekly") && !all.getJSONObject(i).optBoolean("sabaki")) own.add(all.getJSONObject(i).getString("start") + all.getJSONObject(i).getString("room"));
         JSONArray out = new JSONArray();
         for (int i = 0; i < all.length(); i++) if (!all.getJSONObject(i).optBoolean("weekly") || !own.contains(all.getJSONObject(i).getString("start") + all.getJSONObject(i).getString("room"))) out.put(all.getJSONObject(i));
         return out;

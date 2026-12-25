@@ -61,6 +61,12 @@
     <div class="row"><label for="partiesOn"><b>Tell me about new parties</b><small>And when a new season is out</small></label><input class="l-switch" type="checkbox" role="switch" id="partiesOn"></div>
     <p class="quiet">The app looks at the school's timetable twice a day, around 9:00 and 16:30.</p>
   </div>
+  <div class="card"><h2>Find new parties</h2>
+    <p class="quiet" style="margin-top:0">Sabaki is a public agenda of dance events. With your own free key, the app also finds parties in your area at places it does not know yet.</p>
+    <div id="sabOff"><input class="field" id="sabKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Sabaki link or key" aria-label="Sabaki link or key"><button class="btn main wide" type="button" id="sabSave">Switch on</button></div>
+    <button class="btn wide" type="button" id="sabStop" hidden>Switch off and remove the key</button>
+    <p class="quiet" id="sabMsg" role="status"></p>
+  </div>
   <div class="card upcard"><h2>Updates</h2><button class="btn go wide" type="button" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
   <div class="card"><p class="quiet" style="margin:0">Times, prices and descriptions come straight from the timetable of Dos Bailadores and the pages of the other organisers. This app is not made by them. Their pages are read about twice a day.</p><button class="btn wide" type="button" data-go="https://dosbailadores.nl/lesrooster/">Open the school's website</button></div>
 </form></dialog>
