@@ -39,10 +39,19 @@ public class PartiesTest {
         Map<String, String> m = new HashMap<>();
         String[][] f = {{"https://labodeguita.nl/events/", "bodeguita"}, {"https://el-monte-events.weticket.io/", "elmonte"}, {"https://el-monte-events.weticket.io/the-hague-salsa-night-the-latin-heart-beat-van-den-haag", "elmonte-night"}, {"https://el-monte-events.weticket.io/latin-party-the-church-winter-edition-1", "elmonte-church"},
             {"https://salsalis.weticket.io/", "salsalis"}, {"https://salsalis.weticket.io/salsalis-latin-sunday-new-year", "salsalis-newyear"}, {"https://have-fun.weticket.io/", "allfun"}, {"https://have-fun.weticket.io/latin-allfun-happy-new-year-party-1", "allfun-newyear"}, {"https://musicon.nl/programma/categorie/salsa/", "musicon"},
-            {"https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/vrijmibo-salsa-friday/", "caat-sep"}, {"https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/salsa-friday-op-donderdag/", "caat-jan"}, {"https://www.bimhuis.nl/en/salsa-panorama/", "bimhuis"}, {"https://www.bimhuis.nl/en/calendar/evelyn-dupuy/", "bimhuis-dupuy"}, {"https://havefun.eu/", "havefun"}};
+            {"https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/vrijmibo-salsa-friday/", "caat-sep"}, {"https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/salsa-friday-op-donderdag/", "caat-jan"}, {"https://www.bimhuis.nl/en/salsa-panorama", "bimhuis"}, {"https://www.bimhuis.nl/en/calendar/evelyn-dupuy", "bimhuis-dupuy"}, {"https://havefun.eu/", "havefun"}};
         for (String[] x : f) m.put(x[0], new String(Files.readAllBytes(Paths.get("test/parties/" + x[1] + ".html")), StandardCharsets.UTF_8));
         Parties.Get web = url -> { if (m.containsKey(url)) return m.get(url); if (url.contains("friday-night-social")) return m.get("8") == null ? new String(Files.readAllBytes(Paths.get("test/parties/bodeguita-8jan.html")), StandardCharsets.UTF_8) : ""; if (url.contains("sunday-social")) return m.get("https://have-fun.weticket.io/latin-allfun-happy-new-year-party-1"); throw new Exception("gone " + url); };
         for (String[] s : Parties.SITES) System.out.println("== " + s[0] + "\n" + site(s[0], web, day));
+        String social = "Friday Night Social | La Bodeguita | Kettingstraat 2, Den Haag | \u20ac 10 to \u20ac 15 | salsa";
+        m.put("https://labodeguita.nl/events/", m.get("https://labodeguita.nl/events/") + "<footer>Kettingstraat 2 Den Haag</footer>");
+        is("La Bodeguita, without SnowWorld in Zoetermeer", site("bodeguita", web, day), "2027-01-08 21:00-01:00 | " + social + "\n2027-01-15 21:00-01:00 | " + social + "\n2027-01-22 21:00-01:00 | " + social + "\n2027-01-29 21:00-01:00 | " + social);
+        is("El Monte", site("elmonte", web, day).split("\n")[1], "2027-01-30 20:00-00:00 | Latin Party @The Church - Winter Edition | Helenastraat 8 | Helenastraat 8, Den Haag |  | latin");
+        is("Salsalis", site("salsalis", web, day), "2027-01-10 16:00-21:00 | Latin Sunday New Year | 't Poelhuys | Vivaldistraat 4, Lisse | \u20ac 7,50 to \u20ac 12,50 | salsa");
+        is("Bimhuis", site("bimhuis", web, day), "2026-12-27 21:00- | Salsa Panorama: Evelyn Dupuy | Bimhuis | Piet Heinkade 3, Amsterdam | \u20ac 19 to \u20ac 23 | salsa");
+        is("Caat", site("caat", web, day), "2027-01-28 18:00-21:00 | Salsa Friday on Thursday | Caf\u00e9 Caat | Catharinahof, Leiden | Free | salsa");
+        is("no Thursday party on New Year's Eve", site("thursday", web, day).substring(0, 22), "2027-01-07 19:15-23:15");
+        is("Musicon's live night replaces the weekly one", Parties.tidy(Parties.merge(Parties.merge(new JSONArray(), "hand", Parties.byHand(LocalDate.of(2027, 1, 25)), LocalDate.of(2027, 1, 25)), "musicon", Parties.read("musicon", "Musicon", "https://musicon.nl/programma/categorie/salsa/", new JSONArray(), web, day), LocalDate.of(2027, 1, 25))).toString().split("2027-01-28-2100").length, 1);
         for (String[] s : Parties.SITES) { String got; try { site(s[0], url -> "<html>nothing here</html>", day); got = "read"; } catch (Exception e) { got = "refused"; } is(s[0] + ": another page is not taken for an empty agenda", got, "refused"); }
     }
 

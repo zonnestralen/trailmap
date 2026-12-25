@@ -5,7 +5,8 @@ const adb = c => execSync('adb ' + c, {encoding:'utf8', maxBuffer:5e7}), sleep =
 const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exec-out screencap -p', {maxBuffer:5e7}));
 let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
 (async () => {
-  adb('root'); await sleep(3000); adb('wait-for-device');
+  for (let i = 0; ; i++) try { adb('wait-for-device'); adb('root'); break; } catch (e) { if (i === 5) throw e; await sleep(4000); } // right after the start the connection can still be closed
+  await sleep(3000); adb('wait-for-device');
   adb('shell settings put global hide_error_dialogs 1');
   // The emulator has no account, so give it a calendar of its own.
   adb(`shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=test&account_type=LOCAL' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:Test --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:test"`);

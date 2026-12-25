@@ -87,7 +87,7 @@ final class Parties {
             {"salsalis", "Salsalis", "leiden", "https://salsalis.weticket.io/"},
             {"allfun", "Latin AllFun", "alphen", "https://have-fun.weticket.io/"},
             {"thursday", "Latin AllFun on Thursdays", "alphen", "https://havefun.eu/"},
-            {"bimhuis", "Bimhuis", "bimhuis", "https://www.bimhuis.nl/en/salsa-panorama/"}};
+            {"bimhuis", "Bimhuis", "bimhuis", "https://www.bimhuis.nl/en/salsa-panorama"}};
 
     /** The parties on one site. known = its saved parties. Throws when the page looks different, so that an empty agenda is never a guess. */
     static List<JSONObject> read(String key, String name, String url, JSONArray known, Get web, LocalDate today) throws Exception {
@@ -123,10 +123,12 @@ final class Parties {
         String[] items = web.get(url).split("jet-listing-dynamic-post-\\d");
         if (items.length < 2) throw different();
         for (int i = 1; i < items.length; i++) {
-            String h = items[i], title = one(h, "<h2[^>]*>(.*?)</h2>").split(" \\| ")[0].trim(), link = one(h, "href=\"([^\"]+)\"[^>]*class=\"jet-engine-listing-overlay-link\""), about = Logic.flat(h);
+            String h = items[i].replaceFirst("(?s)(jet-engine-listing-overlay-link\").*", "$1"); // after the last party comes the rest of the page
+            String title = one(h, "<h2[^>]*>(.*?)</h2>").split(" \\| ")[0].trim(), link = one(h, "href=\"([^\"]+)\"[^>]*class=\"jet-engine-listing-overlay-link\""), about = Logic.flat(h);
             Matcher m = Pattern.compile("dynamic-field__content\"[^>]*>\\s*([a-z]+) (\\d{1,2}), (\\d{4})").matcher(h);
             String city = "";
-            for (String c : new String[]{"Den Haag", "Zoetermeer"}) if (city.isEmpty() && about.replaceAll("destination=.*?travel", "").contains(c)) city = c;
+            Matcher at = Pattern.compile("google\\.com/maps/[^\"]*\"[^>]*>([^<]*)</a>").matcher(h); // the street, then the town
+            while (at.find()) city = Logic.flat(at.group(1));
             String music = music(title, about);
             if (!m.find() || music.isEmpty() || region(city).isEmpty() || link.isEmpty()) continue;
             LocalDate d = LocalDate.of(Integer.parseInt(m.group(3)), Logic.MONTHS.indexOf(m.group(1)) + 1, Integer.parseInt(m.group(2)));
@@ -226,6 +228,7 @@ final class Parties {
         for (int i = 1; i < tiles.length; i++) {
             String t = tiles[i], day = one(t, "dateTime=\"(\\d{4}-\\d{2}-\\d{2})\""), time = one(t, "<span>(\\d{2}:\\d{2})</span>"), link = one(t, "agenda-tile__link\" href=\"([^\"]+)\""), who = one(t, "<h3[^>]*>(.*?)</h3>");
             if (day.isEmpty() || time.isEmpty() || !link.startsWith("https://") || !t.contains("salsa-panorama") || LocalDate.parse(day).isBefore(today)) continue;
+            link = link.replaceFirst("/$", ""); // with a slash the site answers 308, which Android does not follow
             String page = Logic.flat(web.get(link)), cost = page.contains("Order your tickets") ? page.substring(0, page.indexOf("Order your tickets")) : page;
             out.add(party("bimhuis", "Salsa Panorama: " + who, LocalDate.parse(day), time, "", name, name, "Piet Heinkade 3", "Amsterdam", price(cost), "salsa", link).put("cancelled", cancelled(who)).put("note", "Starts with a concert. The Cuban salsa party is in the café after it."));
         }
