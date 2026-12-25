@@ -21,6 +21,8 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const install = file => { adb('install -r ' + file); for (const p of ['POST_NOTIFICATIONS', 'READ_CALENDAR', 'WRITE_CALENDAR']) adb(`shell pm grant ${APP} android.permission.${p}`); };
   const run = async js => { const r = await new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({id, method:'Runtime.evaluate', params:{expression:`(async()=>{${js}})()`, awaitPromise:true, returnByValue:true, userGesture:true}})); }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const until = async (js, s = 60) => { for (let i = 0; i < s; i++) { if (await run('return !!(' + js + ')')) return true; await sleep(1000); } return false; };
+  // The emulator's own launcher sometimes hangs, and Android's message about that then takes the back key. A message about this app stays, so that the test fails.
+  const back = () => { const hung = /Application Not Responding: ([\w.]+)/.exec(adb('shell dumpsys window windows'))?.[1]; if (hung && hung !== APP) { console.log('closed the message that ' + hung + ' hangs'); adb('shell am force-stop ' + hung); } adb('shell input keyevent 4'); };
   const events = () => (adb(`shell content query --uri content://com.android.calendar/events --projection title:dtstart:deleted`).match(/^Row.*deleted=0/gm) || []);
 
   // Some emulator starts have Wi-Fi and mobile data without internet. Android marks a network VALIDATED once it works; until then, reconnect.
@@ -48,7 +50,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   ws.close(); adb('uninstall ' + APP); install(path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')); await open();
   const pop = `document.querySelector('dialog[open]')?.id === 'updDlg'`;
   is('pop-up at the start', await until(pop, 20), await run(`return $('updTitle').textContent + ' ' + $('updHave').textContent`)); shot('02-pop-up');
-  adb('shell input keyevent 4'); await sleep(1500); is('back closes it and the bar stays', await run(`return !(${pop}) && !$('upd').hidden`)); shot('03-bar');
+  back(); await sleep(1500); is('back closes it and the bar stays', await run(`return !(${pop}) && !$('upd').hidden`)); shot('03-bar');
   const before = await run(`return upd.tried`); adb('shell input keyevent 3'); await sleep(21000); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(5000);
   is('checks again on return', await run(`return upd.tried`) > before);
   adb('shell cmd connectivity airplane-mode enable'); await sleep(3000);
@@ -63,15 +65,15 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   is('description', pick.text.length > 60 && !pick.text.startsWith('The description'), pick.title); shot('2-lesson');
   await run(`await calendar(document.querySelector('[data-cal]'))`); is('calendar filled', events().length === pick.n, events().length + ' of ' + pick.n + ': ' + await run('return shown.note')); shot('3-calendar');
   await run(`await calendar(document.querySelector('[data-cal]'))`); is('calendar emptied again', events().length === 0, await run('return shown.note'));
-  adb('shell input keyevent 4'); await sleep(1500); is('back closes the lesson', await run(`return !document.querySelector('dialog[open]')`));
-  await run(`goTab('mine')`); await sleep(600); shot('4-mine'); adb('shell input keyevent 4'); await sleep(1200); is('back returns to the timetable', await run(`return tab === 'week'`));
+  back(); await sleep(1500); is('back closes the lesson', await run(`return !document.querySelector('dialog[open]')`));
+  await run(`goTab('mine')`); await sleep(600); shot('4-mine'); back(); await sleep(1200); is('back returns to the timetable', await run(`return tab === 'week'`));
   const month1 = await run(`F.styles = Object.keys(STYLES); goTab('cal'); F.all = true; month = D.lessons.find(l => l.kind === 'lesson' && l.dates.length > 1).dates[0].slice(0, 7); day = ''; draw(); return {dots:document.querySelectorAll('.month i').length, styles:new Set(D.lessons.filter(l => l.style).map(l => l.style)).size}`);
   is('calendar shows lessons of several styles', month1.dots > 10 && month1.styles > 4, JSON.stringify(month1)); await sleep(600); shot('5-calendar');
   const brk = await run(`if (!D.breaks.length) return null; month = D.breaks[0][0].slice(0, 7); day = ''; draw(); return {off:document.querySelectorAll('.day.off').length, busy:[...document.querySelectorAll('.day.off i:not(.dia)')].length}`);
   is('no lessons in the break', !brk || brk.off > 0 && brk.busy === 0, JSON.stringify(brk)); await sleep(600); shot('6-break');
   await run(`goTab('week')`); await sleep(800); shot('7-all-styles');
   // Parties of the other organisers, read by the phone itself.
-  is('parties elsewhere are read', await until(`D.sites?.every(s => s.tried) && D.events.length > 5`, 90), await run('return JSON.stringify({read:D.sites?.filter(s => !s.failed).map(s => s.key), failed:D.sites?.filter(s => s.failed).map(s => s.key), parties:D.events?.map(e => e.start + " " + e.time + " " + e.title + " " + e.city)})'));
+  is('parties elsewhere are read', await until(`D.sites?.every(s => s.tried) && D.events.length > 5`, 90), await run('return JSON.stringify({read:D.sites?.filter(s => !s.failed).map(s => s.key), failed:D.sites?.filter(s => s.failed).map(s => s.key + " " + s.why), parties:D.events?.map(e => e.start + " " + e.time + " " + e.title + " " + e.city)})'));
   is('most sites could be read', await run('return D.sites.filter(s => !s.failed).length >= 9'));
   await run(`goTab('party')`); await sleep(600); shot('8-parties');
   const sw = await run(`const n = () => document.querySelectorAll('#parties .item').length, a = n(); document.querySelector('[data-region=denhaag]').click(); const b = n(); const kept = C.off.join(); document.querySelector('[data-region=denhaag]').click(); return {a, b, kept, c:n()}`);
@@ -79,7 +81,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const far = await run(`const e = D.events.find(e => !e.weekly && !e.cancelled); await openLesson(e.id); return {id:e.id, title:e.title}`); await sleep(900); shot('81-party');
   await run(`await calendar(document.querySelector('[data-cal]'))`); is('party in the calendar', events().length === 1 && events()[0].includes(far.title), events().join() + ' ' + await run('return shown.note'));
   const row = adb('shell content query --uri content://com.android.calendar/events --projection eventLocation:description'), place = await run(`return spot(byId(${JSON.stringify(far.id)}))`); is('with its place, also in the description', row.split(place).length === 3, place + ' | ' + row.trim().slice(0, 400)); await run(`await calendar(document.querySelector('[data-cal]'))`); is('and out of it', events().length === 0);
-  adb('shell input keyevent 4'); await sleep(1000); await run(`goTab('cal'); month = '${far.id.match(/\d{4}-\d\d/)[0]}'; day = '${far.id.match(/\d{4}-\d\d-\d\d/)[0]}'; draw()`); await sleep(500); shot('82-party-calendar'); is('party in the calendar tab', await run(`return document.querySelector('#cal .list')?.textContent.includes(${JSON.stringify(far.title)})`)); is('every party there shows its place', await run(`const p = document.querySelectorAll('#cal .item.party'); return p.length > 0 && [...p].every(x => x.querySelector('.spot')?.textContent)`));
+  back(); await sleep(1000); await run(`goTab('cal'); month = '${far.id.match(/\d{4}-\d\d/)[0]}'; day = '${far.id.match(/\d{4}-\d\d-\d\d/)[0]}'; draw()`); await sleep(500); shot('82-party-calendar'); is('party in the calendar tab', await run(`return document.querySelector('#cal .list')?.textContent.includes(${JSON.stringify(far.title)})`)); is('every party there shows its place', await run(`const p = document.querySelectorAll('#cal .item.party'); return p.length > 0 && [...p].every(x => x.querySelector('.spot')?.textContent)`));
   await run(`goTab('party')`); await sleep(500);
   const alarms = adb('shell dumpsys alarm'); is('check and reminder planned', alarms.includes(APP + '.CHECK') && alarms.includes(APP + '.REMIND'));
   await run('await N.testReminder()'); await sleep(1500); is('reminder shows', adb('shell dumpsys notification --noredact').includes(pick.title)); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('9-reminder'); adb('shell cmd statusbar collapse'); await sleep(800);
@@ -88,7 +90,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`F.styles = SALSA; F.level = 0; keep(); goTab('week')`); await sleep(500);
   is('the timetable starts high', await run(`return $('grid').getBoundingClientRect().top < innerHeight * .3`), await run(`return Math.round($('grid').getBoundingClientRect().top) + ' of ' + innerHeight`));
   await run(`$('filter').click()`); await sleep(700); shot('92-filters'); await run(`document.querySelector('#filters [data-level="1"]').click()`);
-  adb('shell input keyevent 4'); await sleep(1200); is('back closes the filters, the level is shown', await run(`return !document.querySelector('dialog[open]') && $('only').textContent === 'Beginner'`)); shot('93-filtered'); await run(`F.level = 0; keep()`);
+  back(); await sleep(1200); is('back closes the filters, the level is shown', await run(`return !document.querySelector('dialog[open]') && $('only').textContent === 'Beginner'`)); shot('93-filtered'); await run(`F.level = 0; keep()`);
   const drawn = adb(`shell am broadcast -n ${APP}/.WidgetShots`); is('widget drawn at every size', drawn.includes('data="drawn"'), drawn.slice(0, 1500));
   fs.writeFileSync(path.join(OUT, 'w-sizes.png'), execSync(`adb exec-out cat /data/data/${APP}/files/widget.png`, {maxBuffer:5e7}));
   const find = async (re, s = 20) => { for (let i = 0; i < s; i++) { try { adb('shell uiautomator dump /sdcard/ui.xml'); const n = adb('shell cat /sdcard/ui.xml').match(/<node [^>]*>/g).find(x => re.test(x)), b = n?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (b) return [(+b[1] + +b[3]) / 2 | 0, (+b[2] + +b[4]) / 2 | 0]; } catch (e) { /* the screen was still moving */ } await sleep(1000); } return null; };

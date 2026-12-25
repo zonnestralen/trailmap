@@ -231,7 +231,7 @@ $('filters').addEventListener('change', e => {
 });
 $('lesson').addEventListener('close', () => { shown = null; });
 for (const id of ['lesson', 'filters', 'set', 'updDlg']) $(id).addEventListener('close', () => { if (history.state?.dlg) history.back(); });
-addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && !history.state?.dlg) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
+addEventListener('popstate', () => { const o = document.querySelector('dialog[open]'); if (o && history.state?.dlg !== o.id) o.close(); const t = history.state?.tab || 'week'; if (t !== tab) showTab(t); });
 function settings(){ $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
 $('gear').onclick = () => { settings(); drawUpdate(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
 for (const [id, k] of [['remind', 'remind'], ['changes', 'changes'], ['partiesOn', 'parties']]) $(id).onchange = async e => { C[k] = e.target.checked; await saveCfg(); if (C[k]) try { await N?.askNotifications(); } catch (x) { /* shown below */ } settings(); };

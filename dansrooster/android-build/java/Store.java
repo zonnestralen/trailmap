@@ -102,7 +102,7 @@ final class Store {
                 Future<List<JSONObject>> f = busy.get(s.getString("key"));
                 if (f == null) continue;
                 s.put("tried", now);
-                try { all = Parties.merge(all, s.getString("key"), f.get(60, TimeUnit.SECONDS), today); s.put("ok", now).put("failed", false); } catch (Exception e) { s.put("failed", true); }
+                try { all = Parties.merge(all, s.getString("key"), f.get(60, TimeUnit.SECONDS), today); s.put("ok", now).put("failed", false); } catch (Exception e) { s.put("failed", true).put("why", String.valueOf(e)); }
             }
             all = Parties.tidy(all);
             synchronized (Store.class) { // the timetable may have been saved in the meantime
