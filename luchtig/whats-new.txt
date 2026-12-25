@@ -1,0 +1,4 @@
+- New under "Good for a run?": tomorrow, Saturday and Sunday at sunrise, with the best morning marked
+- Tap a morning to see why it got that score
+- Days that are still far off say "may change"
+- New update button, the same as in Dansrooster

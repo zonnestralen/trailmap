@@ -104,6 +104,17 @@ public class LuchtigPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** Hands a download to the phone's browser; only for this app's own releases. */
+    @PluginMethod
+    public void download(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://github.com/zonnestralen/trailmap/releases/download/")) { call.reject("Unknown link"); return; }
+        try {
+            getActivity().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+            call.resolve();
+        } catch (Exception e) { call.reject("No app on this phone can open that."); }
+    }
+
     /** Sends the real notification now, for the next drive or the next sunrise. */
     @PluginMethod
     public void test(PluginCall call) {

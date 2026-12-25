@@ -157,6 +157,32 @@ public class LogicTest {
         is("next one after that", Math.abs(Logic.nextSunrise(s1, 52.3, 4.54, null) - s1 - 86400) < 120, true);
         is("only saturday", Logic.isoDay(cal(Logic.nextSunrise(T0, 52.3, 4.54, new JSONArray("[6]")))), 6);
 
+        // The mornings ahead; T0 is a Wednesday, 09:00
+        String[] want = {"4 6 7", "5 6 7", "6 7", "7 6", "1 6 7", "2 6 7", "3 6 7"}; // asked on Wednesday, Thursday, ... Tuesday
+        for (int d = 0; d < 7; d++) for (int h : new int[]{-8, 0, 14}) { // 01:00, 09:00 and 23:00
+            long at = T0 + d * 86400L + h * 3600L, before = at;
+            StringBuilder got = new StringBuilder();
+            for (long s : Logic.mornings(at, 52.3, 4.54)) {
+                got.append(got.length() == 0 ? "" : " ").append(Logic.isoDay(cal(s)));
+                is("in order, within 8 days", s > before && s < at + 8 * 86400, true);
+                before = s;
+            }
+            is("mornings, day " + d + " hour " + h, got, want[d]);
+        }
+        long summer = T0 + 94 * 86400L; // Saturday March 27 2027, the night before the clock changes
+        is("clock change", Logic.clock(Logic.mornings(summer, 52.3, 4.54)[0]).startsWith("07:"), true);
+        JSONObject[] m3 = new JSONObject[3];
+        long[] at3 = Logic.mornings(T0, 52.3, 4.54); // Thursday, Saturday, Sunday
+        int[][] sc = {{4, 90}, {7, 20}, {7, 60}};
+        for (int i = 0; i < 3; i++) m3[i] = new JSONObject().put("at", at3[i]).put("score", sc[i][0]).put("sunChance", sc[i][1]);
+        JSONArray cmp = Logic.compare(m3, T0);
+        for (int i = 0; i < 3; i++) {
+            is("best " + i, cmp.getJSONObject(i).optBoolean("best"), i == 2);
+            is("may change " + i, cmp.getJSONObject(i).getBoolean("mayChange"), i > 0);
+        }
+        cmp = Logic.compare(new JSONObject[]{new JSONObject().put("at", at3[0]).put("error", "x"), new JSONObject().put("at", at3[1]).put("score", 5)}, T0);
+        is("nothing to compare with", cmp.getJSONObject(1).has("best"), false);
+
         System.out.println(n - bad + " of " + n + " checks passed");
         if (bad > 0) System.exit(1);
     }
