@@ -72,7 +72,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`goTab('week')`); await sleep(800); shot('7-all-styles');
   // Parties of the other organisers, read by the phone itself.
   is('parties elsewhere are read', await until(`D.sites?.every(s => s.tried) && D.events.length > 5`, 90), await run('return JSON.stringify({read:D.sites?.filter(s => !s.failed).map(s => s.key), failed:D.sites?.filter(s => s.failed).map(s => s.key), parties:D.events?.map(e => e.start + " " + e.time + " " + e.title + " " + e.city)})'));
-  is('most sites could be read', await run('return D.sites.filter(s => !s.failed).length >= 6'));
+  is('most sites could be read', await run('return D.sites.filter(s => !s.failed).length >= 9'));
   await run(`goTab('party')`); await sleep(600); shot('8-parties');
   const sw = await run(`const n = () => document.querySelectorAll('#parties .item').length, a = n(); document.querySelector('[data-region=denhaag]').click(); const b = n(); const kept = C.off.join(); document.querySelector('[data-region=denhaag]').click(); return {a, b, kept, c:n()}`);
   is('a region can be switched off and on', sw.b < sw.a && sw.c === sw.a && sw.kept === 'denhaag', JSON.stringify(sw));
