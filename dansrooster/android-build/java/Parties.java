@@ -81,7 +81,7 @@ final class Parties {
     /** Gets a page as text. */
     interface Get { String get(String url) throws Exception; }
 
-    /** The organisers' own public pages. key, name, region, address. LatinWorld and BASH forbid automatic reading, so they are not here. */
+    /** The organisers' own public pages. key, name, region, address. LatinWorld and BASH forbid automatic reading, and MingleMush, Amare and De Grote Markt refuse it, so they are not here. */
     static final String[][] SITES = {
             {"bodeguita", "La Bodeguita", "denhaag", "https://labodeguita.nl/events/"},
             {"elmonte", "El Monte Events", "denhaag", "https://el-monte-events.weticket.io/"},
@@ -91,7 +91,6 @@ final class Parties {
             {"leidselente", "Leidse Lente", "leiden", "https://galeriecafeleidselente.nl/wp-json/wp/v2/ajde_events?per_page=100&_fields=link,title,content"},
             {"bailalo", "Bailalo con Garcia", "denhaag", "https://bailalo-con-garcia.weticket.io/"},
             {"paard", "Paard", "denhaag", "https://www.paard.nl/en/event/"},
-            {"minglemush", "MingleMush", "denhaag", "https://www.minglemush.nl/events/"},
             {"salsalis", "Salsalis", "leiden", "https://salsalis.weticket.io/"},
             {"allfun", "Latin AllFun", "alphen", "https://have-fun.weticket.io/"},
             {"thursday", "Latin AllFun on Thursdays", "alphen", "https://havefun.eu/"},
@@ -107,7 +106,6 @@ final class Parties {
             case "nobel": return nobel(name, url, web, today);
             case "leidselente": return leidselente(name, url, web, today);
             case "paard": return paard(name, url, web, today);
-            case "minglemush": return minglemush(name, url, web, today);
             case "bimhuis": return bimhuis(name, url, web, today);
             default: return thursday(url, web, today);
         }
@@ -293,23 +291,6 @@ final class Parties {
         return b.toString();
     }
 
-    private static List<JSONObject> minglemush(String name, String url, Get web, LocalDate today) throws Exception {
-        List<JSONObject> out = new ArrayList<>();
-        String[] all = web.get(url).split("<article class=\"minglemush-event-card\"");
-        if (all.length < 2) throw different();
-        Set<String> seen = new HashSet<>();
-        for (int i = 1; i < all.length; i++) {
-            String text = Logic.flat(all[i]), link = one(all[i], "card__link\" href=\"([^\"]+)\"");
-            if (!LATIN.matcher(text).find() || link.isEmpty() || !seen.add(link)) continue;
-            String page = web.get(link);
-            JSONObject e = event(page);
-            if (e == null) throw different();
-            LocalDateTime from = at(one(all[i], "datetime=\"([^\"]+)\"")), to = e.optString("endDate").isEmpty() ? null : at(e.getString("endDate"));
-            if (!from.toLocalDate().isBefore(today)) out.add(evening("minglemush", Logic.flat(e.getString("name")), from, to, name, "Anna van Buerenplein 712", "Den Haag", Logic.flat(page), link, cancelled(text) || e.optString("eventStatus").contains("Cancelled")));
-        }
-        return out;
-    }
-
     /** Its agenda page is filled by a script; the list behind it has all evenings without their dates, and those are on the page of each evening. */
     private static List<JSONObject> leidselente(String name, String url, Get web, LocalDate today) throws Exception {
         List<JSONObject> out = new ArrayList<>();
@@ -392,6 +373,7 @@ final class Parties {
         out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 2, 21), "14:00", "", "DJ Peluche", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true)
                 .put("note", "Looked up by hand on 25 December 2026. On 3 January the workshop starts at 14:00 and the party at 16:00, so this may be the time of the workshop. Check the page before you go."));
         out.add(party("hand", "Latin AllFun End of the Year Party", LocalDate.of(2026, 12, 30), "19:15", "23:15", "Latin AllFun", "Lodge Alphen", "De Bijlen 4", "Alphen aan den Rijn", "", "salsa", "https://havefun.eu/").put("byHand", true));
+        out.add(party("hand", "Lovumba x MingleMush Grand Opening", LocalDate.of(2026, 12, 26), "21:00", "03:00", "Lovumba", "MingleMush", "Anna van Buerenplein 712", "Den Haag", "", "mix", "https://www.minglemush.nl/event2/lovumba-x-minglemush-grand-opening/").put("byHand", true));
         for (int i = 0; i < 3; i++) { // every first Sunday of the month
             LocalDate d = today.withDayOfMonth(1).plusMonths(i).with(TemporalAdjusters.firstInMonth(DayOfWeek.SUNDAY));
             if (!feast(d)) out.add(party("hand", "Salsa Prisiri practice matinee", d, "13:00", "16:00", "Salsa Prisiri", "Salsa Prisiri", "Het Kleine Loo 364", "Den Haag", "Free", "salsa", "https://salsaprisiri.nl/").put("byHand", true)
