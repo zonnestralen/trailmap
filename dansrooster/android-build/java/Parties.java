@@ -186,7 +186,7 @@ final class Parties {
                 String title = Logic.flat(e.getString("name")), text = Logic.flat(Logic.flat(e.optString("description"))), from = e.getString("startDate"), to = e.optString("endDate");
                 String music = music(title, text + " salsa");
                 if (music.isEmpty() || from.length() < 16) continue;
-                JSONObject p = party("musicon", title, LocalDate.parse(from.substring(0, 10)), from.substring(11, 16), to.length() < 16 ? "" : to.substring(11, 16), name, name, "Soestdijksekade 36", "Den Haag", price(text.replaceAll("€(\\d+), (\\d\\d)", "€$1,$2")), music, e.optString("url", url));
+                JSONObject p = party("musicon", title, LocalDate.parse(from.substring(0, 10)), from.substring(11, 16), to.length() < 16 ? "" : to.substring(11, 16), name, name, "Soestdijksekade 345", "Den Haag", price(text.replaceAll("€(\\d+), (\\d\\d)", "€$1,$2")), music, e.optString("url", url));
                 out.add(p.put("cancelled", cancelled(title) || e.optString("eventStatus").contains("Cancelled")));
             }
         }
@@ -253,7 +253,7 @@ final class Parties {
     /** What the app cannot read by itself: looked up by hand on December 25, 2026, and shown as such. */
     static List<JSONObject> byHand(LocalDate today) throws JSONException {
         List<JSONObject> out = new ArrayList<>(weekly(DayOfWeek.WEDNESDAY, today, "hand", "Salsa Night", "22:00", "", "De Boterwaag", "De Boterwaag", "Grote Markt 8a", "Den Haag", "Free", "https://boterwaag.nl/salsa-avonden/"));
-        out.addAll(weekly(DayOfWeek.THURSDAY, today, "hand", "Latin Night", "21:00", "01:00", "Musicon", "Musicon", "Soestdijksekade 36", "Den Haag", "€ 4", "https://musicon.nl/programma/"));
+        out.addAll(weekly(DayOfWeek.THURSDAY, today, "hand", "Latin Night", "21:00", "01:00", "Musicon", "Musicon", "Soestdijksekade 345", "Den Haag", "€ 4", "https://musicon.nl/programma/"));
         out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 1, 3), "16:00", "20:00", "DJ Rafi", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "€ 15", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true));
         return out;
     }
