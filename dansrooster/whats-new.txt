@@ -1,3 +1,2 @@
-- New in Den Haag: Paard, MingleMush, Bailalo con Garcia and the matinees of Salsa Prisiri
-- New in Leiden: Leidse Lente, and all Salsa Fridays of Café Caat
-- New in Alphen: the End of the Year Party of Latin AllFun
+- New: the app can find parties at places it does not know yet, through Sabaki. Paste your Sabaki link in Settings, under "Find new parties"
+- De Burcht on 21 February: the party is from 16:00 to 20:00, with a rueda workshop at 14:00

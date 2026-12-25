@@ -42,7 +42,7 @@ public class DansroosterPlugin extends Plugin {
     private JSObject state() throws Exception {
         Context c = getContext();
         return JSObject.fromJSONObject(new JSONObject().put("data", Store.data(c)).put("cfg", Store.cfg(c)).put("news", Store.news(c)).put("cal", Store.object(c, "cal", "{}"))
-                .put("holidays", new JSONArray(Logic.HOLIDAYS)).put("allowed", NotificationManagerCompat.from(c).areNotificationsEnabled()));
+                .put("sabaki", !Store.prefs(c).getString("sabaki", "").isEmpty()).put("holidays", new JSONArray(Logic.HOLIDAYS)).put("allowed", NotificationManagerCompat.from(c).areNotificationsEnabled()));
     }
 
     @PluginMethod
@@ -54,6 +54,10 @@ public class DansroosterPlugin extends Plugin {
     /** Parties of other organisers, as far as their pages are due to be read again. */
     @PluginMethod
     public void parties(PluginCall call) { background(call, () -> { Store.parties(getContext()); call.resolve(state()); }); }
+
+    /** The key for Sabaki goes in, and never comes back to the screen. */
+    @PluginMethod
+    public void setSabaki(PluginCall call) { background(call, () -> { Store.sabaki(getContext(), call.getString("key", "")); call.resolve(state()); }); }
 
     @PluginMethod
     public void info(PluginCall call) { background(call, () -> call.resolve(JSObject.fromJSONObject(Store.info(getContext(), call.getString("id", ""))))); }

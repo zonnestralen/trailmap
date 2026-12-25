@@ -136,3 +136,6 @@ dialog.sheet{margin:auto auto 0;max-width:640px;max-height:90dvh;border-radius:2
 .cancelled .open b,.cancelled time{text-decoration:line-through}
 .open em.gone,.when.gone{color:var(--bad)}
 .open span .spot{color:var(--ink);margin:0}
+.field{width:100%;box-sizing:border-box;min-height:48px;padding:0 14px;margin:4px 0 10px;border:1.5px solid var(--mute);border-radius:14px;background:none}
+.field:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+#sabStop{margin-top:4px}
