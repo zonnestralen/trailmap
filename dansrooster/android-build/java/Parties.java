@@ -84,6 +84,7 @@ final class Parties {
             {"elmonte", "El Monte Events", "denhaag", "https://el-monte-events.weticket.io/"},
             {"musicon", "Musicon", "denhaag", "https://musicon.nl/programma/categorie/salsa/"},
             {"caat", "Café Caat", "leiden", "https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/vrijmibo-salsa-friday/"},
+            {"nobel", "Nobel", "leiden", "https://nobel.nl/agenda"},
             {"salsalis", "Salsalis", "leiden", "https://salsalis.weticket.io/"},
             {"allfun", "Latin AllFun", "alphen", "https://have-fun.weticket.io/"},
             {"thursday", "Latin AllFun on Thursdays", "alphen", "https://havefun.eu/"},
@@ -96,6 +97,7 @@ final class Parties {
             case "elmonte": case "salsalis": case "allfun": return weticket(key, name, url, web, today);
             case "musicon": return musicon(name, url, web);
             case "caat": return caat(name, url, known, web, today);
+            case "nobel": return nobel(name, url, web, today);
             case "bimhuis": return bimhuis(name, url, web, today);
             default: return thursday(url, web, today);
         }
@@ -130,13 +132,15 @@ final class Parties {
             Matcher at = Pattern.compile("google\\.com/maps/[^\"]*\"[^>]*>([^<]*)</a>").matcher(h); // the street, then the town
             while (at.find()) city = Logic.flat(at.group(1));
             String music = music(title, about);
-            if (!m.find() || music.isEmpty() || region(city).isEmpty() || link.isEmpty()) continue;
+            boolean snow = about.contains("SnowWorld"); // the one place outside the region that counts too
+            if (!m.find() || music.isEmpty() || region(city).isEmpty() && !snow || link.isEmpty()) continue;
             LocalDate d = LocalDate.of(Integer.parseInt(m.group(3)), Logic.MONTHS.indexOf(m.group(1)) + 1, Integer.parseInt(m.group(2)));
             if (d.isBefore(today)) continue;
             String page = Logic.flat(web.get(link));
             Matcher t = Pattern.compile("(\\d{2}:\\d{2})\\s*[–-]\\s*(\\d{2}:\\d{2})").matcher(page);
             if (!t.find()) throw different();
-            JSONObject p = party("bodeguita", title, d, t.group(1), t.group(2), name, name, "Kettingstraat 2", city, price(page), music, link);
+            JSONObject p = party("bodeguita", title, d, t.group(1), t.group(2), name, snow ? "SnowWorld" : name, snow ? "Buytenparklaan 30" : "Kettingstraat 2", snow ? "Zoetermeer" : city, price(page), music, link);
+            if (snow) p.put("region", "snowworld");
             out.add(p.put("cancelled", cancelled(title + " " + about)));
         }
         return out;
@@ -219,6 +223,27 @@ final class Parties {
         return out;
     }
 
+    /** Every Latin party in Nobel, also the ones that mix salsa with reggaeton. Its Latin concerts are left out: only a party is 18+. */
+    private static List<JSONObject> nobel(String name, String url, Get web, LocalDate today) throws Exception {
+        List<JSONObject> out = new ArrayList<>();
+        Matcher m = Pattern.compile("<a href=\"(/agenda/[^\"]+)\" class=\"event[ \"].*?</a>", Pattern.DOTALL).matcher(web.get(url));
+        Set<String> seen = new HashSet<>();
+        int all = 0;
+        while (m.find()) {
+            all++;
+            String h = m.group(), title = one(h, "<h3[^>]*>(.*?)</h3>"), text = Logic.flat(h).toLowerCase(Locale.ROOT);
+            if (!text.matches(".*(latin|salsa|bachata|kizomba|merengue|reggaeton).*") || !text.contains("18+") || !seen.add(m.group(1))) continue;
+            String page = Logic.flat(web.get("https://nobel.nl" + m.group(1)));
+            Matcher d = Pattern.compile("(\\d{1,2}) (" + String.join("|", Logic.MONTHS) + ") (\\d{4}) (\\d{2}:\\d{2})").matcher(page);
+            if (!d.find()) throw different();
+            LocalDate day = Logic.date(Integer.parseInt(d.group(1)), d.group(2), d.group(3), 0, today);
+            String low = page.toLowerCase(Locale.ROOT), cost = one(page, "Prijs vanaf: (€ ?\\d+(?:,\\d{2})?)");
+            if (!day.isBefore(today)) out.add(party("nobel", title, day, d.group(4), "", name, name, "Marktsteeg 8", "Leiden", cost.isEmpty() ? "" : "from " + cost, low.contains("salsa") && !low.contains("reggaeton") ? "salsa" : low.contains("salsa") ? "mix" : "latin", "https://nobel.nl" + m.group(1)).put("cancelled", cancelled(text)));
+        }
+        if (all == 0) throw different();
+        return out;
+    }
+
     /** Salsa Panorama: a concert, then dancing in the café. The Bimhuis's other concerts are not dance nights. */
     private static List<JSONObject> bimhuis(String name, String url, Get web, LocalDate today) throws Exception {
         List<JSONObject> out = new ArrayList<>();
@@ -258,6 +283,8 @@ final class Parties {
         List<JSONObject> out = new ArrayList<>(weekly(DayOfWeek.WEDNESDAY, today, "hand", "Salsa Night", "22:00", "", "De Boterwaag", "De Boterwaag", "Grote Markt 8a", "Den Haag", "Free", "https://boterwaag.nl/salsa-avonden/"));
         out.addAll(weekly(DayOfWeek.THURSDAY, today, "hand", "Latin Night", "21:00", "01:00", "Musicon", "Musicon", "Soestdijksekade 345", "Den Haag", "€ 4", "https://musicon.nl/programma/"));
         out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 1, 3), "16:00", "20:00", "DJ Rafi", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "€ 15", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true));
+        out.add(party("hand", "Leiden Cuban Salsa Party", LocalDate.of(2027, 2, 21), "14:00", "", "DJ Peluche", "Grand Café De Burcht", "Burgsteeg 14", "Leiden", "", "salsa", "https://www.facebook.com/leidencubansalsaparty").put("byHand", true)
+                .put("note", "Looked up by hand on 25 December 2026. On 3 January the workshop starts at 14:00 and the party at 16:00, so this may be the time of the workshop. Check the page before you go."));
         return out;
     }
 
