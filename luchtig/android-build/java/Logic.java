@@ -221,24 +221,30 @@ final class Logic {
             score -= 2;
             why.put(part("Slippery: " + w.slipWhy, 2));
         }
-        if (b >= cap) {
-            if (score > 3) why.put(note("Wind from " + cap + " Bft: 3 at most"));
-            score = Math.min(score, 3);
-        }
-        // Chris's rule: cold or mostly overcast is poor running weather, whatever else is right.
+        // Chris's rules: cold or mostly overcast is poor running weather, whatever else is right. Seeing the sun rise
+        // lifts any run by up to 3 points, also a cold one, but never past the limits for overcast and hard wind.
         double coldBelow = cfg.optDouble("coldBelow", 5);
         int overcastFrom = cfg.optInt("overcastFrom", 75);
         boolean cold = f < coldBelow, grey = w.cloud > overcastFrom;
-        if (cold || grey) {
-            int most = cold && grey ? 3 : 4;
-            if (Math.round(score) > most) why.put(note((cold && grey ? "Cold and overcast" : cold ? "Colder than " + Math.round(coldBelow) + "°C" : "Overcast") + ": " + most + " at most"));
-            score = Math.min(score, most - (cold ? 0.25 * (coldBelow - f) : 0)); // colder is worse
+        double bonus = cfg.optBoolean("sunBonus", true) ? sunBonus(sun) : 0;
+        int most = cold && grey ? 3 : 4;
+        boolean over = Math.round(score) > most;
+        if (cold) {
+            if (over && !grey) why.put(note("Colder than " + Math.round(coldBelow) + "°C: " + most + " at most" + (bonus > 0 ? ", before the sun" : "")));
+            score = Math.min(score, most - 0.25 * (coldBelow - f)); // colder is worse
         }
-        // A visible sunrise makes a good run better, but never lifts a poor one.
-        if (cfg.optBoolean("sunBonus", true) && sun >= 0.25 && Math.round(score) >= 6 && score < 10) {
-            double p = Math.min(sun, 10 - score);
-            score += p;
-            if (p >= 0.05) why.put(note("Sunrise: " + points(p) + " extra"));
+        bonus = Math.min(bonus, 10 - score);
+        if (bonus >= 0.05) {
+            score += bonus;
+            why.put(note("+" + number(bonus) + " sun at sunrise"));
+        }
+        if (grey) {
+            if (over || Math.round(score) > most) why.put(note((cold ? "Cold and overcast" : "Overcast") + ": " + most + " at most"));
+            score = Math.min(score, most);
+        }
+        if (b >= cap) {
+            if (score > 3) why.put(note("Wind from " + cap + " Bft: 3 at most"));
+            score = Math.min(score, 3);
         }
         int s = (int) Math.max(1, Math.min(10, Math.round(score)));
         String verdict = s >= 8 ? "Go!" : s >= 6 ? "Good enough." : s >= 4 ? "Only if you must." : "Skip it.";
@@ -257,8 +263,15 @@ final class Logic {
 
     private static JSONObject note(String text) throws Exception { return new JSONObject().put("text", text); }
 
+    /** Points for the chance of seeing the sun rise: none up to 20%, all 3 from 80%. */
+    static double sunBonus(double chance) {
+        return Double.isNaN(chance) ? 0 : 3 * Math.max(0, Math.min(1, (chance - 0.2) / 0.6));
+    }
+
+    private static String number(double p) { return String.format(Locale.US, "%.1f", p).replace(".0", ""); }
+
     private static String points(double p) {
-        String s = String.format(Locale.US, "%.1f", p).replace(".0", "");
+        String s = number(p);
         return s + (s.equals("1") ? " point" : " points");
     }
 
