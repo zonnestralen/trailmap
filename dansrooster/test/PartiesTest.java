@@ -2,7 +2,12 @@ package io.github.zonnestralen.dansrooster;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -18,7 +23,36 @@ public class PartiesTest {
         return Parties.party(site, title, LocalDate.parse(day), "21:00", "01:00", "Organiser", place, street, city, "€ 10", Parties.music(title, ""), "https://example.org");
     }
 
-    public static void main(String[] a) {
+    static String site(String key, Parties.Get web, LocalDate today) throws Exception {
+        for (String[] s : Parties.SITES) if (s[0].equals(key)) {
+            JSONArray all = Parties.merge(new JSONArray(), key, Parties.read(s[0], s[1], s[3], new JSONArray(), web, today), today);
+            StringBuilder b = new StringBuilder();
+            for (Object o : all) { JSONObject p = (JSONObject) o; b.append(p.getString("start")).append(' ').append(p.getString("time")).append('-').append(p.getString("end")).append(" | ").append(p.getString("title")).append(" | ").append(p.getString("room")).append(" | ").append(p.getString("where")).append(" | ").append(p.getString("price")).append(" | ").append(p.getString("music")).append('\n'); }
+            return b.toString().trim();
+        }
+        return null;
+    }
+
+    /** Saved pieces of the real pages of December 25, 2026. */
+    static void pages() throws Exception {
+        LocalDate day = LocalDate.of(2026, 12, 25);
+        Map<String, String> m = new HashMap<>();
+        String[][] f = {{"https://labodeguita.nl/events/", "bodeguita"}, {"https://el-monte-events.weticket.io/", "elmonte"}, {"https://el-monte-events.weticket.io/the-hague-salsa-night-the-latin-heart-beat-van-den-haag", "elmonte-night"}, {"https://el-monte-events.weticket.io/latin-party-the-church-winter-edition-1", "elmonte-church"},
+            {"https://salsalis.weticket.io/", "salsalis"}, {"https://salsalis.weticket.io/salsalis-latin-sunday-new-year", "salsalis-newyear"}, {"https://have-fun.weticket.io/", "allfun"}, {"https://have-fun.weticket.io/latin-allfun-happy-new-year-party-1", "allfun-newyear"}, {"https://musicon.nl/programma/categorie/salsa/", "musicon"},
+            {"https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/vrijmibo-salsa-friday/", "caat-sep"}, {"https://leidseschouwburg-stadsgehoorzaal.nl/voorstelling/salsa-friday-op-donderdag/", "caat-jan"}, {"https://www.bimhuis.nl/en/salsa-panorama/", "bimhuis"}, {"https://www.bimhuis.nl/en/calendar/evelyn-dupuy/", "bimhuis-dupuy"}, {"https://havefun.eu/", "havefun"}};
+        for (String[] x : f) m.put(x[0], new String(Files.readAllBytes(Paths.get("test/parties/" + x[1] + ".html")), StandardCharsets.UTF_8));
+        Parties.Get web = url -> { if (m.containsKey(url)) return m.get(url); if (url.contains("friday-night-social")) return m.get("8") == null ? new String(Files.readAllBytes(Paths.get("test/parties/bodeguita-8jan.html")), StandardCharsets.UTF_8) : ""; if (url.contains("sunday-social")) return m.get("https://have-fun.weticket.io/latin-allfun-happy-new-year-party-1"); throw new Exception("gone " + url); };
+        for (String[] s : Parties.SITES) System.out.println("== " + s[0] + "\n" + site(s[0], web, day));
+        for (String[] s : Parties.SITES) { String got; try { site(s[0], url -> "<html>nothing here</html>", day); got = "read"; } catch (Exception e) { got = "refused"; } is(s[0] + ": another page is not taken for an empty agenda", got, "refused"); }
+    }
+
+    static void live() throws Exception {
+        for (String[] s : Parties.SITES) try { System.out.println("== " + s[0] + "\n" + site(s[0], url -> LogicTest.get(url, null), LocalDate.now())); } catch (Exception e) { bad++; System.out.println("FAIL " + s[0] + ": " + e); }
+    }
+
+    public static void main(String[] a) throws Exception {
+        if (a.length > 0) { live(); System.exit(bad > 0 ? 1 : 0); }
+        pages();
         for (String c : new String[]{"Leiderdorp", "Lisse", "Noordwijk", "Noordwijkerhout"}) is(c, Parties.region(c), "leiden");
         is("Scheveningen", Parties.region("Scheveningen"), "denhaag");
         is("Alphen a/d Rijn", Parties.region("Alphen a/d Rijn"), "alphen");

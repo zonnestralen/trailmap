@@ -1,2 +1,3 @@
-- New look, the same in all your apps
-- Light, dark or automatic: pick it in Settings
+- Salsa parties around Leiden, in Den Haag and in Alphen aan den Rijn, with the Bimhuis in Amsterdam
+- Switch each region on or off at the top of Parties
+- Open the page of a party, star it, or put it in your calendar

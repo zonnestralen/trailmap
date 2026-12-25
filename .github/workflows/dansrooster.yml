@@ -47,6 +47,11 @@ jobs:
         continue-on-error: true
         run: java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.dansrooster.LogicTest --live
 
+      # The organisers' pages. When one looks different the app says so, and its reader in Parties.java needs a change
+      - name: Check the live party pages
+        continue-on-error: true
+        run: java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.dansrooster.PartiesTest --live
+
       - name: Create Android project
         run: bash setup-android.sh ${{ github.run_number }}
 

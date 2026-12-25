@@ -32,12 +32,12 @@ const unsure = (l, d) => l.kind === 'lesson' && l.dates.length > 1 && !!inside(d
 /** Lesson 3 of 10; the first and the last one stand out. */
 const nth = (l, i) => l.kind !== 'lesson' || l.dates.length < 2 ? '' : i === 0 ? `<em>first of ${l.dates.length} lessons</em>` : i === l.dates.length - 1 ? `<em>last of ${l.dates.length} lessons</em>` : `lesson ${i + 1} of ${l.dates.length}`;
 const CHECK = '<br>School holiday: check with the school';
-const REGION = {dos:'Dos Bailadores', leiden:'Leiden and towns around it', denhaag:'Den Haag', alphen:'Alphen aan den Rijn'}, AREA = {dos:'Leiderdorp', leiden:'Leiden area', denhaag:'Den Haag', alphen:'Alphen'};
+const REGION = {dos:'Dos Bailadores', leiden:'Leiden and towns around it', denhaag:'Den Haag', alphen:'Alphen aan den Rijn', bimhuis:'Bimhuis in Amsterdam'}, AREA = {dos:'Leiderdorp', leiden:'Leiden area', denhaag:'Den Haag', alphen:'Alphen', bimhuis:'Bimhuis'};
 /** Is this party in a region that is switched on? */
 const inRegion = l => !C.off.includes(l.away ? l.region : 'dos');
 const until = l => l.end ? 'until ' + l.end : '';
 /** The second line of a party: where, then what it costs. */
-const about = l => l.away ? `${l.cancelled ? '<em class="gone">Cancelled</em><br>' : ''}${esc([...new Set([l.room, l.who])].filter(Boolean).join(', '))}, ${esc(l.city)}<br>${[esc(l.price), until(l), l.music === 'latin' ? 'style not stated' : ''].filter(Boolean).join(', ')}`
+const about = l => l.away ? `${l.cancelled ? '<em class="gone">Cancelled</em><br>' : ''}${esc([...new Set([l.room, l.who])].filter(Boolean).join(', '))}, ${esc(l.city)}<br>${[esc(l.price), until(l), l.music === 'latin' ? 'style not stated' : '', l.weekly ? 'every week' : ''].filter(Boolean).join(', ')}`
   : [l.kind === 'trial' ? 'Free' : esc(l.price), esc(l.ticket), until(l), l.full ? 'sign-up closed' : ''].filter(Boolean).join(', ');
 const sig = l => l.time + l.dates.join() + l.room;
 
@@ -179,7 +179,7 @@ function sheet(){
     <p class="when">${les && many ? DAY[l.day] + 's' : l.start ? near(l.start) : DAY[l.day]}, ${l.time}${shown.end ? ' to ' + shown.end : ''}</p>
     <dl class="fact">${[[l.away ? 'Organiser' : 'Teachers', l.who], [l.away ? 'Place' : 'Room', l.away ? [...new Set([l.room, l.where])].join(', ') : l.room], ['Music', l.away ? (l.music === 'latin' ? 'Latin, style not stated' : 'Salsa') : ''], ['Style', l.style && (l.style === 'other' || l.style === 'brazil' ? l.tag : STYLES[l.style])], ['Price', l.kind === 'trial' ? 'Free' : [l.price, l.ticket && l.ticket.toLowerCase(), many && `for ${l.dates.length} lessons`].filter(Boolean).join(', ')]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
     ${many ? `<ul class="dates" aria-label="Lesson dates">${chips}</ul>` : ''}${l.dates.some(d => d >= t && unsure(l, d)) ? '<p class="quiet">The dates with a question mark are in the official school holiday, but not in the break on the school\'s website. Check with the school.</p>' : ''}
-    ${l.cancelled ? '<p class="when gone">Cancelled</p>' : ''}<div class="acts">${l.away ? `<button class="btn main" type="button" data-go="${esc(l.url)}">Open the page of this party</button>` : `<button class="btn main" type="button" data-signup${l.full ? ' disabled' : ''}>${l.full ? 'Sign-up is closed' : 'Sign up on the website'}</button>`}
+    ${l.cancelled ? '<p class="when gone">Cancelled</p>' : ''}${l.note || l.weekly || l.byHand ? `<p class="quiet">${esc(l.note || (l.weekly ? 'This evening returns every week. The app does not know when a week is skipped, so check the page before you go.' : 'This date was looked up by hand on 25 December 2026. Check the page before you go.'))}</p>` : ''}<div class="acts">${l.away ? `<button class="btn main" type="button" data-go="${esc(l.url)}">Open the page of this party</button>` : `<button class="btn main" type="button" data-signup${l.full ? ' disabled' : ''}>${l.full ? 'Sign-up is closed' : 'Sign up on the website'}</button>`}
     <button class="btn" type="button" data-cal${c || todo && !l.cancelled ? '' : ' disabled'}>${label}</button><button class="btn" type="button" data-go="${esc(map(l))}">Navigate there</button></div>
     <p class="quiet" role="status">${esc(shown.note || (l.full || l.away ? '' : `On the form, pick “${l.raw}”${les ? ` on ${DAY[l.day]} at ${l.time}` : ''}.`))}</p>
     <p class="about" lang="nl">${esc(shown.text)}</p>`;
@@ -244,6 +244,7 @@ async function refresh(){
   if (busy || !N) return; busy = true; draw();
   try { const r = await N.refresh(), mine = {...C}; take(r); C = mine; /* a star tapped while this ran stays */ failed = ''; last = Date.now(); } catch (e) { failed = e.message || 'The timetable could not be loaded.'; }
   busy = false; draw(); if (shown) sheet();
+  try { const r = await N.parties(), mine = {...C}; take(r); C = mine; draw(); if (shown) sheet(); } catch (e) { /* the saved parties stay */ }
 }
 addEventListener('online', () => setTimeout(() => { if (failed) refresh(); }, 2000)); // the first seconds the connection often does not work yet
 let seenDay = today();

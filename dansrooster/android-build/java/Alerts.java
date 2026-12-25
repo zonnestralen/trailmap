@@ -56,6 +56,7 @@ public class Alerts extends BroadcastReceiver {
         final PendingResult pr = goAsync();
         new Thread(() -> {
             try { tell(c, Store.refresh(c)); } catch (Exception ignored) { } // no connection: the next check is only hours away
+            try { tell(c, Store.parties(c)); } catch (Exception ignored) { }
             finally { pr.finish(); }
         }).start();
     }
