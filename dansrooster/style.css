@@ -135,3 +135,4 @@ dialog.sheet{margin:auto auto 0;max-width:640px;max-height:90dvh;border-radius:2
 .chip small{font-size:13px;opacity:.75}
 .cancelled .open b,.cancelled time{text-decoration:line-through}
 .open em.gone,.when.gone{color:var(--bad)}
+.open span .spot{color:var(--ink);margin:0}
