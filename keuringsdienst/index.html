@@ -25,6 +25,7 @@ main{padding:4px 12px 24px;display:flex;flex-direction:column;gap:12px;max-width
 .ep .badge{position:absolute;top:10px;left:10px;background:var(--acc);color:var(--acc-ink);font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px}
 .ep .dur{position:absolute;bottom:10px;right:10px;background:#000b;font-size:12px;padding:2px 7px;border-radius:6px}
 .ep .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px}
+.ep .show{font-size:13px;font-weight:700;color:var(--acc)}
 .ep .meta{font-size:13px;color:var(--mute)}
 .ep h2{margin:0;font-size:18px;line-height:1.25}
 .ep p{margin:2px 0 0;font-size:14px;color:#c8ccd3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -50,8 +51,11 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 16px 20px}
 <script>
 'use strict';
 const API = 'https://npo.nl/start/api/domain/';
-const SERIES = 'keuringsdienst-van-waarde';
-const SEASONS = 2;            // newest seasons to show
+const SHOWS = [
+  { slug: 'keuringsdienst-van-waarde', name: 'Keuringsdienst van Waarde' },
+  { slug: 'dirty-tony', name: 'Dirty Tony' }
+];
+const SEASONS = 2;            // newest seasons to show, per series
 const CACHE = 'kvw.episodes', SEEN = 'kvw.seen';
 
 const Cap = window.Capacitor;
@@ -80,11 +84,12 @@ function freeNow(ep) {
     (!x.available || ((x.available.from || 0) <= now && (!x.available.till || x.available.till > now))));
 }
 
-async function load() {
-  const seasons = await getJson(`series-seasons?includePremiumContent=true&slug=${SERIES}&type=timebound_series`);
+async function loadShow(show) {
+  const seasons = await getJson(`series-seasons?includePremiumContent=true&slug=${show.slug}&type=timebound_series`);
   const pick = seasons.filter(s => /^\d+$/.test(String(s.seasonKey))).slice(0, SEASONS);
   const lists = await Promise.all(pick.map(s => getJson(`programs-by-season?guid=${encodeURIComponent(s.guid)}&type=timebound_series`)));
   return lists.flat().filter(freeNow).map(ep => ({
+    show: show.name,
     slug: ep.slug,
     title: ep.title,
     season: ep.season && ep.season.seasonKey,
@@ -93,7 +98,21 @@ async function load() {
     min: Math.round((ep.durationInSeconds || 0) / 60),
     text: (ep.synopsis && (ep.synopsis.short || ep.synopsis.long || ep.synopsis.brief)) || '',
     img: ((ep.images || []).find(i => i.role === 'default') || (ep.images || [])[0] || {}).url || ''
-  })).sort((a, b) => (b.date || 0) - (a.date || 0));
+  }));
+}
+
+// Episodes cached before the app knew more than one series have no show name
+const showOf = ep => ep.show || SHOWS[0].name;
+
+// A series that fails keeps its earlier episodes; only when all fail is it an error
+async function load() {
+  const got = await Promise.allSettled(SHOWS.map(loadShow));
+  const failed = SHOWS.filter((_, i) => got[i].status === 'rejected').map(s => s.name);
+  if (failed.length === SHOWS.length) throw got[0].reason;
+  const old = JSON.parse(localStorage.getItem(CACHE) || 'null');
+  const eps = got.flatMap((g, i) => g.status === 'fulfilled' ? g.value
+    : ((old && old.eps) || []).filter(ep => showOf(ep) === SHOWS[i].name));
+  return { eps: eps.sort((a, b) => (b.date || 0) - (a.date || 0)), failed };
 }
 
 const fmtDate = s => new Date(s * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -110,6 +129,7 @@ function render(eps) {
     if (!seen.has(ep.slug) && ep.date > week) pic.append(el('span', 'badge', 'Nieuw'));
     if (ep.min) pic.append(el('span', 'dur', ep.min + ' min'));
     const body = el('div', 'body');
+    body.append(el('div', 'show', showOf(ep)));
     body.append(el('div', 'meta', `Seizoen ${ep.season} · Afl. ${ep.nr} · ${fmtDate(ep.date)}`));
     body.append(el('h2', null, ep.title));
     if (ep.text) body.append(el('p', null, ep.text));
@@ -144,10 +164,12 @@ async function refresh() {
   if (btn.classList.contains('spin')) return;
   btn.classList.add('spin');
   try {
-    const eps = await load();
-    localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), eps }));
+    const { eps, failed } = await load();
+    // at 0: after a partial result, try again the next time the app comes to the front
+    localStorage.setItem(CACHE, JSON.stringify({ at: failed.length ? 0 : Date.now(), eps }));
     render(eps);
     $('sub').textContent = `${eps.length} recente afleveringen`;
+    if (failed.length) toast(failed.join(' en ') + ' kon niet worden ververst');
   } catch (e) {
     const cached = JSON.parse(localStorage.getItem(CACHE) || 'null');
     if (cached) toast('Verversen lukte niet: ' + e.message);
