@@ -38,8 +38,9 @@ jobs:
         run: |
           # Google's mirror of Maven Central, because Central itself answers 429 to GitHub's runners at times
           curl -sSfo "$RUNNER_TEMP/json.jar" https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar
-          javac -d "$RUNNER_TEMP/out" -cp "$RUNNER_TEMP/json.jar" android-build/java/Logic.java test/LogicTest.java
+          javac -d "$RUNNER_TEMP/out" -cp "$RUNNER_TEMP/json.jar" android-build/java/Logic.java android-build/java/Parties.java test/LogicTest.java test/PartiesTest.java
           java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.dansrooster.LogicTest test/timetable.html
+          java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.dansrooster.PartiesTest
 
       # An outage at the school's site must not stop a release: the app then shows its saved timetable
       - name: Check the live timetable

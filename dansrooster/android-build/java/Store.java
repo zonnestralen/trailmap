@@ -33,8 +33,10 @@ final class Store {
     static JSONArray news(Context c) throws Exception { return new JSONArray(prefs(c).getString("news", "[]")); }
 
     static JSONObject lesson(Context c, String id) throws Exception {
-        JSONArray l = data(c).optJSONArray("lessons");
-        if (l != null) for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("id").equals(id)) return l.getJSONObject(i);
+        for (String part : new String[]{"lessons", "events"}) {
+            JSONArray l = data(c).optJSONArray(part);
+            if (l != null) for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("id").equals(id)) return l.getJSONObject(i);
+        }
         throw new Exception("This lesson is no longer on the timetable.");
     }
 
@@ -60,6 +62,7 @@ final class Store {
             for (int i = 0; i < more.getJSONArray("lessons").length(); i++) { JSONObject l = more.getJSONArray("lessons").getJSONObject(i); if (ids.add(l.getString("id"))) lessons.put(l); }
         }
         now.put("breaks", breaks).put("got", System.currentTimeMillis());
+        for (String keep : new String[]{"events", "sites"}) if (old.has(keep)) now.put(keep, old.get(keep)); // the parties elsewhere have their own moment
         Logic.keepStarts(old, now, breaks);
         JSONArray found = Logic.changes(old, now, stars(c), today), all = news(c), keep = new JSONArray();
         for (int i = 0; i < found.length(); i++) keep.put(found.getJSONObject(i).put("at", today.toString()));
