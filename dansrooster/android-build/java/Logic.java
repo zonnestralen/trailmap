@@ -264,6 +264,14 @@ final class Logic {
         return o;
     }
 
+    /** Everything that can be starred: the timetable, and the parties of other organisers. */
+    private static List<JSONObject> all(JSONObject data) throws JSONException {
+        List<JSONObject> o = new ArrayList<>(byId(data).values());
+        JSONArray p = data.optJSONArray("events");
+        if (p != null) for (int i = 0; i < p.length(); i++) if (!p.getJSONObject(i).optBoolean("cancelled")) o.add(p.getJSONObject(i));
+        return o;
+    }
+
     private static Set<String> set(JSONArray a) throws JSONException {
         Set<String> s = new HashSet<>();
         if (a != null) for (int i = 0; i < a.length(); i++) s.add(a.getString(i));
@@ -340,7 +348,7 @@ final class Logic {
     static Due next(JSONObject data, JSONArray stars, int lead, LocalDateTime after) throws JSONException {
         Due best = null;
         Set<String> s = set(stars);
-        for (JSONObject l : byId(data).values()) {
+        for (JSONObject l : all(data)) {
             if (!s.contains(l.getString("id"))) continue;
             JSONArray d = l.getJSONArray("dates");
             for (int i = 0; i < d.length(); i++) {
@@ -361,7 +369,7 @@ final class Logic {
     static List<Due> coming(JSONObject data, JSONArray stars, LocalDateTime now, int max) throws JSONException {
         List<Due> out = new ArrayList<>();
         Set<String> s = set(stars);
-        for (JSONObject l : byId(data).values()) if (s.contains(l.getString("id"))) {
+        for (JSONObject l : all(data)) if (s.contains(l.getString("id"))) {
             JSONArray d = l.getJSONArray("dates");
             for (int i = 0; i < d.length(); i++) {
                 Due x = new Due(l, LocalDateTime.of(LocalDate.parse(d.getString(i)), LocalTime.parse(l.getString("time"))), 0);
@@ -405,7 +413,7 @@ final class Logic {
     static List<Due> due(JSONObject data, JSONArray stars, int lead, LocalDateTime from, LocalDateTime to) throws JSONException {
         List<Due> out = new ArrayList<>();
         Set<String> s = set(stars);
-        for (JSONObject l : byId(data).values()) if (s.contains(l.getString("id"))) {
+        for (JSONObject l : all(data)) if (s.contains(l.getString("id"))) {
             JSONArray d = l.getJSONArray("dates");
             for (int i = 0; i < d.length(); i++) {
                 Due x = new Due(l, LocalDateTime.of(LocalDate.parse(d.getString(i)), LocalTime.parse(l.getString("time"))), lead);

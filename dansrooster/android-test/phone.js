@@ -5,7 +5,8 @@ const adb = c => execSync('adb ' + c, {encoding:'utf8', maxBuffer:5e7}), sleep =
 const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exec-out screencap -p', {maxBuffer:5e7}));
 let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
 (async () => {
-  adb('root'); await sleep(3000); adb('wait-for-device');
+  for (let i = 0; ; i++) try { adb('wait-for-device'); adb('root'); break; } catch (e) { if (i === 5) throw e; await sleep(4000); } // right after the start the connection can still be closed
+  await sleep(3000); adb('wait-for-device');
   adb('shell settings put global hide_error_dialogs 1');
   // The emulator has no account, so give it a calendar of its own.
   adb(`shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=test&account_type=LOCAL' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:Test --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:test"`);
@@ -69,7 +70,16 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const brk = await run(`if (!D.breaks.length) return null; month = D.breaks[0][0].slice(0, 7); day = ''; draw(); return {off:document.querySelectorAll('.day.off').length, busy:[...document.querySelectorAll('.day.off i:not(.dia)')].length}`);
   is('no lessons in the break', !brk || brk.off > 0 && brk.busy === 0, JSON.stringify(brk)); await sleep(600); shot('6-break');
   await run(`goTab('week')`); await sleep(800); shot('7-all-styles');
+  // Parties of the other organisers, read by the phone itself.
+  is('parties elsewhere are read', await until(`D.sites?.every(s => s.tried) && D.events.length > 5`, 90), await run('return JSON.stringify({read:D.sites?.filter(s => !s.failed).map(s => s.key), failed:D.sites?.filter(s => s.failed).map(s => s.key), parties:D.events?.map(e => e.start + " " + e.time + " " + e.title + " " + e.city)})'));
+  is('most sites could be read', await run('return D.sites.filter(s => !s.failed).length >= 6'));
   await run(`goTab('party')`); await sleep(600); shot('8-parties');
+  const sw = await run(`const n = () => document.querySelectorAll('#parties .item').length, a = n(); document.querySelector('[data-region=denhaag]').click(); const b = n(); const kept = C.off.join(); document.querySelector('[data-region=denhaag]').click(); return {a, b, kept, c:n()}`);
+  is('a region can be switched off and on', sw.b < sw.a && sw.c === sw.a && sw.kept === 'denhaag', JSON.stringify(sw));
+  const far = await run(`const e = D.events.find(e => !e.weekly && !e.cancelled); await openLesson(e.id); return {id:e.id, title:e.title}`); await sleep(900); shot('81-party');
+  await run(`await calendar(document.querySelector('[data-cal]'))`); is('party in the calendar', events().length === 1 && events()[0].includes(far.title), events().join() + ' ' + await run('return shown.note')); await run(`await calendar(document.querySelector('[data-cal]'))`); is('and out of it', events().length === 0);
+  adb('shell input keyevent 4'); await sleep(1000); await run(`goTab('cal'); month = '${far.id.match(/\d{4}-\d\d/)[0]}'; day = '${far.id.match(/\d{4}-\d\d-\d\d/)[0]}'; draw()`); await sleep(500); shot('82-party-calendar'); is('party in the calendar tab', await run(`return document.querySelector('#cal .list')?.textContent.includes(${JSON.stringify(far.title)})`));
+  await run(`goTab('party')`); await sleep(500);
   const alarms = adb('shell dumpsys alarm'); is('check and reminder planned', alarms.includes(APP + '.CHECK') && alarms.includes(APP + '.REMIND'));
   await run('await N.testReminder()'); await sleep(1500); is('reminder shows', adb('shell dumpsys notification --noredact').includes(pick.title)); adb('shell cmd statusbar expand-notifications'); await sleep(1500); shot('9-reminder'); adb('shell cmd statusbar collapse'); await sleep(800);
 

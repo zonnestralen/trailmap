@@ -51,6 +51,10 @@ public class DansroosterPlugin extends Plugin {
     @PluginMethod
     public void refresh(PluginCall call) { background(call, () -> { Store.refresh(getContext()); call.resolve(state()); }); }
 
+    /** Parties of other organisers, as far as their pages are due to be read again. */
+    @PluginMethod
+    public void parties(PluginCall call) { background(call, () -> { Store.parties(getContext()); call.resolve(state()); }); }
+
     @PluginMethod
     public void info(PluginCall call) { background(call, () -> call.resolve(JSObject.fromJSONObject(Store.info(getContext(), call.getString("id", ""))))); }
 

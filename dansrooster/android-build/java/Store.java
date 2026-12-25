@@ -11,8 +11,15 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -33,8 +40,10 @@ final class Store {
     static JSONArray news(Context c) throws Exception { return new JSONArray(prefs(c).getString("news", "[]")); }
 
     static JSONObject lesson(Context c, String id) throws Exception {
-        JSONArray l = data(c).optJSONArray("lessons");
-        if (l != null) for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("id").equals(id)) return l.getJSONObject(i);
+        for (String part : new String[]{"lessons", "events"}) {
+            JSONArray l = data(c).optJSONArray(part);
+            if (l != null) for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("id").equals(id)) return l.getJSONObject(i);
+        }
         throw new Exception("This lesson is no longer on the timetable.");
     }
 
@@ -60,6 +69,7 @@ final class Store {
             for (int i = 0; i < more.getJSONArray("lessons").length(); i++) { JSONObject l = more.getJSONArray("lessons").getJSONObject(i); if (ids.add(l.getString("id"))) lessons.put(l); }
         }
         now.put("breaks", breaks).put("got", System.currentTimeMillis());
+        for (String keep : new String[]{"events", "sites"}) if (data(c).has(keep)) now.put(keep, data(c).get(keep)); // the parties elsewhere have their own moment
         Logic.keepStarts(old, now, breaks);
         JSONArray found = Logic.changes(old, now, stars(c), today), all = news(c), keep = new JSONArray();
         for (int i = 0; i < found.length(); i++) keep.put(found.getJSONObject(i).put("at", today.toString()));
@@ -67,6 +77,43 @@ final class Store {
         prefs(c).edit().putString("data", now.toString()).putString("news", keep.toString()).apply();
         Alerts.schedule(c);
         return found;
+    }
+
+    private static final long HALF_DAY = 10 * 3600_000L, HOUR = 3600_000L;
+
+    /** Reads the organisers' pages that are due: each one about twice a day, and one that failed again after an hour. Returns what changed for starred parties. */
+    static JSONArray parties(Context c) throws Exception {
+        LocalDate today = LocalDate.now(ZONE);
+        JSONObject data = data(c);
+        JSONArray saved = data.optJSONArray("events") == null ? new JSONArray() : data.getJSONArray("events"), before = data.optJSONArray("sites") == null ? new JSONArray() : data.getJSONArray("sites"), sites = new JSONArray();
+        long now = System.currentTimeMillis();
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        Map<String, Future<List<JSONObject>>> busy = new HashMap<>();
+        try {
+            for (String[] s : Parties.SITES) {
+                JSONObject b = new JSONObject();
+                for (int i = 0; i < before.length(); i++) if (before.getJSONObject(i).getString("key").equals(s[0])) b = before.getJSONObject(i);
+                sites.put(new JSONObject().put("key", s[0]).put("name", s[1]).put("region", s[2]).put("ok", b.optLong("ok")).put("tried", b.optLong("tried")).put("failed", b.optBoolean("failed")));
+                if (now - b.optLong("tried") > (b.optBoolean("failed") ? HOUR : HALF_DAY)) busy.put(s[0], pool.submit(() -> Parties.read(s[0], s[1], s[3], saved, url -> http(url, null), today)));
+            }
+            JSONArray all = Parties.merge(saved, "hand", Parties.byHand(today), today);
+            for (int i = 0; i < sites.length(); i++) {
+                JSONObject s = sites.getJSONObject(i);
+                Future<List<JSONObject>> f = busy.get(s.getString("key"));
+                if (f == null) continue;
+                s.put("tried", now);
+                try { all = Parties.merge(all, s.getString("key"), f.get(60, TimeUnit.SECONDS), today); s.put("ok", now).put("failed", false); } catch (Exception e) { s.put("failed", true); }
+            }
+            all = Parties.tidy(all);
+            synchronized (Store.class) { // the timetable may have been saved in the meantime
+                JSONArray found = Parties.changes(saved, all, stars(c), today), keep = new JSONArray(), had = news(c);
+                for (int i = 0; i < found.length(); i++) keep.put(found.getJSONObject(i).put("at", today.toString()));
+                for (int i = 0; i < had.length() && keep.length() < 12; i++) keep.put(had.getJSONObject(i));
+                prefs(c).edit().putString("data", data(c).put("events", all).put("sites", sites).toString()).putString("news", keep.toString()).apply();
+                Alerts.schedule(c);
+                return found;
+            }
+        } finally { pool.shutdownNow(); }
     }
 
     /** The school's own description of a lesson, and when the lesson ends. Uses the saved text without a connection. */
@@ -92,7 +139,7 @@ final class Store {
                 h.setRequestProperty("X-Requested-With", "XMLHttpRequest");
                 try (OutputStream o = h.getOutputStream()) { o.write(form.getBytes(StandardCharsets.UTF_8)); }
             }
-            if (h.getResponseCode() != 200) throw new Exception("The school's timetable answered " + h.getResponseCode() + ".");
+            if (h.getResponseCode() != 200) throw new Exception("The site answered " + h.getResponseCode() + ".");
             try (InputStream in = h.getInputStream()) {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 byte[] buf = new byte[8192];

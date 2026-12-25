@@ -130,3 +130,8 @@ dialog.sheet{margin:auto auto 0;max-width:640px;max-height:90dvh;border-radius:2
 .about{white-space:pre-line;margin-top:18px;font-size:15.5px;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference){dialog.sheet[open]{animation:up .24s cubic-bezier(.2,.8,.3,1)}@keyframes up{from{transform:translateY(50px);opacity:.3}}}
 @media (max-width:360px){#title{font-size:19px}}
+
+/* parties elsewhere */
+.chip small{font-size:13px;opacity:.75}
+.cancelled .open b,.cancelled time{text-decoration:line-through}
+.open em.gone,.when.gone{color:var(--bad)}

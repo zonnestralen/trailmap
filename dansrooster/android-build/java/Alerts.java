@@ -56,6 +56,7 @@ public class Alerts extends BroadcastReceiver {
         final PendingResult pr = goAsync();
         new Thread(() -> {
             try { tell(c, Store.refresh(c)); } catch (Exception ignored) { } // no connection: the next check is only hours away
+            try { tell(c, Store.parties(c)); } catch (Exception ignored) { }
             finally { pr.finish(); }
         }).start();
     }
@@ -72,7 +73,7 @@ public class Alerts extends BroadcastReceiver {
 
     static void reminder(Context c, JSONObject l, boolean today) {
         String who = l.optString("who"), room = l.optString("room");
-        post(c, "remind", 1000 + l.optInt("id"), l.optString("title") + (today ? " at " : " tomorrow at ") + l.optString("time"), room + (room.isEmpty() || who.isEmpty() ? "" : ", with ") + who);
+        post(c, "remind", 1000 + (l.optString("id").hashCode() & 0xffffff), l.optString("title") + (today ? " at " : " tomorrow at ") + l.optString("time"), room + (room.isEmpty() || who.isEmpty() ? "" : ", with ") + who);
     }
 
     /** Notifies about what a check found, as far as the settings ask for it. */
