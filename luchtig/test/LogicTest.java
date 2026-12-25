@@ -76,11 +76,18 @@ public class LogicTest {
         JSONObject on = new JSONObject("{\"feelsMin\":10}"), off = new JSONObject("{\"feelsMin\":10,\"sunBonus\":false}");
         Logic.Win cool = Logic.window(om(10, 5, 10, 15, 0, 3), null, T0, T0 + 3600), windy = Logic.window(om(10, 10, 40, 60, 0, 3), null, T0, T0 + 3600);
         is("5 under the best range, not poor by itself", Logic.run(cool, on).getInt("score"), 8);
-        is("clear sunrise adds a point", Logic.run(cool, on, 1).getInt("score"), 9);
+        is("clear sunrise adds up to 10", Logic.run(cool, on, 1).getInt("score"), 10);
+        is("maybe visible adds less", Logic.run(cool, new JSONObject("{\"feelsMin\":15}"), 0.4).getInt("score"), 7);
+        String had = "";
+        for (double p : new double[]{Double.NaN, 0, 0.2, 0.3, 0.5, 0.7, 0.8, 1}) had += Math.round(Logic.sunBonus(p) * 10) + " ";
+        is("points for the chance of sun", had, "0 0 0 5 15 25 30 30 ");
         is("switched off", Logic.run(cool, off, 1).getInt("score"), 8);
         is("hidden sun adds nothing", Logic.run(cool, on, 0.1).getInt("score"), 8);
         is("never above 10", Logic.run(Logic.window(om(10, 10, 5, 8, 0, 3), null, T0, T0 + 3600), on, 1).getInt("score"), 10);
-        is("a poor run stays poor", Logic.run(windy, on, 1).getInt("score"), Logic.run(windy, on).getInt("score"));
+        is("a poor run gets it too", Logic.run(windy, on, 1).getInt("score"), Logic.run(windy, on).getInt("score") + 3);
+        Logic.Win storm = Logic.window(om(10, 10, 55, 80, 0, 3), null, T0, T0 + 3600), rainy = Logic.window(om(10, 10, 10, 15, 1, 61), null, T0, T0 + 3600);
+        is("hard wind stays at 3 at most", Logic.run(storm, on, 1).getInt("score") <= 3, true);
+        is("rain costs the same", Logic.run(rainy, on, 1).getInt("score"), Logic.run(rainy, on).getInt("score") + 3);
         JSONObject clear = sky(0, 0, 0, 20000), low = sky(100, 0, 0, 20000);
         is("clear", Logic.sunChance(clear, clear, clear, T0), 1.0);
         is("low cloud", Logic.sunChance(low, low, clear, T0), 0.0);
@@ -104,7 +111,12 @@ public class LogicTest {
         for (int t = 4, last = 5; t > -15; t--) { int s = feel(t, 0, "{}").getInt("score"); is("colder is never better " + t, s <= last && s >= 1, true); last = s; }
         is("much colder is lower", feel(-5, 0, "{}").getInt("score"), 2);
         is("other limits", feel(4, 90, "{\"coldBelow\":0,\"overcastFrom\":95}").getInt("score"), 10);
-        is("sunrise cannot lift it", Logic.run(Logic.window(skyFeel(4, 0), null, T0, T0 + 3600), new JSONObject(), 1).getInt("score"), 4);
+        JSONObject crisp = Logic.run(Logic.window(skyFeel(4, 0), null, T0, T0 + 3600), new JSONObject(), 1);
+        is("cold but clear", crisp.getString("line"), "7/10: dry, but feels like 4°C. Good enough.");
+        is("cold but clear, reasons", crisp.getJSONArray("why").toString().replaceAll("\\{\"text\":|\\}", ""), "[\"Cold: 0.4 points off\",\"Colder than 5°C: 4 at most, before the sun\",\"+3 sun at sunrise\"]");
+        is("freezing but clear", Logic.run(Logic.window(skyFeel(-3, 0), null, T0, T0 + 3600), new JSONObject(), 1).getInt("score"), 5);
+        is("sun cannot lift overcast", Logic.run(Logic.window(skyFeel(10, 90), null, T0, T0 + 3600), new JSONObject(), 1).getInt("score"), 4);
+        is("nor cold and overcast", Logic.run(Logic.window(skyFeel(4, 90), null, T0, T0 + 3600), new JSONObject(), 1).getInt("score"), 3);
         is("thin high cloud does not count", Logic.window(sky(0, 0, 100, 20000), null, T0, T0 + 3600).cloud, 0.0);
         is("two half layers", Logic.window(sky(50, 50, 0, 20000), null, T0, T0 + 3600).cloud, 75.0);
         is("no cloud data is not overcast", run(10, 10, 10, 0).getInt("score"), 10);

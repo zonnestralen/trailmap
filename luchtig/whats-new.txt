@@ -1,4 +1,3 @@
-- New under "Good for a run?": tomorrow, Saturday and Sunday at sunrise, with the best morning marked
-- Tap a morning to see why it got that score
-- Days that are still far off say "may change"
-- New update button, the same as in Dansrooster
+- Seeing the sun at sunrise now adds up to 3 points to your run score, also on a cold morning
+- Overcast mornings stay at 4 at most
+- The reasons show the bonus, such as "+3 sun at sunrise"
