@@ -39,6 +39,12 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   is('Android asks about notifications', /permissioncontroller/i.test(front()), front().trim()); await sleep(500); shot('1-ask');
   adb(`shell am force-stop ${APP}`); adb(`shell pm grant ${APP} android.permission.POST_NOTIFICATIONS`); await open(); await until('!busy && S.got'); await sleep(3000); shot('2-list');
   is('pictures load', await until(`[...document.images].some(i => i.naturalWidth > 100)`, 20));
+  // GitHub allows 60 questions an hour per address, and the runners share theirs. Then the app must say so, and gets the same answer through the runner.
+  await until('!upd.busy && upd.tried', 20);
+  if (await run('return /antwoordde (403|429)/.test(upd.failed)')) {
+    const a = await fetch('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/npofav-', {headers:{authorization:'Bearer ' + process.env.GH_TOKEN}}); if (!a.ok) throw new Error('GitHub ' + a.status);
+    console.log('GitHub refused this address:', await run('return updState.textContent')); await run(`const real = window.fetch; window.fetch = async () => new Response(${JSON.stringify(await a.text())}); await checkUpdate(); window.fetch = real`);
+  }
   is('up to date', await until(`/nieuwste versie/.test(updState.textContent)`, 20), await run('return updState.textContent'));
   is('is called NPO-FAV', execSync(`$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt dump badging ${path.join(__dirname, '..', 'signed', 'NPO-FAV.apk')}`, {encoding:'utf8', maxBuffer:5e7}).includes("application-label:'NPO-FAV'"));
 

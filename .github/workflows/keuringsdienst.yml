@@ -134,6 +134,8 @@ jobs:
 
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           api-level: 35
           # lavapipe, because the default software renderer crashed the emulator in the Weerjaren test
