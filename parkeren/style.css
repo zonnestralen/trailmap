@@ -17,6 +17,7 @@ header .quiet:empty{display:none}
 .note{padding:12px 16px;border-radius:16px;margin-top:10px;background:var(--card);font-size:15px}
 
 /* the answer */
+#updFail{margin:0 0 10px}
 #hero{padding:15px 18px 16px;min-height:178px;display:flex;flex-direction:column;justify-content:center;gap:7px}
 #hero .zone{font-size:15px;font-weight:600;font-stretch:92%;line-height:1.25}
 #hero .l-num{font-size:clamp(50px,17vw,78px);padding:2px 0 3px}

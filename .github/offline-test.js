@@ -37,7 +37,8 @@ const APPS = {
 const T = APPS[name];
 
 (async () => {
-  adb('root'); await sleep(3000); adb('wait-for-device'); adb('shell settings put global hide_error_dialogs 1');
+  for (let i = 0; ; i++) try { adb('wait-for-device'); adb('root'); break; } catch (e) { if (i === 5) throw e; await sleep(4000); } // right after the start the connection can still be closed
+  await sleep(3000); adb('wait-for-device'); adb('shell settings put global hide_error_dialogs 1');
   let ws, id = 0; const wait = new Map();
   const connect = async () => {
     ws?.close(); await sleep(6000);
