@@ -1,14 +1,14 @@
-name: Build Keuringsdienst APK
+name: Build NPO-FAV APK
 
-# Keuringsdienst: clean list of recent Keuringsdienst van Waarde episodes; a tap opens the
-# episode in the NPO Start app, where you cast it.
-# Push to main -> signed APK released as tag kvw-N, plus the fixed link
-# releases/download/kvw/Keuringsdienst.apk. Push to a claude/** branch -> pre-release kvw-test-N.
+# NPO-FAV (folder and package still called keuringsdienst, so that it installs over the old app): the newest episodes
+# of the NPO shows you choose; a tap opens an episode in the NPO Start app, where you cast it.
+# Push to main -> signed APK released as tag npofav-N, plus the fixed link releases/download/npofav/NPO-FAV.apk. Push to a claude/** branch -> tests and build check only.
 on:
   push:
     branches: [main, 'claude/**']
     paths:
       - 'keuringsdienst/**'
+      - 'look/**'
       - '.github/workflows/keuringsdienst.yml'
   workflow_dispatch:
 
@@ -24,14 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Check that NPO's episode data is reachable (warning only)
-        run: |
-          S=$(curl -fsS -m 20 -A 'Mozilla/5.0 (Linux; Android 14) Keuringsdienst/1.0' 'https://npo.nl/start/api/domain/series-seasons?includePremiumContent=true&slug=keuringsdienst-van-waarde&type=timebound_series') || { echo "::warning::NPO seasons API not reachable from the runner"; exit 0; }
-          G=$(echo "$S" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["guid"])') || { echo "::warning::Unexpected seasons answer"; exit 0; }
-          curl -fsS -m 20 -A 'Mozilla/5.0 (Linux; Android 14) Keuringsdienst/1.0' "https://npo.nl/start/api/domain/programs-by-season?guid=$G&type=timebound_series" \
-            | python3 -c 'import json,sys; e=json.load(sys.stdin); print(len(e), "episodes in the newest season; newest:", e[0]["title"], "->", "https://npo.nl/start/afspelen/"+e[0]["slug"])' \
-            || echo "::warning::Episodes API not reachable or changed"
-
       - uses: actions/setup-node@v5
         with:
           node-version: 20
@@ -41,25 +33,20 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Collect web files
+      - name: Test reading NPO's answers
         run: |
-          mkdir -p www
-          cp index.html icon-192.png www/
-          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
+          # Google's mirror of Maven Central, because Central itself answers 429 to GitHub's runners at times
+          curl -sSfo "$RUNNER_TEMP/json.jar" https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar
+          javac -d "$RUNNER_TEMP/out" -cp "$RUNNER_TEMP/json.jar" android-build/java/Logic.java test/LogicTest.java
+          java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.keuringsdienst.LogicTest
 
-      - name: Install Capacitor
-        run: |
-          npm init -y >/dev/null
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      # An outage at NPO must not stop a release: the app then shows its saved episodes
+      - name: Check NPO itself
+        continue-on-error: true
+        run: java -cp "$RUNNER_TEMP/out:$RUNNER_TEMP/json.jar" io.github.zonnestralen.keuringsdienst.LogicTest --live keuringsdienst-van-waarde dirty-tony | cut -c1-600
 
       - name: Create Android project
-        run: |
-          npx cap add android
-          python3 android-build/patch_manifest.py android/app/src/main/AndroidManifest.xml
-          D=android/app/src/main/java/io/github/zonnestralen/keuringsdienst
-          cp android-build/java/*.java $D/
-          cp -r android-build/res/* android/app/src/main/res/
-          npx cap sync android
+        run: bash setup-android.sh ${{ github.run_number }}
 
       - name: Build APK signed with the private key
         env:
@@ -87,38 +74,84 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Keuringsdienst.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../NPO-FAV.apk
           cd ..
-          keytool -printcert -jarfile Keuringsdienst.apk | grep SHA256: | head -1 | tr -d ' \t' | grep -q "SHA256:7E:F2:30:2D:92:B8:57:E9:2D:6E:B5:3B:7D:69:96:BF:33:71:9B:39:35:00:FB:73:E4:DF:D9:F1:E0:C9:04:67" || { echo "::error::APK is not signed with the private key"; exit 1; }
+          # apksigner, because an app for Android 8 and up has no old-style signature that keytool can read
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs NPO-FAV.apk | grep -q "certificate SHA-256 digest: 7ef2302d92b857e92d6eb53b7d6996bf33719b393500fb73e4dfd9f1e0c90467" || { echo "::error::APK is not signed with the private key"; exit 1; }
           rm -f "$RUNNER_TEMP/k.keystore"
 
-      - name: Publish a test build (branch)
+      - name: Keep the APK of a branch build
         if: github.ref != 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: kvw-test-${{ github.run_number }}
-          name: Keuringsdienst test build ${{ github.run_number }}
-          body: "Test build from ${{ github.ref_name }}. Install Keuringsdienst.apk on your Android phone."
-          files: keuringsdienst/Keuringsdienst.apk
-          prerelease: true
-          make_latest: false
+          name: NPO-FAV-apk
+          path: keuringsdienst/NPO-FAV.apk
 
       - name: Publish as release (not 'latest', so TrailMap's update check is unaffected)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: kvw-${{ github.run_number }}
-          name: Keuringsdienst build ${{ github.run_number }}
-          body: "Install Keuringsdienst.apk on your Android phone: recent Keuringsdienst van Waarde episodes; a tap opens the episode in the NPO Start app to cast."
-          files: keuringsdienst/Keuringsdienst.apk
+          tag_name: npofav-${{ github.run_number }}
+          name: NPO-FAV build ${{ github.run_number }}
+          body_path: keuringsdienst/whats-new.txt # the app shows this as "What is new"
+          files: keuringsdienst/NPO-FAV.apk
           make_latest: false
 
-      - name: Also publish under a fixed link (releases/download/kvw/Keuringsdienst.apk)
+      - name: Also publish under a fixed link (releases/download/npofav/NPO-FAV.apk)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: kvw
-          name: Keuringsdienst (always the newest build)
-          body: "Fixed download link for the newest Keuringsdienst build: https://github.com/zonnestralen/trailmap/releases/download/kvw/Keuringsdienst.apk"
-          files: keuringsdienst/Keuringsdienst.apk
+          tag_name: npofav
+          name: NPO-FAV (always the newest build)
+          body: "Fixed download link for the newest NPO-FAV build: https://github.com/zonnestralen/trailmap/releases/download/npofav/NPO-FAV.apk"
+          files: keuringsdienst/NPO-FAV.apk
+          overwrite_files: true
           make_latest: false
+
+  # The real app on an Android 15 emulator: over the old app, live episodes, settings, notification and update pop-up
+  phone:
+    needs: build # for the signed APK, to update a real older release
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: NPO-FAV-apk
+          path: keuringsdienst/signed
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          # lavapipe, because the default software renderer crashed the emulator in the Weerjaren test
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim -memory 4096 -dns-server 8.8.8.8,1.1.1.1
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: node keuringsdienst/android-test/phone.js
+
+      - name: Small pictures in the log, for reviewers who can't open artifacts
+        if: always()
+        run: |
+          command -v convert >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) >/dev/null 2>&1
+          for f in keuringsdienst/results/*.png; do case "$f" in *) s=360;; esac; convert "$f" -resize ${s}x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)" || true; done
+
+      - name: Keep pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-results
+          path: keuringsdienst/results

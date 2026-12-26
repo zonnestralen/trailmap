@@ -1,0 +1,6 @@
+- De app heet nu NPO-FAV en heeft een nieuw uiterlijk, licht en donker
+- Voeg zelf programma's van NPO toe in Instellingen, en toon of verberg ze
+- Een melding bij een nieuwe aflevering, per programma aan of uit
+- Bekeken afleveringen zijn grijs. Markeer ze zelf, of verberg ze met één tik
+- Zet een ster bij wat je later wilt kijken
+- De app controleert bij elke start of er een nieuwe versie is

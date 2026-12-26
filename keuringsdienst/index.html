@@ -1,196 +1,53 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="nl" data-app="npofav">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14161a">
-<title>Keuringsdienst</title>
-<style>
-:root{color-scheme:dark;--bg:#14161a;--card:#1e2127;--ink:#f1f2f4;--mute:#9aa1ab;--line:#2c3038;--acc:#ffc400;--acc-ink:#1a1400}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
-header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:12px;padding:14px 16px 12px}
-header h1{flex:1;margin:0;font-size:20px;line-height:1.2;font-weight:700}
-header h1 small{display:block;font-size:13px;font-weight:400;color:var(--mute);margin-top:2px}
-#refresh{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;background:var(--card)}
-#refresh svg{width:22px;height:22px}
-#refresh.spin svg{animation:spin 1s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-main{padding:4px 12px 24px;display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto}
-.ep{background:var(--card);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;text-align:left;width:100%;padding:0}
-.ep .pic{position:relative;aspect-ratio:16/9;background:#0d0e11}
-.ep img{width:100%;height:100%;object-fit:cover;display:block}
-.ep .badge{position:absolute;top:10px;left:10px;background:var(--acc);color:var(--acc-ink);font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px}
-.ep .dur{position:absolute;bottom:10px;right:10px;background:#000b;font-size:12px;padding:2px 7px;border-radius:6px}
-.ep .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px}
-.ep .show{font-size:13px;font-weight:700;color:var(--acc)}
-.ep .meta{font-size:13px;color:var(--mute)}
-.ep h2{margin:0;font-size:18px;line-height:1.25}
-.ep p{margin:2px 0 0;font-size:14px;color:#c8ccd3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ep .play{margin-top:10px;align-self:flex-start;display:flex;align-items:center;gap:8px;background:var(--acc);color:var(--acc-ink);font-weight:700;padding:10px 16px;border-radius:22px;font-size:15px}
-.ep .play svg{width:18px;height:18px}
-.ep.seen .pic{opacity:.55}
-.ep.seen .play{background:var(--line);color:var(--ink)}
-.msg{color:var(--mute);text-align:center;padding:32px 16px}
-.msg button{margin-top:12px;background:var(--acc);color:var(--acc-ink);font-weight:700;padding:10px 18px;border-radius:22px}
-footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 16px 20px}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#30343c;color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90%;opacity:0;transition:opacity .2s;pointer-events:none}
-#toast.on{opacity:1}
-</style>
+<script src="look.js"></script>
+<title>NPO-FAV</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
+<main>
 <header>
-  <h1>Keuringsdienst van Waarde<small id="sub">Recente afleveringen</small></h1>
-  <button id="refresh" aria-label="Vernieuwen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+  <h1 class="l-title">NPO-FAV</h1>
+  <button class="l-icon" id="refresh" type="button" aria-label="Vernieuwen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.640-6.360"/><path d="M21 3v6h-6"/></svg></button>
+  <button class="l-icon" id="gear" type="button" aria-label="Instellingen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></svg></button>
 </header>
-<main id="list"></main>
-<footer>Tik op een aflevering: die opent in de NPO Start-app. Druk daar op het cast-icoon.<br>Build __BUILD__</footer>
-<div id="toast"></div>
-<script>
-'use strict';
-const API = 'https://npo.nl/start/api/domain/';
-const SHOWS = [
-  { slug: 'keuringsdienst-van-waarde', name: 'Keuringsdienst van Waarde' },
-  { slug: 'dirty-tony', name: 'Dirty Tony' }
-];
-const SEASONS = 2;            // newest seasons to show, per series
-const CACHE = 'kvw.episodes', SEEN = 'kvw.seen';
+<button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Nu bijwerken</b></button>
+<div class="note" id="updFail" role="status" hidden></div>
+<div class="note" id="msg" role="status" hidden></div>
+<section class="l-hero hero" id="hero" hidden><b class="l-num" id="todo"></b><span><b id="todoText"></b><small id="age"></small></span></section>
+<div class="chips" id="chips" role="group" aria-label="Filter"></div>
+<div id="list"></div>
+<footer>Tik op een aflevering: die opent in de NPO Start-app. Druk daar op het cast-icoon.</footer>
+</main>
 
-const Cap = window.Capacitor;
-const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
-const Npo = native ? (Cap.registerPlugin ? Cap.registerPlugin('Npo') : Cap.Plugins.Npo) : null;
-
-const $ = id => document.getElementById(id);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]'));
-
-async function getJson(path) {
-  const url = API + path;
-  if (Npo) {
-    const r = await Npo.get({ url });
-    if (r.status !== 200) throw new Error('NPO antwoordde ' + r.status);
-    return JSON.parse(r.body);
-  }
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('NPO antwoordde ' + r.status);
-  return r.json();
-}
-
-function freeNow(ep) {
-  const now = Date.now() / 1000;
-  return (ep.restrictions || []).some(x => x.subscriptionType === 'free' && x.isStreamReady !== false &&
-    (!x.available || ((x.available.from || 0) <= now && (!x.available.till || x.available.till > now))));
-}
-
-async function loadShow(show) {
-  const seasons = await getJson(`series-seasons?includePremiumContent=true&slug=${show.slug}&type=timebound_series`);
-  const pick = seasons.filter(s => /^\d+$/.test(String(s.seasonKey))).slice(0, SEASONS);
-  const lists = await Promise.all(pick.map(s => getJson(`programs-by-season?guid=${encodeURIComponent(s.guid)}&type=timebound_series`)));
-  return lists.flat().filter(freeNow).map(ep => ({
-    show: show.name,
-    slug: ep.slug,
-    title: ep.title,
-    season: ep.season && ep.season.seasonKey,
-    nr: ep.programKey,
-    date: ep.firstBroadcastDate || ep.publishedDateTime,
-    min: Math.round((ep.durationInSeconds || 0) / 60),
-    text: (ep.synopsis && (ep.synopsis.short || ep.synopsis.long || ep.synopsis.brief)) || '',
-    img: ((ep.images || []).find(i => i.role === 'default') || (ep.images || [])[0] || {}).url || ''
-  }));
-}
-
-// Episodes cached before the app knew more than one series have no show name
-const showOf = ep => ep.show || SHOWS[0].name;
-
-// A series that fails keeps its earlier episodes; only when all fail is it an error
-async function load() {
-  const got = await Promise.allSettled(SHOWS.map(loadShow));
-  const failed = SHOWS.filter((_, i) => got[i].status === 'rejected').map(s => s.name);
-  if (failed.length === SHOWS.length) throw got[0].reason;
-  const old = JSON.parse(localStorage.getItem(CACHE) || 'null');
-  const eps = got.flatMap((g, i) => g.status === 'fulfilled' ? g.value
-    : ((old && old.eps) || []).filter(ep => showOf(ep) === SHOWS[i].name));
-  return { eps: eps.sort((a, b) => (b.date || 0) - (a.date || 0)), failed };
-}
-
-const fmtDate = s => new Date(s * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-
-function render(eps) {
-  const list = $('list');
-  list.replaceChildren();
-  if (!eps.length) { list.append(el('div', 'msg', 'Geen afleveringen gevonden.')); return; }
-  const week = Date.now() / 1000 - 8 * 86400;
-  for (const ep of eps) {
-    const card = el('button', 'ep' + (seen.has(ep.slug) ? ' seen' : ''));
-    const pic = el('div', 'pic');
-    if (ep.img && /^https:\/\//.test(ep.img)) { const im = el('img'); im.loading = 'lazy'; im.alt = ''; im.src = ep.img; pic.append(im); }
-    if (!seen.has(ep.slug) && ep.date > week) pic.append(el('span', 'badge', 'Nieuw'));
-    if (ep.min) pic.append(el('span', 'dur', ep.min + ' min'));
-    const body = el('div', 'body');
-    body.append(el('div', 'show', showOf(ep)));
-    body.append(el('div', 'meta', `Seizoen ${ep.season} · Afl. ${ep.nr} · ${fmtDate(ep.date)}`));
-    body.append(el('h2', null, ep.title));
-    if (ep.text) body.append(el('p', null, ep.text));
-    const play = el('span', 'play');
-    play.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/></svg>';
-    play.append(document.createTextNode(seen.has(ep.slug) ? 'Opnieuw kijken' : 'Kijk & cast'));
-    body.append(play);
-    card.append(pic, body);
-    card.addEventListener('click', () => openEp(ep, card));
-    list.append(card);
-  }
-}
-
-async function openEp(ep, card) {
-  const url = 'https://npo.nl/start/afspelen/' + encodeURIComponent(ep.slug);
-  seen.add(ep.slug);
-  localStorage.setItem(SEEN, JSON.stringify([...seen].slice(-300)));
-  card.classList.add('seen');
-  try {
-    if (Npo) {
-      const r = await Npo.open({ url });
-      if (!r.app) toast('NPO Start-app niet gevonden, geopend in de browser');
-    } else window.open(url, '_blank');
-  } catch (e) { toast('Openen lukte niet: ' + e.message); }
-}
-
-let tt;
-function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3500); }
-
-async function refresh() {
-  const btn = $('refresh');
-  if (btn.classList.contains('spin')) return;
-  btn.classList.add('spin');
-  try {
-    const { eps, failed } = await load();
-    // at 0: after a partial result, try again the next time the app comes to the front
-    localStorage.setItem(CACHE, JSON.stringify({ at: failed.length ? 0 : Date.now(), eps }));
-    render(eps);
-    $('sub').textContent = `${eps.length} recente afleveringen`;
-    if (failed.length) toast(failed.join(' en ') + ' kon niet worden ververst');
-  } catch (e) {
-    const cached = JSON.parse(localStorage.getItem(CACHE) || 'null');
-    if (cached) toast('Verversen lukte niet: ' + e.message);
-    else {
-      const m = el('div', 'msg', 'Kon de afleveringen niet ophalen. ' + e.message);
-      const again = el('button', null, 'Opnieuw proberen');
-      again.addEventListener('click', refresh);
-      m.append(el('br'), again);
-      $('list').replaceChildren(m);
-    }
-  } finally { btn.classList.remove('spin'); }
-}
-
-$('refresh').addEventListener('click', refresh);
-const cached = JSON.parse(localStorage.getItem(CACHE) || 'null');
-if (cached && cached.eps) render(cached.eps); else $('list').append(el('div', 'msg', 'Afleveringen ophalen…'));
-refresh();
-document.addEventListener('visibilitychange', () => {
-  const c = JSON.parse(localStorage.getItem(CACHE) || 'null');
-  if (!document.hidden && (!c || Date.now() - c.at > 3600e3)) refresh();
-});
-</script>
+<dialog id="set" class="l-set" aria-labelledby="setTitle">
+  <div class="l-top"><h1 id="setTitle">Instellingen</h1><button class="l-btn main" type="button" id="done">Klaar</button></div>
+  <div class="card"><h2>Uiterlijk</h2><div data-appearance></div></div>
+  <div class="card"><h2>Mijn programma's</h2>
+    <div id="shows"></div>
+    <p class="quiet" id="allowMsg" role="status"></p>
+  </div>
+  <div class="card"><h2 id="addTitle">Programma toevoegen</h2>
+    <input class="field" id="words" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zoek bij NPO, zoals Zembla" aria-labelledby="addTitle">
+    <p class="quiet" id="findMsg" role="status"></p>
+    <div id="found"></div>
+  </div>
+  <div class="card">
+    <div class="row"><label for="plus"><b>Afleveringen van NPO Plus</b><small>Alleen te kijken met een Plus-abonnement</small></label><input class="l-switch" type="checkbox" role="switch" id="plus"></div>
+  </div>
+  <div class="card upcard"><h2>Updates</h2><button class="l-btn main go" type="button" id="updBtn">Controleer op updates</button><p class="quiet" id="updState" role="status"></p></div>
+</dialog>
+<dialog id="updDlg" class="sheet" aria-labelledby="updTitle"><div class="upd">
+  <h1 class="l-title" id="updTitle"></h1><p class="quiet" id="updHave" role="status"></p>
+  <div id="updNew"><h2>Wat is er nieuw</h2><ul id="updList"></ul></div>
+  <button class="l-btn main go" type="button" id="updGo">Nu bijwerken</button><button class="l-btn wide" type="button" id="updLater">Later</button>
+</div></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
 </body>
 </html>
