@@ -119,6 +119,6 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: TrailMap build ${{ github.run_number }}
-          body: "Install TrailMap.apk on your Android phone."
+          body_path: whats-new.txt # the app shows this as "What is new"
           files: TrailMap.apk
           make_latest: true

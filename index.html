@@ -66,6 +66,16 @@ button{cursor:pointer}
 #toast.ok{background:var(--good)}
 #safeBox{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:1001;background:var(--card);box-shadow:var(--float);padding:14px 16px;border-radius:20px;font-size:15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
+/* updates, the same layout as Dansrooster; the bar floats over the map, left of the round buttons */
+.updbar{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(76px + env(safe-area-inset-right));top:calc(58px + env(safe-area-inset-top));max-width:460px;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 8px 8px 16px;border:0;border-radius:16px;background:var(--soft);color:var(--ink);text-align:left;font-weight:600;line-height:1.25;box-shadow:var(--float)}
+.updbar b{flex:none;background:var(--acc);color:var(--on);border-radius:12px;padding:11px 16px}
+.go{display:block;width:100%;min-height:54px;margin-top:12px;font-size:17px}
+.go:disabled{opacity:.6}
+.wide{display:block;width:100%;margin-top:12px}
+.quiet{color:var(--mute);font-size:14px;margin:10px 2px 0;text-wrap:pretty}
+.l-group .quiet{text-align:center}
+#updNew h3{margin:18px 0 6px;font-size:17px}#updNew ul{margin:0;padding-left:20px}#updNew li{margin:5px 0}#updNew li::marker{color:var(--acc)}
+
 /* panels from below */
 .sheet,#planBar,#placeBar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:620px;background:var(--bg);border-radius:26px 26px 0 0;box-shadow:0 -6px 24px #0000002e}
 .sheet{z-index:1100;padding:20px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .26s cubic-bezier(.2,.8,.2,1);max-height:82vh;overflow:auto}
@@ -138,7 +148,10 @@ input[type=number]{padding:10px 8px}
 #recBox.l-hero .note{color:#fff}
 #recBox.l-hero .btn.red{background:#fff;color:var(--fill)}
 #recBox .row .btn{flex:1 1 auto}
-#profile{width:100%;height:130px;display:block;margin:8px 0;touch-action:pan-y}
+#profile{width:100%;height:170px;display:block;margin:10px 0 8px;touch-action:pan-y}
+#selBox .l-seg button:disabled{opacity:.4;cursor:default}
+#profNote{margin:8px 2px 12px}
+#profNote:empty{display:none}
 #hrProfile{width:100%;height:110px;display:block;margin:2px 0 6px}
 #selBox{background:var(--card);border-radius:20px;padding:14px;margin:12px 0}
 #selBox .stats{grid-template-columns:1fr 1fr}
@@ -235,6 +248,7 @@ details.help ol{margin:6px 0;padding-left:20px;line-height:1.5}
 
 <div id="status"><span class="dot" id="netdot"></span><b id="layerName">…</b> <span id="ver"></span> <span id="recPill"></span></div>
 <div id="gps"></div>
+<button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Update now</b></button>
 <div id="toast" role="alert"></div>
 <div id="planBar" aria-label="Plan a course">
   <div class="stats" id="planStats"></div>
@@ -305,7 +319,15 @@ details.help ol{margin:6px 0;padding-left:20px;line-height:1.5}
 <div class="sheet full" id="setSheet" role="dialog" aria-label="Settings">
   <h2>Settings</h2>
   <div class="l-group"><h2>Appearance</h2><div data-appearance></div><p class="note">When it is dark, the map is dimmed too. Its colours stay the same.</p></div>
-  <div class="l-group"><h2>Updates</h2><div class="app"><span id="appVer"></span><button class="btn ghost" id="updCheck">Check for updates</button></div><p id="updResult" class="note" role="status"></p><div id="updBar" hidden></div></div>
+  <div class="l-group"><h2>Updates</h2><button class="btn go" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
+</div>
+
+<!-- A newer build is ready -->
+<div class="sheet" id="updSheet" role="dialog" aria-labelledby="updTitle">
+  <h2 id="updTitle"></h2>
+  <p class="quiet" id="updHave" role="status" style="margin-top:0"></p>
+  <div id="updNew"><h3>What is new</h3><ul id="updList"></ul></div>
+  <button class="btn go" id="updGo">Update now</button><button class="btn ghost wide" data-close id="updLater">Later</button>
 </div>
 
 <!-- Offline -->
@@ -354,7 +376,10 @@ details.help ol{margin:6px 0;padding-left:20px;line-height:1.5}
     <h2 id="selName"></h2>
     <div class="row" id="nameRow" style="display:none"><input type="text" id="nameIn" aria-label="New name" maxlength="80"><button class="btn sm" id="nameOk">Save</button></div>
     <div class="stats" id="selStats"></div>
-    <canvas id="profile" aria-label="Elevation profile"></canvas>
+    <div class="l-seg" id="graphY" role="group" aria-label="Show in the graph"><button type="button" data-v="ele">Elevation</button><button type="button" data-v="speed">Speed</button><button type="button" data-v="hr">Heart rate</button></div>
+    <canvas id="profile" role="img" aria-label="Graph of this track"></canvas>
+    <div class="l-seg" id="graphX" role="group" aria-label="Along the bottom of the graph"><button type="button" data-v="dist">Distance</button><button type="button" data-v="time">Time</button></div>
+    <p class="note" id="profNote"></p>
     <div id="hrBox" style="display:none"><div class="stats" id="hrStats"></div><canvas id="hrProfile" aria-label="Heart rate along the track"></canvas></div>
     <div class="strip" id="selPhotos" aria-label="Photos on this track"></div>
     <div class="row" id="selBtns"></div>
@@ -429,7 +454,7 @@ details.help ol{margin:6px 0;padding-left:20px;line-height:1.5}
 <script src="leaflet.js"></script>
 <script>
 {
-const VERSION = 'v1.7';
+const VERSION = 'v1.8';
 const $ = id => document.getElementById(id);
 $('ver').textContent = VERSION;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -600,7 +625,7 @@ function renderOpts(){
 }
 
 // ---------- sheets ----------
-const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet'), photos:$('photoSheet'), set:$('setSheet')}, scrim = $('scrim');
+const sheets = {layers:$('layerSheet'), off:$('offSheet'), tracks:$('trackSheet'), import:$('importSheet'), hr:$('hrSheet'), photos:$('photoSheet'), set:$('setSheet'), upd:$('updSheet')}, scrim = $('scrim');
 const syncPressed = root => root.querySelectorAll('.chip, .opt').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('sel')));
 let pressQueued = false;
 new MutationObserver(() => { if (pressQueued) return; pressQueued = true; queueMicrotask(() => { pressQueued = false; Object.values(sheets).forEach(syncPressed); }); })
@@ -626,6 +651,7 @@ function openSheet(name){
   if (name === 'import') renderRanges();
   if (name === 'photos') renderPhotoSheet();
   if (name) openMenu(false);
+  else setTimeout(popUpdate, 400);   // an update may have waited for this panel to close
 }
 // two-tap confirm buttons fall back to normal after 4 s, so a stray tap later can't delete anything
 const arm = (b, label, cls) => { const was = [b.textContent, b.className]; b.dataset.armed = '1'; b.textContent = label; if (cls) b.className = cls;
@@ -650,7 +676,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.cont
 scrim.onclick = () => openSheet(null);
 addEventListener('popstate', () => {
   if (!backArmed) return; backArmed = false;
-  if (document.getElementById('updPop')) document.getElementById('updPop').remove();
   const anySheet = () => Object.values(sheets).some(s => s.classList.contains('open'));
   if (viewerOpen()){ closeViewer(true); if (anySheet() || plan || place) armBack(); }   // Back closes the photo first, then the panel under it
   else if (anySheet()){ openSheet(null); if (plan || place) armBack(); }
@@ -1071,9 +1096,17 @@ function importTexts(files){ // queued: one import at a time
     .finally(() => { if (--importsQueued === 0) $('btnImport').disabled = false; });
   importChain = run; return run;
 }
+// Tracks imported before v1.7 were stored without times. Importing the same file again fills them in; name, photos and corrected elevation stay.
+async function addTimes(t, tr){
+  if (!t || tr.stride < 4) return false;
+  const g = await db.getGeom(t.id); if (!g || g.stride > 3 || g.segs.length !== tr.segs.length || g.segs.some((s, i) => s.length / g.stride !== tr.segs[i].length / tr.stride)) return false;
+  const segs = tr.segs.map((s, k) => { const a = Float64Array.from(s); for (let i = 0, o = 0; i < a.length; i += tr.stride, o += g.stride) for (let j = 0; j < 3; j++) a[i + j] = g.segs[k][o + j]; return a; });
+  await db.putTrackFull(t, {id:t.id, segs, stride:tr.stride}); geomCache.delete(t.id); if (selId === t.id){ selProfile = null; renderSelected(); }
+  return true;
+}
 async function importNow(files){ // [{name, src|load}] or async iterable; src = File/Blob/text
-  const have = new Set(tracks.map(t => t.sig)), added = [], failed = [], kindAtStart = importKind;
-  let dup = 0, nf = 0, total = files.length ?? '?', cur = '';
+  const have = new Set(tracks.map(t => t.sig)), bySig = new Map(tracks.map(t => [t.sig, t])), added = [], failed = [], kindAtStart = importKind;
+  let dup = 0, timed = 0, nf = 0, total = files.length ?? '?', cur = '';
   const say = s => { $('importNote').textContent = $('listNote').textContent = s; };
   const prog = pct => say(`Importing file ${nf}${total !== '?' ? '/' + total : ''}: ${cur}${pct != null && pct < 1 ? ` (${Math.round(pct * 100)}%)` : ''}… ${plural(added.length, 'new track')} so far`);
   for await (const f of files){
@@ -1083,7 +1116,7 @@ async function importNow(files){ // [{name, src|load}] or async iterable; src = 
     try { src = f.src ?? await f.load(); } catch(e){ failed.push(`${f.name} (${e.message || e})`); continue; }
     const r = await parseStream(f.name.replace(/\.[^.]+$/, ''), src, async part => {
       for (const tr of part){
-        if (have.has(tr.sig)){ dup++; continue; } have.add(tr.sig);
+        if (have.has(tr.sig)){ if (await addTimes(bySig.get(tr.sig), tr)) timed++; else dup++; continue; } have.add(tr.sig);
         const {segs, stride, ...meta} = tr;
         const t = {...meta, id:Date.now() + '-' + Math.random().toString(36).slice(2, 8), file:f.name, src:'imp', date:Date.now()};
         if ((meta.kind || kindAtStart) === 'course') t.kind = 'course'; else delete t.kind;
@@ -1099,6 +1132,7 @@ async function importNow(files){ // [{name, src|load}] or async iterable; src = 
   store.del('importing'); saveHidden();
   const shown = added.filter(t => t.visible).length;
   let msg = `Imported ${plural(added.length, 'new track')} from ${plural(nf - failed.length, 'file')}`;
+  if (timed) msg += `, added times to ${plural(timed, 'track')} you already had`;
   if (dup) msg += `, skipped ${dup} already imported`;
   if (added.length && shown < added.length) msg += `. ${shown} shown on the map with the current date filter`;
   if (failed.length) msg += `. Skipped ${plural(failed.length, 'file')}: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ' …' : ''}`;
@@ -1252,20 +1286,55 @@ $('trackList').onclick = e => {
   if (s){ selectTrack(s.dataset.sel); sheets.tracks.scrollTo({top:0, behavior:'smooth'}); }
 };
 
-let selProfile = null; // {id, pts:[[dist, ele]], total}
+// The chosen track, ready for the graph: {id, total (m), dur (ms, null without times), flat, pts:[[dist, ele, ms]], sp:{pts:[[dist, km/h, ms]], max, avg}, hr}
+let selProfile = null;
 function selectTrack(id){
   profClear(); const prev = selId; selId = id; store.set('selTrack', id);
   [prev, id].forEach(x => { const t = tracks.find(y => y.id === x); if (t) drawTrack(t); });
   renderSelected(); renderTrackList();
 }
-const flatOf = segs => { const f = []; let d = 0; segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); f.push([p[0], p[1], d, p[2]]); })); const k = Math.max(1, Math.floor(f.length / 3000)); return f.filter((p, i) => i % k === 0 || i === f.length - 1); };
+const thin = (a, n) => { const k = Math.max(1, Math.floor(a.length / n)); return a.filter((p, i) => i % k === 0 || i === a.length - 1); };
+/** Every point as [lat, lon, dist, ele, ms since the start (null without times), bpm]. */
+function pointsOf(segs){
+  const f = []; let d = 0; segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); f.push([p[0], p[1], d, p[2], p[3] > 0 ? p[3] : null, p[4] > 0 ? p[4] : null]); }));
+  // Times count when nearly every point has one and they run forward; the odd missing or backward one is filled in between its neighbours
+  let hi = -Infinity, bad = 0; for (const p of f){ if (p[4] != null && p[4] >= hi) hi = p[4]; else { p[4] = null; bad++; } }
+  const known = f.filter(p => p[4] != null), t0 = known[0]?.[4];
+  if (known.length < 2 || bad > f.length * .1 || hi - t0 < 10e3){ f.forEach(p => p[4] = null); return f; }
+  let a = -1; for (let i = 0; i < f.length; i++){ if (f[i][4] == null) continue; f[i][4] -= t0;
+    for (let j = a + 1; j < i; j++) f[j][4] = a < 0 ? 0 : f[a][4] + (f[i][4] - f[a][4]) * (j - a) / (i - a); a = i; }
+  for (let j = a + 1; j < f.length; j++) f[j][4] = f[a][4];
+  return f;
+}
+/** Where the track is at value v of column k (2 = distance, 4 = time), in between two points. */
+function pointAt(f, k, v){
+  let a = 0, b = f.length - 1; while (b - a > 1){ const m = (a + b) >> 1; if (f[m][k] <= v) a = m; else b = m; }
+  const p = f[a], q = f[b], u = q[k] > p[k] ? Math.max(0, Math.min(1, (v - p[k]) / (q[k] - p[k]))) : 0, near = u < .5 ? p : q;
+  const mix = i => p[i] == null || q[i] == null ? near[i] : p[i] + (q[i] - p[i]) * u;
+  return [mix(0), mix(1), mix(2), mix(3), mix(4), near[5]];
+}
+/** Speed along the track. GPS jumps around, so each value is the average of 40 s to 2 min, longer for a longer track. Standing still is 0. */
+function speedOf(f, dur){
+  const half = Math.max(20e3, Math.min(60e3, dur / 300)), n = Math.min(3000, Math.max(20, Math.ceil(dur / (half / 4)))), still = 150e3, pts = [];
+  let lo = 0;
+  for (let i = 0; i <= n; i++){
+    const t = dur * i / n, t0 = Math.max(0, t - half), t1 = Math.min(dur, t + half), here = pointAt(f, 4, t);
+    let v = (pointAt(f, 4, t1)[2] - pointAt(f, 4, t0)[2]) / (t1 - t0) * 3600;
+    // a break: 2.5 minutes before or after this moment stay inside 12 m, so any movement is only GPS noise
+    while (f[lo][4] < t - still) lo++;
+    let back = t >= still ? hav(here, pointAt(f, 4, t - still)) : 99, on = t <= dur - still ? hav(here, pointAt(f, 4, t + still)) : 99;
+    for (let k = lo; k < f.length && f[k][4] <= t + still && (back < 12 || on < 12); k++){ const h = hav(here, f[k]); if (f[k][4] <= t) back = Math.max(back, h); if (f[k][4] >= t) on = Math.max(on, h); }
+    if (back < 12 || on < 12 || v < .2) v = 0;
+    pts.push([here[2], v, t]);
+  }
+  const on = pts.filter(p => p[1] > 0), sorted = on.map(p => p[1]).sort((a, b) => a - b), top = sorted[sorted.length - 1] || 0, usual = sorted[Math.floor(sorted.length * .98)] || 0;
+  return {pts, max:top > usual * 3 ? usual * 1.5 : top, avg:on.length ? on.reduce((a, p) => a + p[1], 0) / on.length : 0};   // one wild GPS jump doesn't flatten the rest
+}
 async function loadProfile(t){
-  const segs = await getSegs(t); const pts = []; let d = 0;
-  segs.forEach(s => s.forEach((p, i) => { if (i) d += hav(s[i-1], p); if (p[2] != null) pts.push([d, p[2], p[0], p[1]]); }));
-  // keep at most ~1500 points for drawing
-  const step = Math.max(1, Math.floor(pts.length / 1500));
-  selProfile = {id:t.id, pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), total:d, hr:hrProfileOf(segs), flat:flatOf(segs)};
-  if (selProfile.hr && selId === t.id) renderSelected(); else drawProfile();
+  const segs = await getSegs(t); if (selId !== t.id) return;
+  const f = pointsOf(segs), last = f[f.length - 1], dur = last?.[4] || null;
+  selProfile = {id:t.id, total:last?.[2] || 0, dur, flat:thin(f, 3000), pts:thin(f.filter(p => p[3] != null).map(p => [p[2], p[3], p[4]]), 1500), sp:dur ? speedOf(f, dur) : null, hr:hrProfileOf(segs, f)};
+  if (selProfile.hr) renderSelected(); else drawProfile();
 }
 function renderSelected(){
   const t = tracks.find(x => x.id === selId);
@@ -1347,22 +1416,40 @@ $('selBtns').onclick = async e => {
 
 $('selMore').onclick = e => $('selBtns').onclick(e);
 
-// Elevation profile. Touch or drag on it to see that spot on the map.
-let profCur = null, profMark = null;
+// The graph: elevation, speed or heart rate, along the distance or the time. Touch or drag on it to see that spot on the map.
+const GL = 38, GR = 6; // room left (numbers) and right of the graph
+let profCur = null, profMark = null; // profCur: {id, p} with p from pointAt
+const graphPref = {x:store.get('graphX', 'dist'), y:store.get('graphY', 'ele')};
+/** What this track can show: the chosen axes, or the nearest it has data for. */
+function graphMode(){
+  const s = selProfile, can = {ele:s.pts.length > 1, speed:!!s.sp, hr:!!s.hr, dist:true, time:!!s.dur};
+  return {can, x:can[graphPref.x] ? graphPref.x : 'dist', y:can[graphPref.y] ? graphPref.y : ['ele', 'speed', 'hr'].find(y => can[y]) || null};
+}
+for (const [id, k] of [['graphY', 'y'], ['graphX', 'x']]) $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; graphPref[k] = b.dataset.v; store.set(k === 'y' ? 'graphY' : 'graphX', b.dataset.v); drawProfile(); };
+/** Round marks along the bottom: the smallest step whose labels fit. Returns [[value, label], ...]. */
+function graphTicks(g, time, end, width){
+  const M = 60e3, H = 3600e3, steps = time ? [M, 2*M, 5*M, 10*M, 15*M, 30*M, H, 2*H, 3*H, 6*H, 12*H, 24*H, 48*H, 96*H, 240*H] : [10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6];
+  const far = !time && end >= 1000, long = time && end >= H;
+  const name = (v, st) => !time ? String(far ? +(v / 1000).toFixed(2) : v) : !long ? String(v / M) : st % H && v ? `${Math.floor(v / H)}:${String(v / M % 60).padStart(2, '0')}` : String(v / H);
+  const fits = st => { const last = Math.floor(end / st) * st; return width * st / end >= Math.max(30, g.measureText(name(last, st)).width + 14); };
+  const st = steps.find(fits) || steps[steps.length - 1], out = [];
+  for (let v = 0; v <= end * 1.0001; v += st) out.push([v, name(v, st)]);
+  out[out.length - 1][1] += !time ? (far ? ' km' : ' m') : long ? ' h' : ' min';
+  return out;
+}
+const clock = ms => { const m = Math.floor(ms / 60e3); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 function profAt(ev){
-  const t = tracks.find(x => x.id === selId), cv = $('profile');
-  if (!t || !selProfile || selProfile.id !== t.id || selProfile.pts.length < 2) return;
-  const r = cv.getBoundingClientRect(), L0 = 38, dist = Math.max(0, Math.min(1, (ev.clientX - r.left - L0) / (r.width - L0 - 4))) * selProfile.total;
-  let a = 0, b = selProfile.pts.length - 1; while (b - a > 1){ const m = (a + b) >> 1; if (selProfile.pts[m][0] <= dist) a = m; else b = m; }
-  const p = Math.abs(selProfile.pts[a][0] - dist) <= Math.abs(selProfile.pts[b][0] - dist) ? selProfile.pts[a] : selProfile.pts[b];
+  const t = tracks.find(x => x.id === selId), cv = $('profile'), s = selProfile;
+  if (!t || !s || s.id !== t.id || s.flat.length < 2) return;
+  const m = graphMode(); if (!m.y) return;
+  const r = cv.getBoundingClientRect(), u = Math.max(0, Math.min(1, (ev.clientX - r.left - GL) / (r.width - GL - GR)));
+  const p = pointAt(s.flat, m.x === 'time' ? 4 : 2, u * (m.x === 'time' ? s.dur : s.total));
   profCur = {id:t.id, p};
-  if (p[2] != null){
-    if (!profMark) profMark = L.circleMarker([p[2], p[3]], {radius:8, color:'#fff', weight:3, fillColor:'#f26a12', fillOpacity:1, interactive:false}).addTo(map);
-    else profMark.setLatLng([p[2], p[3]]);
-    // keep the spot in the part of the map the panel doesn't cover
-    const cover = sheets.tracks.classList.contains('open') ? sheets.tracks.getBoundingClientRect().height : 0;
-    map.panInside([p[2], p[3]], {paddingTopLeft:[40, 70], paddingBottomRight:[70, cover + 30], animate:false});
-  }
+  if (!profMark) profMark = L.circleMarker([p[0], p[1]], {radius:8, color:'#fff', weight:3, fillColor:'#f26a12', fillOpacity:1, interactive:false}).addTo(map);
+  else profMark.setLatLng([p[0], p[1]]);
+  // keep the spot in the part of the map the panel doesn't cover
+  const cover = sheets.tracks.classList.contains('open') ? sheets.tracks.getBoundingClientRect().height : 0;
+  map.panInside([p[0], p[1]], {paddingTopLeft:[40, 70], paddingBottomRight:[70, cover + 30], animate:false});
   drawProfile();
 }
 const profClear = () => { profCur = null; profMark?.remove(); profMark = null; };
@@ -1370,36 +1457,58 @@ $('profile').addEventListener('pointerdown', e => { $('profile').setPointerCaptu
 $('profile').addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') profAt(e); });
 const ink = a => Look.isDark() ? `rgba(255,255,255,${a})` : `rgba(23,27,31,${a})`; // text and lines in the graphs
 addEventListener('lookchange', () => { if (sheets.tracks.classList.contains('open')) drawProfile(); });
+function graphCanvas(cv){
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H); g.font = '12px Archivo, sans-serif'; g.lineJoin = g.lineCap = 'round'; return {g, W, H};
+}
 function drawProfile(){
   const t = tracks.find(x => x.id === selId), cv = $('profile'); if (!t || !cv.clientWidth) return;
-  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  cv.width = W * dpr; cv.height = H * dpr;
-  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
-  g.fillStyle = ink(.7); g.font = '13px Archivo, sans-serif';
-  if (!selProfile || selProfile.id !== t.id){ g.fillText('Loading profile…', 8, H / 2); return; }
-  const pts = selProfile.pts, d = selProfile.total;
-  if (pts.length < 2){ g.fillText('No elevation data in this track', 8, H / 2); return; }
-  let lo = Infinity, hi = -Infinity; for (const p of pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
-  const span = Math.max(hi - lo, 20), L0 = 38, B = 16;
-  const X = v => L0 + v / d * (W - L0 - 4), Y = v => 6 + (1 - (v - lo) / span) * (H - B - 10);
-  g.beginPath(); g.moveTo(X(0), H - B); pts.forEach(p => g.lineTo(X(p[0]), Y(p[1]))); g.lineTo(X(d), H - B); g.closePath();
-  const grad = g.createLinearGradient(0, 6, 0, H - B); grad.addColorStop(0, 'rgba(242,106,18,.42)'); grad.addColorStop(1, 'rgba(242,106,18,.04)'); g.fillStyle = grad; g.fill();
-  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.strokeStyle = '#f26a12'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke();
-  g.fillStyle = ink(.75); g.font = '12px Archivo, sans-serif';
-  g.fillText(hi.toFixed(0), 2, Y(hi) + 4); g.fillText(lo.toFixed(0), 2, Y(lo)); g.fillText('0', L0, H - 3); g.textAlign = 'right'; g.fillText(km(d), W - 4, H - 3); g.textAlign = 'left';
-  // photo spots on this track: small camera dots on top of the profile
-  const cosL = Math.cos(rad(selProfile.flat?.[0]?.[0] || 0));
-  photosOf(t.id).forEach(ph => { if (ph.lat == null || !selProfile.flat?.length) return; let best = Infinity, dd = 0;
-    for (const q of selProfile.flat){ const dy = q[0] - ph.lat, dx = (q[1] - ph.lon) * cosL, o = dx * dx + dy * dy; if (o < best){ best = o; dd = q[2]; } }
-    const x = X(dd); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, H - B - 1, 4.5, 0, 7); g.fill(); g.stroke(); });
-  if (profCur && profCur.id === t.id){ // finger on the profile: line, dot and label
-    const p = profCur.p, x = X(p[0]), y = Y(p[1]);
-    g.strokeStyle = ink(.6); g.lineWidth = 1; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke();
-    g.fillStyle = ink(1); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
-    const lab = `${km(p[0])} · ${Math.round(p[1])} m`; g.font = '600 12px Archivo, sans-serif'; const w = g.measureText(lab).width + 12;
-    const lx = Math.max(L0, Math.min(W - w - 2, x - w / 2)); g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(lx, 2, w, 18); g.fillStyle = '#fff'; g.fillText(lab, lx + 6, 15);
+  const {g, W, H} = graphCanvas(cv), s = selProfile, say = x => { g.fillStyle = ink(.7); g.font = '13px Archivo, sans-serif'; g.fillText(x, 8, H / 2); };
+  if (!s || s.id !== t.id){ $('profNote').textContent = ''; say('Loading graph…'); return; }
+  const m = graphMode();
+  for (const id of ['graphY', 'graphX']) for (const b of $(id).children){ b.disabled = !m.can[b.dataset.v]; b.setAttribute('aria-pressed', b.dataset.v === m[id === 'graphY' ? 'y' : 'x']); }
+  const kmh = v => v.toFixed(1) + ' km/h';
+  $('profNote').textContent = !s.dur ? 'This track has no times, so it can’t show time or speed.' : m.y !== 'speed' ? '' : !s.sp.avg ? 'No movement in this track.' : `Dashed line: ${kmh(s.sp.avg)} on average while moving${kmh(s.sp.avg) === kmh(s.total / s.dur * 3600) ? '' : `, ${kmh(s.total / s.dur * 3600)} with breaks`}.`;
+  if (!m.y){ say('No elevation data in this track'); drawHrProfile(); return; }
+  const time = m.x === 'time', xi = time ? 2 : 0, end = (time ? s.dur : s.total) || 1, B = 18, T = 6;
+  const X = v => GL + v / end * (W - GL - GR), base = H - B;
+  for (const [v, name] of graphTicks(g, time, end, W - GL - GR)){
+    const x = X(v), w = g.measureText(name).width;
+    g.strokeStyle = ink(.12); g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, base); g.stroke();
+    g.fillStyle = ink(.75); g.fillText(name, Math.min(W - w - 1, x - w / 2), H - 4);
   }
-  if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, H - B); g.stroke(); }
+  let Y;
+  if (m.y === 'hr') Y = hrPlot(g, s.hr, X, xi, W, T, base);
+  else {
+    const speed = m.y === 'speed', pts = speed ? s.sp.pts : s.pts; let lo = 0, hi, marks;
+    if (speed){ const st = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(x => s.sp.max / x <= 4) || 1000; hi = Math.max(1, Math.ceil(s.sp.max / st)) * st; marks = []; for (let v = 0; v <= hi; v += st) marks.push(v); }
+    else { lo = Infinity; hi = -Infinity; for (const p of pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; } marks = [lo, hi]; }
+    const span = speed ? hi : Math.max(hi - lo, 20), line = speed ? getComputedStyle($('graphY').querySelector('[aria-pressed=true]')).backgroundColor : '#f26a12';
+    Y = v => T + (1 - (Math.min(v, lo + span) - lo) / span) * (base - T);
+    if (speed) marks.forEach(v => { g.strokeStyle = ink(.12); g.lineWidth = 1; g.beginPath(); g.moveTo(GL, Y(v)); g.lineTo(W - GR, Y(v)); g.stroke(); });
+    const path = () => pts.forEach((p, i) => i ? g.lineTo(X(p[xi]), Y(p[1])) : g.moveTo(X(p[xi]), Y(p[1])));
+    g.beginPath(); path(); g.lineTo(X(pts[pts.length - 1][xi]), base); g.lineTo(X(pts[0][xi]), base); g.closePath();
+    g.save(); g.clip(); g.globalAlpha = .2; g.fillStyle = line; g.fillRect(0, 0, W, base); g.restore();
+    g.beginPath(); path(); g.strokeStyle = line; g.lineWidth = 2; g.stroke();
+    g.fillStyle = ink(.75); marks.forEach(v => g.fillText(v.toFixed(0), 2, Math.min(base, Y(v) + 4)));
+    if (speed && s.sp.avg){ g.setLineDash([5, 5]); g.lineCap = 'butt'; g.strokeStyle = ink(.75); g.lineWidth = 1.2; g.beginPath(); g.moveTo(GL, Y(s.sp.avg)); g.lineTo(W - GR, Y(s.sp.avg)); g.stroke(); g.setLineDash([]); g.lineCap = 'round'; }
+  }
+  // photo spots on this track: small camera dots on the bottom line
+  const cosL = Math.cos(rad(s.flat[0]?.[0] || 0));
+  photosOf(t.id).forEach(ph => { if (ph.lat == null || !s.flat.length) return; let best = Infinity, at = null;
+    for (const q of s.flat){ const dy = q[0] - ph.lat, dx = (q[1] - ph.lon) * cosL, o = dx * dx + dy * dy; if (o < best){ best = o; at = q; } }
+    g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(at[time ? 4 : 2]), base - 1, 4.5, 0, 7); g.fill(); g.stroke(); });
+  if (profCur && profCur.id === t.id){ // finger on the graph: line, dot and what is there
+    const p = profCur.p, x = X(p[time ? 4 : 2]), v = s.sp ? s.sp.pts[Math.round(p[4] / s.dur * (s.sp.pts.length - 1))][1] : null, y = {ele:p[3], speed:v, hr:p[5]}[m.y];
+    g.strokeStyle = ink(.6); g.lineWidth = 1; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, base); g.stroke();
+    if (y != null){ g.fillStyle = ink(1); g.beginPath(); g.arc(x, Y(y), 4, 0, 7); g.fill(); }
+    const ele = p[3] != null ? Math.round(p[3]) + ' m' : '', rows = s.dur ? [`${km(p[2])} · ${clock(p[4])} h`, [ele, kmh(v), p[5] ? '♥ ' + p[5] : ''].filter(Boolean).join(' · ')] : [[km(p[2]), ele].filter(Boolean).join(' · ')];
+    g.font = '600 12px Archivo, sans-serif'; const w = Math.max(...rows.map(r => g.measureText(r).width)) + 12, h = rows.length * 16 + 3;
+    const lx = Math.max(GL, Math.min(W - w - 2, x > (W + GL) / 2 ? x - w - 8 : x + 8)); g.fillStyle = 'rgba(0,0,0,.75)'; g.beginPath(); g.roundRect ? g.roundRect(lx, 2, w, h, 6) : g.rect(lx, 2, w, h); g.fill();
+    g.fillStyle = '#fff'; rows.forEach((r, i) => g.fillText(r, lx + 6, 15 + i * 16));
+  }
+  if (followId === t.id && progress){ const x = X(time ? pointAt(s.flat, 2, progress.done)[4] : progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, base); g.stroke(); }
+  cv.setAttribute('aria-label', `${{ele:'Elevation', speed:'Speed', hr:'Heart rate'}[m.y]} along the ${time ? 'time' : 'distance'} of this track`);
   drawHrProfile();
 }
 
@@ -1411,35 +1520,37 @@ const hrLim = () => ({max:store.get('hrMax', 180), rest:store.get('hrRest', 45)}
 const hrBound = k => { const l = hrLim(); return Math.round(l.rest + (.5 + k * .1) * (l.max - l.rest)); };
 const hrZone = b => { for (let k = 4; k >= 0; k--) if (b >= hrBound(k)) return k + 1; return 0; };
 const hrCol = (z, dark = Look.isDark()) => z ? HRZ[+dark][z - 1] : '#8a8a94'; // same colours as Pulse
-function hrProfileOf(segs){
-  const pts = []; let d = 0, sum = 0, n = 0, max = 0, load = 0; const zt = [0, 0, 0, 0, 0, 0];
+function hrProfileOf(segs, f){ // f: the same points from pointsOf
+  const pts = []; let k = 0, sum = 0, n = 0, max = 0, load = 0; const zt = [0, 0, 0, 0, 0, 0];
   segs.forEach(s => s.forEach((p, i) => {
-    if (i) d += hav(s[i-1], p);
+    const at = f[k++];
     if (!(p[4] > 0)) return;
-    pts.push([d, p[4]]); sum += p[4]; n++; if (p[4] > max) max = p[4];
+    pts.push([at[2], p[4], at[4]]); sum += p[4]; n++; if (p[4] > max) max = p[4];
     const q = s[i-1]; if (q && q[4] > 0 && p[3] && q[3] && p[3] - q[3] < 60000){ const z = hrZone(q[4]); zt[z] += p[3] - q[3]; load += (p[3] - q[3]) / 60000 * z; }
   }));
   if (n < 2) return null;
-  const step = Math.max(1, Math.floor(pts.length / 1500));
-  return {pts:pts.filter((p, i) => i % step === 0 || i === pts.length - 1), avg:Math.round(sum / n), max, load:Math.round(load), zt};
+  return {pts:thin(pts, 1500), avg:Math.round(sum / n), max, load:Math.round(load), zt};
 }
 function drawHrProfile(){
   const h = selProfile?.hr, box = $('hrBox'), t = tracks.find(x => x.id === selId);
   box.style.display = h && t && selProfile.id === t.id ? '' : 'none'; if (box.style.display) return;
   const top = h.zt.map((v, z) => [v, z]).filter(a => a[1]).sort((a, b) => b[0] - a[0])[0];
   $('hrStats').innerHTML = cells([[h.avg, '♥ avg bpm'], [h.max, '♥ max bpm'], [h.load, 'training load'], [top && top[0] ? `<span style="color:${hrCol(top[1])}">Z${top[1]}</span> ${hm(top[0])}` : '–', 'most time in']]);
-  const cv = $('hrProfile'); if (!cv.clientWidth) return;
-  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
-  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
-  const d = selProfile.total, L0 = 38, B = 4;
+  const m = graphMode(), cv = $('hrProfile'); cv.style.display = m.y === 'hr' ? 'none' : ''; if (!cv.clientWidth) return;   // no second one when the big graph shows it
+  const {g, W, H} = graphCanvas(cv), time = m.x === 'time', end = (time ? selProfile.dur : selProfile.total) || 1, X = v => GL + v / end * (W - GL - GR);
+  hrPlot(g, h, X, time ? 2 : 0, W, 4, H - 4); g.fillStyle = ink(.75); g.fillText('♥', 2, H / 2 + 4);
+  if (followId === t.id && progress){ const x = X(time ? pointAt(selProfile.flat, 2, progress.done)[4] : progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 2); g.lineTo(x, H - 4); g.stroke(); }
+}
+/** Zones as bands, the heart rate in the colour of its zone. Returns the scale. */
+function hrPlot(g, h, X, xi, W, top, base){
   let lo = Infinity, hi = -Infinity; for (const p of h.pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
-  if (hi - lo < 30){ const m = (hi + lo) / 2; lo = m - 15; hi = m + 15; } lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10;
-  const X = v => L0 + v / d * (W - L0 - 4), Y = v => 4 + (1 - (v - lo) / (hi - lo)) * (H - B - 8);
-  for (let z = 1; z <= 5; z++){ const a = Math.max(hrBound(z - 1), lo), b = Math.min(z < 5 ? hrBound(z) : hi, hi); if (b > a){ g.fillStyle = hrCol(z) + '26'; g.fillRect(L0, Y(b), W - L0 - 4, Y(a) - Y(b)); } }
-  g.lineWidth = 2; g.lineJoin = g.lineCap = 'round';
-  for (let i = 1; i < h.pts.length; i++){ const [d0, b0] = h.pts[i-1], [d1, b1] = h.pts[i]; g.strokeStyle = hrCol(hrZone(b1)); g.beginPath(); g.moveTo(X(d0), Y(b0)); g.lineTo(X(d1), Y(b1)); g.stroke(); }
-  g.fillStyle = ink(.75); g.font = '12px Archivo, sans-serif'; g.fillText(hi, 2, Y(hi) + 8); g.fillText(lo, 2, Y(lo)); g.fillText('♥', 2, H / 2 + 4);
-  if (followId === t.id && progress){ const x = X(progress.done); g.strokeStyle = '#2a7de1'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 2); g.lineTo(x, H - B); g.stroke(); }
+  if (hi - lo < 30){ const c = (hi + lo) / 2; lo = c - 15; hi = c + 15; } lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10;
+  const Y = v => top + (1 - (v - lo) / (hi - lo)) * (base - top);
+  for (let z = 1; z <= 5; z++){ const a = Math.max(hrBound(z - 1), lo), b = Math.min(z < 5 ? hrBound(z) : hi, hi); if (b > a){ g.fillStyle = hrCol(z) + '26'; g.fillRect(GL, Y(b), W - GL - GR, Y(a) - Y(b)); } }
+  g.lineWidth = 2;
+  for (let i = 1; i < h.pts.length; i++){ const p = h.pts[i-1], q = h.pts[i]; g.strokeStyle = hrCol(hrZone(q[1])); g.beginPath(); g.moveTo(X(p[xi]), Y(p[1])); g.lineTo(X(q[xi]), Y(q[1])); g.stroke(); }
+  g.fillStyle = ink(.75); g.fillText(hi, 2, top + 9); g.fillText(lo, 2, base);
+  return Y;
 }
 // zone-coloured line on the map for the selected track
 const hrLayers = new Map();
@@ -1719,34 +1830,56 @@ $('recBtns').onclick = e => {
 };
 setInterval(() => { if (rec?.state === 'on') renderRecStats(); }, 1000);
 
-// ---------- updates (Android app) ----------
-$('appVer').textContent = `TrailMap ${VERSION}${BUILD ? ' · build ' + BUILD : ''}`;
-async function checkUpdate(manual){
-  if (!BUILD){ if (manual) $('updResult').textContent = 'Update check works in the Android app.'; return; }
-  if (!navigator.onLine){ if (manual) $('updResult').textContent = 'No connection.'; return; }
-  try {
-    if (manual) $('updResult').textContent = 'Checking…';
-    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/releases/latest', {cache:'no-store'});
-    if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'GitHub is busy, try again later' : 'GitHub ' + r.status);
-    const j = await r.json(), latest = parseInt(String(j.tag_name || '').replace(/\D+/g, ''), 10) || 0;
-    if (!latest) throw new Error('no build found');
-    store.set('updChecked', Date.now());
-    if (latest > BUILD){
-      Look.bar($('updBar'), latest, 'https://github.com/zonnestralen/trailmap/releases/latest/download/TrailMap.apk'); $('miSetSub').textContent = `Build ${latest} is ready`; $('btnMore').classList.add('new');
-      if (!manual) updPopup({title:'Update ready', text: `TrailMap build ${latest} is ready (you have ${BUILD}).`, url: 'https://github.com/zonnestralen/trailmap/releases/latest/download/TrailMap.apk'});
-      if (manual) $('updResult').textContent = `Build ${latest} is available.`;
-    } else if (manual) $('updResult').textContent = "You're up to date.";
-  } catch(e){ if (manual) $('updResult').textContent = 'Check failed: ' + (e.message || e); }
+// ---------- updates (the same layout and steps as Dansrooster and Pulse) ----------
+// Looks for a newer build at every start and every return to the app. A newer build gives a pop-up at each start,
+// and a bar over the map that stays until it is installed. A recording, a route being followed or a plan is left alone.
+const saw = store.get('upd', {}), upd = {newest:saw.newest || 0, text:saw.text || '', checked:saw.checked || 0, busy:false, failed:'', sent:false, popped:false, tried:0};
+const newer = () => BUILD > 0 && upd.newest > BUILD, onTheWay = () => !!(rec || followId || plan || place);
+function ago(){
+  const m = Math.floor((Date.now() - upd.checked) / 6e4);
+  return !upd.checked ? 'not checked yet' : m < 1 ? 'checked just now' : m < 60 ? `checked ${m} min ago` : `checked ${new Date(upd.checked).toLocaleString('en-GB', {weekday:'long', hour:'2-digit', minute:'2-digit'})}`;
 }
-$('updCheck').onclick = () => checkUpdate(true);
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto, 3000);
+function drawUpdate(){
+  const how = 'Your browser is downloading TrailMap.apk. Open that file, then tap Update.', have = `You have ${VERSION}, build ${BUILD}.`;
+  $('btnMore').classList.toggle('new', newer()); $('miSetSub').textContent = newer() ? `Build ${upd.newest} is ready` : 'Light or dark, updates';
+  $('upd').hidden = !newer() || onTheWay() || $('hrPill').style.display === 'flex'; $('updBarText').textContent = upd.sent ? how : `Build ${upd.newest} is ready`; $('updBarGo').textContent = upd.sent ? 'Again' : 'Update now';
+  $('updBtn').disabled = upd.busy || !BUILD; $('updBtn').textContent = newer() ? (upd.sent ? 'Download again' : `Update now to build ${upd.newest}`) : upd.busy ? 'Checking…' : 'Check for updates';
+  $('updState').textContent = !BUILD ? 'Updates work in the Android app.' : newer() ? (upd.sent ? how : have) : upd.busy ? have : upd.failed ? `${upd.failed} ${have}` : `Up to date with ${VERSION}, build ${BUILD}, ${ago()}.`;
+  $('updTitle').textContent = `TrailMap build ${upd.newest} is ready`; $('updHave').textContent = upd.sent ? how : have;
+  $('updGo').textContent = upd.sent ? 'Download again' : 'Update now'; $('updLater').textContent = upd.sent ? 'Close' : 'Later';
+  const l = upd.text.split('\n').filter(x => x.startsWith('- ')); $('updNew').hidden = !l.length || upd.sent;
+  $('updList').replaceChildren(...l.map(x => Object.assign(document.createElement('li'), {textContent:x.slice(2)})));
+}
+/** Once per start, and never on top of something that is open or on the way. */
+function popUpdate(){
+  if (!newer() || upd.popped || document.hidden || onTheWay() || viewerOpen() || menu.classList.contains('open') || Object.values(sheets).some(s => s.classList.contains('open'))) return;
+  upd.popped = true; openSheet('upd');
+}
+async function checkUpdate(){
+  if (upd.busy || !BUILD) return;
+  upd.busy = true; upd.failed = ''; upd.tried = Date.now(); drawUpdate();
+  const c = new AbortController(), late = setTimeout(() => c.abort(), 15000);
+  try {
+    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/releases/latest', {cache:'no-store', signal:c.signal});
+    if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'GitHub is busy, try again later' : 'GitHub answered ' + r.status);
+    const j = await r.json(), n = +(/^build-(\d+)$/.exec(j.tag_name || '')?.[1] || 0); if (!n) throw new Error('GitHub shows no builds');
+    if (n <= BUILD || (j.assets || []).some(a => a.name === 'TrailMap.apk')){   // only offer it once the file is really there
+      if (n !== upd.newest) upd.sent = false;
+      upd.newest = n; upd.text = j.body || '';
+    }
+    upd.checked = Date.now(); store.set('upd', {newest:upd.newest, text:upd.text, checked:upd.checked});
+  } catch(e){ upd.failed = navigator.onLine ? `Could not check for updates (${e.name === 'AbortError' ? 'no answer' : e.message}).` : 'No connection.'; }
+  clearTimeout(late); upd.busy = false; drawUpdate(); popUpdate();
+}
+function install(){   // a link to another site opens in the phone's browser, which downloads the file
+  const a = Object.assign(document.createElement('a'), {href:`https://github.com/zonnestralen/trailmap/releases/download/build-${upd.newest}/TrailMap.apk`, target:'_blank', rel:'noopener'});
+  document.body.append(a); a.click(); a.remove(); upd.sent = true; drawUpdate();
+}
+$('upd').onclick = $('updGo').onclick = install;
+$('updBtn').onclick = () => { if (newer()) install(); else checkUpdate(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - upd.tried > 20e3) checkUpdate(); });
+setInterval(drawUpdate, 5e3);   // the bar steps aside while recording, following or planning
+setTimeout(() => { drawUpdate(); checkUpdate(); }, 1500);
 
 // ---------- plan a course by tapping the map ----------
 // plan (declared with the sheets): {pts:[[lat,lon]], legs:[[[lat,lon,ele|null],...]], start, pending, snapFail}
