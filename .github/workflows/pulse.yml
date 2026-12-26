@@ -94,6 +94,6 @@ jobs:
         with:
           tag_name: pulse-${{ github.run_number }}
           name: Pulse build ${{ github.run_number }}
-          body: "Install Pulse.apk on your Android phone. Live heart rate from your watch."
+          body_path: pulse/whats-new.txt # the app shows this as "What is new"
           files: pulse/Pulse.apk
           make_latest: false

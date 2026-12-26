@@ -1,0 +1,2 @@
+- The 10m and 1h buttons are back above the graph
+- A larger update button, with what is new in each update
