@@ -62,7 +62,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 
   await run(`$('gear').click()`); await sleep(900); shot('9-settings'); await run(`$('updBtn').click()`); await sleep(5000); is('update check answers', await run(`return !upd.busy && !!$('updState').textContent`), await run(`return $('updState').textContent`)); back(); await sleep(1200); is('back closes settings', await run(`return !$('set').open`));
   // A newer build: the pop-up, and the download outside the app
-  await run(`upd.newest = 99; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('90-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
+  await run(`upd.newest = 99999; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('90-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
   // The daily list, over the phone's own connection. Before the first release it does not exist yet, and the list in the app stays.
   await run(`await renew(true)`); is('fetching the newest list', await run(`return !asking && D.areas.length > 1000`), await run(`return $('dataState').textContent`));
   adb('shell cmd connectivity airplane-mode enable'); adb(`shell am force-stop ${APP}`); await sleep(2000); await open(); is('works without a connection', await until('D && me', 60), await hero()); shot('91-offline'); adb('shell cmd connectivity airplane-mode disable');

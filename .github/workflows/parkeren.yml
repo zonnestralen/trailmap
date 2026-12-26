@@ -124,7 +124,7 @@ jobs:
 
       - name: Build test APK
         run: |
-          bash parkeren/setup-android.sh 1
+          bash parkeren/setup-android.sh 90000   # higher than any release, or its update pop-up covers the screen
           cd parkeren/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
       - name: Allow hardware acceleration
