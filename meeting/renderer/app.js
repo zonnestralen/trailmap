@@ -28,7 +28,8 @@ function newMeeting() {
   const now = Date.now();
   return { id: String(now), title: '', notes: '', started: now, ended: null, durationSec: 0,
     language: settings.language || 'auto', speakers: {}, segments: [], chat: [], summary: '',
-    usage: { sttSec: 0, inTok: 0, cacheWrite: 0, cacheRead: 0, outTok: 0 }, audioFile: null, marks: [], actionsDone: {} };
+    usage: { sttSec: 0, inTok: 0, cacheWrite: 0, cacheRead: 0, outTok: 0 }, audioFile: null, marks: [], actionsDone: {},
+    aiOff: settings.aiDefault === false };
 }
 
 // ---------- helpers ----------
@@ -230,7 +231,8 @@ function renderMeta() {
   const parts = [];
   if (meeting.started) parts.push(new Date(meeting.started).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
   if (words) parts.push(`${words} words`, `${people} speaker${people === 1 ? '' : 's'}`);
-  if (stt + ai > 0) parts.push(`cost so far about $${(stt + ai).toFixed(2)} (transcription $${stt.toFixed(2)}, AI $${ai.toFixed(2)})`);
+  if (meeting.sttEngine === 'local' && !stt) parts.push(ai > 0 ? `transcribed on this PC · AI cost about $${ai.toFixed(2)}` : 'transcribed on this PC');
+  else if (stt + ai > 0) parts.push(`cost so far about $${(stt + ai).toFixed(2)} (transcription $${stt.toFixed(2)}, AI $${ai.toFixed(2)})`);
   $('meta').textContent = parts.join(' · ');
 }
 
@@ -296,7 +298,11 @@ function onStt({ sid, m }) {
       ss.next = index + 1;
       if (!m.text || !m.text.trim()) break;
       ss.pending.push({ index, text: m.text.trim() });
-      if (!ss.diarized.has(index)) replaceGroup(ss, index, wordsToSegments(ss, m.words, m.text));
+      if (!ss.diarized.has(index)) {
+        const segs = wordsToSegments(ss, m.words, m.text);
+        if (ss.local) for (const g of segs) g.lid = index; // the PC may give it another speaker after the meeting
+        replaceGroup(ss, index, segs);
+      }
       $('partial').textContent = '';
       renderTranscript(); scheduleSave();
       break;
@@ -350,6 +356,7 @@ api.onSttStatus((s) => {
   if (!sess || s.sid !== sess.sid) return;
   if (s.state === 'open') sess.offset = elapsed() - (s.backlogMs || 0); // sound kept from before the connection comes first
   if (s.state === 'error' && live()) { banner(s.error, 'error'); if (s.fatal) wantStt = false; }
+  if (s.state === 'lag') showLag(s.sec);
   if (s.state === 'closed' && wantStt && rec === 'rec') {
     // Long meetings: the service ends a session after a while; carry on in a new one. It keeps trying.
     reconnects++;
@@ -358,13 +365,28 @@ api.onSttStatus((s) => {
     if (reconnects > 5) banner('No connection to ElevenLabs. The app keeps trying; what is said now is not transcribed.', 'error');
   }
 });
+// A slow PC: the text comes later, but nothing is lost.
+let lagShown = false;
+const LAG = (sec) => `Your PC is ${Math.round(sec)} seconds behind with the text. Nothing is lost: it catches up when people pause, or after the meeting.`;
+function showLag(sec) {
+  if (rec === 'stopping') { $('statusText').textContent = sec > 1 ? `Finishing the text… ${Math.round(sec)} s to go` : 'Finishing…'; return; }
+  if (sec > 10 && rec === 'rec') { banner(LAG(sec), 'warn'); lagShown = true; }
+  else if (lagShown && sec < 5) { lagShown = false; if (bannerKind === 'warn' && /behind with the text/.test($('bannerText').textContent)) banner(''); }
+}
 async function startStt() {
   const used = [...meeting.segments.map((s) => s.sp), ...Object.keys(meeting.speakers)].map((x) => /(\d+)$/.exec(x || '')).filter(Boolean).map((x) => Number(x[1]) + 1);
   sess = { sid: ++sidSeq, meeting, offset: elapsed(), groups: new Map(), next: 0, pending: [], diarized: new Set(), merges: {}, base: Math.max(0, ...used) };
   sessions.set(sess.sid, sess);
   for (const k of sessions.keys()) if (k < sess.sid - 2) sessions.delete(k);
-  const r = await api.sttStart({ sid: sess.sid, language: meeting.language });
-  if (!r.ok) { banner(r.error, 'error'); wantStt = false; }
+  const mine = sess;
+  const r = await api.sttStart({ sid: sess.sid, language: meeting.language, meetingId: meeting.id });
+  // On this PC the speakers keep their numbers for the whole meeting, also after a pause.
+  if (r.provider === 'local') { mine.local = true; mine.base = 0; meeting.sttEngine = 'local'; }
+  else if (r.ok) meeting.sttEngine = 'eleven';
+  if (!r.ok) {
+    banner(r.error, 'error'); wantStt = false;
+    if (r.needModels) openSettings();
+  }
   return r.ok;
 }
 
@@ -387,7 +409,7 @@ async function startMic() {
     if (rec !== 'rec') return;
     hears(e.data.level);
     api.sttAudio(e.data.pcm);
-    meeting.usage.sttSec = (meeting.usage.sttSec || 0) + 0.1;
+    if (!(sess && sess.local)) meeting.usage.sttSec = (meeting.usage.sttSec || 0) + 0.1; // on this PC it costs nothing
     $('meterFill').style.width = Math.min(100, Math.round(Math.sqrt(e.data.level) * 120)) + '%';
   };
   src.connect(node); node.connect(sink); sink.connect(ctx.destination);
@@ -446,9 +468,14 @@ async function start() {
 }
 async function begin() {
   settings = await api.getSettings();
-  if (!settings.hasElevenKey || !settings.hasClaudeKey) {
+  if (settings.sttEngine === 'eleven' && !settings.hasElevenKey) {
     openSettings();
-    banner('Add your ElevenLabs and Claude API keys first. They are stored encrypted on this PC.', 'error');
+    banner('Add your ElevenLabs API key first, or choose "On this PC" under Transcription.', 'error');
+    return;
+  }
+  if (settings.sttEngine !== 'eleven' && !(await api.modelsState()).ready) {
+    openSettings();
+    banner('Download the speech model first (about 520 MB, once). Then everything is transcribed on this PC.', 'error');
     return;
   }
   meeting.title = $('title').value.trim() || meeting.title;
@@ -495,10 +522,21 @@ async function stop(failed) {
   await api.sttStop();
   stopMic();
   await api.audioEnd();
-  // Give the last words a moment to arrive.
-  await new Promise((r) => setTimeout(r, failed ? 0 : 1800));
-  for (let i = 0; i < 9 && !failed && $('partial').textContent; i++) await new Promise((r) => setTimeout(r, 200));
+  if (sess && sess.local) {
+    // On this PC: wait until everything said has been written down, then look at the speakers again.
+    $('partial').textContent = '';
+    if (!failed) {
+      await api.sttDrain();
+      const map = await api.sttRegroup(meeting.id);
+      relabel(map);
+    }
+  } else {
+    // Give the last words a moment to arrive.
+    await new Promise((r) => setTimeout(r, failed ? 0 : 1800));
+    for (let i = 0; i < 9 && !failed && $('partial').textContent; i++) await new Promise((r) => setTimeout(r, 200));
+  }
   $('partial').textContent = '';
+  lagShown = false;
   meeting.ended = Date.now();
   meeting.durationSec = Math.round(elapsedBefore / 1000);
   setRec(meeting.segments.length ? 'done' : 'idle');
@@ -507,7 +545,18 @@ async function stop(failed) {
   else await api.deleteMeeting(meeting.id); // nothing was said: don't leave an empty meeting in the history
   updateSummaryButtons();
   setFocus(false);
-  if (!failed && meeting.segments.length) { showTab('summary'); writeSummary(); }
+  if (!failed && meeting.segments.length) {
+    showTab('summary');
+    if (!meeting.aiOff) writeSummary();
+  }
+  setTimeout(popUpdate, 1500); // an update found during the meeting waited until now
+}
+// After the meeting the PC has heard every voice at length, and can tell them apart better.
+function relabel(map) {
+  if (!map || typeof map !== 'object') return;
+  let n = 0;
+  for (const s of meeting.segments) if (s.lid !== undefined && map[s.lid] && map[s.lid] !== s.sp) { s.sp = map[s.lid]; n++; }
+  if (n) renderTranscript();
 }
 
 // ---------- Claude ----------
@@ -557,9 +606,11 @@ function renderChat() {
     const a = document.createElement('div'); a.className = 'a md'; a.innerHTML = window.renderMarkdown(c.a);
     chat.append(q, a);
   }
-  if (!meeting.chat.length) {
+  if (!meeting.chat.length || meeting.aiOff) {
     const p = document.createElement('p'); p.className = 'muted';
-    p.textContent = 'Ask anything about the meeting while it runs, or use the buttons above. Answers come from the transcript so far.';
+    p.textContent = meeting.aiOff
+      ? 'AI is off for this meeting: nothing from it is sent to Claude. Switch AI on above to ask questions or get a summary.'
+      : 'Ask anything about the meeting while it runs, or use the buttons above. Answers come from the transcript so far.';
     chat.append(p);
   }
   chat.scrollTop = chat.scrollHeight;
@@ -567,7 +618,7 @@ function renderChat() {
 let asking = false;
 async function ask(question, label, fromMs) {
   question = (question || '').trim();
-  if (!question || asking) return;
+  if (!question || asking || meeting.aiOff) return;
   if (!meeting.segments.length && !$('partial').textContent) {
     banner('Nothing has been transcribed yet, so there is nothing to ask about.', 'error');
     return;
@@ -586,7 +637,7 @@ async function ask(question, label, fromMs) {
     question: fromMs !== undefined ? `${question}\n(The transcript above only covers the last part of the meeting, from [${mmss(fromMs)}].)` : question,
     history: meeting.chat.slice(-6).map((c) => ({ q: c.q, a: c.a })) });
   answerEls.delete(reqId);
-  asking = false; $('askBtn').disabled = false; work(mt, -1);
+  asking = false; $('askBtn').disabled = !!meeting.aiOff; work(mt, -1);
   a.classList.remove('thinking');
   if (r.ok) {
     a.innerHTML = window.renderMarkdown(r.text);
@@ -599,7 +650,7 @@ async function ask(question, label, fromMs) {
 const summarizing = new Set(); // meetings whose summary is being written
 async function writeSummary() {
   const mt = meeting;
-  if (summarizing.has(mt) || !mt.segments.length) return;
+  if (summarizing.has(mt) || !mt.segments.length || mt.aiOff) return;
   closeEditor();
   summarizing.add(mt); work(mt, 1);
   updateSummaryButtons();
@@ -632,14 +683,16 @@ function renderSummary() {
   const el = $('summary');
   if (summarizing.has(meeting)) el.innerHTML = '<p class="muted">Writing the summary…</p>';
   else if (meeting.summary) el.innerHTML = window.renderMarkdown(meeting.summary, { tasks: true });
+  else if (meeting.aiOff) el.innerHTML = '<p class="muted">AI is off for this meeting, so no summary is written. Switch AI on above to have Claude write one.</p>';
   else el.innerHTML = '<p class="muted">After you press Stop, the summary with decisions and action points is written here automatically. You can also write one in between.</p>';
   updateSummaryButtons();
+  drawAi();
 }
 function updateSummaryButtons() {
   const has = !!meeting.summary;
   const busy = summarizing.has(meeting);
   $('btnSummary').textContent = busy ? 'Writing…' : has ? 'Rewrite' : 'Write summary';
-  $('btnSummary').disabled = !meeting.segments.length || busy;
+  $('btnSummary').disabled = !meeting.segments.length || busy || !!meeting.aiOff;
   $('btnEditSummary').hidden = !has || busy;
   const saved = meeting.segments.length > 0;
   $('btnCopy').hidden = $('btnExportMd').hidden = $('btnExportDocx').hidden = !saved;
@@ -689,6 +742,21 @@ async function openMeeting(id) {
   setRec('done');
   drawHistory();
 }
+// Per meeting: AI on (questions and summary through Claude) or off (nothing leaves the PC, with local transcription).
+function drawAi() {
+  const off = !!meeting.aiOff;
+  $('aiOn').checked = !off;
+  $('aiLabel').textContent = off ? 'AI off' : 'AI on';
+  $('aiSwitch').title = off ? 'Nothing from this meeting is sent to Claude. Switch on for questions and a summary.' : 'Questions and the summary use Claude: the transcript text is sent to it. Switch off to keep this meeting on the PC.';
+  for (const b of document.querySelectorAll('.quick button')) b.disabled = off;
+  $('askInput').disabled = off; $('askBtn').disabled = off || asking;
+  if (off) $('btnSummary').disabled = true;
+}
+$('aiOn').addEventListener('change', () => {
+  meeting.aiOff = !$('aiOn').checked;
+  scheduleSave(300);
+  renderChat(); renderSummary();
+});
 function showMeeting() {
   $('title').value = meeting.title || '';
   $('notes').value = meeting.notes || '';
@@ -714,6 +782,9 @@ async function openSettings() {
   $('setLang').value = settings.language || 'auto';
   $('setAudio').checked = !!settings.keepAudio;
   $('setFocus').checked = settings.autoFocus !== false;
+  $('setAi').checked = settings.aiDefault !== false;
+  setEngine(settings.sttEngine || 'local');
+  drawModels(await api.modelsState());
   $('setName').value = settings.myName || '';
   const sel = $('setMic');
   sel.textContent = '';
@@ -730,17 +801,48 @@ async function openSettings() {
   } catch {}
   sel.value = settings.micId || '';
   if (sel.value !== (settings.micId || '')) sel.value = '';
+  drawUpdate();
   $('modal').hidden = false;
 }
 async function saveSettings() {
   const patch = { language: $('setLang').value, keepAudio: $('setAudio').checked, micId: $('setMic').value,
-    autoFocus: $('setFocus').checked, myName: $('setName').value.trim().slice(0, 40) };
+    autoFocus: $('setFocus').checked, myName: $('setName').value.trim().slice(0, 40),
+    sttEngine: engineChoice, aiDefault: $('setAi').checked };
   if ($('setEleven').value.trim()) patch.elevenKey = $('setEleven').value.trim();
   if ($('setClaude').value.trim()) patch.claudeKey = $('setClaude').value.trim();
   settings = await api.setSettings(patch);
   $('modal').hidden = true;
-  if (settings.hasElevenKey && settings.hasClaudeKey) banner('');
+  if (bannerKind === 'error' && /API key|speech model/.test($('bannerText').textContent)) banner('');
+  setTimeout(popUpdate, 400);
 }
+// ---------- where the transcription runs ----------
+let engineChoice = 'local';
+function setEngine(v) {
+  engineChoice = v === 'eleven' ? 'eleven' : 'local';
+  for (const b of document.querySelectorAll('#setEngine button')) { const on = b.dataset.v === engineChoice; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  $('engineLocal').hidden = engineChoice !== 'local';
+  $('engineEleven').hidden = engineChoice !== 'eleven';
+  $('setLangRow').hidden = engineChoice !== 'eleven'; // the PC's model recognises the language by itself
+}
+document.querySelectorAll('#setEngine button').forEach((b) => b.addEventListener('click', () => setEngine(b.dataset.v)));
+const mb = (n) => `${Math.round(n / 1e6)} MB`;
+function drawModels(st) {
+  if (!st) return;
+  $('modelState').textContent = st.ready ? 'Speech model ready on this PC.'
+    : st.busy ? `Downloading… ${mb(st.done)} of ${mb(st.total)}`
+    : st.error || `Not downloaded yet. About ${mb(st.total)}, once. After that the transcription works without internet.`;
+  $('modelBar').hidden = !st.busy;
+  $('modelFill').style.width = `${Math.min(100, Math.round((st.done / st.total) * 100))}%`;
+  $('modelGet').hidden = st.ready || st.busy;
+  $('modelGet').textContent = st.error ? 'Try again' : 'Download the speech model';
+  $('modelStop').hidden = !st.busy;
+}
+api.onModelsProgress((st) => {
+  drawModels(st);
+  if (st.ready && bannerKind === 'error' && /speech model/.test($('bannerText').textContent)) banner('The speech model is ready. Press Start whenever you like.');
+});
+$('modelGet').addEventListener('click', async () => drawModels(await api.modelsDownload()));
+$('modelStop').addEventListener('click', () => api.modelsCancel());
 
 // ---------- tabs and wiring ----------
 function showTab(name) {
@@ -765,7 +867,7 @@ $('btnNew').addEventListener('click', async () => { closeEditor(); await saveNow
 $('btnHistory').addEventListener('click', () => { closeActions(); $('history').hidden = !$('history').hidden; if (!$('history').hidden) refreshHistory(); });
 $('search').addEventListener('input', drawHistory);
 $('btnSettings').addEventListener('click', openSettings);
-$('setCancel').addEventListener('click', () => { $('modal').hidden = true; });
+$('setCancel').addEventListener('click', () => { $('modal').hidden = true; setTimeout(popUpdate, 400); });
 $('setSave').addEventListener('click', saveSettings);
 $('bannerClose').addEventListener('click', () => banner(''));
 $('title').addEventListener('input', () => { meeting.title = $('title').value.trim(); scheduleSave(); });
@@ -1024,7 +1126,7 @@ $('btnMark').addEventListener('click', markMoment);
 $('jump').addEventListener('click', () => { const b = $('transcript'); b.scrollTop = b.scrollHeight; updateJump(); });
 $('transcript').addEventListener('scroll', updateJump);
 document.addEventListener('keydown', (e) => {
-  const modal = !$('modal').hidden || !$('confirm').hidden || !!document.getElementById('updPop');
+  const modal = !$('modal').hidden || !$('confirm').hidden || !$('updDlg').hidden;
   if (modal) return;
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFocus(!document.body.classList.contains('focus')); }
   else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); markMoment(); }
@@ -1034,18 +1136,62 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// ---------- updates: a pop-up and a bar when there is a newer build, and a button in Settings ----------
-async function checkUpdate() {
-  $('updState').textContent = 'Checking…';
-  const u = await api.checkUpdate().catch(() => null);
-  if (!u) { $('updState').textContent = 'Could not check. Is there an internet connection?'; return; }
-  if (!u.build || u.latest <= u.build) { $('updState').textContent = 'You have the newest build'; return; }
-  $('updState').textContent = `Build ${u.latest} is ready`;
-  Look.bar($('updBar'), u.latest, u.url);
-  updPopup({ title: 'Update available', url: u.url,
-    text: `AI Meeting assist build ${u.latest} is ready (you have ${u.build}). Download the installer and run it; your meetings and settings stay.` });
+// ---------- updates, laid out like the dance app: a bar at the top, a pop-up once per start, a big button in Settings ----------
+const upd = { u: null, busy: false, failed: '', sent: false, popped: false, checked: 0 };
+const newer = () => !!(upd.u && upd.u.build && upd.u.latest > upd.u.build);
+const SENT = 'Your browser is downloading the installer. Run it when it is done; your meetings and settings stay.';
+function agoText() {
+  const m = Math.floor((Date.now() - upd.checked) / 6e4);
+  return !upd.checked ? 'not checked yet' : m < 1 ? 'checked just now' : m < 60 ? `checked ${m} min ago` : `checked ${new Date(upd.checked).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`;
 }
-$('updCheck').addEventListener('click', checkUpdate);
+function drawUpdate() {
+  const u = upd.u, have = u && u.build ? u.build : 0;
+  $('updBar').hidden = !newer();
+  $('updBarText').textContent = upd.sent ? SENT : newer() ? `Build ${u.latest} is ready` : '';
+  $('updBar').querySelector('b').textContent = upd.sent ? 'Again' : 'Update now';
+  $('updCheck').disabled = upd.busy || (!!u && !u.build);
+  $('updCheck').textContent = newer() ? (upd.sent ? 'Download again' : `Update now to build ${u.latest}`) : upd.busy ? 'Checking…' : 'Check for updates';
+  $('updState').textContent = u && !u.build ? 'Updates work in the installed app.'
+    : newer() ? (upd.sent ? SENT : `You have build ${have}.`)
+    : upd.busy ? (have ? `You have build ${have}.` : '')
+    : upd.failed ? `${upd.failed}${have ? ` You have build ${have}.` : ''}`
+    : have ? `Up to date with build ${have}, ${agoText()}.` : '';
+  if (!newer()) return;
+  $('updTitle').textContent = `AI Meeting assist build ${u.latest} is ready`;
+  $('updHave').textContent = upd.sent ? SENT : `You have build ${have}.`;
+  $('updGo').textContent = upd.sent ? 'Download again' : 'Update now';
+  $('updLater').textContent = upd.sent ? 'Close' : 'Later';
+  const lines = (u.notes || '').split('\n').map((x) => x.trim()).filter((x) => x.startsWith('- '));
+  $('updNew').hidden = !lines.length || upd.sent;
+  $('updList').replaceChildren(...lines.map((x) => Object.assign(document.createElement('li'), { textContent: x.slice(2) })));
+}
+// Once per start, never during a recording or on top of something that is open.
+function popUpdate() {
+  if (!newer() || upd.popped || live() || !$('modal').hidden || !$('confirm').hidden) return;
+  upd.popped = true;
+  $('updDlg').hidden = false;
+}
+async function checkUpdate() {
+  if (upd.busy) return;
+  upd.busy = true; upd.failed = ''; drawUpdate();
+  const u = await api.checkUpdate().catch(() => null);
+  upd.busy = false;
+  if (!u) upd.failed = navigator.onLine ? 'Could not check for updates (GitHub did not answer).' : 'Could not check for updates, because there is no connection.';
+  else { if (!upd.u || u.latest !== upd.u.latest) upd.sent = false; upd.u = u; upd.checked = Date.now(); }
+  drawUpdate(); popUpdate();
+}
+function install() {
+  if (!newer()) return;
+  api.openExternal(upd.u.url);
+  upd.sent = true; drawUpdate();
+}
+$('updCheck').addEventListener('click', () => { if (newer()) install(); else checkUpdate(); });
+$('updBar').addEventListener('click', install);
+$('updGo').addEventListener('click', () => { install(); });
+$('updLater').addEventListener('click', () => { $('updDlg').hidden = true; });
+// Back at the window after a while (for instance the next morning): look again.
+window.addEventListener('focus', () => { if (Date.now() - upd.checked > 30 * 60e3) checkUpdate(); });
+setInterval(() => { if (!$('modal').hidden) drawUpdate(); }, 30e3);
 
 // The window's own title bar follows the chosen theme.
 const tellTheme = () => api.theme(document.documentElement.dataset.theme || 'system');
@@ -1060,9 +1206,9 @@ window.addEventListener('error', (e) => { banner('Something went wrong: ' + e.me
 (async function init() {
   settings = await api.getSettings();
   const info = await api.info();
-  $('version').textContent = `AI Meeting assist build ${info.build || 'dev'}`;
   startFresh();
   refreshHistory();
-  if (!settings.hasElevenKey || !settings.hasClaudeKey) banner('Welcome. Open Settings to add your ElevenLabs and Claude API keys before the first meeting.');
+  if (settings.sttEngine !== 'eleven' && !(await api.modelsState()).ready) banner('Welcome. Open Settings to download the speech model (once), so meetings are transcribed on this PC. Add a Claude API key there for questions and summaries.');
+  else if (!settings.hasClaudeKey) banner('Add your Claude API key in Settings for questions and summaries. Transcription works without it.');
   setTimeout(checkUpdate, 2500);
 })();

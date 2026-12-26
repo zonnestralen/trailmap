@@ -16,7 +16,7 @@
   <button id="btnActions" class="l-icon" title="Action points from all meetings" aria-label="Action points from all meetings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l1.500 1.500L8 6M4 16l1.500 1.500L8 15M12 7.500h8M12 16.500h8"/></svg></button>
   <button id="btnSettings" class="l-icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="3"/><circle cx="8" cy="16" r="3"/></svg></button>
 </header>
-<div id="updBar" class="l-bar" hidden></div>
+<button id="updBar" class="updbar" type="button" hidden><span id="updBarText"></span><b>Update now</b></button>
 
 <section class="hero l-hero">
   <div id="timer" class="l-num"></div>
@@ -95,10 +95,13 @@
   </section>
 
   <section class="panel">
-    <nav class="tabs l-seg">
-      <button data-tab="ask" class="tab active" aria-pressed="true">Ask</button>
-      <button data-tab="summary" class="tab" aria-pressed="false">Summary</button>
-    </nav>
+    <div class="panelhead">
+      <nav class="tabs l-seg">
+        <button data-tab="ask" class="tab active" aria-pressed="true">Ask</button>
+        <button data-tab="summary" class="tab" aria-pressed="false">Summary</button>
+      </nav>
+      <label id="aiSwitch" class="aiswitch"><span id="aiLabel">AI on</span><input id="aiOn" class="l-switch" type="checkbox" checked aria-label="Use Claude for this meeting"></label>
+    </div>
     <div id="tab-ask" class="tabpane">
       <div class="quick">
         <button data-q="catchup">Catch me up (last 10 min)</button>
@@ -132,11 +135,26 @@
   <div class="sheet">
     <h2 class="l-title">Settings</h2>
     <section class="l-group"><h3>Appearance</h3><div data-appearance></div></section>
+    <section class="l-group"><h3>Transcription</h3>
+      <div class="l-seg engine" id="setEngine" role="group" aria-label="Where the transcription runs">
+        <button type="button" data-v="local" class="on" aria-pressed="true">On this PC</button><button type="button" data-v="eleven" aria-pressed="false">ElevenLabs</button>
+      </div>
+      <div id="engineLocal">
+        <p class="muted small">Private and free: the sound never leaves this PC, also without internet. Dutch, English and 23 other European languages, recognised by themselves. Who is speaking is checked again right after the meeting.</p>
+        <p id="modelState" class="modelstate"></p>
+        <div id="modelBar" class="modelbar" hidden><div id="modelFill"></div></div>
+        <button id="modelGet" type="button" class="l-btn main wide">Download the speech model</button>
+        <button id="modelStop" type="button" class="l-btn wide" hidden>Stop the download</button>
+      </div>
+      <div id="engineEleven" hidden>
+        <p class="muted small">In the cloud, through your ElevenLabs account (about $0.22 an hour). The sound goes to ElevenLabs while you record. Enter the key under Keys and privacy.</p>
+      </div>
+    </section>
     <section class="l-group"><h3>This app</h3>
     <label>Microphone
       <select id="setMic"></select>
     </label>
-    <label>Language
+    <label id="setLangRow">Language
       <select id="setLang">
         <option value="auto">Dutch and English, detected automatically</option>
         <option value="nl">Dutch only</option>
@@ -146,14 +164,16 @@
     <label>Your name <span class="muted">(as people call you in meetings; for "Mine" in the action points)</span>
       <input id="setName" maxlength="40" placeholder="e.g. Chris">
     </label>
+    <label class="check"><span>Use AI (Claude) in new meetings<small class="muted">Off: nothing is sent to Claude unless you switch AI on in a meeting</small></span><input id="setAi" class="l-switch" type="checkbox"></label>
     <label class="check"><span>Switch to the focus view when a recording starts</span><input id="setFocus" class="l-switch" type="checkbox"></label>
     <label class="check"><span>Keep the audio recording of each meeting<small class="muted">Off: only the text is kept</small></span><input id="setAudio" class="l-switch" type="checkbox"></label>
     </section>
     <section class="l-group"><h3>Updates</h3>
-      <div class="updrow"><div><div id="version"></div><div id="updState" class="muted small"></div></div><button id="updCheck" class="l-btn">Check for updates</button></div>
+      <button id="updCheck" type="button" class="l-btn main wide go">Check for updates</button>
+      <p id="updState" class="updstate muted small" role="status"></p>
     </section>
     <section class="l-group"><h3>Keys and privacy</h3>
-    <label>ElevenLabs API key <span class="muted">(live transcription)</span>
+    <label>ElevenLabs API key <span class="muted">(only for transcription through ElevenLabs)</span>
       <input id="setEleven" type="password" autocomplete="off" placeholder="Paste key">
     </label>
     <div class="hint"><span id="elevenHint"></span> <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank">Get a key</a> · needs speech-to-text access</div>
@@ -161,9 +181,19 @@
       <input id="setClaude" type="password" autocomplete="off" placeholder="Paste key">
     </label>
     <div class="hint"><span id="claudeHint"></span> <a href="https://platform.claude.com/settings/keys" target="_blank">Get a key</a> · billed separately from a Claude subscription</div>
-    <p class="muted small">Keys are stored encrypted on this PC. Meetings are stored only on this PC. Audio goes to ElevenLabs and text to Claude while you use the app.</p>
+    <p class="muted small">Keys are stored encrypted on this PC. Meetings are stored only on this PC. With "On this PC" the sound stays here; with ElevenLabs it goes there while you record. With AI on, the transcript text goes to Claude for questions and the summary.</p>
     </section>
     <div class="sheet-foot"><span class="grow"></span><button id="setCancel" class="l-btn">Cancel</button><button id="setSave" class="l-btn main">Save</button></div>
+  </div>
+</div>
+
+<div id="updDlg" class="modal" hidden>
+  <div class="sheet small-sheet upd" role="dialog" aria-modal="true" aria-labelledby="updTitle">
+    <h2 id="updTitle" class="l-title"></h2>
+    <p id="updHave" class="muted"></p>
+    <div id="updNew"><h3>What is new</h3><ul id="updList"></ul></div>
+    <button id="updGo" type="button" class="l-btn main wide go">Update now</button>
+    <button id="updLater" type="button" class="l-btn wide">Later</button>
   </div>
 </div>
 

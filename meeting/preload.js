@@ -14,6 +14,13 @@ contextBridge.exposeInMainWorld('api', {
   sttAudio: (buf) => ipcRenderer.send('stt:audio', buf),
   onSttEvent: (fn) => ipcRenderer.on('stt:event', (e, m) => fn(m)),
   onSttStatus: (fn) => ipcRenderer.on('stt:status', (e, m) => fn(m)),
+  sttDrain: () => ipcRenderer.invoke('stt:drain'),
+  sttRegroup: (meetingId) => ipcRenderer.invoke('stt:regroup', meetingId),
+
+  modelsState: () => ipcRenderer.invoke('models:state'),
+  modelsDownload: () => ipcRenderer.invoke('models:download'),
+  modelsCancel: () => ipcRenderer.invoke('models:cancel'),
+  onModelsProgress: (fn) => ipcRenderer.on('models:progress', (e, m) => fn(m)),
 
   setRecording: (on) => ipcRenderer.send('rec:state', on),
   onProblem: (fn) => ipcRenderer.on('app:problem', (e, t) => fn(t)),
