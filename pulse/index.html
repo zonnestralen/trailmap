@@ -59,6 +59,8 @@ button.icon svg{width:22px;height:22px}
 #tabs{display:flex;align-items:center;gap:2px;margin-bottom:8px;padding:3px;border-radius:14px;background:var(--track)}
 .tab,#btnTurn{min-height:38px;padding:0 9px;border-radius:11px;background:none;color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap;flex:none}
 .tab.sel{background:var(--acc);color:var(--on)}
+#tabs .tab:not(.gx){flex:1 1 0;padding:0}
+body.gfull #tabs .tab:not(.gx){flex:none;padding:0 12px}
 #btnTurn{margin-left:auto}
 .rng{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
 /* graph over the whole screen, phone on its side */
@@ -129,9 +131,16 @@ select{padding:0 8px}
 #zTable i{width:12px;height:12px;border-radius:50%}
 #zTable span{margin-left:auto}
 #scan:disabled{opacity:.6}
-.upd{display:flex;flex-direction:column;gap:8px}
-.upd button{width:100%}
-.upd a{display:block;margin-top:8px;color:var(--on);background:var(--acc);border-radius:14px;padding:13px 16px;font-weight:650;text-decoration:none;text-align:center}
+/* updates, the same layout as Dansrooster */
+.go{display:block;width:100%;min-height:54px;margin-top:12px;font-size:17px}
+.go:disabled{opacity:.6}
+.wide{display:block;width:100%;margin-top:12px}
+.quiet{color:var(--mute);font-size:14px;margin:10px 2px 0;text-wrap:pretty}
+.upcard .quiet{text-align:center}
+.updbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:8px 8px 8px 16px;border-radius:16px;background:var(--soft);color:var(--ink);text-align:left;font-weight:600;line-height:1.25;box-shadow:0 0 0 1px var(--hair)}
+.updbar[hidden],body.trng .updbar,body.gfull .updbar{display:none}
+.updbar b{flex:none;background:var(--acc);color:var(--on);border-radius:12px;padding:11px 16px}
+#updNew h3{margin:18px 0 6px;font-size:17px}#updNew ul{margin:0;padding-left:20px}#updNew li{margin:5px 0}#updNew li::marker{color:var(--acc)}
 /* log */
 .tbl{font-size:14px}
 .tbl>div{display:grid;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
@@ -228,6 +237,7 @@ button.ws:first-child{border-top:0}
 <body>
 <main>
   <header><div class="brand"><b>Pulse</b><div class="row2"><span class="dot" id="dot"></span><span class="dev" id="dev">No watch connected</span></div></div><div id="train"><button class="icon" id="btnStart" aria-label="Start training"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></button><button class="icon" id="btnFin" aria-label="Finish training"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button><div id="trNow"><b id="trTime">0:00</b><span id="trType"></span></div></div><button class="icon ghost" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg><i class="badge" id="updBadge"></i></button><button class="icon" id="btnDev" aria-label="Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l1 3.5H8z"/><path d="M8 18l1 3.5h6l1-3.5"/><rect x="5.5" y="6" width="13" height="12" rx="3.5"/><path d="M12 9v3l2 1.5"/></svg></button></header>
+  <button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Update now</b></button>
   <div id="big" class="l-hero" aria-live="off"><span id="bpm" class="l-num" aria-label="heart rate">--</span><div id="lab"><span id="heart" aria-hidden="true">♥</span><span id="unit">bpm</span><span id="zone" class="zn">--</span></div></div>
   <div id="right">
     <div id="sub" role="status" aria-live="polite">Tap ⌚ to connect your watch</div>
@@ -246,6 +256,12 @@ button.ws:first-child{border-top:0}
   <div id="list"></div>
   <div class="row"><button id="scan">Search</button><button class="ghost" id="stop" style="display:none">Disconnect</button><button class="ghost" id="scanAll">Show all Bluetooth devices</button></div>
   <p class="note" style="margin-top:14px">Pulse keeps receiving in the background (see the notification; tap <b>Stop</b> there to end). The screen stays on while Pulse is open.</p>
+</div>
+<div class="sheet" id="sheetUpd" role="dialog" aria-modal="true" aria-labelledby="updTitle" aria-hidden="true">
+  <div class="grab"></div><div class="hd"><h2 id="updTitle"></h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
+  <p class="quiet" id="updHave" role="status" style="margin-top:0"></p>
+  <div id="updNew"><h3>What is new</h3><ul id="updList"></ul></div>
+  <button class="go" id="updGo">Update now</button><button class="ghost wide" id="updLater" data-close>Later</button>
 </div>
 <div class="sheet" id="sheetWk" role="dialog" aria-modal="true" aria-labelledby="sheetWkT" aria-hidden="true">
   <div class="grab"></div><div class="hd"><h2 id="sheetWkT">Weekly overview</h2><button class="x ghost" data-close aria-label="Close">✕</button></div>
@@ -289,10 +305,7 @@ button.ws:first-child{border-top:0}
     <button class="ghost" id="vTest">Test</button></div>
     <p class="note" id="vNote">Speaks through your earbuds or speaker, also with the screen off. Music dips while it talks. With voice on, the zone alarm speaks instead of beeping.</p>
   </div>
-  <div class="sec">
-    <h3>Updates</h3>
-    <div class="upd"><span class="note" id="ver" style="margin:0"></span><button id="updCheck">Check for updates</button><span class="note" id="updRes" style="margin:0"></span></div>
-  </div>
+  <div class="sec upcard"><h3>Updates</h3><button class="go" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
   <div class="sec">
     <h3>intervals.icu</h3>
     <div class="row"><label class="lbl" style="flex:1 1 100%">API key&nbsp;<input type="password" id="icuKey" class="txt" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste your key"></label></div>
@@ -355,6 +368,7 @@ function hideS(fromBack){
   document.querySelector('main').removeAttribute('aria-hidden');
   sFocus?.focus?.({preventScroll: true}); sFocus = null;
   if (!fromBack && history.state?.sheet) history.back();
+  setTimeout(popUpdate, 400);   // an update may have waited for this sheet to close
 }
 addEventListener('popstate', () => hideS(true));
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) hideS(); });
@@ -507,10 +521,10 @@ function zoneBar(){
 }
 
 // ---------- graph ----------
-const WINS = [60000, 300000, 1800000, 7200000];
-const wLabel = w => w >= 3600000 ? w / 3600000 + ' h' : w / 60000 + ' min';
-let win = store.get('win', 60000); win = WINS.find(w => w >= win) || WINS[0];   // a range from before (2, 10 min, 1 h) becomes the next longer one
-function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" class="zn">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}" aria-pressed="${w===win}" aria-label="Show last ${w >= 3600000 ? w / 3600000 + ' hour' + (w > 3600000 ? 's' : '') : w / 60000 + ' minute' + (w > 60000 ? 's' : '')}">${wLabel(w)}</button>`).join('') + `<button class="tab gx" id="gLap"${on ? '' : ' style="display:none"'}>Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win >= 3600000 ? win / 3600000 + ' h' : win / 60000 + ' min'); }
+const WINS = [60000, 300000, 600000, 1800000, 3600000, 7200000];
+const wLabel = w => w >= 3600000 ? w / 3600000 + ' h' : w / 60000 + ' min', wShort = w => wLabel(w).replace(' min', 'm').replace(' h', 'h');
+let win = store.get('win', 60000); win = WINS.find(w => w >= win) || WINS[0];   // a range from before (2 min) becomes the next longer one
+function tabs(){ const full = document.body.classList.contains('gfull'); $('tabs').innerHTML = `<span class="gx" id="gMini">${$('bpm').textContent}<small id="gZone" class="zn">${$('zone').textContent}</small></span>` + WINS.map(w => `<button class="tab ${w===win?'sel':''}" data-w="${w}" aria-pressed="${w===win}" aria-label="Show last ${w >= 3600000 ? w / 3600000 + ' hour' + (w > 3600000 ? 's' : '') : w / 60000 + ' minute' + (w > 60000 ? 's' : '')}">${wShort(w)}</button>`).join('') + `<button class="tab gx" id="gLap"${on ? '' : ' style="display:none"'}>Lap</button><span class="gx" id="gRec"></span><button id="btnTurn">${full ? '⤡ Exit' : '⤢ Big'}</button>`; $('rngL').textContent = '−' + (win >= 3600000 ? win / 3600000 + ' h' : win / 60000 + ' min'); }
 function setG(v){ HR?.orient?.({landscape: v, portrait: !v})?.catch?.(() => {}); if (!HR) { document.body.classList.toggle('gfull', v); tabs(); draw(); } }
 const landMQ = matchMedia('(orientation: landscape)');
 function applyFull(){ document.body.classList.toggle('gfull', landMQ.matches); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
@@ -1076,31 +1090,60 @@ $('icuTest').onclick = async () => {
   catch (e) { $('icuRes').textContent = e.message || String(e); }
 };
 
-// ---------- updates (Pulse releases are tagged pulse-N in the TrailMap repo) ----------
-$('ver').textContent = BUILD ? 'Pulse build ' + BUILD : 'Pulse (dev)';
-async function checkUpdate(quiet){
-  try{
-    // all pulse-N tags in one call (the shared releases list fills up with the other apps' builds)
-    const r = await fetch('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/pulse-', {cache:'no-store'});
-    if (!r.ok) throw new Error('GitHub answered ' + r.status);
-    const rel = (await r.json()).map(x => ({n: parseInt((String(x.ref).match(/^refs\/tags\/pulse-(\d+)$/) || [])[1], 10)})).filter(o => o.n).sort((a, b) => b.n - a.n)[0];
-    if (rel && rel.n > BUILD){
-      const url = `https://github.com/zonnestralen/trailmap/releases/download/pulse-${rel.n}/Pulse.apk`;
-      $('updRes').innerHTML = `Build ${rel.n} is available. <a href="${url}" target="_blank" rel="noopener">Download</a>`;
-      $('updBadge').classList.add('on');
-      if (quiet) updPopup({title:'Update ready', text: `Pulse build ${rel.n} is ready (you have ${BUILD}).`, url});
-    } else if (!quiet) $('updRes').textContent = 'You have the newest version.';
-  }catch(e){ if (!quiet) $('updRes').textContent = 'Could not check: ' + e.message; }
+// ---------- updates (the same layout and steps as Dansrooster) ----------
+// Looks for a newer build at every start and every return to the app. A newer build gives a pop-up at each start,
+// and a bar at the top that stays until it is installed. A running training is left alone.
+const API = 'https://api.github.com/repos/zonnestralen/trailmap/', saw = store.get('upd', {});
+const upd = {newest: saw.newest || 0, text: saw.text || '', checked: saw.checked || 0, busy: false, failed: '', sent: false, popped: false, tried: 0};
+const newer = () => BUILD > 0 && upd.newest > BUILD;
+function ago(){
+  const m = Math.floor((Date.now() - upd.checked) / 6e4);
+  return !upd.checked ? 'not checked yet' : m < 1 ? 'checked just now' : m < 60 ? `checked ${m} min ago` : `checked ${new Date(upd.checked).toLocaleString('en-GB', {weekday: 'long', hour: '2-digit', minute: '2-digit'})}`;
 }
-$('updCheck').onclick = () => { $('updRes').textContent = 'Checking…'; checkUpdate(false); };
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(true); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto, 3000);
+function drawUpdate(){
+  const how = 'Your browser is downloading Pulse.apk. Open that file, then tap Update.', have = `You have build ${BUILD}.`;
+  $('updBadge').classList.toggle('on', newer());
+  $('upd').hidden = !newer(); $('updBarText').textContent = upd.sent ? how : `Build ${upd.newest} is ready`; $('updBarGo').textContent = upd.sent ? 'Again' : 'Update now';
+  $('updBtn').disabled = upd.busy || !BUILD; $('updBtn').textContent = newer() ? (upd.sent ? 'Download again' : `Update now to build ${upd.newest}`) : upd.busy ? 'Checking…' : 'Check for updates';
+  $('updState').textContent = !BUILD ? 'Updates work in the Android app.' : newer() ? (upd.sent ? how : have) : upd.busy ? have : upd.failed ? `${upd.failed} ${have}` : `Up to date with build ${BUILD}, ${ago()}.`;
+  $('updTitle').textContent = `Pulse build ${upd.newest} is ready`; $('updHave').textContent = upd.sent ? how : have;
+  $('updGo').textContent = upd.sent ? 'Download again' : 'Update now'; $('updLater').textContent = upd.sent ? 'Close' : 'Later';
+  const l = upd.text.split('\n').filter(x => x.startsWith('- ')); $('updNew').hidden = !l.length || upd.sent;
+  $('updList').replaceChildren(...l.map(x => Object.assign(document.createElement('li'), {textContent: x.slice(2)})));
+}
+/** Once per start, and never on top of something that is open or during a training. */
+function popUpdate(){
+  if (!newer() || upd.popped || document.hidden || openS || since || pend.length) return;
+  upd.popped = true; showS($('sheetUpd'));
+}
+async function api(path){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  try { const r = await fetch(API + path, {cache: 'no-store', signal: c.signal}); if (!r.ok) throw new Error('GitHub answered ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+}
+async function checkUpdate(){
+  if (upd.busy || !BUILD) return;
+  upd.busy = true; upd.failed = ''; upd.tried = Date.now(); drawUpdate();
+  try {
+    // all pulse-N tags in one call (a releases page can fill up with the other apps' builds)
+    const n = Math.max(0, ...(await api('git/matching-refs/tags/pulse-')).map(r => +(/^refs\/tags\/pulse-(\d+)$/.exec(r.ref || '')?.[1] || 0)));
+    if (!n) throw new Error('GitHub shows no builds');
+    if (n > BUILD && (n !== upd.newest || !upd.text)){   // only offer it once the file is really there
+      const r = await api('releases/tags/pulse-' + n);
+      if ((r.assets || []).some(a => a.name === 'Pulse.apk')){ upd.newest = n; upd.text = r.body || ''; upd.sent = false; }
+    } else upd.newest = n;
+    upd.checked = Date.now(); store.set('upd', {newest: upd.newest, text: upd.text, checked: upd.checked});
+  } catch (e) { upd.failed = `Could not check for updates (${e.name === 'AbortError' ? 'no answer' : e.message}).`; }
+  upd.busy = false; drawUpdate(); popUpdate();
+}
+function install(){   // a link to another site opens in the phone's browser, which downloads the file
+  const a = Object.assign(document.createElement('a'), {href: `https://github.com/zonnestralen/trailmap/releases/download/pulse-${upd.newest}/Pulse.apk`, target: '_blank', rel: 'noopener'});
+  document.body.append(a); a.click(); a.remove(); upd.sent = true; drawUpdate();
+}
+$('upd').onclick = $('updGo').onclick = install;
+$('updBtn').onclick = () => { if (newer()) install(); else checkUpdate(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - upd.tried > 20e3) checkUpdate(); });
+setInterval(() => { if (openS?.id === 'sheetSet') drawUpdate(); }, 30e3);
+drawUpdate(); checkUpdate();
 
 $('inMax').value = hrMax; $('inRest').value = hrRest;
 const setZ = () => { const a = +$('inMax').value, b = +$('inRest').value, ok = a > b + 30 && a <= 240 && b >= 25 && b <= 110;
