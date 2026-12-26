@@ -56,6 +56,9 @@ jobs:
             if [ "$APP" = charge ]; then bash ../tile/add.sh io.github.zonnestralen.charge ChargeTile; fi
             if [ "$APP" = trailmap ]; then mkdir -p www/look && bash look/add.sh www/look; else bash ../look/add.sh www; fi
             npx cap sync android
+            # Maven Central answers 429 to GitHub's runners at times, so ask Google's mirror of it first
+            R="maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+            grep -rl --include=*.gradle 'mavenCentral()' android node_modules/@capacitor/android | xargs sed -i "s#mavenCentral()#$R\n        mavenCentral()#"
           fi
           cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app.apk"

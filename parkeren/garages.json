@@ -1,0 +1,10 @@
+[
+  {"id": "546/546_LAM", "name": "Garage Lammermarkt", "fare": [[0, 999999, 0.6166667, 10]], "day": 25, "checked": "2026-12-26", "source": "p1.nl"},
+  {"id": "546/546_GARE", "name": "Garage Garenmarkt", "fare": [[0, 999999, 0.6166667, 10]], "day": 25, "checked": "2026-10-16", "source": "leidengids.nl"},
+  {"id": "546/546_MORS", "name": "Garage Morspoort", "fare": [[0, 999999, 0.5166667, 10]], "day": 22, "checked": "2026-12-26", "source": "p1.nl"},
+  {"id": "546/546_RING", "name": "Garage Ringkade", "fare": [[0, 60, 0.2, 60], [60, 999999, 2.4, 60]], "day": 17, "checked": "2026-09-23", "source": "plek.vertrekinfo.nl"},
+  {"id": "546/546_HAAR", "name": "Garage Haarlemmerstraat", "closed": "Closed for repairs since June 2025", "checked": "2026-10-16", "source": "leidengids.nl"},
+  {"id": "2448/518_MALIE", "name": "Q-Park Malieveld", "fare": [[0, 999999, 2, 28]], "day": 33, "checked": "2026-09-16", "source": "q-park.nl"},
+  {"id": "2448/518_BABYL", "name": "Q-Park CS New Babylon", "fare": [[0, 999999, 2, 19]], "day": 42, "checked": "2026-09-16", "source": "q-park.nl"},
+  {"id": "518/518_HELIC", "name": "Garage Helicon", "fare": [[0, 999999, 2.8, 30]], "day": 35, "checked": "2026-09-16", "source": "interparking.nl"}
+]
