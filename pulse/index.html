@@ -530,9 +530,25 @@ const landMQ = matchMedia('(orientation: landscape)');
 function applyFull(){ document.body.classList.toggle('gfull', landMQ.matches); tabs(); setTimeout(draw, 50); setTimeout(draw, 400); }
 landMQ.addEventListener ? landMQ.addEventListener('change', applyFull) : landMQ.addListener(applyFull);
 $('tabs').onclick = e => { if (e.target.closest('#btnTurn')) { setG(!document.body.classList.contains('gfull')); return; } if (e.target.closest('#gLap')) { $('btnLap').click(); return; } const b = e.target.closest('[data-w]'); if (!b) return; win = +b.dataset.w; store.set('win', win); tabs(); draw(); };
-// tapping the bpm axis switches between the steady 60-180 axis and one zoomed in on what's in view
-let zoomY = store.get('zoomY', false);
-$('graph').onclick = e => { if (e.offsetX > 48) return; zoomY = !zoomY; store.set('zoomY', zoomY); draw(); toast(zoomY ? 'Zoomed in. Tap the axis for the steady view.' : 'Steady axis. Tap it to zoom in.', 2500); };
+// the bpm axis fits the heart rate in view; tapping it switches to the full 60-180 view and back
+let fullY = store.get('fullY', false), fitY = null;
+$('graph').onclick = e => { if (e.offsetX > 48) return; fullY = !fullY; store.set('fullY', fullY); draw(); toast(fullY ? 'Full view, 60 to 180 bpm. Tap the numbers to fit your heart rate.' : 'Fits your heart rate. Tap the numbers for the full view.', 2500); };
+/** Axis for a heart rate from a to b: steps of 10, a little space around it, at least 40 bpm high. */
+function fitAxis(a, b){
+  let lo = Math.floor((a - 3) / 10) * 10, hi = Math.ceil((b + 3) / 10) * 10;
+  if (hi - lo < 40){ lo = Math.min(lo, Math.round(((a + b) / 2 - 20) / 10) * 10); hi = Math.max(hi, lo + 40); }
+  // stay on the previous axis while it still fits and is at most one step too large, so it doesn't jump back and forth
+  const f = fitY; if (f && f.win === win && f.lo < a && f.hi > b && f.lo >= lo - 10 && f.hi <= hi + 10) return f;
+  return fitY = {win, lo, hi};
+}
+/** Start and end of the trainings after time t: saved ones, ones waiting for Save or Discard, and the running one. */
+function trainMarks(t){
+  const m = [], at = x => new Date(x).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+  const add = (x, name) => { if (x > t) m.push({t: x, text: name + ' ' + at(x), main: true, side: name === 'End' ? 0 : 1}); };
+  for (const r of [...pend.map(p => p.r), ...sessions]){ add(r.t, 'Start'); add(r.t + r.dur, 'End'); }
+  if (on && since) add(since, 'Start');
+  return m;
+}
 const cv = $('graph'), cx = cv.getContext('2d');
 const ink = a => dark ? `rgba(255,255,255,${a})` : `rgba(23,27,31,${a})`;
 addEventListener('lookchange', () => { dark = Look.isDark(); zKey = ''; zoneTable(); zoneBar(); if (hist.length) showZone(hist[hist.length - 1][1]); draw(); weekCard(); });
@@ -546,15 +562,22 @@ function draw(){
   let lo = Infinity, hi = -Infinity, tot = 0;
   for (const p of pts){ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; tot += p[1]; }
   const vMin = lo, vMax = hi;
-  if (!zoomY){   // steady axis: 60-180 with all zones in view, wider only when the heart rate goes outside it
+  if (fullY || !pts.length){   // full view: 60-180 with all zones, wider only when the heart rate goes outside it
     lo = Math.min(60, Math.floor(lo / 10) * 10); hi = Math.max(180, Math.ceil(hrMax / 10) * 10, Math.ceil(hi / 10) * 10);
-  } else {
-    if (!pts.length){ lo = bound(0); hi = bound(2); }
-    if (hi - lo < 20){ const m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
-    lo = Math.floor(lo / 10) * 10 - 5; hi = Math.ceil(hi / 10) * 10 + 5;
-  }
+  } else ({lo, hi} = fitAxis(lo, hi));
   const L = 34 * dpr, Rg = 24 * dpr, pad = 8 * dpr, PW = W - L - Rg;        // left: bpm axis, right: zone names
-  const x = t => L + PW - (now - t) / win * PW, y = b => H - pad - (b - lo) / (hi - lo) * (H - 2 * pad);
+  const x = t => L + PW - (now - t) / win * PW;
+  // training and lap marks: their labels get their own strip above the graph, start left of its line and end right of it,
+  // on a second or third row when they would overlap; a lap label only shows where there is room
+  const marks = trainMarks(now - win), rowH = 15 * dpr, rows = [];
+  laps.forEach((l, i) => { if (i > 0 && now - l.t0 < win) marks.push({t: l.t0, text: 'L' + (i + 1), side: .5}); });
+  for (const m of marks.sort((a, b) => !!b.main - !!a.main || a.t - b.t)){
+    cx.font = `${m.main ? 600 : 400} ${11 * dpr}px Archivo, system-ui`;
+    const w = cx.measureText(m.text).width, gap = 5 * dpr; m.x = x(m.t); m.lx = Math.max(L, Math.min(m.x - w * m.side, L + PW - w));
+    const r = [0, 1, 2].slice(0, m.main ? 3 : rows.length || 1).find(r => (rows[r] || []).every(q => m.lx > q[1] + gap || m.lx + w < q[0] - gap));
+    if (r !== undefined){ m.row = r; (rows[r] ||= []).push([m.lx, m.lx + w]); }
+  }
+  const top = pad + rows.length * rowH, y = b => H - pad - (b - lo) / (hi - lo) * (H - pad - top);
   // zone bands
   for (let z = 0; z <= 5; z++){
     const top = z === 5 ? hi : bound(z), bot = z === 0 ? lo : bound(z - 1);
@@ -573,10 +596,15 @@ function draw(){
   // time grid
   const step = win <= 60000 ? 10000 : win <= 120000 ? 30000 : win <= 300000 ? 60000 : win <= 600000 ? 120000 : win <= 1800000 ? 300000 : win <= 3600000 ? 600000 : 900000;
   cx.strokeStyle = ink(.07);
-  for (let t = step; t < win; t += step){ cx.beginPath(); cx.moveTo(x(now - t), 0); cx.lineTo(x(now - t), H); cx.stroke(); }
-  // lap marks
-  cx.setLineDash([5 * dpr, 5 * dpr]); cx.strokeStyle = ink(.55); cx.lineWidth = 1.5 * dpr;
-  laps.forEach((l, i) => { if (now - l.t0 < win && i > 0){ const X = x(l.t0); cx.beginPath(); cx.moveTo(X, 0); cx.lineTo(X, H); cx.stroke(); cx.fillStyle = ink(.8); const nearR = X > L + PW - 30 * dpr; cx.textAlign = nearR ? 'right' : 'left'; cx.textBaseline = 'top'; cx.fillText('L' + (i + 1), X + (nearR ? -3 : 3) * dpr, 3 * dpr); } });
+  for (let t = step; t < win; t += step){ cx.beginPath(); cx.moveTo(x(now - t), top - pad); cx.lineTo(x(now - t), H); cx.stroke(); }
+  // training start and end (solid), laps (dashed)
+  cx.textAlign = 'left'; cx.textBaseline = 'middle';
+  for (const m of marks){
+    cx.setLineDash(m.main ? [] : [5 * dpr, 5 * dpr]); cx.strokeStyle = ink(m.main ? .8 : .55); cx.lineWidth = 1.5 * dpr;
+    cx.beginPath(); cx.moveTo(m.x, top - pad); cx.lineTo(m.x, H); cx.stroke();
+    if (m.row === undefined) continue;
+    cx.font = `${m.main ? 600 : 400} ${11 * dpr}px Archivo, system-ui`; cx.fillStyle = ink(.85); cx.fillText(m.text, m.lx, (m.row + .5) * rowH);
+  }
   cx.setLineDash([]);
   if (!pts.length){
     $('rng').textContent = '';
@@ -612,7 +640,9 @@ function draw(){
   const lp = pts[pts.length - 1];
   if (now - lp[0] < 5000){ cx.fillStyle = zColor(zoneOf(lp[1])); cx.beginPath(); cx.arc(x(lp[0]), y(lp[1]), 4.5 * dpr, 0, 7); cx.fill(); }
   const summary = `${vMin}–${vMax} bpm · avg ${Math.round(tot / pts.length)}`;
-  if ($('rng').textContent !== summary){ $('rng').textContent = summary; cv.setAttribute('aria-label', `Heart rate, last ${wLabel(win)}: ${summary}`); }
+  $('rng').textContent = summary;
+  const say = `Heart rate, last ${wLabel(win)}: ${summary}` + marks.filter(m => m.main).map(m => `. Training ${m.text.toLowerCase()}`).join('');
+  if (cv.getAttribute('aria-label') !== say) cv.setAttribute('aria-label', say);
 }
 // hist is sorted by time: drop what's older than 2 h in one go, and find a window start by binary search
 function trimHist(now){ let i = 0; while (i < hist.length && now - hist[i][0] > KEEP) i++; if (i) hist.splice(0, i); }
