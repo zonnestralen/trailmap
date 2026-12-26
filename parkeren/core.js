@@ -111,11 +111,14 @@ function hourly(fare){
 // ---------- garages ----------
 const OLD = 24 * 30.5; // days after which a garage price of the register counts as old
 const dayOf = n => Date.UTC(Math.floor(n / 1e4), Math.floor(n / 100) % 100 - 1, n % 100) / 864e5;
-/** What is known about a garage: known is true only for a price that was checked by hand or changed in the register in the last two years. */
+/** What is known about a garage; later: the first hour is free and after that you pay. Known is true only for a price that was checked by hand or changed in the register in the last two years. */
 function garage(data, g, now){
   const today = Math.floor(now / DAY), own = g.own && dayOf(+g.own.on.replace(/-/g, '')) > today - 400 ? g.own : null;
   if (own?.closed) return {closed:own.closed, known:true, on:own.on, by:own.by};
-  if (own) return {known:true, on:own.on, by:own.by, day:own.day, ...hourly(own.fare), cost:h => { const c = price(own.fare, h * 60); return own.day ? Math.min(c, own.day) : c; }};
+  if (own) {
+    const cost = h => { const c = price(own.fare, h * 60); return own.day ? Math.min(c, own.day) : c; }, now1 = hourly(own.fare);
+    return {known:true, on:own.on, by:own.by, day:own.day, note:own.note, ...now1, later:!now1.hour && cost(24) > 0, cost};
+  }
   if (!g.r) return {known:false};
   const list = stretches(data, g, now), at = list.find(x => x.s <= now), first = at || list[0], known = !!g.s && dayOf(g.s) > today - OLD;
   const t = ticket(data, g, now), out = {known, since:g.s || 0, day:t?.price};

@@ -38,6 +38,7 @@ is('no price', C.status(D, none, at('2026-12-28', '12:00')).state, 'unsure'); is
 const now = at('2026-12-28', '10:00'), old = C.garage(D, D.spots[0], now), fresh = C.garage(D, D.spots[1], now);
 is('an old price is not trusted', [old.known, old.hour, old.since], [false, 1.2, 20150101]); is('a new one is', [fresh.known, fresh.cost(2)], [true, 2.4]);
 const c = C.cheaper(D, [52.0035, 4.004], big, now); is('nearest cheaper first, then cheaper still, never an old price', c.map(f => [(f.spot || f.area).id, f.cost]), [['h', 2.4], ['small', .4]]); is('nothing cheaper than free', C.cheaper(D, [52.0035, 4.004], big, at('2026-12-28', '20:00')), []);
+const two = C.garage(D, {own:{fare:[[0, 120, 0, 120], [120, 999999, 2, 30]], day:25, note:'x', on:'2026-12-20', by:'y'}}, now); is('first hours free is not free', [two.known, two.hour, two.later, two.note, two.cost(2), two.cost(4), two.cost(24)], [true, 0, true, 'x', 0, 8, 25]);
 is('town', [C.townOf(D, 'town')?.n, C.townOf(D, 'Leiderdorp')], ['Town', null]);
 
 const file = process.argv[2];
@@ -49,6 +50,10 @@ if (file) { // prices the towns publish, looked up on 26 December 2026
   s = C.status(R, leiden, mon); is('Leiden zone B2', [s.state, s.hour, s.kind, clock(s.until).slice(11)], ['paid', 3.1, 'hour', '19:30']);
   is('Den Haag, rising price', C.status(R, hague, mon).hour, 25); is('Den Haag, Benoordenhout', C.status(R, t10, mon).hour, 2.75); is('and in 2027', C.status(R, t10, at('2027-01-04', '11:00')).hour, 2.85);
   const g = R.spots.find(g => g.id === '546_LAM' && g.m === '546'); is('Garage Lammermarkt', [C.garage(R, g, mon).known, C.garage(R, g, mon).cost(1)], [true, 3.7]);
+  const own = (m, id) => C.garage(R, R.spots.find(g => g.id === id && g.m === m), mon), costs = i => [1, 2, 4].map(i.cost);
+  is('P+R Haagweg', costs(own('546', '546_PRHAA')), [4.5, 6.5, 12.5]); is('LUMC', costs(own('546', 'LUMC')), [2.8, 5.6, 11.2]); is('Breestraat', costs(own('2062', '546_BREE')), [3.05, 6.15, 12.35]);
+  is('Soestdijkkade', costs(own('546', '546_SOES')), [.2, 2.6, 7.4]); is('Kijkduin', [...costs(own('518', 'KIJKDUIN')), own('518', 'KIJKDUIN').later], [0, 4.4, 13.2, true]); is('Helicon', [own('518', '518_HELIC').cost(1), own('518', '518_HELIC').day], [6, 37.5]);
+  const hand = JSON.parse(require('fs').readFileSync(__dirname + '/../garages.json', 'utf8')); is('every hand-checked garage is in the list', hand.filter(h => !R.spots.some(g => g.own && g.m + '/' + g.id === h.id)).map(h => h.id), []);
   for (const p of [[52.1580, 4.4880], [52.0745, 4.3110]]) console.log('cheaper near', p.join(), C.cheaper(R, p, C.areaAt(R, ...p, mon), mon).map(f => `${(f.spot || f.area).n} ${Math.round(f.m)} m €${f.cost}`).join(' | '));
   console.time('area and cheaper'); C.cheaper(R, [52.0745, 4.3110], C.areaAt(R, 52.0745, 4.3110, mon), mon); console.timeEnd('area and cheaper');
 }

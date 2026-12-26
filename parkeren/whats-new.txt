@@ -1,3 +1,3 @@
-- The first version: what parking costs where you are, until when you pay and when it is free again
-- A map with the paid zones around you, coloured by price. Tap any place for its price
-- Garages, and the nearest cheaper place for the next two hours
+- Prices of 26 more garages and car parks in Leiden, Den Haag and Scheveningen, most of them read on the operators' own pages
+- 14 of those were not on the map before, such as Naturalis, LUMC, Meelfabriek, Museumkwartier, Stadhuis and Kijkduin
+- Garages where the first hour is free now say so, and show what you pay after that

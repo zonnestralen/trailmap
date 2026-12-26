@@ -60,7 +60,7 @@ function drawSpot(g, t){
   const facts = [g.c && `${g.c} spaces.`, g.h && `Up to ${(g.h / 100).toFixed(2)} m high.`].filter(Boolean).join(' '), go = button('Navigate', true, () => drive(...g.at));
   if (i.closed) return say(g.n, 'Closed', '', [i.closed + '.', `Checked ${dateText(i.on)} (${i.by}).`], [acts(back())]);
   if (!i.known) return say(g.n, 'Price unknown', '', [i.since ? `The register says ${i.hour ? `${euro(i.hour)} ${unit[i.kind]}` : 'free'}, but that is from ${year}.` : 'This garage does not share its price.', facts], [acts(back(), look, go)]);
-  say(g.n, i.hour ? euro(i.hour) : 'Free', i.hour ? unit[i.kind] : '', [i.day && i.kind !== 'day' ? `At most ${euro(i.day)} a day.` : '', facts, i.on ? `Checked ${dateText(i.on)} (${i.by}).` : `In the register since ${year}.`], [i.kind !== 'day' && i.hour > 0 && stay([1, 2, 4].map(i.cost)), acts(back(), go)]);
+  say(g.n, i.hour ? euro(i.hour) : 'Free', i.hour ? unit[i.kind] : i.later ? 'the first hour' : '', [i.day && i.kind !== 'day' ? `At most ${euro(i.day)} a day.` : '', i.note, facts, i.on ? `Checked ${dateText(i.on)} (${i.by}).` : `In the register since ${year}.`], [i.kind !== 'day' && (i.hour > 0 || i.later) && stay([1, 2, 4].map(i.cost)), acts(back(), go)]);
 }
 function drawNothing(){
   const name = addr.town, t = name && C.townOf(D, name), go = acts(back(), sel && button('Navigate', true, () => drive(sel.la, sel.lo)));
@@ -150,8 +150,8 @@ function paint(){
   const taken = []; // no two labels on top of each other
   const room = (p, half) => { const q = map.latLngToContainerPoint(p); if (taken.some(o => Math.abs(o.x - q.x) < o.half + half && Math.abs(o.y - q.y) < 27)) return false; taken.push({x:q.x, y:q.y, half}); return true; };
   if (opt.spots && z >= 12.5) for (const g of D.spots.filter(g => g.at[0] < n && g.at[0] > s && g.at[1] < e && g.at[1] > w).map(g => ({g, i:C.garage(D, g, t)})).sort((x, y) => y.i.known - x.i.known)) {
-    const text = !g.i.known ? '' : g.i.closed ? 'closed' : g.i.hour ? euro(g.i.hour) : 'free', big = z >= 14 && room(g.g.at, text ? 36 : 14);
-    L.marker(g.g.at, {title:g.g.n, alt:g.g.n, keyboard:false, icon:L.divIcon({className:'spot' + (text && !g.i.closed ? '' : ' no') + (big ? '' : ' dot'), html:`<b>${big ? text : ''}</b>`})}).on('click', () => pick(...g.g.at, g.g)).addTo(spots);
+    const text = !g.i.known ? '' : g.i.closed ? 'closed' : g.i.hour ? euro(g.i.hour) : g.i.later ? '1h free' : 'free', big = z >= 14 && room(g.g.at, text ? 36 : 14);
+    L.marker(g.g.at, {title:g.g.n, alt:g.g.n, keyboard:false, zIndexOffset:big && text ? 1000 : 0, icon:L.divIcon({className:'spot' + (text && !g.i.closed ? '' : ' no') + (big ? '' : ' dot'), html:`<b>${big ? text : ''}</b>`})}).on('click', () => pick(...g.g.at, g.g)).addTo(spots);
   }
   for (const a of view) {
     const st = a.k ? null : C.status(D, a, t), c = colour(a.k ? 'none' : look(st));

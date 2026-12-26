@@ -86,6 +86,8 @@ const doors = new Map(T.gps.filter(r => r.locationreferencetype === 'I-O' && liv
 const entries = group(T.inuit.filter(r => live(r.startdateentranceorexit, r.enddateentranceorexit)), key);
 const checked = new Map(JSON.parse(fs.readFileSync(fileURLToPath(new URL('../garages.json', import.meta.url)), 'utf8')).map(g => [g.id, g]));
 
+const ownOf = c => ({...(c.fare && {fare:c.fare}), ...(c.day && {day:c.day}), ...(c.closed && {closed:c.closed}), ...(c.note && {note:c.note}), on:c.checked, by:c.source});
+
 const data = {v:1, made:new Date().toISOString().slice(0, 10), towns:{}, fares:[], rules:[], areas:[], spots:[]};
 const fareAt = new Map(), ruleAt = new Map();
 
@@ -139,13 +141,20 @@ for (const g of T.gebied) {
     // the newest start of any price in use: garages often stop reporting, and then an old price stays in the register
     const codes = r.flatMap(([n]) => data.rules[n].t.map(f => f[3])).filter(n => n >= 0), since = Math.max(0, ...codes.flatMap(n => data.fares[n].filter(f => f[0] <= today).map(f => f[0])));
     data.spots.push({m:g.areamanagerid, id:g.areaid, n:c?.name || (/^Q-Park/.test(town) && !/q-park/i.test(name) ? 'Q-Park ' : '') + name, k:kind, at:[+door[1].toFixed(5), +door[0].toFixed(5)], ...(r.length && {r, s:since}), ...(+s?.capacity && {c:+s.capacity}), ...(+s?.maximumvehicleheight && {h:+s.maximumvehicleheight}),
-      ...(c && {own:{...(c.fare && {fare:c.fare}), ...(c.day && {day:c.day}), ...(c.closed && {closed:c.closed}), on:c.checked, by:c.source}})});
+      ...(c && {own:ownOf(c)})});
+    checked.delete(k);
     used.add(g.areamanagerid);
   }
 }
 // a garage that changed hands is in the register twice: near one that was checked by hand, the other entry is the old one
 const own = data.spots.filter(s => s.own);
 data.spots = data.spots.filter(s => s.own || s.k !== 'garage' || !own.some(o => Math.hypot((o.at[0] - s.at[0]) * 111320, (o.at[1] - s.at[1]) * 68400) < 90));
+// garages that are not in the register at all have their own place in garages.json
+for (const [id, c] of checked) {
+  if (!c.at) { console.warn(`${id} (${c.name}) is no longer in the register and has no place of its own`); continue; }
+  const [m, area] = id.split('/'); used.add(m);
+  data.spots.push({m, id:area, n:c.name, k:c.kind || 'garage', at:c.at, ...(c.spaces && {c:c.spaces}), ...(c.height && {h:c.height}), own:ownOf(c)});
+}
 for (const m of used) data.towns[m] ||= {n:names.get(m), paid:0, drawn:0};
 for (const s of T.specialedag) { const d = day(s.datespecialday), t = data.towns[s.areamanagerid]; if (t && d >= yesterday && d <= horizon) (t.days ||= {})[d] = DAYS[s.namespecialday] ?? s.namespecialday; }
 
