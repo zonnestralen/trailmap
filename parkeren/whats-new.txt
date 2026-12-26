@@ -1,4 +1,4 @@
-- Q-Park prices on the map: your phone asks Q-Park itself for the garages around you, so they are always current
-- More garages with a price in Rotterdam, Amsterdam and Utrecht, read on the pages of the operators and the towns
+- Q-Park prices on the map, in the whole country: your phone asks Q-Park itself for the garages around you, so they are always current
+- 93 more garage prices in Leiden, Den Haag, Scheveningen, Rotterdam, Amsterdam and Utrecht, read by hand on the pages of the operators and the towns
 - Utrecht's new garage prices of 1 January 2027 are in already
-- A maximum height of 1.00 m, a mistake in the register, is no longer shown
+- Fixed: the app could close when Android restarted the screen while it asked for your location
