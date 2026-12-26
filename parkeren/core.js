@@ -113,7 +113,13 @@ const OLD = 24 * 30.5; // days after which a garage price of the register counts
 const dayOf = n => Date.UTC(Math.floor(n / 1e4), Math.floor(n / 100) % 100 - 1, n % 100) / 864e5;
 /** What is known about a garage; later: the first hour is free and after that you pay. Known is true only for a price that was checked by hand or changed in the register in the last two years. */
 function garage(data, g, now){
-  const today = Math.floor(now / DAY), own = g.own && dayOf(+g.own.on.replace(/-/g, '')) > today - 400 ? g.own : null;
+  const today = Math.floor(now / DAY), q = g.live;
+  if (q) {
+    const [one, two, four] = [1, 2, 4].map(h => qcost(q, now, h * 60)); if (one === null || four === null) return {known:false, live:q.at, more:q.all};
+    const most = q.max.filter(x => counts([x[0], 0], now)).map(x => x[1]), day = most.length ? Math.max(...most) : 0;
+    return {known:true, live:q.at, day, more:q.more, hour:one, kind:one > 0 && one === four ? 'day' : Math.abs(two - 2 * one) < .06 && Math.abs(four - 4 * one) < .12 ? 'hour' : 'first', low:qcost(q, now, 60, true), later:!one && four > 0, cost:h => qcost(q, now, h * 60)};
+  }
+  const own = g.own && dayOf(+g.own.on.replace(/-/g, '')) > today - 400 ? g.own : null;
   if (own?.closed) return {closed:own.closed, known:true, on:own.on, by:own.by};
   if (own) {
     const cost = h => { const c = price(own.fare, h * 60); return own.day ? Math.min(c, own.day) : c; }, now1 = hourly(own.fare);
@@ -125,6 +131,50 @@ function garage(data, g, now){
   if (!list.length) return {...out, hour:0, kind:'hour', cost:() => 0};
   if (!first.fare) return {known:false};
   return {...out, ...hourly(first.fare), cost:h => cost(data, g, now, h * 60)};
+}
+
+// ---------- Q-Park ----------
+const WEEK = {maandag:0, dinsdag:1, woensdag:2, donderdag:3, vrijdag:4, zaterdag:5, zondag:6}, NAME = Object.keys(WEEK).join('|'), ALWAYS = 999999;
+/** The weekdays in a line such as "Maandag t/m woensdag & zondag": a list, and the line without them. */
+function days(line){
+  const set = new Set(), rest = line.replace(new RegExp(`(${NAME}) *(?:-|–|t/m|tot en met) *(${NAME})`, 'g'), (_, a, b) => { for (let d = WEEK[a]; ; d = (d + 1) % 7) { set.add(d); if (d === WEEK[b]) return ' '; } }).replace(new RegExp(NAME, 'g'), d => { set.add(WEEK[d]); return ' '; });
+  return {on:set.size ? [...set] : [0, 1, 2, 3, 4, 5, 6], rest};
+}
+const clock = (h, m) => +h * 60 + +(m || 0);
+/** What Q-Park's website says about one garage: {parts:[[weekdays, [start, end] of the clock or 0, from minute, to minute, amount, step, lowest amount]], max:[[weekdays, amount]], more:[lines we cannot count with], all:[every line]}. Null when it says nothing. */
+function qpark(groups){
+  const parts = [], max = [], more = [], all = [];
+  // "Zaterdag (hele dag) & donderdag (18.00-21.00), per 19 minuten" is two lines in one
+  const split = t => { const m = /^(.+? \(hele dag\)) (?:&|en) ([^(]+\([^)]+\))(.*)$/i.exec(String(t.Name || '').replace(/\s+/g, ' ')); return m ? [{...t, Name:m[1].replace(/ \(hele dag\)/i, '') + m[3]}, {...t, Name:m[2] + m[3]}] : [t]; };
+  for (const g of Array.isArray(groups) ? groups : []) for (const t of (g?.Tariffs || []).flatMap(split)) {
+    const name = String(t.Name || '').replace(/\s+/g, ' ').trim(), said = String(t.FormattedPrice || '').trim(), group = String(g.GroupName || ''), sums = [...said.matchAll(/(\d+)[,.](\d\d)/g)].map(m => +(m[1] + '.' + m[2]));
+    if (!name || !said) continue;
+    all.push(`${name}: ${said}`);
+    // "Per 15 minuten" can stand in the heading, with only days and hours in the lines below it
+    const {on, rest} = days(((/^per \d* ?(uur|minuten)/i.test(group) ? group + ' ' : '') + name).toLowerCase()), high = /^gratis$/i.test(said) ? 0 : sums.length ? Math.max(...sums) : NaN, low = sums.length > 1 ? Math.min(...sums) : high;
+    let span = 0; const line = rest.replace(/\(excl\. koopavond\)/, ' ').replace(/of (?:een )?gedeelte (?:hiervan|daarvan)/g, ' ').replace(/(\d\d?)[.:](\d\d)(?: uur)? *(?:-|–|tot|t\/m) *(\d\d?)[.:](\d\d)(?: uur)?/, (_, a, b, c, d) => { span = [clock(a, b), clock(c, d)]; return ' '; }).replace(/[(),&:]| en /g, ' ').replace(/\s+/g, ' ').trim();
+    const m = /^(?:(eerste|na) (\d+) (uur|uren|minuten) ?)?(?:per (?:(\d+) )?(uur|minuten))?$/.exec(line), usual = !/avond|nacht|event|evenement|abonnement|online/i.test(group);
+    if (usual && !isNaN(high) && !span && /^(?:maximaal|max\.?) (?:dagtarief|per 24 uur)$/.test(line)) max.push([on, high]);
+    else if (usual && !isNaN(high) && m && line) {
+      const cut = m[2] ? m[2] * (m[3] === 'minuten' ? 1 : 60) : 0, step = m[5] ? (m[4] || 1) * (m[5] === 'uur' ? 60 : 1) : m[1] === 'eerste' ? cut : 0;
+      if (step > 0) parts.push([on, span, m[1] === 'na' ? cut : 0, m[1] === 'eerste' ? cut : ALWAYS, high, step, low]); else more.push(`${name}: ${said}`);
+    } else more.push(`${name}: ${said}`);
+  }
+  return all.length ? {parts, max, more, all} : null;
+}
+/** Whether a line counts at a wall minute; hours past midnight belong to the day on which they started. */
+function counts([on, span], t){
+  const d = Math.floor(t / DAY), m = t - d * DAY, today = on.includes(weekday(d)); if (!span) return today;
+  const [a, b] = span; return b > a ? today && m >= a && m < b : today && m >= a || m < b && on.includes(weekday(d - 1));
+}
+/** What so many minutes cost from now, block by block, because the price can change on the way; null when a part is not known. */
+function qcost(q, now, minutes, cheap){
+  let sum = 0;
+  for (let e = 0, n = 0; e < minutes; n++) {
+    const fit = q.parts.filter(p => e >= p[2] && e < p[3] && counts(p, now + e)), best = fit.some(p => p[1]) ? fit.filter(p => p[1]) : fit; if (!best.length || n > 2000) return null;
+    const p = best.reduce((x, y) => (cheap ? y[6] < x[6] : y[4] > x[4]) ? y : x); sum += cheap ? p[6] : p[4]; e += p[5];
+  }
+  const most = q.max.filter(x => counts([x[0], 0], now)).map(x => x[1]); return Math.round((most.length ? Math.min(sum, Math.max(...most)) : sum) * 100) / 100;
 }
 
 // ---------- cheaper nearby ----------
@@ -155,6 +205,6 @@ function cheaper(data, at, here, now, h = 2, reach = 1500){
 const plain = s => (s || '').toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').replace(/^gemeente/, '');
 const townOf = (data, name) => { const k = plain(name); return Object.values(data.towns).filter(t => plain(t.n) === k).sort((a, b) => b.paid - a.paid)[0] || null; };
 
-root.Core = {wall, ymd, weekday, decode, metres, nearest, open, covers, valid, areaAt, hours, price, stretches, ticket, cost, status, hourly, garage, cheaper, walk, townOf, DAY};
+root.Core = {wall, ymd, weekday, decode, metres, nearest, open, covers, valid, areaAt, hours, price, stretches, ticket, cost, status, hourly, garage, qpark, cheaper, walk, townOf, DAY};
 })(typeof window === 'undefined' ? globalThis : window);
 if (typeof module !== 'undefined') module.exports = globalThis.Core;

@@ -86,7 +86,10 @@ const doors = new Map(T.gps.filter(r => r.locationreferencetype === 'I-O' && liv
 const entries = group(T.inuit.filter(r => live(r.startdateentranceorexit, r.enddateentranceorexit)), key);
 const checked = new Map(JSON.parse(fs.readFileSync(fileURLToPath(new URL('../garages.json', import.meta.url)), 'utf8')).map(g => [g.id, g]));
 
-const ownOf = c => ({...(c.fare && {fare:c.fare}), ...(c.day && {day:c.day}), ...(c.closed && {closed:c.closed}), ...(c.note && {note:c.note}), on:c.checked, by:c.source});
+// the number of each Q-Park garage on q-park.nl, with which the phone asks for its price
+const qpark = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../qpark.json', import.meta.url)), 'utf8'));
+// a price that is known in advance (next) takes over on its first day
+const ownOf = o => (c => ({...(c.fare && {fare:c.fare}), ...(c.day && {day:c.day}), ...(c.closed && {closed:c.closed}), ...(c.note && {note:c.note}), on:c.checked, by:c.source}))(o.next && day(o.next.from) <= today ? {...o, ...o.next} : o);
 
 const data = {v:1, made:new Date().toISOString().slice(0, 10), towns:{}, fares:[], rules:[], areas:[], spots:[]};
 const fareAt = new Map(), ruleAt = new Map();
@@ -140,15 +143,17 @@ for (const g of T.gebied) {
     const c = checked.get(k), r = rulesOf(k), s = specs.get(k);
     // the newest start of any price in use: garages often stop reporting, and then an old price stays in the register
     const codes = r.flatMap(([n]) => data.rules[n].t.map(f => f[3])).filter(n => n >= 0), since = Math.max(0, ...codes.flatMap(n => data.fares[n].filter(f => f[0] <= today).map(f => f[0])));
-    data.spots.push({m:g.areamanagerid, id:g.areaid, n:c?.name || (/^Q-Park/.test(town) && !/q-park/i.test(name) ? 'Q-Park ' : '') + name, k:kind, at:[+door[1].toFixed(5), +door[0].toFixed(5)], ...(r.length && {r, s:since}), ...(+s?.capacity && {c:+s.capacity}), ...(+s?.maximumvehicleheight && {h:+s.maximumvehicleheight}),
-      ...(c && {own:ownOf(c)})});
+    data.spots.push({m:g.areamanagerid, id:g.areaid, n:c?.name || (/^Q-Park/.test(town) && !/q-park/i.test(name) ? 'Q-Park ' : '') + name, k:kind, at:[+door[1].toFixed(5), +door[0].toFixed(5)], ...(r.length && {r, s:since}), ...(+s?.capacity && {c:+s.capacity}), ...(+s?.maximumvehicleheight >= 150 /* many say 1.00 m, which no car fits */ && {h:+s.maximumvehicleheight}),
+      ...(c && {own:ownOf(c)}), ...(qpark[k] && {q:qpark[k]})});
     checked.delete(k);
     used.add(g.areamanagerid);
   }
 }
-// a garage that changed hands is in the register twice: near one that was checked by hand, the other entry is the old one
-const own = data.spots.filter(s => s.own);
-data.spots = data.spots.filter(s => s.own || s.k !== 'garage' || !own.some(o => Math.hypot((o.at[0] - s.at[0]) * 111320, (o.at[1] - s.at[1]) * 68400) < 90));
+// a garage that changed hands is in the register twice: near one with a current price, the other entry is the old one
+const own = data.spots.filter(s => s.own || s.q), words = s => s.n.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3 && !/^(garage|park|parking|centrum)$/.test(w));
+const same = (o, s) => { const d = Math.hypot((o.at[0] - s.at[0]) * 111320, (o.at[1] - s.at[1]) * 68400); return d < 90 && (o.own || (s.m !== o.m && (d < 40 || words(s).some(w => words(o).includes(w))))); };
+data.spots = data.spots.filter(s => s.own || s.q || s.k !== 'garage' || !own.some(o => same(o, s)));
+for (const [id, p] of Object.entries(qpark)) if (typeof p === 'object') { const [m, area] = id.split('/'); used.add(m); data.spots.push({m, id:area, n:p.n, k:'garage', at:p.at, q:p.q}); }
 // garages that are not in the register at all have their own place in garages.json
 for (const [id, c] of checked) {
   if (!c.at) { console.warn(`${id} (${c.name}) is no longer in the register and has no place of its own`); continue; }
