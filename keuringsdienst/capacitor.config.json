@@ -1,6 +1,6 @@
 {
   "appId": "io.github.zonnestralen.keuringsdienst",
-  "appName": "Keuringsdienst",
+  "appName": "NPO-FAV",
   "webDir": "www",
   "backgroundColor": "#14161a",
   "android": { "allowMixedContent": false }
