@@ -150,8 +150,9 @@ for (const g of T.gebied) {
   }
 }
 // a garage that changed hands is in the register twice: near one with a current price, the other entry is the old one
-const own = data.spots.filter(s => s.own || s.q);
-data.spots = data.spots.filter(s => s.own || s.q || s.k !== 'garage' || !own.some(o => Math.hypot((o.at[0] - s.at[0]) * 111320, (o.at[1] - s.at[1]) * 68400) < 90));
+const own = data.spots.filter(s => s.own || s.q), words = s => s.n.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3 && !/^(garage|park|parking|centrum)$/.test(w));
+const same = (o, s) => { const d = Math.hypot((o.at[0] - s.at[0]) * 111320, (o.at[1] - s.at[1]) * 68400); return d < 90 && (o.own || (s.m !== o.m && (d < 40 || words(s).some(w => words(o).includes(w))))); };
+data.spots = data.spots.filter(s => s.own || s.q || s.k !== 'garage' || !own.some(o => same(o, s)));
 for (const [id, p] of Object.entries(qpark)) if (typeof p === 'object') { const [m, area] = id.split('/'); used.add(m); data.spots.push({m, id:area, n:p.n, k:'garage', at:p.at, q:p.q}); }
 // garages that are not in the register at all have their own place in garages.json
 for (const [id, c] of checked) {
