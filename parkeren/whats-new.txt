@@ -1,3 +1,4 @@
-- The first version: what parking costs where you are, until when you pay and when it is free again
-- A map with the paid zones around you, coloured by price. Tap any place for its price
-- Garages, and the nearest cheaper place for the next two hours
+- Q-Park prices on the map, in the whole country: your phone asks Q-Park itself for the garages around you, so they are always current
+- Over 90 more garage prices in Leiden, Den Haag, Scheveningen, Rotterdam, Amsterdam and Utrecht, read by hand on the pages of the operators and the towns
+- Utrecht's new garage prices of 1 January 2027 are in already
+- Fixed: the app could close when Android restarted the screen while it asked for your location

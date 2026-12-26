@@ -59,8 +59,8 @@ function drawSpot(g, t){
   const i = C.garage(D, g, t), year = String(i.since || '').slice(0, 4), look = button('Look up the price', false, () => visit('https://www.google.com/search?q=' + encodeURIComponent(`parkeren ${g.n} ${D.towns[g.m]?.n || ''} tarief`)));
   const facts = [g.c && `${g.c} spaces.`, g.h && `Up to ${(g.h / 100).toFixed(2)} m high.`].filter(Boolean).join(' '), go = button('Navigate', true, () => drive(...g.at));
   if (i.closed) return say(g.n, 'Closed', '', [i.closed + '.', `Checked ${dateText(i.on)} (${i.by}).`], [acts(back())]);
-  if (!i.known) return say(g.n, 'Price unknown', '', [i.since ? `The register says ${i.hour ? `${euro(i.hour)} ${unit[i.kind]}` : 'free'}, but that is from ${year}.` : 'This garage does not share its price.', facts], [acts(back(), look, go)]);
-  say(g.n, i.hour ? euro(i.hour) : 'Free', i.hour ? unit[i.kind] : '', [i.day && i.kind !== 'day' ? `At most ${euro(i.day)} a day.` : '', facts, i.on ? `Checked ${dateText(i.on)} (${i.by}).` : `In the register since ${year}.`], [i.kind !== 'day' && i.hour > 0 && stay([1, 2, 4].map(i.cost)), acts(back(), go)]);
+  if (!i.known) return say(g.n, 'Price unknown', '', [i.more ? `Q-Park says: ${dutch(i.more)}.` : i.since ? `The register says ${i.hour ? `${euro(i.hour)} ${unit[i.kind]}` : 'free'}, but that is from ${year}.` : 'This garage does not share its price.', facts], [acts(back(), look, go)]);
+  say(g.n, i.hour ? euro(i.hour) : 'Free', i.hour ? unit[i.kind] : i.later ? 'the first hour' : '', [i.day && i.kind !== 'day' ? `At most ${euro(i.day)} a day.` : '', i.low < i.hour && `From ${euro(i.low)} when it is quiet. This is the highest price.`, i.more?.length && `Q-Park also says: ${dutch(i.more)}.`, i.note, facts, i.live ? `From q-park.nl, ${whenAsked(i.live)}.` : i.on ? `Checked ${dateText(i.on)} (${i.by}).` : `In the register since ${year}.`], [i.kind !== 'day' && (i.hour > 0 || i.later) && stay([1, 2, 4].map(i.cost)), acts(back(), go)]);
 }
 function drawNothing(){
   const name = addr.town, t = name && C.townOf(D, name), go = acts(back(), sel && button('Navigate', true, () => drive(sel.la, sel.lo)));
@@ -119,6 +119,27 @@ async function get(url, ms = 15000){
   const r = await fetch(url, {signal:AbortSignal.timeout(ms)}); if (!r.ok) throw new Error('status ' + r.status); return r.json();
 }
 
+// ---------- Q-Park ----------
+// Q-Park gives the register no prices, so the phone asks its website about the garages in view, at most once in twelve hours each.
+const QP = 'https://www.q-park.nl/api/ParkingFacility/GetTariffsForFacility?countryCode=NL&facilityId=', QKEEP = 12 * 36e5, qAsked = new Set();
+/** The few words that come back most, in English. */
+const dutch = l => l.join('. ').replace(/Maximaal avondtarief/gi, 'evening, at most').replace(/ of een gedeelte hiervan/g, '').replace(/ uur\b/g, '').replace(/€ (\d+),(\d\d)/g, '€$1.$2');
+const whenAsked = t => Date.now() - t < 36e5 ? 'just now' : dateText(new Date(t).toISOString().slice(0, 10));
+let qKept = store.get('qpark', {}), qBusy = 0, qList = [];
+/** Puts the prices the phone still has on the garages; a price of more than a week old is not shown. */
+function qApply(){ for (const g of D.spots) if (g.q) { const k = qKept[g.q]; if (k?.all && Date.now() - k.at < 7 * 864e5) g.live = k; else delete g.live; } }
+function qAsk(list){
+  if (!HTTPN && !window.TEST_QPARK) return;
+  qList = list.filter(g => g.q && !qAsked.has(g.q) && !(Date.now() - (qKept[g.q]?.at || 0) < QKEEP)); while (qBusy < 3 && qList.length) qNext();
+}
+async function qNext(){
+  const g = qList.shift(); if (!g) return; qAsked.add(g.q); qBusy++;
+  try { qKept[g.q] = {...(C.qpark(await get((window.TEST_QPARK || QP) + g.q)) || {}), at:Date.now()}; } catch (e) { setTimeout(() => qAsked.delete(g.q), 6e4); /* no connection: the price stays as it was, and it may be asked again later */ }
+  qBusy--;
+  if (qList.length) return qNext();
+  if (!qBusy) { for (const k in qKept) if (Date.now() - qKept[k].at > 7 * 864e5) delete qKept[k]; store.set('qpark', qKept); qApply(); draw(); paint(); }
+}
+
 // ---------- the map ----------
 let map, base, shapes, tags, spots, mine, ring, pin;
 const SCALE = [[2, 'p1', 'to €2'], [4, 'p2', '€4'], [6, 'p3', '€6'], [8, 'p4', '€8'], [Infinity, 'p5', 'more']];
@@ -149,10 +170,10 @@ function paint(){
   const view = D.areas.filter(a => C.valid(a, date) && a.box[0] < n && a.box[2] > s && a.box[1] < e && a.box[3] > w && (!a.k || opt.permit && z >= 13)).sort((x, y) => !x.k - !y.k || y.size - x.size);
   const taken = []; // no two labels on top of each other
   const room = (p, half) => { const q = map.latLngToContainerPoint(p); if (taken.some(o => Math.abs(o.x - q.x) < o.half + half && Math.abs(o.y - q.y) < 27)) return false; taken.push({x:q.x, y:q.y, half}); return true; };
-  if (opt.spots && z >= 12.5) for (const g of D.spots.filter(g => g.at[0] < n && g.at[0] > s && g.at[1] < e && g.at[1] > w).map(g => ({g, i:C.garage(D, g, t)})).sort((x, y) => y.i.known - x.i.known)) {
-    const text = !g.i.known ? '' : g.i.closed ? 'closed' : g.i.hour ? euro(g.i.hour) : 'free', big = z >= 14 && room(g.g.at, text ? 36 : 14);
-    L.marker(g.g.at, {title:g.g.n, alt:g.g.n, keyboard:false, icon:L.divIcon({className:'spot' + (text && !g.i.closed ? '' : ' no') + (big ? '' : ' dot'), html:`<b>${big ? text : ''}</b>`})}).on('click', () => pick(...g.g.at, g.g)).addTo(spots);
-  }
+  if (opt.spots && z >= 12.5) { const here = D.spots.filter(g => g.at[0] < n && g.at[0] > s && g.at[1] < e && g.at[1] > w); qAsk(here); for (const g of here.map(g => ({g, i:C.garage(D, g, t)})).sort((x, y) => y.i.known - x.i.known)) {
+    const text = !g.i.known ? '' : g.i.closed ? 'closed' : g.i.hour ? euro(g.i.hour) : g.i.later ? '1h free' : 'free', big = z >= 14 && room(g.g.at, text ? 36 : 14);
+    L.marker(g.g.at, {title:g.g.n, alt:g.g.n, keyboard:false, zIndexOffset:big && text ? 1000 : 0, icon:L.divIcon({className:'spot' + (text && !g.i.closed ? '' : ' no') + (big ? '' : ' dot'), html:`<b>${big ? text : ''}</b>`})}).on('click', () => pick(...g.g.at, g.g)).addTo(spots);
+  } }
   for (const a of view) {
     const st = a.k ? null : C.status(D, a, t), c = colour(a.k ? 'none' : look(st));
     for (const p of a.polys) L.polygon(p, {interactive:false, color:c, weight:a.k ? 1 : 1.500, opacity:a.k ? .6 : .9, dashArray:a.k ? '4 4' : null, fillColor:c, fillOpacity:a.k ? .1 : .38, smoothFactor:1}).addTo(shapes);
@@ -206,7 +227,7 @@ const age = () => Math.round((Date.now() - Date.parse(D.made)) / 864e5);
 async function load(){
   let kept = null; const own = await (await fetch('tariffs.json')).json();
   try { const r = await (await caches.open('tariffs')).match('/live'); if (r) { const d = await r.json(); if (good(d)) kept = d; } } catch (e) { /* nothing kept */ }
-  D = C.open(kept && kept.made >= own.made ? kept : own); fresh = ''; about();
+  D = C.open(kept && kept.made >= own.made ? kept : own); qApply(); fresh = ''; about();
 }
 let fresh = '', asking = false;
 async function renew(force){
@@ -214,7 +235,7 @@ async function renew(force){
   asking = true; store.set('asked', Date.now());
   try {
     const d = await get(window.TEST_LIVE || LIVE, 60000); if (!good(d)) throw new Error('incomplete');
-    if (d.made > D.made) { await (await caches.open('tariffs')).put('/live', new Response(JSON.stringify(d))); D = C.open(d); if (sel?.spot) sel.spot = D.spots.find(g => g.id === sel.spot.id && g.m === sel.spot.m) || null; }
+    if (d.made > D.made) { await (await caches.open('tariffs')).put('/live', new Response(JSON.stringify(d))); D = C.open(d); qApply(); if (sel?.spot) sel.spot = D.spots.find(g => g.id === sel.spot.id && g.m === sel.spot.m) || null; }
     fresh = '';
   } catch (e) { fresh = ' The newest list could not be fetched.'; }
   asking = false; about(); draw(); paint();

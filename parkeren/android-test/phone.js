@@ -1,8 +1,8 @@
 // Drives the installed debug app through the WebView's debug port and checks what only a phone can show.
 const {execSync} = require('child_process'), fs = require('fs'), path = require('path');
 const APP = 'io.github.zonnestralen.parkeren', OUT = path.join(__dirname, '..', 'results'); fs.mkdirSync(OUT, {recursive:true});
-const adb = c => execSync('adb ' + c, {encoding:'utf8', maxBuffer:5e7}), sleep = ms => new Promise(r => setTimeout(r, ms));
-const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exec-out screencap -p', {maxBuffer:5e7}));
+const adb = c => execSync('adb ' + c, {encoding:'utf8', maxBuffer:5e7, timeout:90000}), sleep = ms => new Promise(r => setTimeout(r, ms));
+const shot = n => fs.writeFileSync(path.join(OUT, n + '.png'), execSync('adb exec-out screencap -p', {maxBuffer:5e7, timeout:60000}));
 let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
 (async () => {
   for (let i = 0; ; i++) try { adb('wait-for-device'); adb('root'); break; } catch (e) { if (i === 5) throw e; await sleep(4000); } // right after the start the connection can still be closed
@@ -12,11 +12,11 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const connect = async () => {
     ws?.close(); await sleep(6000);
     adb(`forward tcp:9333 localabstract:webview_devtools_remote_${adb('shell pidof ' + APP).trim()}`);
-    const page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise(r => ws.onopen = r); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
+    const page = (await (await fetch('http://127.0.0.1:9333/json', {signal:AbortSignal.timeout(20000)})).json()).find(p => p.type === 'page'); ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error('the page does not let the test in')); }); ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); };
   };
   const open = async () => { adb(`shell am start -W -n ${APP}/.MainActivity`); await connect(); };
-  const run = async js => { const r = await new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({id, method:'Runtime.evaluate', params:{expression:`(async()=>{${js}})()`, awaitPromise:true, returnByValue:true, userGesture:true}})); }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  const run = async js => { const r = await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer from the page in 60 s: ' + js.slice(0, 80))), 60000); wait.set(++id, x => { clearTimeout(t); ok(x); }); ws.send(JSON.stringify({id, method:'Runtime.evaluate', params:{expression:`(async()=>{${js}})()`, awaitPromise:true, returnByValue:true, userGesture:true}})); }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const until = async (js, s = 60) => { for (let i = 0; i < s; i++) { if (await run('return !!(' + js + ')')) return true; await sleep(1000); } return false; };
   const back = () => { const hung = /Application Not Responding: ([\w.]+)/.exec(adb('shell dumpsys window windows'))?.[1]; if (hung && hung !== APP) { console.log('closed the message that ' + hung + ' hangs'); adb('shell am force-stop ' + hung); } adb('shell input keyevent 4'); };
   // Some emulator starts have Wi-Fi and mobile data without internet. Android marks a network VALIDATED once it works; until then, reconnect.
@@ -49,6 +49,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   is('moved to Den Haag', await until(`shownArea?.id === 'T01I'`, 15), await hero()); await until(`addr.town === 'Den Haag'`, 20); await sleep(2500); shot('3-den-haag');
   is('cheaper places', await run(`return document.querySelectorAll('.opt').length > 0`), await run(`return $('near').innerText.replace(/\\n+/g, ' / ')`));
   await run(`document.querySelector('.opt').click()`); await sleep(2500); is('tapping one shows it', await run('return !!sel'), await hero()); shot('4-cheaper');
+  is('Q-Park answers the phone itself', await until(`D.spots.some(g => g.live?.parts?.length)`, 40), await run(`const g = D.spots.find(g => g.live); return g && g.n + ' ' + C.garage(D, g, now()).hour`));
   back(); await sleep(1500); is('back returns to your place', await run(`return !sel && shownArea?.id === 'T01I'`));
 
   // A real tap in the middle of the map, a bit beside the blue dot
@@ -62,7 +63,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 
   await run(`$('gear').click()`); await sleep(900); shot('9-settings'); await run(`$('updBtn').click()`); await sleep(5000); is('update check answers', await run(`return !upd.busy && !!$('updState').textContent`), await run(`return $('updState').textContent`)); back(); await sleep(1200); is('back closes settings', await run(`return !$('set').open`));
   // A newer build: the pop-up, and the download outside the app
-  await run(`upd.newest = 99; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('90-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
+  await run(`upd.newest = 99999; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('90-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
   // The daily list, over the phone's own connection. Before the first release it does not exist yet, and the list in the app stays.
   await run(`await renew(true)`); is('fetching the newest list', await run(`return !asking && D.areas.length > 1000`), await run(`return $('dataState').textContent`));
   adb('shell cmd connectivity airplane-mode enable'); adb(`shell am force-stop ${APP}`); await sleep(2000); await open(); is('works without a connection', await until('D && me', 60), await hero()); shot('91-offline'); adb('shell cmd connectivity airplane-mode disable');

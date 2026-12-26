@@ -38,6 +38,16 @@ is('no price', C.status(D, none, at('2026-12-28', '12:00')).state, 'unsure'); is
 const now = at('2026-12-28', '10:00'), old = C.garage(D, D.spots[0], now), fresh = C.garage(D, D.spots[1], now);
 is('an old price is not trusted', [old.known, old.hour, old.since], [false, 1.2, 20150101]); is('a new one is', [fresh.known, fresh.cost(2)], [true, 2.4]);
 const c = C.cheaper(D, [52.0035, 4.004], big, now); is('nearest cheaper first, then cheaper still, never an old price', c.map(f => [(f.spot || f.area).id, f.cost]), [['h', 2.4], ['small', .4]]); is('nothing cheaper than free', C.cheaper(D, [52.0035, 4.004], big, at('2026-12-28', '20:00')), []);
+const two = C.garage(D, {own:{fare:[[0, 120, 0, 120], [120, 999999, 2, 30]], day:25, note:'x', on:'2026-12-20', by:'y'}}, now); is('first hours free is not free', [two.known, two.hour, two.later, two.note, two.cost(2), two.cost(4), two.cost(24)], [true, 0, true, 'x', 0, 8, 25]);
+// Q-Park's website: ranges, days, hours and a heading that belongs to its lines
+const qp = (...l) => ({live:{...C.qpark([{GroupName:'Regulier tarief', Tariffs:l.map(([Name, FormattedPrice]) => ({Name, FormattedPrice}))}]), at:1}}), mon10 = at('2026-12-28', '10:00'), sat10 = at('2027-01-02', '10:00');
+let q = C.garage(D, qp(['Per 15 minuten of een gedeelte hiervan', '€ 0,90 - € 2,40'], ['Maximaal dagtarief', '€ 40,00']), mon10); is('Q-Park range', [q.known, q.hour, q.low, q.day, q.cost(4), q.cost(9)], [true, 9.6, 3.6, 40, 38.4, 40]);
+const byDay = qp(['Maandag t/m woensdag, per 30 minuten of een gedeelte hiervan', '€ 1,50'], ['Donderdag, vrijdag & zondag, per 20 minuten of een gedeelte hiervan', '€ 1,50'], ['Zaterdag\r\n(per 15 minuten of een gedeelte hiervan)', '€ 1,50'], ['Maximaal dagtarief zaterdag', '€ 30,00'], ['Maximaal dagtarief zondag t/m vrijdag', '€ 20,00']);
+is('Q-Park per weekday', [C.garage(D, byDay, mon10).hour, C.garage(D, byDay, sat10).hour, C.garage(D, byDay, sat10).day, C.garage(D, byDay, mon10).day], [3, 6, 30, 20]);
+q = C.garage(D, qp(['Eerste 2 uur, per 20 minuten of een gedeelte hiervan', '€ 0,70'], ['Na 2 uur, per 60 minuten of een gedeelte hiervan', '€ 2,00']), mon10); is('Q-Park first two hours', [q.cost(1), q.cost(2), q.cost(4)], [2.1, 4.2, 8.2]);
+const hours = {live:{...C.qpark([{GroupName:'Per 15 minuten of een gedeelte hiervan', Tariffs:[{Name:'Maandag t/m zondag, 6.00 - 18.00 uur', FormattedPrice:'€ 1,00'}, {Name:'Zondag, 18.00 - 6.00 uur', FormattedPrice:'€ 0,50'}]}, {GroupName:'Avondtarief', Tariffs:[{Name:'Maximaal avondtarief, 18.00 - 06.00 uur', FormattedPrice:'€ 15,00'}]}]), at:1}};
+q = C.garage(D, hours, at('2026-12-28', '05:00')); is('Q-Park by the hour, from Sunday night into Monday', [q.hour, q.cost(2), q.more.length], [2, 6, 1]); is('Q-Park with a gap is unknown', C.garage(D, hours, at('2026-12-28', '17:00')).known, false);
+is('Q-Park says something else', [C.qpark([]), C.qpark(null), C.garage(D, qp(['Bel ons', '€ 5,00']), mon10).known], [null, null, false]);
 is('town', [C.townOf(D, 'town')?.n, C.townOf(D, 'Leiderdorp')], ['Town', null]);
 
 const file = process.argv[2];
@@ -49,6 +59,12 @@ if (file) { // prices the towns publish, looked up on 26 December 2026
   s = C.status(R, leiden, mon); is('Leiden zone B2', [s.state, s.hour, s.kind, clock(s.until).slice(11)], ['paid', 3.1, 'hour', '19:30']);
   is('Den Haag, rising price', C.status(R, hague, mon).hour, 25); is('Den Haag, Benoordenhout', C.status(R, t10, mon).hour, 2.75); is('and in 2027', C.status(R, t10, at('2027-01-04', '11:00')).hour, 2.85);
   const g = R.spots.find(g => g.id === '546_LAM' && g.m === '546'); is('Garage Lammermarkt', [C.garage(R, g, mon).known, C.garage(R, g, mon).cost(1)], [true, 3.7]);
+  const own = (m, id) => C.garage(R, R.spots.find(g => g.id === id && g.m === m), mon), costs = i => [1, 2, 4].map(i.cost);
+  is('P+R Haagweg', costs(own('546', '546_PRHAA')), [4.5, 6.5, 12.5]); is('LUMC', costs(own('546', 'LUMC')), [2.8, 5.6, 11.2]); is('Breestraat', costs(own('2062', '546_BREE')), [3.05, 6.15, 12.35]);
+  is('Soestdijkkade', costs(own('546', '546_SOES')), [.2, 2.6, 7.4]); is('Kijkduin', [...costs(own('518', 'KIJKDUIN')), own('518', 'KIJKDUIN').later], [0, 4.4, 13.2, true]); is('Helicon', [own('518', '518_HELIC').cost(1), own('518', '518_HELIC').day], [6, 37.5]);
+  is('Rotterdam Museumpark', costs(own('599', 'MUSEUMPARK')), [5, 9, 18]); is('Hoog Catharijne P1', costs(own('2449', '344_P1')), [5.7, 10.45, 20.9]); is('IJburg', costs(own('2449', '363_IJBU')), [2, 2, 6]);
+  is('Springweg, 2026 or 2027', [7.12, 7.38].includes(own('2449', '344_SPRI').cost(1)), true); is('no garage lower than 1.50 m', R.spots.some(g => g.h < 150), false); is('Q-Park garages have a number', R.spots.filter(g => /^[0-9a-f-]{36}$/.test(g.q)).length > 40, true);
+  const hand = JSON.parse(require('fs').readFileSync(__dirname + '/../garages.json', 'utf8')); is('every hand-checked garage is in the list', hand.filter(h => !R.spots.some(g => g.own && g.m + '/' + g.id === h.id)).map(h => h.id), []);
   for (const p of [[52.1580, 4.4880], [52.0745, 4.3110]]) console.log('cheaper near', p.join(), C.cheaper(R, p, C.areaAt(R, ...p, mon), mon).map(f => `${(f.spot || f.area).n} ${Math.round(f.m)} m €${f.cost}`).join(' | '));
   console.time('area and cheaper'); C.cheaper(R, [52.0745, 4.3110], C.areaAt(R, 52.0745, 4.3110, mon), mon); console.timeEnd('area and cheaper');
 }
