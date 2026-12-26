@@ -1,0 +1,44 @@
+name: Parking prices
+
+# Reads the RDW parking register every morning and puts the compact list where the Parkeren app looks for it
+# (releases/download/parkeren-data/tariffs.json). A bad download stops the run, and then yesterday's list stays.
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'parkeren/tools/**'
+      - 'parkeren/garages.json'
+      - '.github/workflows/parkeren-data.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      - name: Read the register
+        working-directory: parkeren
+        run: |
+          node tools/build-data.mjs tariffs.json
+          node test/core.test.js
+
+      - name: Publish (not 'latest', so TrailMap's update check is unaffected)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: parkeren-data
+          name: Parking prices (always the newest list)
+          body: "The list with parking prices that the Parkeren app fetches. Source: open data of the RDW."
+          files: parkeren/tariffs.json
+          overwrite_files: true
+          make_latest: false

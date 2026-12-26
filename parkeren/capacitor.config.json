@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.parkeren",
+  "appName": "Parkeren",
+  "webDir": "www",
+  "backgroundColor": "#F1EFF2",
+  "android": {
+    "allowMixedContent": false
+  }
+}

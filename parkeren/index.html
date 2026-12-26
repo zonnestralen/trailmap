@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" data-app="parkeren">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#6b2a8f">
+<script src="look.js"></script>
+<title>Parkeren</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
+</head>
+<body>
+<main>
+<header>
+  <div><h1 id="place">Parkeren</h1><p id="town" class="quiet"></p></div>
+  <button class="l-icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg></button>
+</header>
+<button class="updbar" id="upd" type="button" hidden><span id="updBarText"></span><b id="updBarGo">Update now</b></button>
+<div class="note" id="updFail" role="status" hidden></div>
+<section class="l-hero" id="hero" aria-live="polite"></section>
+<div class="note" id="msg" role="status" hidden></div>
+<section id="mapBox">
+  <div id="map" aria-label="Map with parking areas. Tap a place for its price."></div>
+  <button class="l-icon" id="locate" type="button" aria-label="Go to my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.500v3.500M12 18v3.500M2.500 12H6M18 12h3.500"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/></svg></button>
+</section>
+<ul id="legend" aria-label="Colours: the price per hour right now"></ul>
+<section id="near" hidden></section>
+<footer id="age"></footer>
+</main>
+
+<dialog id="set" class="l-set" aria-labelledby="setTitle"><form method="dialog">
+  <div class="l-top"><h1 id="setTitle">Settings</h1><button class="btn main" type="submit">Done</button></div>
+  <div class="card"><h2>Appearance</h2><div data-appearance></div></div>
+  <div class="card"><h2>On the map</h2>
+    <div class="row"><label for="oSpots"><b>Garages and car parks</b><small>With their price when it is recent</small></label><input class="l-switch" type="checkbox" role="switch" id="oSpots"></div>
+    <div class="row"><label for="oPermit"><b>Permit and blue zones</b><small>Where a town has registered them</small></label><input class="l-switch" type="checkbox" role="switch" id="oPermit"></div>
+  </div>
+  <div class="card upcard"><h2>Updates</h2><button class="btn go wide" type="button" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
+  <div class="card"><h2>About the prices</h2>
+    <p class="quiet">Prices and areas come from the national parking register of the RDW, where towns enter their own zones. The app fetches the newest list by itself.</p>
+    <p class="quiet">Many garages stopped updating the register years ago. Such a price is marked as old and never used for "Cheaper nearby". A few garages in Leiden and Den Haag were checked by hand.</p>
+    <p class="quiet">The sign in the street always counts. To show the street name, the app sends your location to the address service of the Dutch land registry (PDOK).</p>
+    <p class="quiet" id="dataState"></p>
+  </div>
+</form></dialog>
+<dialog id="updDlg" class="sheet" aria-labelledby="updTitle"><div class="upd">
+  <h1 id="updTitle"></h1><p class="quiet" id="updHave" role="status"></p>
+  <div id="updNew"><h2>What is new</h2><ul id="updList"></ul></div>
+  <button class="btn go wide" type="button" id="updGo">Update now</button><button class="btn wide" type="button" id="updLater">Later</button>
+</div></dialog>
+<script src="leaflet.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+<script src="update.js"></script>
+</body>
+</html>
