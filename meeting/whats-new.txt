@@ -1,0 +1,8 @@
+- New: meetings are transcribed on this PC. The sound stays on your computer, it works without internet and costs nothing. Download the speech model once in Settings, under Transcription (about 520 MB)
+- Who is speaking is recognised on the PC too, and checked again right after the meeting
+- ElevenLabs is still there as an option in Settings
+- New switch "AI on / off" per meeting: with AI off nothing is sent to Claude
+- If your PC falls behind with the text, nothing is lost: it finishes after the meeting
+- Updates now show what is new, with a bigger "Update now" button
+
+Windows may say "Windows protected your PC": click More info, then Run anyway (the installer is not code-signed).

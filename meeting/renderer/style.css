@@ -172,3 +172,26 @@ body.focus #btnFocus { background: #fff; color: var(--fill); }
 }
 #updPop { align-items: center; }
 #updPop > div { border-radius: 26px; width: 440px; padding: 24px; }
+
+/* ---------- AI on/off per meeting ---------- */
+.panelhead { display: flex; align-items: center; gap: 10px; }
+.panelhead .tabs { flex: 1; }
+.aiswitch { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; white-space: nowrap; cursor: pointer; }
+#aiOn:not(:checked) ~ * { opacity: .7; }
+
+/* ---------- transcription settings ---------- */
+.engine { width: 100%; }
+.engine button { flex: 1; }
+.modelstate { font-weight: 600; margin: 10px 0 0; }
+.modelbar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin-top: 8px; }
+#modelFill { height: 100%; width: 0; background: var(--acc); transition: width .3s; }
+.l-btn.wide { width: 100%; margin-top: 12px; }
+
+/* ---------- updates, laid out like the dance app ---------- */
+.updbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--soft); color: var(--ink); text-align: left; font-weight: 600; line-height: 1.25; box-shadow: 0 0 0 1px var(--hair); }
+.updbar b { flex: none; background: var(--acc); color: var(--on); border-radius: 12px; padding: 11px 16px; }
+.l-btn.go { min-height: 54px; font-size: 17px; }
+.updstate { text-align: center; margin: 8px 0 0; }
+.upd h3 { font-size: 15px; margin: 14px 0 4px; }
+.upd ul { margin: 0; padding-left: 20px; }
+.upd li { margin: 4px 0; }

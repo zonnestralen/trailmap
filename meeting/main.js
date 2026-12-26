@@ -1,19 +1,23 @@
 // AI Meeting assist: Electron main process.
-// Holds the API keys, talks to ElevenLabs (live transcription) and Claude (side panel, summary),
+// Holds the API keys, runs the transcription (on this PC, or through ElevenLabs), talks to Claude (side panel, summary),
 // stores meetings as JSON in the user's app-data folder and exports them to Word / Markdown.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell, session, powerSaveBlocker, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell, session, powerSaveBlocker, nativeTheme, utilityProcess } = require('electron');
+const os = require('os');
+const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const WebSocket = require('ws');
 const Anthropic = require('@anthropic-ai/sdk');
 const { exportDocx, exportMarkdown, exportMarkdownDocx } = require('./export');
+const { MODELS, modelsReady } = require('./local-stt');
 
 const BUILD = Number(app.getVersion().split('.')[2] || 0);
 // Test hooks: point the app at local mock servers and a scratch data folder.
 const STT_URL = process.env.MEETING_STT_URL || 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
 const CLAUDE_URL = process.env.MEETING_CLAUDE_URL || undefined;
+const MODEL_BASE = process.env.MEETING_MODEL_URL || ''; // test hook: download the speech models from here
 if (process.env.MEETING_DATA_DIR) app.setPath('userData', process.env.MEETING_DATA_DIR);
 if (process.env.MEETING_FAKE_AUDIO) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream');
@@ -43,7 +47,7 @@ function readSettings() {
     } else if (s[k] && s[k].plain) s[k] = s[k].plain;
     else s[k] = '';
   }
-  return { language: 'auto', keepAudio: false, micId: '', autoFocus: true, myName: '', ...s };
+  return { language: 'auto', keepAudio: false, micId: '', autoFocus: true, myName: '', sttEngine: 'local', aiDefault: true, ...s };
 }
 function writeSettings(patch) {
   const cur = readSettings();
@@ -65,6 +69,7 @@ function publicSettings(s = readSettings()) {
   return {
     language: s.language, keepAudio: !!s.keepAudio, micId: s.micId || '',
     autoFocus: s.autoFocus !== false, myName: s.myName || '',
+    sttEngine: s.sttEngine === 'eleven' ? 'eleven' : 'local', aiDefault: s.aiDefault !== false,
     hasElevenKey: !!s.elevenKey, hasClaudeKey: !!s.claudeKey,
     elevenHint: s.elevenKey ? '…' + s.elevenKey.slice(-4) : '',
     claudeHint: s.claudeKey ? '…' + s.claudeKey.slice(-4) : '',
@@ -111,9 +116,10 @@ app.whenReady().then(() => {
   repairAudio();
   try { setTheme(fs.readFileSync(themeFile(), 'utf8').trim()); } catch {}
   createWindow();
+  setTimeout(warmUp, 1500);
 });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { try { audioEnd(); } catch {} });
+app.on('will-quit', () => { try { audioEnd(); } catch {} try { if (worker) worker.kill(); } catch {} });
 
 // While a meeting is recorded the PC must not fall asleep, and closing the window asks first.
 let recording = false, awake = null;
@@ -127,7 +133,7 @@ ipcMain.handle('app:info', () => ({ build: BUILD, version: app.getVersion() }));
 ipcMain.handle('settings:get', () => publicSettings());
 ipcMain.handle('settings:set', (e, patch) => {
   const clean = {};
-  for (const k of ['language', 'keepAudio', 'micId', 'elevenKey', 'claudeKey']) if (k in patch) clean[k] = patch[k];
+  for (const k of ['language', 'keepAudio', 'micId', 'elevenKey', 'claudeKey', 'autoFocus', 'myName', 'sttEngine', 'aiDefault']) if (k in patch) clean[k] = patch[k];
   if (typeof clean.elevenKey === 'string') clean.elevenKey = clean.elevenKey.trim();
   if (typeof clean.claudeKey === 'string') clean.claudeKey = clean.claudeKey.trim();
   return writeSettings(clean);
@@ -141,9 +147,11 @@ const GAP_MAX = 300; // chunks of 100 ms, so 30 s
 let gap = [];
 function send(ch, msg) { if (win && !win.isDestroyed()) win.webContents.send(ch, msg); }
 
-ipcMain.handle('stt:start', (e, { sid, language }) => {
+ipcMain.handle('stt:start', async (e, { sid, language, meetingId }) => {
   sttStop();
+  localStop();
   const s = readSettings();
+  if (s.sttEngine !== 'eleven') return localStart(sid, meetingId);
   if (!s.elevenKey) return { ok: false, error: 'Add your ElevenLabs API key in Settings first.' };
   const q = new URLSearchParams({
     model_id: 'scribe_v2_realtime',
@@ -190,7 +198,7 @@ ipcMain.handle('stt:start', (e, { sid, language }) => {
     if (stt === me) { stt = null; gap = me.queue.concat(gap).slice(-GAP_MAX); }
     send('stt:status', { state: 'closed', sid, code });
   });
-  return { ok: true };
+  return { ok: true, provider: 'eleven' };
 });
 
 ipcMain.on('stt:audio', (e, buf) => {
@@ -204,6 +212,7 @@ ipcMain.on('stt:audio', (e, buf) => {
       send('app:problem', `The audio file could not be written (${err.message}). The transcript goes on.`);
     }
   }
+  if (local) { if (local.sid !== null) local.worker.postMessage({ type: 'audio', pcm: buf }); return; }
   const msg = JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: b.toString('base64'), commit: false, sample_rate: 16000 });
   if (stt && stt.open && stt.ws.readyState === WebSocket.OPEN) { stt.ws.send(msg); return; }
   const q = stt && !stt.open ? stt.queue : gap;
@@ -224,7 +233,126 @@ function sttStop() {
     } else ws.terminate();
   } catch {}
 }
-ipcMain.handle('stt:stop', () => { sttStop(); gap = []; return true; });
+ipcMain.handle('stt:stop', () => { sttStop(); localStop(); gap = []; return true; });
+
+// ---------- transcription on this PC ----------
+// One helper process holds the speech models (about 1 GB in memory) for as long as the app runs.
+const modelsDir = () => path.join(dataDir(), 'models');
+let worker = null, workerReady = null; // Promise of { ok, error }
+let local = null; // { worker, sid } while a local session runs
+const waiting = new Map(); // request id -> resolve
+let reqN = 0;
+function threads() { return Math.max(2, Math.min(8, Math.floor((os.cpus().length || 4) / 2))); }
+function startWorker() {
+  if (workerReady) return workerReady;
+  workerReady = new Promise((resolve) => {
+    worker = utilityProcess.fork(path.join(__dirname, 'stt-worker.js'), [], { serviceName: 'AI Meeting assist transcription', stdio: 'pipe' });
+    if (worker.stderr) worker.stderr.on('data', (d) => { if (!/WARNING/.test(String(d))) console.error('[stt]', String(d).trim()); });
+    worker.on('message', (m) => {
+      if (m.type === 'loaded') resolve({ ok: true });
+      else if (m.type === 'loadError') {
+        resolve({ ok: false, error: 'The speech model could not be loaded: ' + m.error + ' Download it again in Settings.' });
+        const w = worker; workerReady = null; worker = null; try { w.kill(); } catch {}
+      }
+      else if (m.type === 'event') send('stt:event', { sid: m.sid, m: m.m });
+      else if (m.type === 'status') send('stt:status', m);
+      else if (m.type === 'lag') send('stt:status', { state: 'lag', sid: m.sid, sec: m.sec });
+      else if (m.type === 'drained' || m.type === 'regrouped') { const w = waiting.get(m.id); waiting.delete(m.id); if (w) w(m.map || true); }
+    });
+    const me = worker;
+    worker.on('exit', (code) => {
+      if (worker !== me) return; // replaced already
+      const was = local;
+      worker = null; workerReady = null; local = null;
+      for (const w of waiting.values()) w({});
+      waiting.clear();
+      resolve({ ok: false, error: `The transcription process stopped (code ${code}).` });
+      if (was && was.sid !== null) send('stt:status', { state: 'error', sid: was.sid, fatal: true, error: 'Transcription on this PC stopped unexpectedly. Press Pause and Resume to try again.' });
+    });
+    worker.postMessage({ type: 'load', root: modelsDir(), threads: threads() });
+  });
+  return workerReady;
+}
+function ask(type, extra) {
+  return new Promise((resolve) => {
+    if (!worker) return resolve({});
+    const id = ++reqN;
+    waiting.set(id, resolve);
+    worker.postMessage({ type, id, ...extra });
+  });
+}
+async function localStart(sid, meetingId) {
+  if (!modelsReady(modelsDir())) return { ok: false, needModels: true, error: 'Download the speech model first: Settings, Transcription.' };
+  const r = await startWorker();
+  if (!r.ok) return r;
+  local = { worker, sid };
+  worker.postMessage({ type: 'start', sid, meetingId });
+  return { ok: true, provider: 'local' };
+}
+function localStop() {
+  if (!local) return;
+  if (local.sid !== null) local.worker.postMessage({ type: 'stop' });
+  local.sid = null;
+}
+// Everything said has been written down (a slow PC can be behind).
+ipcMain.handle('stt:drain', () => ask('drain'));
+// After the meeting: who said what, looked at again with the whole meeting heard.
+ipcMain.handle('stt:regroup', (e, meetingId) => ask('regroup', { meetingId }));
+// Load the models while the window opens, so the first Start is quick.
+function warmUp() { if (readSettings().sttEngine !== 'eleven' && modelsReady(modelsDir())) startWorker(); }
+
+// ---------- downloading the speech models (once, about 520 MB) ----------
+let dl = null; // { done, error, abort, finished }
+const dlState = () => ({ ready: modelsReady(modelsDir()), busy: !!dl && !dl.error && !dl.finished, done: dl ? dl.done : 0,
+  total: Object.values(MODELS).reduce((n, m) => n + m.bytes, 0), error: (dl && dl.error) || '' });
+ipcMain.handle('models:state', () => dlState());
+ipcMain.handle('models:cancel', () => { if (dl && dl.abort) dl.abort.abort(); return true; });
+ipcMain.handle('models:download', () => {
+  if (dl && !dl.error && !dl.finished) return dlState();
+  dl = { done: 0, error: '', abort: new AbortController() };
+  const me = dl;
+  const tell = () => send('models:progress', dlState());
+  (async () => {
+    const root = modelsDir();
+    fs.mkdirSync(root, { recursive: true });
+    for (const m of Object.values(MODELS)) {
+      const target = m.archive ? path.join(root, m.dir) : path.join(root, m.file);
+      if (m.archive ? m.files.every((f) => fs.existsSync(path.join(target, f))) : fs.existsSync(target)) { me.done += m.bytes; tell(); continue; }
+      const part = path.join(root, path.basename(m.url) + '.part');
+      const r = await fetch(MODEL_BASE ? MODEL_BASE + path.basename(m.url) : m.url, { signal: me.abort.signal });
+      if (!r.ok) throw new Error(`the server answered ${r.status}`);
+      const out = fs.createWriteStream(part);
+      let got = 0, last = 0;
+      for await (const chunk of r.body) {
+        if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+        got += chunk.length; me.done += chunk.length;
+        if (Date.now() - last > 300) { last = Date.now(); tell(); }
+      }
+      await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())));
+      if (!MODEL_BASE && got !== m.bytes) throw new Error('the download was incomplete');
+      if (m.archive) {
+        // Windows 10 and 11 come with tar, which unpacks .tar.bz2.
+        const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+        await new Promise((res, rej) => {
+          const t = spawn(tar, ['-xjf', part, '-C', root], { windowsHide: true });
+          t.on('error', rej);
+          t.on('exit', (c) => (c === 0 ? res() : rej(new Error('unpacking failed (tar ' + c + ')'))));
+        });
+        fs.unlinkSync(part);
+      } else fs.renameSync(part, target);
+      tell();
+    }
+    me.finished = true;
+    tell();
+    warmUp();
+  })().catch((err) => {
+    me.error = me.abort.signal.aborted ? 'Download stopped.' : `The download failed: ${err.message}. Try again.`;
+    try { for (const f of fs.readdirSync(modelsDir())) if (f.endsWith('.part')) fs.unlinkSync(path.join(modelsDir(), f)); } catch {}
+    tell();
+  });
+  return dlState();
+});
+
 
 // ---------- optional audio file (off by default) ----------
 let audioOut = null; // { fd, file, bytes }
@@ -440,7 +568,19 @@ ipcMain.handle('update:check', async () => {
     const refs = await r.json();
     let n = 0;
     for (const x of refs) { const m = /refs\/tags\/meeting-(\d+)$/.exec(x.ref); if (m) n = Math.max(n, Number(m[1])); }
-    return { latest: n, build: BUILD,
+    let notes = '';
+    if (n > BUILD) {
+      // Only offer it once the installer is really there; its release text says what is new.
+      const rr = await fetch(`https://api.github.com/repos/zonnestralen/trailmap/releases/tags/meeting-${n}`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ai-meeting-assist' },
+      });
+      if (rr.ok) {
+        const rel = await rr.json();
+        if (!(rel.assets || []).some((x) => x.name === 'AI-Meeting-Assist-Setup.exe')) n = BUILD;
+        notes = rel.body || '';
+      }
+    }
+    return { latest: n, build: BUILD, notes,
       url: `https://github.com/zonnestralen/trailmap/releases/download/meeting-${n}/AI-Meeting-Assist-Setup.exe` };
   } catch { return null; }
 });

@@ -59,7 +59,7 @@ jobs:
         with:
           tag_name: meeting-${{ github.run_number }}
           name: AI Meeting assist build ${{ github.run_number }}
-          body: "Windows installer for AI Meeting assist. Download AI-Meeting-Assist-Setup.exe and run it. Windows may say 'Windows protected your PC': click More info, then Run anyway (the installer is not code-signed)."
+          body_path: meeting/whats-new.txt # the app shows the "- " lines as "What is new"
           files: meeting/dist/AI-Meeting-Assist-Setup.exe
           make_latest: false
 
