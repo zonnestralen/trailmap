@@ -1,4 +1,4 @@
-- Prices of 26 more garages and car parks in Leiden, Den Haag and Scheveningen, most of them read on the operators' own pages
-- 14 of those were not on the map before, such as Naturalis, LUMC, Meelfabriek, Museumkwartier, Stadhuis and Kijkduin
-- Garages where the first hour is free now say so, and show what you pay after that
-- Fixed: the app could close by itself when Android restarted the screen while it asked for your location
+- Q-Park prices on the map: your phone asks Q-Park itself for the garages around you, so they are always current
+- More garages with a price in Rotterdam, Amsterdam and Utrecht, read on the pages of the operators and the towns
+- Utrecht's new garage prices of 1 January 2027 are in already
+- A maximum height of 1.00 m, a mistake in the register, is no longer shown

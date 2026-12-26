@@ -49,6 +49,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   is('moved to Den Haag', await until(`shownArea?.id === 'T01I'`, 15), await hero()); await until(`addr.town === 'Den Haag'`, 20); await sleep(2500); shot('3-den-haag');
   is('cheaper places', await run(`return document.querySelectorAll('.opt').length > 0`), await run(`return $('near').innerText.replace(/\\n+/g, ' / ')`));
   await run(`document.querySelector('.opt').click()`); await sleep(2500); is('tapping one shows it', await run('return !!sel'), await hero()); shot('4-cheaper');
+  is('Q-Park answers the phone itself', await until(`D.spots.some(g => g.live?.parts?.length)`, 40), await run(`const g = D.spots.find(g => g.live); return g && g.n + ' ' + C.garage(D, g, now()).hour`));
   back(); await sleep(1500); is('back returns to your place', await run(`return !sel && shownArea?.id === 'T01I'`));
 
   // A real tap in the middle of the map, a bit beside the blue dot
