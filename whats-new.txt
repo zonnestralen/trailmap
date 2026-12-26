@@ -1,0 +1,5 @@
+- The graph of a track has round marks along the bottom, such as every 1, 2 or 5 km
+- Choose what the graph shows: elevation, speed or heart rate, along the distance or the time
+- Touch the graph to see the time and speed at that spot too
+- Tracks imported before version 1.7 get their times when you import the same file again
+- A larger update button, with what is new in each update
