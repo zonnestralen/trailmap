@@ -1,2 +1,2 @@
-- The 10m and 1h buttons are back above the graph
-- A larger update button, with what is new in each update
+- The graph now fits the heart rate you are looking at; tap the bpm numbers for the full 60 to 180 view
+- Lines in the graph show where a training started and ended, with the time
