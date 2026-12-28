@@ -46,7 +46,7 @@ final class Parties {
     static String music(String title, String about) {
         String t = title.toLowerCase(Locale.ROOT), all = t + " " + about.toLowerCase(Locale.ROOT);
         boolean party = t.matches(".*(party|feest|night|social|matinee|avond|sunday|friday|fiesta).*");
-        if (t.matches(".*(proefles|trial|open dag|cursus|course|bootcamp|rooster|timetable|break|vakantie).*") || !party && t.matches(".*(workshop|\\bles(sen)?\\b|\\bclass(es)?\\b).*")) return "";
+        if (t.matches(".*(proefles|trial|open dag|cursus|course|bootcamp|rooster|timetable|break|vakantie).*") || !party && t.matches(".*(workshop|\\btry.?outs?\\b|\\bles(sen)?\\b|\\bclass(es)?\\b).*")) return "";
         if (all.matches("(?s).*(salsa|rueda|timba|\\bsbk\\b).*")) return "salsa";
         if (t.matches(".*(bachata|kizomba).*")) return "";
         return all.matches("(?s).*(latin|macumba).*") ? "latin" : "";
@@ -135,6 +135,7 @@ final class Parties {
         List<JSONObject> out = new ArrayList<>();
         String[] items = web.get(url).split("jet-listing-dynamic-post-\\d");
         if (items.length < 2) throw different();
+        int timed = 0;
         for (int i = 1; i < items.length; i++) {
             String h = items[i].replaceFirst("(?s)(jet-engine-listing-overlay-link\").*", "$1"); // after the last party comes the rest of the page
             String title = one(h, "<h2[^>]*>(.*?)</h2>").split(" \\| ")[0].trim(), link = one(h, "href=\"([^\"]+)\"[^>]*class=\"jet-engine-listing-overlay-link\""), about = Logic.flat(h);
@@ -149,11 +150,14 @@ final class Parties {
             if (d.isBefore(today)) continue;
             String page = Logic.flat(web.get(link));
             Matcher t = Pattern.compile("(\\d{2}:\\d{2})\\s*[–-]\\s*(\\d{2}:\\d{2})").matcher(page);
-            if (!t.find()) throw different();
-            JSONObject p = party("bodeguita", title, d, t.group(1), t.group(2), name, snow ? "SnowWorld" : name, snow ? "Buytenparklaan 30" : "Kettingstraat 2", snow ? "Zoetermeer" : city, price(page), music, link);
+            boolean known = t.find(); // one party without a time must not hide the others
+            if (known) timed++;
+            JSONObject p = party("bodeguita", title, d, known ? t.group(1) : "21:00", known ? t.group(2) : "", name, snow ? "SnowWorld" : name, snow ? "Buytenparklaan 30" : "Kettingstraat 2", snow ? "Zoetermeer" : city, price(page), music, link);
             if (snow) p.put("region", "snowworld");
+            if (!known) p.put("note", "The time is not on the page yet. Their evenings usually start at 21:00. Check the page before you go.");
             out.add(p.put("cancelled", cancelled(title + " " + about)));
         }
+        if (!out.isEmpty() && timed == 0) throw different();
         return out;
     }
 
