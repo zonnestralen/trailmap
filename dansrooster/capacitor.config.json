@@ -1,6 +1,6 @@
 {
   "appId": "io.github.zonnestralen.dansrooster",
-  "appName": "Dansrooster",
+  "appName": "DansPlanner",
   "webDir": "www",
   "backgroundColor": "#F3F1F6",
   "android": {

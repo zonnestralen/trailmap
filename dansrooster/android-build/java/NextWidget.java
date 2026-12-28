@@ -71,7 +71,7 @@ public class NextWidget extends AppWidgetProvider {
             boolean none = Store.stars(c).length() == 0;
             h.setViewVisibility(R.id.d_time, View.GONE);
             h.setTextViewText(R.id.d_title, none ? "Star your lessons" : "No lessons coming up");
-            h.setTextViewText(R.id.d_day, "Dansrooster");
+            h.setTextViewText(R.id.d_day, "DansPlanner");
             line(h, none ? "Then your next one shows here" : "Tap to see the timetable", place);
             colour(c, h, R.id.d_back, "setColorFilter", R.color.d_la);
             v.setOnClickPendingIntent(R.id.d_hero, tap(c, ""));

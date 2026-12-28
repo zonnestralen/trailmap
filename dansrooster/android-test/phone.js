@@ -38,12 +38,15 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const get = async (url, name) => { const r = await fetch(url), f = path.join(require('os').tmpdir(), name); if (!r.ok) throw new Error(url + ' ' + r.status); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return f; };
   install(await get('https://github.com/zonnestralen/trailmap/releases/download/dansrooster-4/Dansrooster.apk', 'old.apk')); await open();
   is('first release loads', await until('D.lessons.length && !busy'));
-  await run(`await star(D.lessons.find(l => l.kind === 'lesson').id)`); const mine = await run('return C.stars[0]');
+  await run(`await star(D.lessons.find(l => l.kind === 'lesson').id)`); const mine = await run('return C.stars[0]'); await run('C.lead = 120; await saveCfg()'); await sleep(500);
   const link = await until(`document.querySelector('#updPop a')`, 15) && await run(`return document.querySelector('#updPop a').href`);
   is('first release shows its pop-up', !!link, link); shot('01-old-pop-up');
   if (link) { adb(`shell am force-stop ${APP}`); install(await get(link, 'newest.apk')); await open(); is('newest release installs over it and keeps the star', await run('return C.stars[0]') === mine && +link.match(/dansrooster-(\d+)/)[1] === await run('return BUILD'), 'build ' + await run('return BUILD')); }
   adb(`shell am force-stop ${APP}`); install(path.join(__dirname, '..', 'signed', 'Dansrooster.apk')); await open();
   is('this build installs over that and keeps the star', await run('return C.stars[0]') === mine, 'build ' + await run('return BUILD'));
+  const tools = path.join(process.env.ANDROID_HOME, 'build-tools'), aapt = path.join(tools, fs.readdirSync(tools).sort((a, b) => a.localeCompare(b, 'en', {numeric:true})).pop(), 'aapt2');
+  const label = /application-label:'([^']*)'/.exec(require('child_process').execFileSync(aapt, ['dump', 'badging', path.join(__dirname, '..', 'signed', 'Dansrooster.apk')], {encoding:'utf8', maxBuffer:1e8}))?.[1]; is('name under the icon', label === 'DansPlanner', label);
+  is('a choice made in the old release is still there', await run('return C.lead') === 120, await run('return C.lead'));
   is('up to date', await until(`/^Up to date with build .*checked just now/.test($('updState').textContent)`, 20), await run(`return $('updState').textContent`));
 
   // This code again, but numbered 1, so that every release is newer.

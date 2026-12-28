@@ -16,7 +16,7 @@ public class DansTile extends TileProvider {
     }
 
     static JSONObject tile(JSONObject data, JSONArray stars, LocalDateTime now) throws Exception {
-        if (stars.length() == 0) return todo("Dancing", "Star a lesson in Dansrooster to see it here");
+        if (stars.length() == 0) return todo("Dancing", "Star a lesson in DansPlanner to see it here");
         Logic.Due d = Logic.next(data, stars, 0, now.minusMinutes(45)); // a lesson that has just started still counts
         if (d == null) return todo("Dancing", "No more dates for your lessons");
         String who = d.lesson.optString("who"), room = d.lesson.optString("room");
