@@ -47,6 +47,14 @@ public class PartiesTest {
         for (String[] s : Parties.SITES) System.out.println("== " + s[0] + "\n" + site(s[0], web, day));
         String social = "Friday Night Social | La Bodeguita | Kettingstraat 2, Den Haag | \u20ac 10 to \u20ac 15 | salsa";
         m.put("https://labodeguita.nl/events/", m.get("https://labodeguita.nl/events/") + "<footer>Kettingstraat 2 Den Haag</footer>");
+        String list = m.get("https://labodeguita.nl/events/"), jan = list.substring(list.lastIndexOf("jet-listing-dynamic-post-", list.indexOf("friday-night-social-8-januari")));
+        String one = jan.substring(0, jan.indexOf("jet-listing-dynamic-post-", 30));
+        m.put("https://labodeguita.nl/events/", list + one.replaceAll("<h2([^>]*)>.*?</h2>", "<h2$1>Try-out week | Salsa &#038; Bachata</h2>").replace("friday-night-social-8", "try-out-8") + one.replaceAll("<h2([^>]*)>.*?</h2>", "<h2$1>Salsa Gala Night</h2>").replace("friday-night-social-8", "gala-8").replace(" 8, 2027", " 9, 2027"));
+        m.put("https://labodeguita.nl/events/try-out-8-januari-2027/", "Choose a trial class"); m.put("https://labodeguita.nl/events/gala-8-januari-2027/", "Time follows");
+        String more = site("bodeguita", web, day);
+        is("a party without a time does not hide the others", more.contains("2027-01-09 21:00- | Salsa Gala Night") && more.contains("2027-01-29 21:00-01:00"), true);
+        is("a try-out week is no party", more.contains("Try-out"), false);
+        m.put("https://labodeguita.nl/events/", list);
         is("La Bodeguita, with SnowWorld", site("bodeguita", web, day), "2027-01-08 21:00-01:00 | " + social + "\n2027-01-15 21:00-01:00 | " + social + "\n2027-01-22 21:00-01:00 | " + social + "\n2027-01-29 21:00-01:00 | " + social + "\n2027-02-13 21:00-01:00 | SnowWorld – Valentine’s Edition | SnowWorld | Buytenparklaan 30, Zoetermeer | \u20ac 10 to \u20ac 15 | salsa");
         is("Nobel: the party, not the concert", site("nobel", web, day), "2027-01-23 23:00- | Fiesta Macumba | Nobel | Marktsteeg 8, Leiden | from \u20ac 14,50 | mix");
         is("Bailalo, at a club that names no town", site("bailalo", web, day), "2027-01-23 20:00-00:30 | Bailalo - Winter Wonderland | HKV Achilles | Pomonaplein 71, Den Haag | \u20ac 7,50 to \u20ac 12,50 | salsa");
