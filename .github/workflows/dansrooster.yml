@@ -99,7 +99,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dansrooster-${{ github.run_number }}
-          name: Dansrooster build ${{ github.run_number }}
+          name: DansPlanner build ${{ github.run_number }}
           body_path: dansrooster/whats-new.txt # the app shows this as "What is new"
           files: dansrooster/Dansrooster.apk
           make_latest: false
@@ -109,8 +109,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dansrooster
-          name: Dansrooster (always the newest build)
-          body: "Fixed download link for the newest Dansrooster build: https://github.com/zonnestralen/trailmap/releases/download/dansrooster/Dansrooster.apk"
+          name: DansPlanner (always the newest build)
+          body: "Fixed download link for the newest DansPlanner build: https://github.com/zonnestralen/trailmap/releases/download/dansrooster/Dansrooster.apk"
           files: dansrooster/Dansrooster.apk
           overwrite_files: true
           make_latest: false

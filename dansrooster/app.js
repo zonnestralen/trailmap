@@ -1,5 +1,5 @@
 'use strict';
-// Dansrooster: shows what the native part read from the school's timetable (Logic.java works out styles, levels and dates).
+// DansPlanner (first called Dansrooster; ids, tags and the file name keep that name, or installed apps would no longer find updates): shows what the native part read from the school's timetable (Logic.java works out styles, levels and dates).
 const $ = id => document.getElementById(id), N = window.Capacitor?.Plugins?.Dansrooster;
 const DAY = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const STYLE = {la:'Salsa', cuban:'Cuban', rueda:'Rueda', lady:'Ladies', fusion:'Bach.', domin:'Domin.', kizomba:'Kizom.', zouk:'Zouk', brazil:'Brazil', belly:'Belly', other:'Other'};
@@ -237,7 +237,7 @@ function sabState(){
   const s = (D?.sites || []).find(s => s.key === 'sabaki'), n = D ? D.lessons.filter(l => l.sabaki && !over(l)).length : 0;
   return !sabaki ? 'The key stays on this phone.' : s?.failed ? 'On, but Sabaki could not be read just now. The app tries again later.' : `On. ${n ? `${n} ${n > 1 ? 'parties' : 'party'} found that the other pages do not have.` : 'Nothing new at the moment.'}`;
 }
-function settings(){ $('sabOff').hidden = sabaki; $('sabStop').hidden = !sabaki; $('sabMsg').textContent = sabState(); $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for Dansrooster in Android\'s settings.'; }
+function settings(){ $('sabOff').hidden = sabaki; $('sabStop').hidden = !sabaki; $('sabMsg').textContent = sabState(); $('remind').checked = C.remind; $('lead').value = C.lead; $('changes').checked = C.changes; $('partiesOn').checked = C.parties; $('test').disabled = !C.remind; $('remMsg').textContent = allowed ? 'Can come a few minutes later than planned.' : 'Notifications are off for DansPlanner in Android\'s settings.'; }
 $('gear').onclick = () => { settings(); drawUpdate(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
 for (const [id, k] of [['remind', 'remind'], ['changes', 'changes'], ['partiesOn', 'parties']]) $(id).onchange = async e => { C[k] = e.target.checked; await saveCfg(); if (C[k]) try { await N?.askNotifications(); } catch (x) { /* shown below */ } settings(); };
 async function setSabaki(key){
@@ -286,7 +286,7 @@ function drawUpdate(){
   $('updBarGo').textContent = upd.sent ? 'Again' : 'Update now'; $('updFail').hidden = !upd.failed || newer(); $('updFail').textContent = upd.failed;
   $('updBtn').disabled = upd.busy || !BUILD; $('updBtn').textContent = newer() ? (upd.sent ? 'Download again' : `Update now to build ${upd.newest}`) : upd.busy ? 'Checking…' : 'Check for updates';
   $('updState').textContent = !BUILD ? 'Updates work in the Android app.' : newer() ? (upd.sent ? how : `You have build ${BUILD}.`) : upd.busy ? `You have build ${BUILD}.` : upd.failed ? `${upd.failed} You have build ${BUILD}.` : `Up to date with build ${BUILD}, ${ago()}.`;
-  $('updTitle').textContent = `Dansrooster build ${upd.newest} is ready`; $('updGo').textContent = upd.sent ? 'Download again' : 'Update now'; $('updLater').textContent = upd.sent ? 'Close' : 'Later'; $('updHave').textContent = upd.sent ? how : `You have build ${BUILD}.`;
+  $('updTitle').textContent = `DansPlanner build ${upd.newest} is ready`; $('updGo').textContent = upd.sent ? 'Download again' : 'Update now'; $('updLater').textContent = upd.sent ? 'Close' : 'Later'; $('updHave').textContent = upd.sent ? how : `You have build ${BUILD}.`;
   const l = upd.text.split('\n').filter(x => x.startsWith('- ')); $('updNew').hidden = !l.length || upd.sent;
   $('updList').replaceChildren(...l.map(x => Object.assign(document.createElement('li'), {textContent:x.slice(2)})));
 }

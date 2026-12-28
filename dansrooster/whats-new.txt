@@ -1,2 +1,1 @@
-- New: the app can find parties at places it does not know yet, through Sabaki. Paste your Sabaki link in Settings, under "Find new parties"
-- De Burcht on 21 February: the party is from 16:00 to 20:00, with a rueda workshop at 14:00
+- The app has a new name: DansPlanner. Your stars, settings and Sabaki key stay as they are

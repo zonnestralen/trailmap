@@ -94,7 +94,7 @@ public class DansroosterPlugin extends Plugin {
     public void addWidget(PluginCall call) {
         AppWidgetManager m = AppWidgetManager.getInstance(getContext());
         if (m != null && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(getContext(), NextWidget.class), null, null)) call.resolve();
-        else call.reject("Your home screen does not allow this. Hold an empty spot on it, choose Widgets, then Dansrooster.");
+        else call.reject("Your home screen does not allow this. Hold an empty spot on it, choose Widgets, then DansPlanner.");
     }
 
     /** Sends the reminder of the next starred lesson now. */
@@ -102,7 +102,7 @@ public class DansroosterPlugin extends Plugin {
     public void testReminder(PluginCall call) {
         background(call, () -> {
             Context c = getContext();
-            if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) { call.reject("Notifications are off for Dansrooster in Android's settings."); return; }
+            if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) { call.reject("Notifications are off for DansPlanner in Android's settings."); return; }
             Logic.Due d = Logic.next(Store.data(c), Store.stars(c), 0, LocalDateTime.now(Store.ZONE));
             if (d == null) { call.reject("Star a lesson first."); return; }
             Alerts.reminder(c, d.lesson, true);
@@ -126,7 +126,7 @@ public class DansroosterPlugin extends Plugin {
 
     @PermissionCallback
     private void calendarAnswer(PluginCall call) {
-        if (getPermissionState("calendar") == PermissionState.GRANTED) add(call); else call.reject("Dansrooster may not use your calendar. You can allow it in Android's settings.");
+        if (getPermissionState("calendar") == PermissionState.GRANTED) add(call); else call.reject("DansPlanner may not use your calendar. You can allow it in Android's settings.");
     }
 
     private void add(PluginCall call) {
