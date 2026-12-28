@@ -78,6 +78,24 @@ done
 tap "Open the player" && shot "$n-dark-player"; n=$((n+1))
 adb shell cmd uimode night no >/dev/null; sleep 2
 
+# a newer build, pretended: the pop-up with what is new, the bar after Later, and the card in Settings
+cat > /tmp/updates.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><int name="newest" value="9999" /><string name="text">- First line of what is new&#10;- A second, longer line that does not fit next to the first one on a phone</string></map>
+XML
+adb push /tmp/updates.xml /data/local/tmp/updates.xml >/dev/null
+adb shell am force-stop $APP
+adb shell "run-as $APP cp /data/local/tmp/updates.xml shared_prefs/updates.xml"
+adb shell am start -W -n $APP/.MainActivity --es page later >/dev/null; shot "$n-update-popup"; n=$((n+1))
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml | grep -q "NYT Player build 9999 is ready" || { echo "no update pop-up"; upd=1; }
+adb shell input keyevent KEYCODE_BACK; shot "$n-update-bar"; n=$((n+1))
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml | grep -q "Build 9999 is ready" || { echo "no update bar"; upd=1; }
+adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page settings >/dev/null; sleep 2
+for i in 1 2 3 4; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml | grep -q "Update now to build 9999" && break; adb shell input swipe 540 1700 540 900 400; sleep 1; done
+shot "$n-update-card"; n=$((n+1))
+adb shell cat /sdcard/ui.xml | grep -q "Update now to build 9999" || { echo "no update card"; upd=1; }
+adb shell "run-as $APP rm shared_prefs/updates.xml"; adb shell am force-stop $APP
+
 echo "===== JOBS"; adb shell dumpsys jobscheduler | grep -iE "vista|#u0a[0-9]+/50[123]" | head -20
 echo "===== APP LOG SO FAR"; adb logcat -d -s VistaNyt | cut -c1-200 | tail -30
 # --- refresh test: offline every step fails but all are tried; back online only the failed steps run again
@@ -100,7 +118,7 @@ echo "===== REFRESH ONLINE"; grep -E "Refresh|Most read|: checked|feed failed|HT
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page top >/dev/null; shot "$n-most-read-after-refresh"; n=$((n+1))
 adb shell am start -f 0x24000000 -n $APP/.MainActivity --es page settings >/dev/null; shot "$n-refresh-online"; n=$((n+1))
 adb logcat -d > results/logcat.txt
-bad=0
+bad=${upd:-0}
 if grep -q "FATAL EXCEPTION" results/logcat.txt; then grep -A15 "FATAL EXCEPTION" results/logcat.txt | head -40; bad=1; fi
 for f in results/[0-9]*-*.png; do
   w=360; case "$f" in *car*) w=800;; esac

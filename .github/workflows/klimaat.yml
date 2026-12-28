@@ -84,7 +84,7 @@ jobs:
         with:
           tag_name: klimaat-${{ github.run_number }}
           name: Klimaat build ${{ github.run_number }}
-          body: "Install Klimaat.apk on your Android phone: temperature and humidity per room from your ThermoPro TP357 sensors, with history, alerts and a widget."
+          body_path: klimaat/whats-new.txt # the app shows this as "What is new"
           files: klimaat/Klimaat.apk
           make_latest: false
 

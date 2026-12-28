@@ -47,8 +47,6 @@ import androidx.media3.session.SessionToken;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
-import org.json.JSONArray;
-
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -60,12 +58,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.zonnestralen.look.Skin;
+import io.github.zonnestralen.look.Updates;
 
 /** The phone screens: Continue / New / Podcasts, one podcast, one episode, adding, and the full player. */
 public class MainActivity extends Activity {
-    private static final String TAGS = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/";
-    private static int offered; // the pop-up appears once per build
-
     private final Deque<String> stack = new ArrayDeque<>(); // "cont", "new", "shows", "show:ID", "ep:ID:LIST", "add"
     private FrameLayout root, content;
     private LinearLayout column, header, tabs;
@@ -85,6 +81,7 @@ public class MainActivity extends Activity {
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     int col(int id) { return getColor(id); }
     private Skin skin; // the look all apps share (look/native)
+    private Updates updates; // the same for the update bar, pop-up and card in Settings
 
     TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(this);
@@ -241,6 +238,9 @@ public class MainActivity extends Activity {
         header.addView(refresh);
         header.addView(settings);
         column.addView(header, MATCH, dp(64));
+        updates = new Updates(this, skin, "ChrisCast", BuildConfig.TEST ? "podcast-test" : "podcast", "PodcastPlayer.apk", BuildConfig.BUILD_NUMBER,
+                !BuildConfig.DEBUG, () -> sheet.open || !home()); // debug: the emulator test
+        column.addView(updates.bar());
 
         content = new FrameLayout(this);
         column.addView(content, lp(MATCH, 0, 1));
@@ -344,7 +344,7 @@ public class MainActivity extends Activity {
         reload();
         refresh(false);
         Repo.main.post(tick);
-        checkUpdate(false);
+        updates.start();
     }
 
     @Override protected void onStop() {
@@ -356,6 +356,11 @@ public class MainActivity extends Activity {
         MediaController.releaseFuture(connecting);
         connecting = null;
         super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        updates.stop();
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {
@@ -438,6 +443,7 @@ public class MainActivity extends Activity {
             content.addView(rows.view, MATCH, MATCH);
         }
         reload();
+        updates.offer(); // it may have waited for Settings to close
     }
 
     private void tab(String name, int icon, String id, String now) {
@@ -471,7 +477,7 @@ public class MainActivity extends Activity {
 
     private String settingsSig() {
         android.content.SharedPreferences p = Repo.prefs(this);
-        return p.getInt("latest", 0) + "/" + p.getLong("latest_at", 0) + "/" + Ads.haveModel(this);
+        return String.valueOf(Ads.haveModel(this));
     }
 
     private void swiping(boolean on) {
@@ -484,7 +490,7 @@ public class MainActivity extends Activity {
         String p = stack.peek();
         if (p == null || p.equals("add")) return;
         if (p.equals("settings")) {
-            // the switches show their own state; built again only for news about updates, and never while the key is being typed
+            // the switches show their own state; built again only when the speech model has arrived, and never while the key is being typed
             if (!settingsSig().equals(settingsShown) && !(getCurrentFocus() instanceof EditText)) settingsPage();
             return;
         }
@@ -1753,20 +1759,7 @@ public class MainActivity extends Activity {
                 });
 
         l = group(page, "Updates");
-        l.addView(text("ChrisCast, build " + BuildConfig.BUILD_NUMBER + (BuildConfig.TEST ? " (test version)" : ""), 15, R.color.text, false));
-        int latest = p.getInt("latest", 0);
-        long at = p.getLong("latest_at", 0);
-        TextView lv = text(latest == 0 ? "Latest version: not checked yet"
-                : "Latest version: build " + latest + (latest > BuildConfig.BUILD_NUMBER ? " (tap Check for updates to get it)" : latest == BuildConfig.BUILD_NUMBER ? " (you have it)" : "")
-                + " · checked " + Text.when(at) + " " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(at)),
-                14, latest > BuildConfig.BUILD_NUMBER ? R.color.accent : R.color.dim, latest > BuildConfig.BUILD_NUMBER);
-        lv.setPadding(0, dp(4), 0, 0);
-        l.addView(lv);
-        if (System.currentTimeMillis() - at > 10 * 60000L) checkUpdate(false); // quietly, at most every ten minutes
-        TextView u = button("Check for updates", true, v -> checkUpdate(true));
-        LinearLayout.LayoutParams up = lp(MATCH, WRAP, 0);
-        up.topMargin = dp(12);
-        l.addView(u, up);
+        updates.card(l);
 
         l = group(page, "Search inside episodes");
         TextView fs = text("Search (the magnifier at the top) looks in titles, show notes, chapters and transcripts. Transcripts that podcasts publish "
@@ -2390,6 +2383,7 @@ public class MainActivity extends Activity {
         void close() {
             open = false;
             view.animate().translationY(root.getHeight()).setDuration(220).withEndAction(() -> { if (!open) view.setVisibility(View.GONE); }).start();
+            updates.offer();
         }
 
         void update() {
@@ -2488,44 +2482,5 @@ public class MainActivity extends Activity {
             at.setText(Text.clock(p));
             left.setText(d > 0 ? "-" + Text.clock(d - p) : "");
         }
-    }
-
-    // ---------- app updates
-
-    private static long lastCheck;
-
-    /** Asks GitHub for a newer build; test versions look at test builds, others at releases. */
-    private void checkUpdate(boolean asked) {
-        if (!asked && (BuildConfig.DEBUG || System.currentTimeMillis() - lastCheck < 10 * 60000L)) return; // debug: the emulator test
-        lastCheck = System.currentTimeMillis();
-        if (asked) toast("Checking for updates");
-        String tag = BuildConfig.TEST ? "podcast-test-" : "podcast-";
-        Repo.net.execute(() -> {
-            try {
-                JSONArray a = new JSONArray(new String(Net.get(TAGS + tag, 4 << 20), StandardCharsets.UTF_8));
-                Pattern p = Pattern.compile("refs/tags/" + tag + "(\\d+)");
-                int best = 0;
-                for (int i = 0; i < a.length(); i++) {
-                    Matcher m = p.matcher(a.getJSONObject(i).getString("ref"));
-                    if (m.matches()) best = Math.max(best, Integer.parseInt(m.group(1)));
-                }
-                int n = best;
-                if (n > 0) {
-                    Repo.prefs(this).edit().putInt("latest", n).putLong("latest_at", System.currentTimeMillis()).apply();
-                    Repo.changed(); // Settings shows it
-                }
-                if (n <= BuildConfig.BUILD_NUMBER && asked) Repo.main.post(() -> toast("You have the newest build"));
-                if (n > BuildConfig.BUILD_NUMBER) Repo.main.post(() -> {
-                    if (isFinishing() || isDestroyed() || offered == n && !asked) return;
-                    offered = n;
-                    skin.ask("Update available", "ChrisCast build " + n + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".", "Update now",
-                            () -> startActivity(new Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/zonnestralen/trailmap/releases/download/" + tag + n + "/PodcastPlayer.apk"))), "Later");
-                });
-            } catch (Exception e) {
-                lastCheck = 0; // no connection: ask again next time
-                if (asked) Repo.main.post(() -> toast("Could not check for updates"));
-            }
-        });
     }
 }

@@ -161,7 +161,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
   </span>
 </header>
 
-<div id="upd" hidden></div>
+<button data-update-bar type="button" hidden></button>
 <div id="msg" role="status"></div>
 <div id="hint"></div>
 
@@ -236,7 +236,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
       <label>Charging efficiency (%)<input name="eff" type="number" inputmode="numeric" step="1" min="60" max="100"></label>
       <label>Skip top-ups saving less than (€)<input name="plug" type="number" inputmode="decimal" step="0.1" min="0"></label>
     </div></fieldset>
-    <fieldset class="l-group"><h3>Updates</h3><p class="small mute" id="ver" style="margin:0">Charge Planner build __BUILD__</p><a href="#" role="button" class="l-btn main" id="updCheck" style="margin-top:10px">Check for updates</a><p class="small mute" id="updResult" role="status" style="margin:8px 0 0"></p></fieldset>
+    <fieldset class="l-group"><h3>Updates</h3><div data-update-card></div></fieldset>
     <fieldset class="l-group"><h3>Price (Zonneplan, per kWh excl. VAT)</h3><div class="fields">
       <label>Supplier fee (€)<input name="fee" type="number" inputmode="decimal" step="0.00001"></label>
       <label>Energy tax (€)<input name="tax" type="number" inputmode="decimal" step="0.00001"></label>
@@ -259,7 +259,6 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
 const $=id=>document.getElementById(id);
 const Cap=window.Capacitor;
 const plugin=n=>{try{return Cap?.isNativePlatform?.()?(Cap.registerPlugin?Cap.registerPlugin(n):Cap.Plugins?.[n]):null}catch(e){return null}};
-const HTTPN=plugin('CapacitorHttp');
 // Browser preview: a stand-in for the native planner (window.MOCK_CHARGE, set by tests).
 const N=plugin('Charge')||window.MOCK_CHARGE||{state:async()=>({state:JSON.stringify({error:'Open this in the Android app.'})})};
 
@@ -515,38 +514,6 @@ window.addEventListener('popstate',()=>{for(const d of ['batDlg','setDlg'])if($(
 
 $('refresh').addEventListener('click',()=>{$('tonight').querySelector('.title').textContent='Refreshing…';load(2)});
 
-// ---------- update check (same approach as the other apps in this repo) ----------
-const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build
-async function ghJSON(url){
-  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.json()}
-  catch(e){if(!HTTPN)throw e;const n=await HTTPN.request({url,method:'GET',responseType:'json'});if(n.status>=400)throw new Error(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}
-}
-async function checkUpdate(manual){
-  const out=$('updResult');
-  if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
-  if(manual)out.textContent='Checking…';
-  try{
-    // All charge-N tags in one call (a releases page can fill up with the other apps' builds).
-    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/charge-');
-    const n=Math.max(0,...j.map(r=>/^refs\/tags\/charge-(\d+)$/.exec(r.ref||'')).filter(Boolean).map(m=>+m[1]));
-    if(n>BUILD){
-      const url=`https://github.com/zonnestralen/trailmap/releases/download/charge-${n}/ChargePlanner.apk`;
-      const html=`Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download ChargePlanner.apk</a>`;
-      out.innerHTML=html;Look.bar($('upd'),n,url);
-      if(!manual)updPopup({title:'Update ready',text:`Charge Planner build ${n} is ready (you have ${BUILD}).`,url});
-    }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
-  }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
-}
-$('updCheck').addEventListener('click',e=>{e.preventDefault();checkUpdate(true)});
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto,3000);
-
 // ---------- start ----------
 async function action(){
   try{
@@ -564,5 +531,6 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){action();
 (async()=>{await load(0);lastLoad=Date.now();await action();load(1)})();
 }
 </script>
+<script src="update.js" data-name="Charge Planner" data-tag="charge" data-file="ChargePlanner.apk"></script>
 </body>
 </html>

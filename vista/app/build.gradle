@@ -18,10 +18,11 @@ android {
         buildConfigField 'int', 'BUILD_NUMBER', "${buildNum}"
     }
 
-    // the look all apps share: Skin.java and the font
+    // the look all apps share: Skin.java and the font; and Updates.java, which ChrisCast uses too
+    // (not in look/, because a change there republishes every app)
     sourceSets {
         main {
-            java.srcDirs += '../../look/native/java'
+            java.srcDirs += ['../../look/native/java', '../shared/java']
             assets.srcDirs += '../../look/native/font'
         }
     }

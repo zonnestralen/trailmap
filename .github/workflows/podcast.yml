@@ -9,6 +9,7 @@ on:
     paths:
       - 'podcast-player/**'
       - 'look/native/**'
+      - 'vista/shared/**'
       - '!podcast-player/adlab/**'
       - '.github/workflows/podcast.yml'
   workflow_dispatch:
@@ -87,7 +88,7 @@ jobs:
         with:
           tag_name: podcast-${{ github.run_number }}
           name: Podcast Player build ${{ github.run_number }}
-          body: "Install PodcastPlayer.apk on your Android phone: a simple podcast player for the phone and Android Auto."
+          body_path: podcast-player/whats-new.txt # the app shows this as "What is new"
           files: podcast-player/PodcastPlayer.apk
           make_latest: false
 

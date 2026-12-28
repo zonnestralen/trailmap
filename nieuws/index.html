@@ -139,7 +139,7 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
 .newest[hidden]{display:none}
 .newest span,.newest small{display:block;font-size:14px;font-weight:600;line-height:1.35}
 .newest b{display:block;font-size:22px;font-weight:700;font-stretch:88%;line-height:1.15;margin:4px 0 6px;text-wrap:balance}
-#updBar{margin:0 12px 10px}
+#updBar{position:static;flex:none;width:calc(100% - 24px);margin:0 12px 10px}
 /* timeline sheet */
 .sheet.tall>div{height:94vh;max-height:94vh}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -177,7 +177,7 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
   <button class="l-icon" id="gear" aria-label="Instellingen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg><span class="badge" id="updBadge"></span></button>
   <div class="busy" id="busy" aria-hidden="true"></div>
 </header>
-<div id="updBar" hidden></div>
+<button id="updBar" data-update-bar type="button" hidden></button>
 <div id="map" role="region" aria-label="Kaart met berichten"></div>
 <button class="fold" id="fold" aria-controls="map" aria-expanded="true"><i></i><span id="foldT">Kaart verbergen</span><i></i></button>
 <main>
@@ -200,7 +200,7 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
     <button class="big" id="bfBtn">Archief opnieuw ophalen (12 maanden)</button><span class="note" id="bfRes"></span>
     <button class="big" id="diagBtn">Diagnose: wat leverde elke zoekopdracht op?</button></div>
   <div class="l-group"><h2>Niet relevant</h2><div class="note" id="blkNote"></div><div class="blk" id="blkList"></div></div>
-  <div class="l-group"><h2>Updates</h2><button class="big" id="updCheck">Controleer op updates</button><span class="note" id="updRes"></span><span class="note" id="ver"></span></div>
+  <div class="l-group"><h2>Updates</h2><div data-update-card></div></div>
   <details class="l-group" style="display:block"><summary>Over de bronnen en de regels</summary><p class="note">Bronnen: Waterstoring.nl (officiële meldingen van Evides), Omroep Zeeland en Rijnmond (RSS), Google News (zoektermen “Evides” plus leidingbreuk, kookadvies, zonder water e.d. in het Evides-gebied) en Bing News. Berichten zonder “Evides” tellen alleen mee als de titel over water gaat en een plaats in het Evides-gebied noemt. Een pin wordt groter naarmate meer berichten over hetzelfde voorval gaan (zelfde soort, binnen 3 km en 3 dagen). <b>RCA</b>-kandidaat: een storing met kookadvies, 5 of meer berichten, of nieuws op 3 of meer verschillende dagen. <b>Voorvallen</b>: storingsberichten over hetzelfde voorval bij elkaar, met een tijdlijn. Fasen (oorzaak, kookadvies, herstel…) en getallen (huishoudens, postcodes) komen uit de tekst van de berichten; controleer ze altijd in de bron. Kaart © OpenStreetMap-bijdragers.</p></details>
 </div></div>
 <div class="sheet tall" id="tlSheet" role="dialog" aria-label="Tijdlijn van het voorval"><div class="set">
@@ -235,7 +235,6 @@ ol{list-style:none;margin:0;padding:6px 0 24px}
 <script src="xlsx.mini.min.js"></script>
 <script>
 {
-const BUILD = parseInt('__BUILD__', 10) || 0;
 const $ = id => document.getElementById(id);
 const Cap = window.Capacitor;
 const plugin = n => { try { return Cap?.isNativePlatform?.() ? (Cap.registerPlugin ? Cap.registerPlugin(n) : Cap.Plugins?.[n]) : null } catch(e){ return null } };
@@ -925,30 +924,6 @@ async function exportXlsx(){
 }
 $('export').onclick = exportXlsx;
 
-// ---------- app updates (releases tagged nieuws-N in the TrailMap repo) ----------
-$('ver').textContent = BUILD ? 'Evides Nieuws build ' + BUILD : 'Evides Nieuws (dev)';
-async function checkUpdate(quiet){
-  try {
-    // all nieuws-N tags (the shared releases list holds every app's builds, so ours can drop off its first page)
-    const rel = JSON.parse(await getText('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/nieuws-'))
-      .map(x => ({n: parseInt((String(x.ref).match(/\/nieuws-(\d+)$/) || [])[1], 10)})).filter(o => o.n).sort((a, b) => b.n - a.n)[0];
-    if (rel && rel.n > BUILD){
-      const url = `https://github.com/zonnestralen/trailmap/releases/download/nieuws-${rel.n}/EvidesNieuws.apk`;
-      $('updRes').innerHTML = `Build ${rel.n} is beschikbaar. <a href="${url}" target="_blank" rel="noopener">Downloaden</a>`;
-      $('updBadge').classList.add('on'); Look.bar($('updBar'), rel.n, url); $('updCheck').textContent = `Update beschikbaar: build ${rel.n}`;
-      if (quiet) updPopup({title:'Update klaar', text: `Evides Nieuws build ${rel.n} staat klaar (je hebt ${BUILD}).`, url});
-    } else if (!quiet) $('updRes').textContent = 'Je hebt de nieuwste versie.';
-  } catch(e){ if (!quiet) $('updRes').textContent = 'Controle mislukt: ' + nice(e); }
-}
-$('updCheck').onclick = () => { $('updRes').textContent = 'Controleren…'; checkUpdate(false); };
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(true); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-
 // ---------- voorvallen list ----------
 const fmtRange = (a, b) => { if (a === b) return fmt(a); const x = pd(a), y = pd(b);
   return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() ? `${x.getDate()}–${DF.format(y)}` : `${fmt(a)} – ${fmt(b)}`; };
@@ -1155,9 +1130,9 @@ chips(); render(); stamp(); loadFile();
 store.set('lastOpen', Date.now());
 if (Date.now() - store.get('fetched', 0) > 15 * 60e3) setTimeout(() => refresh(false), 600);
 else setTimeout(async () => { const n = await streetPass(); if (n){ stamp(); $('upd').textContent += n; render(); } }, 1500);
-setTimeout(updAuto, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - store.get('fetched', 0) > 30 * 60e3) refresh(false); });
 }
 </script>
+<script src="update.js" data-name="Evides Nieuws" data-tag="nieuws" data-file="EvidesNieuws.apk"></script>
 </body>
 </html>

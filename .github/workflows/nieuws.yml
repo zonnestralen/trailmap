@@ -33,8 +33,8 @@ jobs:
       - name: Collect web files
         run: |
           mkdir -p www
-          cp index.html icon-192.png xlsx.mini.min.js ../leaflet.js ../leaflet.css www/
-          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
+          cp index.html update.js icon-192.png xlsx.mini.min.js ../leaflet.js ../leaflet.css www/
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/update.js
 
       - name: Install Capacitor
         run: |
@@ -87,6 +87,6 @@ jobs:
         with:
           tag_name: nieuws-${{ github.run_number }}
           name: Evides Nieuws build ${{ github.run_number }}
-          body: "Install EvidesNieuws.apk on your Android phone. News about Evides on a map."
+          body_path: nieuws/whats-new.txt # the app shows this as "What is new"
           files: nieuws/EvidesNieuws.apk
           make_latest: false

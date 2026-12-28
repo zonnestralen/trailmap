@@ -77,7 +77,7 @@ jobs:
         with:
           tag_name: spits-${{ github.run_number }}
           name: SpitsTracker build ${{ github.run_number }}
-          body: "Install Spits.apk on your Android phone (SpitsTracker): live traffic delay and route comparison for your commute, with a home-screen widget."
+          body_path: spits/whats-new.txt # the app shows this as "What is new"
           files: spits/Spits.apk
           make_latest: false
 

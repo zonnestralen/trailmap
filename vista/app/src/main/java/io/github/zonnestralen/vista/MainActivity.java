@@ -47,7 +47,6 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -63,6 +62,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.zonnestralen.look.Skin;
+import io.github.zonnestralen.look.Updates;
 
 /**
  * Phone screen, laid out like ChrisCast: a header, the page in the middle, a mini player and the tabs
@@ -70,9 +70,6 @@ import io.github.zonnestralen.look.Skin;
  * player with the article's photo on a background tinted with its colour. The car screen is not changed.
  */
 public class MainActivity extends Activity implements Vista.Listener {
-    private static final String RELEASES = "https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/vista-"
-            + "?per_page=100"; // only this app's tags, so other apps' releases can't push ours off the page
-
     /** The shared look of all apps (look/native). These follow light or dark, so they are set in onCreate. */
     private Skin skin;
     private int BG, CARD, BAR, LINE, TEXT, DIM, ACCENT, ON, OK, WARN;
@@ -99,7 +96,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private TextView pullText;
     private static final int PULL_DP = 64;
     private ImageButton back, searchBtn, settingsBtn;
-    private TextView heading, updateChip;
+    private TextView heading;
     private Mini mini;
     private Sheet sheet;
     private TextView logView;
@@ -108,11 +105,7 @@ public class MainActivity extends Activity implements Vista.Listener {
     private final Deque<String> stack = new ArrayDeque<>();
     private boolean logOpen, chooseAuthors;
 
-    // Update check
-    private String updateUrl;
-    private int updateBuild;
-    private boolean checking;
-    private String updateLabel;
+    private Updates updates; // the bar, the pop-up and the card in Settings, shared by the apps drawn in Java
 
     // The player service (the same player the car uses)
     private MediaBrowser browser;
@@ -173,16 +166,16 @@ public class MainActivity extends Activity implements Vista.Listener {
         heading.setSingleLine();
         heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setPadding(dp(8), 0, dp(8), 0);
-        updateChip = pill("Update", true, v -> onUpdateButton());
-        updateChip.setVisibility(View.GONE);
         searchBtn = headIcon(R.drawable.ic_search, "Search", v -> go("search"));
         settingsBtn = headIcon(R.drawable.ic_settings, "Settings", v -> go("settings"));
         header.addView(back);
         header.addView(heading, lp(0, WRAP, 1));
-        header.addView(updateChip);
         header.addView(searchBtn);
         header.addView(settingsBtn);
         column.addView(header, MATCH, dp(64));
+        updates = new Updates(this, skin, "NYT Player", "vista", "Vista.apk", BuildConfig.BUILD_NUMBER, !BuildConfig.DEBUG,
+                () -> sheet.open || "settings".equals(stack.peek())); // debug builds (the emulator screenshots) are always "older"
+        column.addView(updates.bar());
 
         FrameLayout middle = new FrameLayout(this);
         pullText = text("", 13, DIM);
@@ -271,7 +264,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         vista.permissionsChanged();
         refreshPage();
         main.post(tick);
-        autoCheckUpdate();
+        updates.start();
     }
 
     @Override protected void onStop() {
@@ -293,6 +286,11 @@ public class MainActivity extends Activity implements Vista.Listener {
             sheet.update();
             if (photoView != null) photoView.invalidate();
         });
+    }
+
+    @Override protected void onDestroy() {
+        updates.stop();
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {
@@ -332,6 +330,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         addTab("History", R.drawable.ic_l_history, "history", at);
         build();
         scroll.scrollTo(0, 0);
+        updates.offer(); // it may have waited for Settings to close
     }
 
     private String title(String p) {
@@ -1526,6 +1525,7 @@ public class MainActivity extends Activity implements Vista.Listener {
         void close() {
             open = false;
             view.animate().translationY(root.getHeight()).setDuration(220).withEndAction(() -> { if (!open) view.setVisibility(View.GONE); }).start();
+            updates.offer();
         }
 
         void update() {
@@ -1702,11 +1702,8 @@ public class MainActivity extends Activity implements Vista.Listener {
         nf.addView(note("Not for me in the player hides an article from Top 10 for you and goes to the next one. Topics and authors you skip often move down the list."));
         box.addView(nf);
 
-        LinearLayout u = card("Updates", "You have build " + BuildConfig.BUILD_NUMBER);
-        LinearLayout ur = box(false);
-        ur.setPadding(0, dp(6), 0, 0);
-        ur.addView(pill(updateLabel(), true, checking ? null : v -> onUpdateButton()));
-        u.addView(ur);
+        LinearLayout u = card("Updates", null);
+        updates.card(u);
         box.addView(u);
 
         // The aerial photo of where you are (the car shows it; here it is a small preview)
@@ -1799,80 +1796,6 @@ public class MainActivity extends Activity implements Vista.Listener {
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         vista.permissionsChanged();
         refreshPage();
-    }
-
-    // ---------- Updates: checked on open (at most every 10 minutes), and from Settings ----------
-
-    private String updateLabel() {
-        if (checking) return "Checking…";
-        if (updateUrl != null) return "Download build " + updateBuild;
-        return updateLabel != null ? updateLabel : "Check for updates";
-    }
-
-    private static boolean checkedThisLaunch = false;
-    private static int popupShownFor = 0;
-    private boolean popupWanted = false;
-
-    /** On every app start (and when coming back after 10 minutes): check, and show a pop-up for a newer build. */
-    private void autoCheckUpdate() {
-        if (BuildConfig.DEBUG) return; // debug builds (the emulator screenshots) are always "older"
-        SharedPreferences p = getSharedPreferences("app", MODE_PRIVATE);
-        long last = p.getLong("updateCheck", 0);
-        if (checkedThisLaunch && System.currentTimeMillis() - last < 10 * 60_000L) return;
-        checkedThisLaunch = true;
-        p.edit().putLong("updateCheck", System.currentTimeMillis()).apply();
-        popupWanted = true;
-        checkUpdate();
-    }
-
-    private void updatePopup() {
-        if (isFinishing() || updateUrl == null || popupShownFor == updateBuild) return;
-        popupShownFor = updateBuild;
-        final String url = updateUrl;
-        skin.ask("Update available", "NYT Player build " + updateBuild + " is ready. You have build " + BuildConfig.BUILD_NUMBER + ".",
-                "Update now", () -> openLink(url), "Later");
-    }
-
-    private void onUpdateButton() {
-        if (updateUrl != null) { openLink(updateUrl); return; }
-        checkUpdate();
-    }
-
-    private void checkUpdate() {
-        if (checking) return;
-        checking = true;
-        refreshPage();
-        new Thread(() -> {
-            String label, url = null;
-            int best = 0;
-            try {
-                JSONArray a = new JSONArray(new String(Vista.download(RELEASES, 3_000_000), "UTF-8"));
-                Pattern p = Pattern.compile("^refs/tags/vista-(\\d+)$");
-                for (int i = 0; i < a.length(); i++) {
-                    Matcher m = p.matcher(a.getJSONObject(i).optString("ref"));
-                    if (m.find()) best = Math.max(best, Integer.parseInt(m.group(1)));
-                }
-                if (best > BuildConfig.BUILD_NUMBER) {
-                    label = "Download build " + best;
-                    url = "https://github.com/zonnestralen/trailmap/releases/download/vista-" + best + "/Vista.apk";
-                } else {
-                    label = "Up to date";
-                }
-            } catch (Exception e) {
-                label = "No connection, try again";
-            }
-            final String fl = label, fu = url;
-            final int fb = best;
-            main.post(() -> {
-                checking = false;
-                updateLabel = fl;
-                updateUrl = fu;
-                updateBuild = fb;
-                updateChip.setVisibility(fu != null ? View.VISIBLE : View.GONE);
-                refreshPage();
-                if (popupWanted) { popupWanted = false; updatePopup(); }
-            });
-        }).start();
     }
 
     // ---------- Small view helpers ----------

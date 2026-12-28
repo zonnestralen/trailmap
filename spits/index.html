@@ -42,7 +42,7 @@ header .hbtn{display:flex;gap:8px}
   <span class="hbtn"><button id="refresh" class="l-icon" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button id="gear" class="l-icon" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></svg></button></span>
 </header>
-<div id="updBanner" hidden></div>
+<button data-update-bar type="button" hidden></button>
 <div class="trip">
   <div class="seg" id="rt" role="group" aria-label="Work place">
     <button id="r1" aria-pressed="true">Evides</button>
@@ -190,8 +190,6 @@ dialog h1:focus{outline:none}
 .trio input{padding:10px 8px;font-size:15px}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,5fr);gap:10px}
-.upd{font-size:15px;color:var(--mute)}.upd button{display:flex;width:100%;margin-top:10px}
-#updResult a{color:var(--acc);font-weight:700}
 </style>
 <dialog id="dlg" class="l-set">
   <div class="l-top"><h1 tabindex="-1" autofocus>Settings</h1></div>
@@ -215,8 +213,7 @@ dialog h1:focus{outline:none}
     </section>
     <section class="l-group">
     <h3>Updates</h3>
-    <div class="upd"><span id="ver">SpitsTracker build __BUILD__</span><button type="button" class="l-btn main" id="updCheck">Check for updates</button></div>
-    <div id="updResult" class="hint"></div>
+    <div data-update-card></div>
     </section>
     <section class="l-group">
     <h3>Places</h3>
@@ -675,7 +672,7 @@ function stamp(){
   $('when').textContent=stale?`Last update ${hhmm(new Date(last))} · ${m<120?m+' min':Math.round(m/60)+' h'} ago`:`Updated ${hhmm(new Date(last))}${m?` · ${m} min ago`:''}`;
 }
 
-function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('updResult').textContent='';$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const wn=S.win||{},ud=S.usualDep||{},ww=wn.work||['05:00','09:00'],wh=wn.home||['15:00','19:00'];$('wWf').value=ww[0];$('wWt').value=ww[1];$('wHf').value=wh[0];$('wHt').value=wh[1];$('wWu').value=ud.work||'';$('wHu').value=ud.home||''}{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open){$('dlg').showModal();history.pushState({dlg:1},'')}}
+function openSettings(){$('sKey').value=S.key;$('sHome').value=S.home;$('sWork').value=S.work;$('sWork2').value=S.work2;$('sN1').value=S.n1;$('sN2').value=S.n2;$('sR1').value=S.routes1;$('sIgn').value=S.ignore||'';$('sR2').value=S.routes2;$('lR1').textContent='Ways home from '+S.n1;$('lR2').textContent='Ways home from '+S.n2;$('diag').textContent=S.diag||'No check yet';paintUse();$('sEvery').value=S.every;$('setMsg').textContent='';{const wn=S.win||{},ud=S.usualDep||{},ww=wn.work||['05:00','09:00'],wh=wn.home||['15:00','19:00'];$('wWf').value=ww[0];$('wWt').value=ww[1];$('wHf').value=wh[0];$('wHt').value=wh[1];$('wWu').value=ud.work||'';$('wHu').value=ud.home||''}{const a=alertCfg();$('aOn').checked=a.on;$('aFrom').value=a.from;$('aTo').value=a.to;$('aGain').value=a.gain;alertNote(null)}if(!$('dlg').open){$('dlg').showModal();history.pushState({dlg:1},'')}}
 $('frm').addEventListener('submit',async e=>{
   e.preventDefault();
   const key=$('sKey').value.trim(),home=$('sHome').value.trim(),work=$('sWork').value.trim(),work2=$('sWork2').value.trim(),n1=$('sN1').value.trim()||'Route 1',n2=$('sN2').value.trim()||'Route 2',every=Math.min(60,Math.max(2,+$('sEvery').value||5));
@@ -818,41 +815,10 @@ function todayHint1(){
   return b&&b.m>now+5?` On ${DAYL[dow]}s it's usually quickest to leave at ${mm(b.m)} (${Math.round(b.v/60)} min).`:'';
 }
 
-const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build
-async function ghJSON(url){
-  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.json()}
-  catch(e){if(!HTTPN)throw e;const n=await HTTPN.request({url,method:'GET',responseType:'json'});if(n.status>=400)throw new Error(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}
-}
-async function checkUpdate(manual){
-  const out=$('updResult');
-  if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
-  if(manual)out.textContent='Checking…';
-  try{
-    // All spits-N tags in one call: the shared releases list holds every app's builds, so a page of it can miss ours.
-    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/spits-');
-    const n=Math.max(0,...j.map(r=>/^refs\/tags\/spits-(\d+)$/.exec(r.ref||'')).filter(Boolean).map(m=>+m[1]));
-    try{localStorage.setItem('spits.updChecked',String(Date.now()))}catch(e){}
-    if(n>BUILD){
-      const html=`Build ${n} is available (you have ${BUILD}). <a href="https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk" target="_blank" rel="noopener">Download Spits.apk</a>`;
-      out.innerHTML=html;Look.bar($('updBanner'),n,`https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk`);
-      if(!manual)updPopup({title:'Update ready',text:`SpitsTracker build ${n} is ready (you have ${BUILD}).`,url:`https://github.com/zonnestralen/trailmap/releases/download/spits-${n}/Spits.apk`});
-    }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
-  }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
-}
-$('updCheck').addEventListener('click',()=>checkUpdate(true));
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto,3000);
-
 // Pull down at the top of the page to refresh; the refresh button turns along as you pull.
 {let y0=null,dy=0;const TH=90,rb=$('refresh');
   const end=()=>{y0=null;dy=0;rb.style.transform='';rb.style.color='';stamp()};
-  addEventListener('touchstart',e=>{y0=scrollY<=0&&e.touches.length===1&&!$('dlg').open&&!$('updPop')?e.touches[0].clientY:null;dy=0},{passive:true});
+  addEventListener('touchstart',e=>{y0=scrollY<=0&&e.touches.length===1&&!document.querySelector('dialog[open]')?e.touches[0].clientY:null;dy=0},{passive:true});
   addEventListener('touchmove',e=>{if(y0===null)return;dy=e.touches[0].clientY-y0;if(dy<=0)return;const k=Math.min(1,dy/TH);
     rb.style.transform=`rotate(${Math.round(k*300)}deg)`;rb.style.color=k>=1?'var(--ink)':'';if(k>=1)$('when').textContent='Release to refresh'},{passive:true});
   addEventListener('touchend',()=>{const go=y0!==null&&dy>=TH;end();if(go&&!busy)load()},{passive:true});
@@ -870,5 +836,6 @@ if(S.cache&&S.cache.s&&S.cache.d===dir()&&(S.cache.r||1)===S.route&&Date.now()-S
 timer();load();
 }
 </script>
+<script src="update.js" data-name="SpitsTracker" data-tag="spits" data-file="Spits.apk"></script>
 </body>
 </html>

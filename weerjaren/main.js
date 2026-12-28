@@ -1,5 +1,5 @@
 'use strict';
-// Weerjaren: tabs, header, settings, the morning notification, updates and the start.
+// Weerjaren: tabs, header, settings, the morning notification and the start (updates: update.js).
 let tab = 'home', seenDay = today();
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function draw(){
@@ -77,34 +77,6 @@ $('alertHour').onchange = e => { S.alert.hour = +e.target.value; save(); sendRec
 $('alertClose').onchange = e => { S.alert.close = +e.target.value; save(); sendRecords(); };
 $('alertTest').onclick = async () => { const m = $('alertMsg'); m.textContent = 'Checking today…'; try { await sendRecords(); m.textContent = (await N.testAlert()).text; } catch (e) { m.textContent = 'Not sent: ' + (e.message || e); } };
 $('again').onclick = async () => { const b = $('again'); b.disabled = true; b.textContent = 'Getting them…'; await update(S.stn, true); b.disabled = false; b.textContent = data().failed ? `Could not reach ${data().failed}` : 'Up to date'; setTimeout(() => { b.textContent = 'Get the newest figures'; }, 4000); };
-
-// ---------- update check (same approach as the other apps in this repo) ----------
-const BUILD = parseInt('__BUILD__', 10) || 0; // filled in by the Android build
-async function checkUpdate(manual){
-  const out = $('updResult');
-  if (!BUILD) { if (manual) out.textContent = 'Update check works in the Android app.'; return; }
-  if (manual) out.textContent = 'Checking…';
-  try {
-    // All weerjaren-N tags in one call (a releases page can fill up with the other apps' builds).
-    const j = await http('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/weerjaren-');
-    const n = Math.max(0, ...j.map(r => /^refs\/tags\/weerjaren-(\d+)$/.exec(r.ref || '')).filter(Boolean).map(m => +m[1]));
-    if (n > BUILD) {
-      const url = `https://github.com/zonnestralen/trailmap/releases/download/weerjaren-${n}/Weerjaren.apk`;
-      const html = `Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Weerjaren.apk</a>`;
-      out.innerHTML = html; Look.bar($('upd'), n, url);
-      if (!manual) updPopup({title:'Update ready', text:`Weerjaren build ${n} is ready (you have ${BUILD}).`, url});
-    } else if (manual) out.textContent = `You're on the latest build (${BUILD}).`;
-  } catch (e) { if (manual) out.textContent = 'Could not reach GitHub. Try again later.'; }
-}
-$('updCheck').addEventListener('click', e => { e.preventDefault(); checkUpdate(true); });
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto, 3000);
 
 // ---------- start ----------
 (async () => { history.replaceState(null, ''); await Promise.all([open(S.stn), S.other ? open(S.other) : null]); draw(); refresh(false); opened(); })();

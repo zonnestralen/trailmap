@@ -16,7 +16,7 @@
     <button class="l-icon" id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg></button></div>
   <div class="strip" id="strip" aria-hidden="true"></div>
 </header>
-<div class="note" id="upd" hidden></div>
+<button data-update-bar type="button" hidden></button>
 <div class="note" id="msg" role="status" hidden></div>
 
 <section id="v-home" role="tabpanel" aria-label="Start">
@@ -147,12 +147,13 @@
     <div class="row"><span class="small mute" id="alertMsg">For rain and wind: from 90% of the record.</span><button class="btn" type="button" id="alertTest">Test</button></div></div>
   <div class="card"><div class="head"><h2>Monthly summary</h2><input class="l-switch" type="checkbox" role="switch" id="monthlyOn" aria-label="Tell me when the monthly summary is ready" style="margin-right:8px"></div>
     <p class="small mute">A message on the 3rd of each month, when KNMI has measured the whole month before.</p></div>
-  <div class="card"><div class="head"><h2>Updates</h2><span class="small mute" id="ver">Weerjaren build __BUILD__</span></div>
-    <button class="btn wide" type="button" id="updCheck" style="margin-top:4px">Check for updates</button><p class="small" id="updResult" role="status" style="margin-top:8px"></p></div>
+  <div class="card"><div class="head"><h2>Updates</h2></div>
+    <div data-update-card></div></div>
   <div class="card"><div class="head"><h2>About the figures</h2></div>
     <p class="small">Measured by KNMI, per day in GMT. The forecast comes from Open-Meteo.com. “Normal” is the average of 1991 to 2020.</p>
     <p class="small" id="setAge" style="margin-top:8px"></p><button class="btn wide" type="button" id="again">Get the newest figures</button></div>
 </form></dialog>
 <script src="years.js"></script><script src="climate.js"></script><script src="moments.js"></script><script src="stations.js"></script><script src="sources.js"></script><script src="core.js"></script><script src="home.js"></script><script src="compare.js"></script><script src="calendar.js"></script><script src="day.js"></script><script src="count.js"></script><script src="long.js"></script><script src="summary.js"></script><script src="main.js"></script>
+<script src="update.js" data-name="Weerjaren" data-tag="weerjaren" data-file="Weerjaren.apk"></script>
 </body>
 </html>
