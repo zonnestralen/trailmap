@@ -1,0 +1,2 @@
+- New update button and pop-up, the same in every app
+- The pop-up now shows what is new, like this list

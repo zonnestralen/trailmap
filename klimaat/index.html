@@ -108,7 +108,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--acc
   <header><h1>Klimaat</h1>
     <button class="l-icon" id="toSet" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></svg></button>
   </header>
-  <div id="upd" hidden></div>
+  <button data-update-bar type="button" hidden></button>
   <div id="notes"></div>
   <div id="hero"></div>
   <p class="mute small lead" id="auto" role="status" hidden></p>
@@ -217,7 +217,7 @@ footer{margin-top:20px;font-size:13px;color:var(--mute)}footer a{color:var(--acc
   <h2>Dry, comfort and wet, for the other rooms</h2>
   <div class="card two"><label class="f" style="margin-top:0">Dry below (%)<input type="number" inputmode="numeric" min="5" max="90" data-c="dry"></label><label class="f" style="margin-top:0">Wet above (%)<input type="number" inputmode="numeric" min="10" max="95" data-c="wet"></label></div>
   <h2>Updates</h2>
-  <div class="card"><p class="small mute" id="ver">Klimaat build __BUILD__</p><a href="#" role="button" class="l-btn main" id="updCheck" style="margin-top:10px">Check for updates</a><p class="small mute" id="updResult" role="status" style="margin-top:8px"></p></div>
+  <div class="card" data-update-card></div>
   <h2>Background checks</h2>
   <div class="card">
     <label class="f" style="margin-top:0">Listen for the sensors every<select data-c="every"><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">hour</option></select></label>
@@ -583,7 +583,7 @@ $('vSet').addEventListener('change',e=>{const g=e.target.dataset.g;
   else saveCfg()});
 let places=[];
 async function findPlace(){const q=$('plc').value.trim();$('plcs').innerHTML='';if(!q||q===S.cfg.place.name){$('plc').value=S.cfg.place.name;return}
-  try{places=(await ghJSON('https://geocoding-api.open-meteo.com/v1/search?count=5&language=nl&name='+encodeURIComponent(q))).results||[]}catch(e){toast('Could not search for the place. Try again later.');return}
+  try{places=(await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=5&language=nl&name='+encodeURIComponent(q))).results||[]}catch(e){toast('Could not search for the place. Try again later.');return}
   if(!places.length){toast('Place not found.');return}
   $('plcs').innerHTML=places.map((p,i)=>`<button type="button" data-p="${i}">${esc([p.name,p.admin1,p.country_code].filter(Boolean).join(', '))}</button>`).join('')}
 $('plcs').addEventListener('click',e=>{const p=places[e.target.dataset.p];if(!p)return;$('plcs').innerHTML='';$('plc').value=p.name;
@@ -608,37 +608,10 @@ for(const b of document.querySelectorAll('.back'))b.addEventListener('click',()=
 function render(){if(!S)return;if(view==='rooms')renderRooms();else if(view==='room')renderRoom();else if(view==='set')renderSet();else if(view==='hist')renderHist();else if(view==='cal')renderCal()}
 window.addEventListener('resize',()=>{if(view==='room'&&all.length)charts(Date.now())});
 setInterval(()=>{if(!document.hidden){render();if(view==='room')loadHist()}},6e4);
-// ---------- update check (same approach as the other apps in this repo) ----------
-const BUILD=parseInt('__BUILD__',10)||0; // filled in by the Android build
-async function ghJSON(url){
+async function getJSON(url){
   try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.json()}
   catch(e){if(!HTTPN)throw e;const n=await HTTPN.request({url,method:'GET',responseType:'json'});if(n.status>=400)throw new Error(n.status);return typeof n.data==='string'?JSON.parse(n.data):n.data}
 }
-async function checkUpdate(manual){
-  const out=$('updResult');
-  if(!BUILD){if(manual)out.textContent='Update check works in the Android app.';return}
-  if(manual)out.textContent='Checking…';
-  try{
-    // All klimaat-N tags in one call (a releases page can fill up with the other apps' builds).
-    const j=await ghJSON('https://api.github.com/repos/zonnestralen/trailmap/git/matching-refs/tags/klimaat-');
-    const n=Math.max(0,...j.map(r=>/^refs\/tags\/klimaat-(\d+)$/.exec(r.ref||'')).filter(Boolean).map(m=>+m[1]));
-    if(n>BUILD){
-      const url=`https://github.com/zonnestralen/trailmap/releases/download/klimaat-${n}/Klimaat.apk`;
-      const html=`Build ${n} is available (you have ${BUILD}). <a href="${url}" target="_blank" rel="noopener">Download Klimaat.apk</a>`;
-      out.innerHTML=html;Look.bar($('upd'),n,url);
-      if(!manual)updPopup({title:'Update ready',text:`Klimaat build ${n} is ready (you have ${BUILD}).`,url});
-    }else if(manual)out.textContent=`You're on the latest build (${BUILD}).`;
-  }catch(e){if(manual)out.textContent='Could not reach GitHub. Try again later.'}
-}
-$('updCheck').addEventListener('click',e=>{e.preventDefault();checkUpdate(true)});
-
-// ---------- update pop-up on open (same snippet in every app of this repo) ----------
-// Checks silently each time the app opens or comes back to the front (at most every 30 min);
-// shows a pop-up once per app session when a newer build is on GitHub.
-let updLastAuto = 0;
-function updAuto(){ if (!BUILD || Date.now() - updLastAuto < 30 * 60e3) return; updLastAuto = Date.now(); checkUpdate(false); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) updAuto(); });
-setTimeout(updAuto,3000);
 
 // ---------- start ----------
 // Once the sensors had a few seconds to be heard, fetch what was missed while the phone was away
@@ -654,5 +627,6 @@ document.addEventListener('visibilitychange',()=>{if(!N)return;if(document.hidde
 })();
 }
 </script>
+<script src="update.js" data-name="Klimaat" data-tag="klimaat" data-file="Klimaat.apk"></script>
 </body>
 </html>

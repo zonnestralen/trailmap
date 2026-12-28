@@ -43,6 +43,14 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await clear(); adb('shell input keyevent 4'); await sleep(1500); is('back on the start screen leaves the app', !front()); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500);
   adb(`shell am start -n ${APP}/.MainActivity --es open summary`); await sleep(2500); shot('9-summary');
   is('the monthly message opens the summary', await run(`return $('sumDlg').open && !$('sumShare').disabled`)); is('back closes it', await back() === 'home');
+  // A newer build, pretended by answering for GitHub.
+  await cdp('Page.enable', {}); const fake = await cdp('Page.addScriptToEvaluateOnNewDocument', {source:`{ const real = window.fetch; window.fetch = (u, o) => !String(u).includes('api.github.com') ? real(u, o) : Promise.resolve(new Response(JSON.stringify(String(u).includes('matching-refs')
+    ? [{ref:'refs/tags/weerjaren-2'}, {ref:'refs/tags/weerjaren-99999'}] : {body:'- First line\\n- Second line', assets:[{name:'Weerjaren.apk'}]}))); }`});
+  await run(`setTimeout(() => location.reload(), 100)`); await sleep(6000);
+  is('update pop-up with what is new', await run(`const d = document.querySelector('.up-dlg'); return d.open && d.querySelectorAll('li').length === 2 && d.textContent.includes('Weerjaren build 99999 is ready')`)); shot('90-update');
+  await back(); is('back closes it and the bar stays', await run(`return !document.querySelector('.up-dlg').open && !document.querySelector('.up-bar').hidden`) && front()); shot('91-update-bar');
+  await tap('.up-bar'); await sleep(4000); is('the bar opens the download outside the app', !front()); adb(`shell am start -W -n ${APP}/.MainActivity`); await sleep(1500);
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', fake); await run(`localStorage.removeItem('upd'); setTimeout(() => location.reload(), 100)`); await sleep(6000);
   adb('shell svc wifi disable'); adb('shell svc data disable'); await sleep(3000);
   is('no connection is said', await run(`store.set('got344', 0); store.set('fgot344', 0); await update(344); return !!data().failed && $('msg').textContent.includes('last saved')`));
   adb('shell svc wifi enable'); adb('shell svc data enable');

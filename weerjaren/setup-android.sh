@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 mkdir -p www/data
 cp index.html style.css *.js icon-192.png www/
 cp data/*.json www/data/
-sed -i "s/__BUILD__/$1/" www/index.html www/main.js
+sed -i "s/__BUILD__/$1/" www/update.js
 npm init -y >/dev/null
 npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 npx cap add android

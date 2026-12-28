@@ -1,0 +1,2 @@
+- Nieuwe updateknop en pop-up, hetzelfde in elke app
+- De pop-up laat nu zien wat er nieuw is, zoals in dit lijstje

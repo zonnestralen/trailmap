@@ -57,7 +57,7 @@ jobs:
         with:
           tag_name: vista-${{ github.run_number }}
           name: Vista build ${{ github.run_number }}
-          body: "Install Vista.apk on your Android phone: a landscape photo from near you on the Android Auto screen, refreshed every minute."
+          body_path: vista/whats-new.txt # the app shows this as "What is new"
           files: vista/Vista.apk
           make_latest: false
 

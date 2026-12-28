@@ -28,6 +28,20 @@ adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 12
 adb shell screencap -p /sdcard/dark.png && adb pull /sdcard/dark.png results/9-dark.png >/dev/null
 adb shell pidof $APP >/dev/null || { echo "ChrisCast is not running in dark mode"; bad=1; }
 adb shell cmd uimode night no >/dev/null
+# a newer build, pretended: the pop-up with what is new, and the bar after Later
+cat > /tmp/updates.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><int name="newest" value="9999" /><string name="text">- First line of what is new&#10;- A second, longer line that does not fit next to the first one on a phone</string></map>
+XML
+adb push /tmp/updates.xml /data/local/tmp/updates.xml >/dev/null
+adb shell am force-stop $APP
+adb shell "run-as $APP cp /data/local/tmp/updates.xml shared_prefs/updates.xml"
+adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 8
+adb shell screencap -p /sdcard/u.png && adb pull /sdcard/u.png results/9-update-popup.png >/dev/null
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml | grep -q "ChrisCast build 9999 is ready" || { echo "no update pop-up"; bad=1; }
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell screencap -p /sdcard/u.png && adb pull /sdcard/u.png results/9-update-bar.png >/dev/null
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml | grep -q "Build 9999 is ready" || { echo "no update bar"; bad=1; }
 # Small copies in the build log, for reviewers who can't open artifacts
 for f in results/[1-9]-*.png; do
   convert "$f" -resize 420x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)"

@@ -23,10 +23,10 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
-    // the look all apps share: Skin.java and the font
+    // the look all apps share: Skin.java and the font; and Updates.java, shared with NYT Player
     sourceSets {
         main {
-            java.srcDirs += '../../look/native/java'
+            java.srcDirs += ['../../look/native/java', '../../vista/shared/java']
             assets.srcDirs += '../../look/native/font'
         }
     }

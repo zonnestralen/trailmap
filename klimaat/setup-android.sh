@@ -3,8 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p www
-cp index.html icon-192.png www/
-sed -i "s/__BUILD__/$1/" www/index.html
+cp index.html update.js icon-192.png www/
+sed -i "s/__BUILD__/$1/" www/update.js
 npm init -y >/dev/null
 npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 npx cap add android

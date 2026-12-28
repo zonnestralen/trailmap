@@ -37,8 +37,8 @@ jobs:
       - name: Collect web files
         run: |
           mkdir -p www
-          cp index.html icon-192.png www/
-          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
+          cp index.html update.js icon-192.png www/
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/update.js
 
       - name: Install Capacitor
         run: |
@@ -100,7 +100,7 @@ jobs:
         with:
           tag_name: charge-${{ github.run_number }}
           name: Charge Planner build ${{ github.run_number }}
-          body: "Install ChargePlanner.apk on your Android phone: picks the cheapest nights to charge the car over the coming days (prices: jeroen.nl forecast)."
+          body_path: charge/whats-new.txt # the app shows this as "What is new"
           files: charge/ChargePlanner.apk
           make_latest: false
 
