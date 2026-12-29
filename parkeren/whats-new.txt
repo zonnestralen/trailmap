@@ -1,4 +1,4 @@
-- Q-Park prices on the map, in the whole country: your phone asks Q-Park itself for the garages around you, so they are always current
-- Over 90 more garage prices in Leiden, Den Haag, Scheveningen, Rotterdam, Amsterdam and Utrecht, read by hand on the pages of the operators and the towns
-- Utrecht's new garage prices of 1 January 2027 are in already
-- Fixed: the app could close when Android restarted the screen while it asked for your location
+- A lighter map with street names you can read; the parking zones are see-through with a clear border
+- A button on the map opens it on the whole screen, with zoom buttons; the back key makes it small again
+- Tap or hold any spot to put a pin there and see its price
+- "Route in Google Maps" on every pin and garage starts the navigation to it

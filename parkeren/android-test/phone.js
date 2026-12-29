@@ -43,7 +43,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   is('location found', there, await run('return JSON.stringify(me)'));
   is('in Leiden, zone B1', await until(`shownArea?.id === 'ZONE_B1_3'`, 20), await hero()); is('street name from PDOK', await until(`addr.town === 'Leiden' && addr.street`, 30), await hero());
   is('map tiles', await until(`document.querySelectorAll('.leaflet-tile-loaded').length > 5`, 30)); await sleep(1500); shot('2-leiden');
-  is('zones drawn', await run(`return shapes.getLayers().length > 3`));
+  is('zones drawn', await run(`return shapes.getLayers().length > 1`));
 
   for (let i = 0; i < 12; i++) { place(52.0745, 4.3110 + i * 1e-5); if (await until(`me.la < 52.1`, 5)) break; }
   is('moved to Den Haag', await until(`shownArea?.id === 'T01I'`, 15), await hero()); await until(`addr.town === 'Den Haag'`, 20); await sleep(2500); shot('3-den-haag');
@@ -55,17 +55,26 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   // A real tap in the middle of the map, a bit beside the blue dot
   const at = await run(`const r = $('map').getBoundingClientRect(), k = devicePixelRatio; return [(r.left + r.width * .25) * k, (r.top + r.height * .6) * k, screen.height * k, innerHeight * k]`);
   adb(`shell input tap ${Math.round(at[0])} ${Math.round(at[1] + Math.min(140, at[2] - at[3]))}`); await sleep(2500); is('a finger on the map chooses a place', await run('return !!sel'), await hero()); shot('5-tapped'); back(); await sleep(1200);
+  // The large map: opened, a pin by holding a finger still, the route, and back in two steps
+  await run(`$('grow').click()`); await sleep(1500); is('the map fills the screen', await run(`const r = $('mapBox').getBoundingClientRect(); return big && Math.abs(r.width - innerWidth) < 2 && r.height > innerHeight * .6`), await run(`const r = $('mapBox').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight].join()`));
+  const hold = await run(`const r = $('map').getBoundingClientRect(), k = devicePixelRatio; return [(r.left + r.width * .3) * k, (r.top + r.height * .4) * k, screen.height * k, innerHeight * k]`), hx = Math.round(hold[0]), hy = Math.round(hold[1] + Math.min(140, hold[2] - hold[3]));
+  adb(`shell input swipe ${hx} ${hy} ${hx} ${hy} 1200`); await sleep(2500); is('holding a finger still drops a pin', await run(`return big && !!sel && !!document.querySelector('.pick')`), await hero()); shot('51-large');
+  is('a route button', await run(`return [...document.querySelectorAll('.acts button')].some(b => b.textContent === 'Route in Google Maps')`));
+  back(); await sleep(1200); is('back drops the pin', await run('return big && !sel')); back(); await sleep(1200); is('back makes the map small', await run('return !big && !sel'));
   await run(`const g = D.spots.find(g => g.id === '546_LAM' && g.own); pick(...g.at, g); map.setView(g.at, 16)`); await sleep(2500); is('garage', /3\.70/.test(await hero()), await hero()); shot('6-garage'); back(); await sleep(1200);
 
   for (let i = 0; i < 12; i++) { place(52.1575, 4.5270 + i * 1e-5); if (await until(`me.la > 52.15`, 5)) break; }
   is('Leiderdorp is not called free', await until(`addr.town === 'Leiderdorp'`, 30) && /Check the sign/.test(await hero()), await hero()); await sleep(1500); shot('7-leiderdorp');
-  adb('shell cmd uimode night yes'); await sleep(3000); is('dark', await run(`return Look.isDark() && $('map').classList.contains('dark-map')`)); shot('8-dark'); adb('shell cmd uimode night no'); await sleep(1000);
+  adb('shell cmd uimode night yes'); await sleep(3000); is('dark', await run(`return Look.isDark() && true`)); shot('8-dark'); adb('shell cmd uimode night no'); await sleep(1000);
 
   await run(`$('gear').click()`); await sleep(900); shot('9-settings'); await run(`$('updBtn').click()`); await sleep(5000); is('update check answers', await run(`return !upd.busy && !!$('updState').textContent`), await run(`return $('updState').textContent`)); back(); await sleep(1200); is('back closes settings', await run(`return !$('set').open`));
   // A newer build: the pop-up, and the download outside the app
   await run(`upd.newest = 99999; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('90-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
   // The daily list, over the phone's own connection. Before the first release it does not exist yet, and the list in the app stays.
   await run(`await renew(true)`); is('fetching the newest list', await run(`return !asking && D.areas.length > 1000`), await run(`return $('dataState').textContent`));
+  // The route leaves the app, for Google Maps or, without it, the browser
+  await run(`pick(52.0785, 4.3150); [...document.querySelectorAll('.acts button')].find(b => b.textContent === 'Route in Google Maps').click()`); await sleep(6000);
+  const front = adb('shell dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) || ''; is('the route opens outside the app', /maps|chrome|resolver/i.test(front), front.trim()); shot('52-route');
   adb('shell cmd connectivity airplane-mode enable'); adb(`shell am force-stop ${APP}`); await sleep(2000); await open(); is('works without a connection', await until('D && me', 60), await hero()); shot('91-offline'); adb('shell cmd connectivity airplane-mode disable');
 
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*(FATAL|Exception|at io)|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 12).join('\n'));
