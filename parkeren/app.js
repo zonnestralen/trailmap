@@ -40,14 +40,14 @@ const button = (text, main, go) => { const b = el('button', 'l-btn' + (main ? ' 
 /** Opens a page outside the app: Android's browser, or Google Maps for a route. */
 const visit = url => { const a = Object.assign(document.createElement('a'), {href:url, target:'_blank', rel:'noopener'}); document.body.append(a); a.click(); a.remove(); };
 const drive = (la, lo) => visit(`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${la},${lo}`);
-const back = () => sel && button(me ? 'Back to my location' : 'Close', false, () => history.back());
+const back = () => sel && button(me ? 'Back to me' : 'Close', false, drop);
 const acts = (...b) => { const l = b.filter(Boolean); return l.length ? el('div', 'acts', ...l) : null; };
 function stay(costs){
   return el('div', 'stay', ...costs.map((c, i) => el('div', '', el('span', '', hoursText([60, 120, 240][i])), el('b', '', c === undefined ? 'too long' : c === null ? 'unknown' : c === 0 ? 'free' : euro(c)))));
 }
 function drawArea(a, t){
   const s = C.status(D, a, t), hol = s.holiday && care('Today is a holiday and the register has no hours for it. Check the sign.'), day = s.ticket && s.kind !== 'day' ? `Day ticket ${euro(s.ticket.price)}.` : '';
-  const go = acts(back(), sel && button('Navigate', true, () => drive(sel.la, sel.lo)));
+  const go = acts(back(), sel && button('Route in Google Maps', true, () => drive(sel.la, sel.lo)));
   if (s.state === 'unsure') return say(a.n, 'Check the sign', '', ['This is a paid area, but its price is not in the register.', hol], [go]);
   if (s.state === 'always') return say(a.n, 'Free', '', ['The register says you never pay here. Check the sign for a longest stay.', hol], [go]);
   if (s.state === 'free') return say(a.n, 'Free now', '', [`Paid from ${when(s.from)}${s.next ? `: ${euro(s.next.hour)} ${unit[s.next.kind]}` : ''}.`, hol], [s.cost.some(Boolean) && stay(s.cost), go]);
@@ -57,13 +57,13 @@ function drawArea(a, t){
 }
 function drawSpot(g, t){
   const i = C.garage(D, g, t), year = String(i.since || '').slice(0, 4), look = button('Look up the price', false, () => visit('https://www.google.com/search?q=' + encodeURIComponent(`parkeren ${g.n} ${D.towns[g.m]?.n || ''} tarief`)));
-  const facts = [g.c && `${g.c} spaces.`, g.h && `Up to ${(g.h / 100).toFixed(2)} m high.`].filter(Boolean).join(' '), go = button('Navigate', true, () => drive(...g.at));
+  const facts = [g.c && `${g.c} spaces.`, g.h && `Up to ${(g.h / 100).toFixed(2)} m high.`].filter(Boolean).join(' '), go = button('Route in Google Maps', true, () => drive(...g.at));
   if (i.closed) return say(g.n, 'Closed', '', [i.closed + '.', `Checked ${dateText(i.on)} (${i.by}).`], [acts(back())]);
   if (!i.known) return say(g.n, 'Price unknown', '', [i.more ? `Q-Park says: ${dutch(i.more)}.` : i.since ? `The register says ${i.hour ? `${euro(i.hour)} ${unit[i.kind]}` : 'free'}, but that is from ${year}.` : 'This garage does not share its price.', facts], [acts(back(), look, go)]);
   say(g.n, i.hour ? euro(i.hour) : 'Free', i.hour ? unit[i.kind] : i.later ? 'the first hour' : '', [i.day && i.kind !== 'day' ? `At most ${euro(i.day)} a day.` : '', i.low < i.hour && `From ${euro(i.low)} when it is quiet. This is the highest price.`, i.more?.length && `Q-Park also says: ${dutch(i.more)}.`, i.note, facts, i.live ? `From q-park.nl, ${whenAsked(i.live)}.` : i.on ? `Checked ${dateText(i.on)} (${i.by}).` : `In the register since ${year}.`], [i.kind !== 'day' && (i.hour > 0 || i.later) && stay([1, 2, 4].map(i.cost)), acts(back(), go)]);
 }
 function drawNothing(){
-  const name = addr.town, t = name && C.townOf(D, name), go = acts(back(), sel && button('Navigate', true, () => drive(sel.la, sel.lo)));
+  const name = addr.town, t = name && C.townOf(D, name), go = acts(back(), sel && button('Route in Google Maps', true, () => drive(sel.la, sel.lo)));
   if (!name) return say('', 'Check the sign', '', ['The register has no paid zone at this spot.'], [go]);
   if (!t || !t.paid) return say(name, 'Check the sign', '', [`${name} has no paid zones in the national register, so the app can't tell what applies here.`], [go]);
   if (t.drawn < t.paid * .75) return say(name, 'Check the sign', '', [`${name} has paid zones that are not on the map, so this spot can still be a paid one.`], [go]);
@@ -78,8 +78,8 @@ function draw(){
   else {
     const a = shownArea = C.areaAt(D, at.la, at.lo, t);
     if (!a) drawNothing();
-    else if (a.k === 'permit') say(a.n, 'Permit holders', '', ['The register has a permit zone here and no price for visitors. Check the sign.'], [acts(back(), sel && button('Navigate', true, () => drive(sel.la, sel.lo)))]);
-    else if (a.k === 'blue') say(a.n, 'Blue zone', '', ['Park with a disc. The sign shows how long and until when.'], [acts(back(), sel && button('Navigate', true, () => drive(sel.la, sel.lo)))]);
+    else if (a.k === 'permit') say(a.n, 'Permit holders', '', ['The register has a permit zone here and no price for visitors. Check the sign.'], [acts(back(), sel && button('Route in Google Maps', true, () => drive(sel.la, sel.lo)))]);
+    else if (a.k === 'blue') say(a.n, 'Blue zone', '', ['Park with a disc. The sign shows how long and until when.'], [acts(back(), sel && button('Route in Google Maps', true, () => drive(sel.la, sel.lo)))]);
     else drawArea(a, t);
   }
   $('place').textContent = sel?.spot ? 'Garage' : !at ? 'Parkeren' : addr.street || (sel ? 'Chosen place' : 'You are here');
@@ -144,15 +144,18 @@ async function qNext(){
 let map, base, shapes, tags, spots, mine, ring, pin;
 const SCALE = [[2, 'p1', 'to €2'], [4, 'p2', '€4'], [6, 'p3', '€6'], [8, 'p4', '€8'], [Infinity, 'p5', 'more']];
 const tint = {}; const colour = v => tint[v] ||= getComputedStyle(document.documentElement).getPropertyValue('--' + v).trim();
+/** The border of a zone: its own colour, dark enough for a light map. */
+const edge = v => tint['edge ' + v] ||= '#' + colour(v).slice(1).match(/../g).map(h => Math.round(parseInt(h, 16) * .72).toString(16).padStart(2, '0')).join('');
 const look = s => s.state === 'free' || s.state === 'always' ? 'ok' : s.state === 'unsure' ? 'none' : SCALE.find(x => s.hour <= x[0])[1];
 function startMap(){
   const last = store.get('last', null), at = last || [52.158, 4.492];
-  map = L.map('map', {zoomControl:false, attributionControl:false, preferCanvas:true, minZoom:8, maxZoom:19, zoomSnap:.5, maxBounds:[[50.4, 2.8], [53.9, 7.6]]}).setView(at, 15);
+  map = L.map('map', {zoomControl:false, attributionControl:false, preferCanvas:true, minZoom:8, maxZoom:19, zoomSnap:.5, maxBounds:[[50.4, 2.8], [53.9, 7.6]]}).setView(at, 16.5); // from here on the map has every street name
   L.control.attribution({prefix:false}).addAttribution('© Kadaster, RDW').addTo(map);
-  base = L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png', {maxZoom:19, minZoom:6}).addTo(map);
+  base = L.tileLayer('https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png', {maxZoom:19, minZoom:6}).addTo(map);
   shapes = L.layerGroup().addTo(map); tags = L.layerGroup().addTo(map); spots = L.layerGroup().addTo(map);
-  map.on('moveend', paint); map.on('dragstart', () => { follow = false; $('locate').setAttribute('aria-pressed', false); });
-  map.on('click', e => pick(+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)));
+  map.on('moveend resize', paint); map.on('dragstart', () => { follow = false; $('locate').setAttribute('aria-pressed', false); });
+  // a tap, or a long press where a tap would choose a garage or a mark
+  for (const how of ['click', 'contextmenu']) map.on(how, e => pick(+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)));
   new ResizeObserver(() => map.invalidateSize({animate:false})).observe($('map'));
   $('legend').replaceChildren(...[['ok', 'free'], ...SCALE.map(x => [x[1], x[2]]), ['none', 'unsure']].map(([c, t]) => { const i = el('i'); i.style.background = `var(--${c})`; return el('li', '', i, t); }));
 }
@@ -175,8 +178,8 @@ function paint(){
     L.marker(g.g.at, {title:g.g.n, alt:g.g.n, keyboard:false, zIndexOffset:big && text ? 1000 : 0, icon:L.divIcon({className:'spot' + (text && !g.i.closed ? '' : ' no') + (big ? '' : ' dot'), html:`<b>${big ? text : ''}</b>`})}).on('click', () => pick(...g.g.at, g.g)).addTo(spots);
   } }
   for (const a of view) {
-    const st = a.k ? null : C.status(D, a, t), c = colour(a.k ? 'none' : look(st));
-    for (const p of a.polys) L.polygon(p, {interactive:false, color:c, weight:a.k ? 1 : 1.500, opacity:a.k ? .6 : .9, dashArray:a.k ? '4 4' : null, fillColor:c, fillOpacity:a.k ? .1 : .38, smoothFactor:1}).addTo(shapes);
+    const st = a.k ? null : C.status(D, a, t), kind = a.k ? 'none' : look(st);
+    for (const p of a.polys) L.polygon(p, {interactive:false, color:edge(kind), weight:a.k ? 1 : 2.5, opacity:a.k ? .7 : .95, dashArray:a.k ? '4 4' : null, fillColor:colour(kind), fillOpacity:a.k ? .06 : {p4:.22, p5:.2}[kind] || .24, smoothFactor:1}).addTo(shapes);
   }
   if (z >= 14) for (const a of view.filter(a => !a.k).reverse()) {
     const st = C.status(D, a, t), p = label(a); if (!p || !map.getBounds().contains(p)) continue;
@@ -184,18 +187,28 @@ function paint(){
     L.marker(p, {interactive:false, keyboard:false, icon:L.divIcon({className:'tag', html:`<b>${st.state === 'unsure' ? '?' : st.state === 'paid' ? euro(st.hour) : 'free'}</b>`})}).addTo(tags);
   }
 }
-function theme(){ for (const k in tint) delete tint[k]; $('map').classList.toggle('dark-map', Look.isDark()); paint(); }
-addEventListener('lookchange', () => map && theme());
 /** Shows the price of another place; the back key returns to your own. */
 function pick(la, lo, spot){
   if (!D) return; const first = !sel;
   sel = {la, lo, spot}; follow = false; $('locate').setAttribute('aria-pressed', false);
-  if (first) history.pushState({pick:1}, ''); addr = {}; addrKey = '';
-  if (!pin) pin = L.marker([la, lo], {interactive:false, keyboard:false, zIndexOffset:900, icon:L.divIcon({className:'pick', iconSize:[22, 22]})});
+  if (first) history.pushState({...history.state, pick:1}, ''); addr = {}; addrKey = '';
+  if (!pin) pin = L.marker([la, lo], {interactive:false, keyboard:false, zIndexOffset:900, icon:L.divIcon({className:'pick', iconSize:[30, 38], iconAnchor:[15, 37], html:'<svg viewBox="0 0 30 38"><path d="M15 36.5C10 29 2 22.500 2 14.500a13 13 0 0 1 26 0C28 22.500 20 29 15 36.500Z"/><circle cx="15" cy="14.500" r="4.500"/></svg>'})});
   if (spot) pin.remove(); else pin.setLatLng([la, lo]).addTo(map);
   draw(); name();
 }
 function unpick(){ if (!sel) return; sel = null; pin?.remove(); addr = {}; addrKey = ''; follow = !!me; show(true); draw(); name(); }
+
+/** Lets go of the chosen place. In the large map, opened after choosing, the step before still has it; popstate skips that one. */
+function drop(){ if (big && !bigFirst) { history.replaceState({...history.state, pick:0}, ''); bigFirst = true; unpick(); } else history.back(); }
+
+// ---------- the large map ----------
+let big = false, bigFirst = false, keep = false; // bigFirst: the large map was opened before the place was chosen
+function grow(on){
+  if (big === on) return; big = on; if (on) bigFirst = !sel; document.body.classList.toggle('big', on); scrollTo(0, 0);
+  $('grow').setAttribute('aria-label', on ? 'Make the map small again' : 'Show the map on the whole screen');
+}
+$('grow').onclick = () => { if (big) { keep = bigFirst && !!sel; return history.go(keep ? -2 : -1); } history.pushState({...history.state, big:1}, ''); grow(true); };
+$('zoomIn').onclick = () => map.zoomIn(1); $('zoomOut').onclick = () => map.zoomOut(1);
 
 // ---------- where you are ----------
 let watch = null, lastDraw = null;
@@ -216,7 +229,7 @@ function track(){
   watch = navigator.geolocation ? navigator.geolocation.watchPosition(onPos, noPos, {enableHighAccuracy:true, maximumAge:5000, timeout:20000}) : null;
   if (watch === null) noPos({code:2});
 }
-function locate(){ follow = true; if (gps !== 'ok') { gps = 'wait'; track(); } if (sel) history.back(); else { show(true); draw(); } }
+function locate(){ follow = true; if (gps !== 'ok') { gps = 'wait'; track(); } if (sel) drop(); else { show(true); draw(); } }
 $('locate').onclick = locate;
 
 // ---------- the figures ----------
@@ -248,15 +261,15 @@ function about(){
 
 // ---------- settings and the back key ----------
 for (const [id, k] of [['oSpots', 'spots'], ['oPermit', 'permit']]) { $(id).checked = opt[k]; $(id).onchange = () => { opt[k] = $(id).checked; store.set('opt', opt); paint(); }; }
-$('gear').onclick = () => { drawUpdate(); history.pushState({dlg:'set'}, ''); $('set').showModal(); };
+$('gear').onclick = () => { drawUpdate(); history.pushState({...history.state, dlg:'set'}, ''); $('set').showModal(); };
 for (const id of ['set', 'updDlg']) $(id).addEventListener('close', () => { if (history.state?.dlg === id) history.back(); });
-addEventListener('popstate', e => { for (const id of ['set', 'updDlg']) if ($(id).open && e.state?.dlg !== id) return $(id).close(); if (!e.state?.pick && !e.state?.dlg) unpick(); });
+addEventListener('popstate', e => { for (const id of ['set', 'updDlg']) if ($(id).open && e.state?.dlg !== id) return $(id).close(); if (e.state?.dlg) return; grow(!!e.state?.big); if (keep) { keep = false; if (!e.state?.pick) history.pushState({...e.state, pick:1}, ''); return; } if (!e.state?.pick) unpick(); else if (!sel) history.back(); });
 
 // ---------- start ----------
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; } else { track(); draw(); paint(); renew(); } });
 let minute = 0; setInterval(() => { const m = now(); if (m !== minute && !document.hidden) { minute = m; draw(); if (m % 5 === 0) paint(); } }, 5000);
 (async () => {
-  history.replaceState(null, ''); startMap(); theme(); draw();
+  history.replaceState(null, ''); startMap(); draw();
   try { await load(); } catch (e) { return say('', 'No prices', '', ['The list with prices could not be read. Install the app again, please.']); }
   draw(); paint(); track(); renew();
 })();

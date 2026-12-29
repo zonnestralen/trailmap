@@ -36,15 +36,18 @@ header .quiet:empty{display:none}
 /* the map takes the rest of the screen */
 #mapBox{position:relative;flex:1 0 300px;margin-top:10px;border-radius:22px;overflow:hidden;background:var(--track);isolation:isolate}
 #map{position:absolute;inset:0;background:var(--track);font-family:var(--font)}
-.dark-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.88)}
+/* the zones colour the map like a felt pen, so street names stay as dark as they were; the map is light in dark mode too */
+.leaflet-tile-pane{filter:brightness(1.17)}
+.leaflet-overlay-pane{mix-blend-mode:multiply}
 .leaflet-container .leaflet-control-attribution{background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--mute);font:11px/1.5 var(--font);border-radius:8px 0 0}
-#locate{position:absolute;right:10px;bottom:30px;z-index:500;background:var(--card);color:var(--acc);box-shadow:0 1px 6px #0003}
-#locate[aria-pressed=true]{background:var(--acc);color:var(--on)}
+#mapBox>.l-icon{position:absolute;right:10px;z-index:500;background:var(--card);color:var(--acc);box-shadow:0 1px 6px #0003}
+#locate{bottom:30px}#zoomOut{bottom:88px}#zoomIn{bottom:142px}#grow{top:10px}
+body:not(.big) :is(#zoomIn,#zoomOut,#grow .in),.big #grow .out{display:none}
+#mapBox>#locate[aria-pressed=true]{background:var(--acc);color:var(--on)}
 .me{width:20px;height:20px;border-radius:50%;background:#1668e3;border:3px solid #fff;box-shadow:0 0 0 1px #0004,0 1px 5px #0006}
-.pick{width:22px;height:22px;border-radius:50%;background:var(--acc);border:3px solid var(--card);box-shadow:0 0 0 1px #0005}
+.pick svg{display:block;width:30px;height:38px;fill:var(--fl);stroke:#fff;filter:drop-shadow(0 1px 2px #0007)}.pick circle{fill:#fff;stroke:none}
 .tag{width:auto!important;height:auto!important;margin:0!important}
 .tag b{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 13px/1 var(--font);font-stretch:86%;color:#14181c;background:#fffffff0;border-radius:7px;padding:4px 6px;box-shadow:0 0 0 1px #0002}
-.dark-map .tag b{background:#181b1ef0;color:#f1f3f4;box-shadow:0 0 0 1px #fff3}
 .spot{width:auto!important;height:auto!important;margin:0!important}
 .spot b{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;white-space:nowrap;font:700 13px/1 var(--font);font-stretch:86%;background:#15569c;color:#fff;border-radius:8px;padding:3px 7px 3px 3px;min-height:26px;box-shadow:0 0 0 1.500px #fff,0 1px 5px #0005}
 .spot b::before{content:"P";font-size:14px;font-weight:800;font-stretch:100%;width:20px;line-height:20px;text-align:center;border-radius:5px;background:#fff;color:#15569c}
@@ -54,6 +57,17 @@ header .quiet:empty{display:none}
 #legend{display:flex;flex-wrap:wrap;gap:3px 11px;list-style:none;margin:8px 3px 0;font-size:13px;color:var(--mute)}
 #legend li{display:flex;align-items:center;gap:5px}
 #legend i{width:12px;height:12px;border-radius:4px;flex:none}
+
+/* the large map: the map, and one short answer below it */
+body.big{overflow:hidden}
+.big main{position:fixed;inset:0;max-width:none;min-height:0;padding:0;z-index:10;background:var(--bg)}
+.big :is(header,.updbar,.note,#near,footer,#hero .stay,#hero .say~.say){display:none}
+.big #mapBox{order:-1;margin:0;border-radius:0;flex:1 1 0}
+.big #grow{top:calc(10px + env(safe-area-inset-top))}
+.big #legend{order:0;margin:7px 14px}
+.big #hero{order:1;min-height:0;margin:0 10px calc(10px + env(safe-area-inset-bottom));padding:12px 16px 14px;gap:4px;flex:none}
+.big #hero .l-num{font-size:38px;padding:0}.big #hero .l-num.words{font-size:28px}.big #hero .l-num small{font-size:.45em}
+.big #hero .say{font-size:15px}
 
 /* cheaper nearby */
 #near{margin-top:12px}

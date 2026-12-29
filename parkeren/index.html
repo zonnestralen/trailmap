@@ -21,7 +21,10 @@
 <section class="l-hero" id="hero" aria-live="polite"></section>
 <div class="note" id="msg" role="status" hidden></div>
 <section id="mapBox">
-  <div id="map" aria-label="Map with parking areas. Tap a place for its price."></div>
+  <div id="map" aria-label="Map with parking areas. Tap or hold a place for its price."></div>
+  <button class="l-icon" id="grow" type="button" aria-label="Show the map on the whole screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="out" d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/><path class="in" d="M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7"/></svg></button>
+  <button class="l-icon" id="zoomIn" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="l-icon" id="zoomOut" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
   <button class="l-icon" id="locate" type="button" aria-label="Go to my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.500v3.500M12 18v3.500M2.500 12H6M18 12h3.500"/><circle cx="12" cy="12" r="1.500" fill="currentColor"/></svg></button>
 </section>
 <ul id="legend" aria-label="Colours: the price per hour right now"></ul>
@@ -39,7 +42,7 @@
   <div class="card upcard"><h2>Updates</h2><button class="btn go wide" type="button" id="updBtn">Check for updates</button><p class="quiet" id="updState" role="status"></p></div>
   <div class="card"><h2>About the prices</h2>
     <p class="quiet">Prices and areas come from the national parking register of the RDW, where towns enter their own zones. The app fetches the newest list by itself.</p>
-    <p class="quiet">Many garages stopped updating the register years ago. Such a price is marked as old and never used for "Cheaper nearby". A few garages in Leiden and Den Haag were checked by hand.</p>
+    <p class="quiet">Many garages stopped updating the register years ago. Such a price is marked as old and never used for "Cheaper nearby". About a hundred garages in Leiden, Den Haag, Rotterdam, Amsterdam and Utrecht were checked by hand, and Q-Park prices come from q-park.nl.</p>
     <p class="quiet">The sign in the street always counts. To show the street name, the app sends your location to the address service of the Dutch land registry (PDOK).</p>
     <p class="quiet" id="dataState"></p>
   </div>
