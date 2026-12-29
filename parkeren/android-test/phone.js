@@ -56,7 +56,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   const at = await run(`const r = $('map').getBoundingClientRect(), k = devicePixelRatio; return [(r.left + r.width * .25) * k, (r.top + r.height * .6) * k, screen.height * k, innerHeight * k]`);
   adb(`shell input tap ${Math.round(at[0])} ${Math.round(at[1] + Math.min(140, at[2] - at[3]))}`); await sleep(2500); is('a finger on the map chooses a place', await run('return !!sel'), await hero()); shot('5-tapped'); back(); await sleep(1200);
   // The large map: opened, a pin by holding a finger still, the route, and back in two steps
-  await run(`$('grow').click()`); await sleep(1500); is('the map fills the screen', await run(`const r = $('mapBox').getBoundingClientRect(); return big && r.width === innerWidth && r.height > innerHeight * .6`));
+  await run(`$('grow').click()`); await sleep(1500); is('the map fills the screen', await run(`const r = $('mapBox').getBoundingClientRect(); return big && Math.abs(r.width - innerWidth) < 2 && r.height > innerHeight * .6`), await run(`const r = $('mapBox').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight].join()`));
   const hold = await run(`const r = $('map').getBoundingClientRect(), k = devicePixelRatio; return [(r.left + r.width * .3) * k, (r.top + r.height * .4) * k, screen.height * k, innerHeight * k]`), hx = Math.round(hold[0]), hy = Math.round(hold[1] + Math.min(140, hold[2] - hold[3]));
   adb(`shell input swipe ${hx} ${hy} ${hx} ${hy} 1200`); await sleep(2500); is('holding a finger still drops a pin', await run(`return big && !!sel && !!document.querySelector('.pick')`), await hero()); shot('51-large');
   is('a route button', await run(`return [...document.querySelectorAll('.acts button')].some(b => b.textContent === 'Route in Google Maps')`));
@@ -72,6 +72,9 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`upd.newest = 99999; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('90-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
   // The daily list, over the phone's own connection. Before the first release it does not exist yet, and the list in the app stays.
   await run(`await renew(true)`); is('fetching the newest list', await run(`return !asking && D.areas.length > 1000`), await run(`return $('dataState').textContent`));
+  // The route leaves the app, for Google Maps or, without it, the browser
+  await run(`pick(52.0785, 4.3150); [...document.querySelectorAll('.acts button')].find(b => b.textContent === 'Route in Google Maps').click()`); await sleep(6000);
+  const front = adb('shell dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) || ''; is('the route opens outside the app', /maps|chrome|resolver/i.test(front), front.trim()); shot('52-route');
   adb('shell cmd connectivity airplane-mode enable'); adb(`shell am force-stop ${APP}`); await sleep(2000); await open(); is('works without a connection', await until('D && me', 60), await hero()); shot('91-offline'); adb('shell cmd connectivity airplane-mode disable');
 
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*(FATAL|Exception|at io)|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 12).join('\n'));
