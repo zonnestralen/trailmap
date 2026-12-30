@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cheer">Bart,\nGO!\nGO!\nGO!\nLTAP 2027!</string>
+    <color name="back">#FF6A00</color>
+    <color name="text">#FFFFFF</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:statusBarColor">@color/back</item>
+        <item name="android:navigationBarColor">@color/back</item>
+    </style>
+</resources>
