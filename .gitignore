@@ -17,3 +17,9 @@ vandaag/results/
 vandaag/signed/
 parkeren/results/
 parkeren/tariffs.json
+gobart/.gradle/
+gobart/build/
+gobart/app/build/
+gobart/*.apk
+gobart/results/
+gobart/signed/

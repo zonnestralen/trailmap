@@ -1,0 +1,107 @@
+name: Build Go Bart APK
+
+# Go Bart: says "Bart, go, go, go! LTAP 2027!" when opened.
+# Push to main -> signed APK released as tag gobart-N, plus the fixed link releases/download/gobart/GoBart.apk.
+# Push to a claude/** branch -> build and emulator check only.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'gobart/**'
+      - '.github/workflows/gobart.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gobart
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build APK signed with the private key
+        env:
+          KEYSTORE_PASSPHRASE: ${{ secrets.KEYSTORE_PASSPHRASE }}
+        run: |
+          if [ -z "$KEYSTORE_PASSPHRASE" ]; then echo "::error::Secret KEYSTORE_PASSPHRASE is missing - refusing to build"; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in ../android-build/release.keystore.enc -out "$RUNNER_TEMP/k.keystore" -pass env:KEYSTORE_PASSPHRASE
+          export TM_KEYSTORE="$RUNNER_TEMP/k.keystore"
+          gradle assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk GoBart.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs GoBart.apk | grep -q "certificate SHA-256 digest: 7ef2302d92b857e92d6eb53b7d6996bf33719b393500fb73e4dfd9f1e0c90467" || { echo "::error::APK is not signed with the private key"; exit 1; }
+          rm -f "$RUNNER_TEMP/k.keystore"
+
+      - name: Keep the APK of a branch build
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GoBart-apk
+          path: gobart/GoBart.apk
+
+      - name: Publish as release (not 'latest', so TrailMap's update check is unaffected)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gobart-${{ github.run_number }}
+          name: Go Bart build ${{ github.run_number }}
+          body_path: gobart/whats-new.txt
+          files: gobart/GoBart.apk
+          make_latest: false
+
+      - name: Also publish under a fixed link (releases/download/gobart/GoBart.apk)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gobart
+          name: Go Bart (always the newest build)
+          body: "Fixed download link for the newest Go Bart build: https://github.com/zonnestralen/trailmap/releases/download/gobart/GoBart.apk"
+          files: gobart/GoBart.apk
+          overwrite_files: true
+          make_latest: false
+
+  phone:
+    needs: build
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: GoBart-apk
+          path: gobart/signed
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash gobart/phone.sh
+
+      - name: Small pictures in the log, for reviewers who can't open artifacts
+        if: always()
+        run: |
+          command -v convert >/dev/null || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) >/dev/null 2>&1
+          for f in gobart/results/*.png; do convert "$f" -resize 360x -quality 60 /tmp/s.jpg && echo "SHOT $(basename "$f" .png) $(base64 -w0 /tmp/s.jpg)" || true; done

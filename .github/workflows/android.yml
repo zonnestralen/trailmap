@@ -34,6 +34,8 @@ on:
       - 'look/native/**'
       - 'weerjaren/**'
       - '.github/workflows/weerjaren.yml'
+      - 'gobart/**'
+      - '.github/workflows/gobart.yml'
       - 'vandaag/**'
       - '.github/workflows/vandaag.yml'
       - '.github/workflows/meeting.yml'
