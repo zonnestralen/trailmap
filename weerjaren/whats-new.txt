@@ -1,2 +1,3 @@
-- New update button and pop-up, the same in every app
-- The pop-up now shows what is new, like this list
+- Ready for 2027: every screen moves on to the new year by itself
+- Compare and Calendar already open January 2027, as far as the forecast reaches
+- In January, Start tells how the year that just ended compares with all years before it

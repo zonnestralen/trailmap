@@ -44,7 +44,7 @@ function running(st, k, test){ let c = 0; for (let n = lastDay(st); n !== null &
  */
 function stories(st, fc, today){
   const last = lastDay(st), out = []; if (last === null) return out;
-  const p = parts(last), cut = K.cutoff(st, p.y), group = {warm:'heat', summer:'heat', tropical:'heat', heat:'heat', frost:'cold', ice:'cold', dry:'rain'};
+  const p = parts(last), full = p.m === 1 ? p.y - 1 : p.y, cut = K.cutoff(st, full), group = {warm:'heat', summer:'heat', tropical:'heat', heat:'heat', frost:'cold', ice:'cold', dry:'rain'};
   // a day ahead that comes near the record of its date
   const rec = K.dateRecords(st); let near = null;
   for (let n = today + 1; n <= today + 7; n++) {
@@ -52,13 +52,13 @@ function stories(st, fc, today){
     for (const [k, i, s] of [['TX', 0, 1], ['TN', 2, -1]]) if (has(f[k]) && has(r[i])) { const over = (f[k] - r[i]) * s; if (over >= -10 && (!near || over > near.over)) near = {id:'ahead', group:'ahead', k, n, v:f[k], rec:r[i], recY:r[i + 1], over, score:over > 0 ? 1.2 : 1}; }
   }
   if (near) out.push(near);
-  // this year's counters against the same part of every other year; January alone says little
-  if (cut.m > 1) for (const c of K.COUNTERS) {
-    const l = K.counter(st, c.id, cut).map(o => ({y:o.y, v:o.n})), r = rank(l, p.y), me = l.find(o => o.y === p.y); if (!r || l.length < 20) continue;
+  // this year's counters against the same part of every other year; January alone says little, so then the year before
+  for (const c of K.COUNTERS) {
+    const l = K.counter(st, c.id, cut).map(o => ({y:o.y, v:o.n})), r = rank(l, full), me = l.find(o => o.y === full); if (!r || l.length < 20) continue;
     if (r.high ? !me.v : c.id !== 'frost' || cut.m < 3) continue; // few hot days or none at all is no news
-    out.push({id:'count', c:c.id, group:group[c.id], v:me.v, list:l, r, cut, y:p.y, score:1 - r.share + (c.id === 'summer' ? .001 : 0)});
+    out.push({id:'count', c:c.id, group:group[c.id], v:me.v, list:l, r, cut, y:full, score:1 - r.share + (c.id === 'summer' ? .001 : 0)});
   }
-  if (cut.m > 1) { const C = Y.compare(st, {k:'TG', p:{kind:'year', y:p.y, m:1}, count:10}), r = has(C.value) && rank(C.all, p.y); if (r) out.push({id:'year', group:'year', v:C.value, list:C.all, r, cut, y:p.y, score:1 - r.share}); }
+  { const C = Y.compare(st, {k:'TG', p:{kind:'year', y:full, m:1}, count:10}), r = has(C.value) && rank(C.all, full); if (r) out.push({id:'year', group:'year', v:C.value, list:C.all, r, cut, y:full, score:1 - r.share}); }
   // the last whole month
   const lm = lastMonth(st), M = month(st, lm.y, lm.m);
   if (M) { const s = standout(M), t = M.per.TG, a = t.rank && {k:'TG', ...t, r:t.rank}, b = s && (!a || s.r.share < a.r.share) ? s : a; if (b) out.push({id:'month', group:'month', k:b.k, v:b.v, list:b.all, r:b.r, y:lm.y, m:lm.m, score:1 - b.r.share}); }

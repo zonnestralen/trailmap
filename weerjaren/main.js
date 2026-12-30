@@ -48,7 +48,7 @@ let width = innerWidth; addEventListener('resize', () => { if (innerWidth !== wi
 addEventListener('lookchange', draw);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (today() !== seenDay) { seenDay = today(); Views.compare.newDay(); Views.day.newDay(); draw(); }
+  if (today() !== seenDay) { seenDay = today(); for (const v of Object.values(Views)) v.newDay?.(); draw(); }
   refresh(false);
 });
 

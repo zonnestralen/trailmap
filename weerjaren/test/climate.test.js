@@ -63,6 +63,8 @@ is('stories: the rarest first, one per subject', [tales.every((o, i) => !i || o.
 is('stories: most summer days ever', (o => [o.v, o.r.rank])(tales.find(o => o.c === 'summer')), [51, 1]);
 is('stories: a record ahead comes first', (o => [o.id, o.over])(M.stories(r, {[t24 + 3]:{TX:152, TN:80}}, t24)[0]), ['ahead', 20]);
 is('stories: a mild forecast is no news', M.stories(r, {[t24 + 3]:{TX:80, TN:40}}, t24).some(o => o.id === 'ahead'), false);
+const ny = Y.merge(r, Array.from({length:Y.fromIso('2027-01-03') - Y.lastDay(r)}, (_, i) => ({n:Y.lastDay(r) + 1 + i, TG:60, TX:80, TN:30, RH:5, SQ:10, FG:40})));
+is('stories: in January about the year that just ended', M.stories(ny, {}, Y.fromIso('2027-01-05')).filter(o => o.id === 'count' || o.id === 'year').map(o => [o.y, o.cut.open]).filter((o, i, l) => !i || o[0] !== l[0][0]), [[2026, false]]);
 is('stories: every month of the history tells something', Array.from({length:24}, (_, i) => Y.num(2024, 1 + i, 15)).every(d => M.stories(r, {}, d).length > 0), true);
 is('another story tomorrow', M.turn(tales, t24)[0].id !== M.turn(tales, t24 + 1)[0].id, true);
 if (process.argv.includes('--show')) {

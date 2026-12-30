@@ -16,11 +16,12 @@ function draw(){
   if (sel !== null && !C.years.some(q => q.y === sel && !q.hidden)) sel = null;
   controls();
   const so = C.done || C.upto < 0 ? '' : ' so far';
-  $('value').textContent = has(C.value) ? show(S.k, C.value) : '–';
-  $('label').textContent = (M.sum ? 'of ' + M.long : M.long) + so;
+  $('value').textContent = show(S.k, C.ahead ? C.ahead.v : C.value);
+  $('label').textContent = (M.sum ? 'of ' + M.long : M.long) + so + (C.ahead ? ` expected up to ${dm(Y.slotDay(C.sl[C.fcTo], p.y))}` : '');
   let say1 = '', more = '';
   if (!st.days) say1 = busy ? `Getting the figures of ${place()[1]} from KNMI…` : 'No figures yet.';
-  else if (C.upto < 0) { say1 = `KNMI has no figures for ${title()} yet.`; if (C.fcTo >= 0) more = 'The dotted line is the forecast.'; }
+  else if (C.upto < 0) { const none = `KNMI has no figures for ${title()} yet`, A = C.ahead;
+    say1 = A && A.n ? `${cap(diffText(S.k, A.v - A.avg, `these days in the ${A.n === 1 ? 'year' : A.n + ' years'} before`))}.` : none + '.'; if (C.fcTo >= 0) more = `${A && A.n ? none + ', so this' : 'The dotted line'} is the forecast.`; }
   else if (!has(C.value)) say1 = 'This station is missing too many days here.';
   else {
     const l = C.years.filter(q => !q.hidden && has(q.stat)), hi = C.hiRank <= C.loRank;
@@ -145,7 +146,8 @@ function stripeRead(){
 touch($('stripes'), x => { const a = C.all; if (!a.length) return; const y = a[0].y + Math.floor(x / 360 * (a[a.length - 1].y - a[0].y + 1)), o = a.find(q => q.y === y); if (o && y !== stripeAt) { stripeAt = y; stripes(); } });
 
 // ---------- controls ----------
-const limits = (kind = p.kind) => ({last:Y.current(kind, today()), first:data().st.days ? Y.parts(data().st.start).y : Y.parts(today()).y - 10});
+const limits = (kind = p.kind) => ({last:Y.current(kind, Y.reach(data().fc, today())), // the forecast opens the next month or year
+   first:data().st.days ? Y.parts(data().st.start).y : Y.parts(today()).y - 10});
 const idx = q => q.y * 12 + q.m;
 function controls(){
   segment($('kinds'), p.kind, v => {
@@ -166,7 +168,7 @@ $('part').onchange = e => { const m = +e.target.value, {last} = limits(); go({ki
 $('yr').onchange = e => go({kind:p.kind, y:+e.target.value, m:p.m});
 $('count').onchange = e => { S.count = +e.target.value; save(); hidden = []; draw(); };
 $('other').onchange = async e => { S.other = +e.target.value; save(); cross = null; if (S.other) await open(S.other); draw(); if (S.other) update(S.other); };
-$('shareChart').onclick = e => share({title:`${cap(MEASURES[S.k].long)}, ${title()}${C2 ? `: ${place()[1]} and ${otherName()}` : ` in ${place()[1]}`}`, sub:has(C.value) ? `${show(S.k, C.value)}${C.done ? '' : ' so far'}. ${$('say').textContent}` : '', svg:$('chart').querySelector('svg'), keys:$('key').items}, e.currentTarget);
+$('shareChart').onclick = e => share({title:`${cap(MEASURES[S.k].long)}, ${title()}${C2 ? `: ${place()[1]} and ${otherName()}` : ` in ${place()[1]}`}`, sub:C.ahead || has(C.value) ? `${show(S.k, C.ahead ? C.ahead.v : C.value)}${C.ahead ? ' expected' : C.done ? '' : ' so far'}. ${$('say').textContent}` : '', svg:$('chart').querySelector('svg'), keys:$('key').items}, e.currentTarget);
 $('shareStripes').onclick = e => share({title:`${$('stripeTitle').textContent} in ${place()[1]}`, sub:`${cap(MEASURES[S.k].long)}. ${$('stripeRead').textContent}.`, svg:$('stripes').querySelector('svg'), tall:.42}, e.currentTarget);
 
 openCompare = (k, q) => { S.k = k; S.kind = q.kind; save(); go(q); showTab('compare', true); };

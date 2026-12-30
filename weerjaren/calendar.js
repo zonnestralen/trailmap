@@ -1,13 +1,13 @@
 'use strict';
 // Calendar: every day of a year as a coloured square; months across, days down.
 {
-let y = Y.parts(today()).y, at = null, G = null, keys = [];
+let y = Y.parts(today()).y, seen = today(), at = null, G = null, keys = [];
 const span = {TG:[-100, 300], TX:[-100, 350], TN:[-150, 250], RH:[0, 250], SQ:[0, 160], FG:[0, 140]};
 // rain is mostly small amounts, so its colours climb quickly
 const tint = (k, v, diff) => diff ? ramp('temp', .5 + v / 200) : ramp(RAMPOF[k], k === 'RH' ? Math.sqrt(v / span.RH[1]) : (v - span[k][0]) / (span[k][1] - span[k][0]));
 function draw(){
   const {st, fc, busy} = data(), k = S.calK, diff = S.calDiff && isTemp(k), u = K.usual(st, k), last = Y.lastDay(st), M = MEASURES[k];
-  const first = st.days ? Y.parts(st.start).y : y, end = Y.parts(today()).y; y = Math.max(first, Math.min(end, y));
+  const first = st.days ? Y.parts(st.start).y : y, end = Y.parts(Y.reach(fc, today())).y; y = Math.max(first, Math.min(end, y));
   measureChips($('cmeasures'), k, v => { S.calK = v; save(); draw(); });
   options($('cyr'), Array.from({length:end - first + 1}, (_, i) => [end - i, String(end - i)]), y); $('cprev').disabled = y <= first; $('cnext').disabled = y >= end;
   $('calMode').hidden = !isTemp(k); segment($('calMode'), diff ? '1' : '', v => { S.calDiff = !!v; save(); draw(); });
@@ -33,11 +33,13 @@ function draw(){
   G = {L, T, cw, ch, days};
 
   const real = days.filter(o => !o.est), best = f => real.reduce((a, o) => !a || f(o) > f(a) ? o : a, null), on = o => dm(o.n);
-  if (!real.length) { $('calSay').textContent = busy ? 'Getting the figures…' : `No figures for ${y} yet.`; $('calMore').textContent = ''; }
+  if (!real.length) { const l = days.filter(o => has(o.diff)), w = l.filter(o => o.diff > 0).length, wet = days.filter(o => o.v >= 10).length;
+    $('calSay').textContent = !days.length ? busy ? 'Getting the figures…' : `No figures for ${y} yet.` : isTemp(k) && l.length ? `${w} of the first ${l.length} days of ${y} are expected to be warmer than usual.` : k === 'RH' ? `Rain is expected on ${wet} of the first ${days.length} days of ${y}.` : `The first ${days.length} days of ${y} are in the forecast.`;
+    $('calMore').textContent = days.length ? `KNMI has no figures for ${y} yet, so this is the forecast.` : ''; }
   else if (isTemp(k)) {
     const w = real.filter(o => o.diff > 0).length, a = best(o => o.diff), b = best(o => -o.diff);
     $('calSay').textContent = `${w} of ${real.length} days were warmer than usual.`;
-    $('calMore').textContent = `Furthest above usual: ${on(a)}, ${show(k, a.diff)} warmer. Furthest below: ${on(b)}, ${show(k, -b.diff)} colder.`;
+    $('calMore').textContent = [a.diff > 0 && `Furthest above usual: ${on(a)}, ${show(k, a.diff)} warmer.`, b.diff < 0 && `Furthest below: ${on(b)}, ${show(k, -b.diff)} colder.`].filter(Boolean).join(' ');
   } else {
     const a = best(o => o.v);
     $('calSay').textContent = k === 'RH' ? `It rained 1 mm or more on ${real.filter(o => o.v >= 10).length} of ${real.length} days.` : k === 'SQ' ? `The sun shone at least an hour on ${real.filter(o => o.v >= 10).length} of ${real.length} days.` : `The wind averaged ${show(k, K.mean(real.map(o => o.v)))}.`;
@@ -60,5 +62,5 @@ touch($('cal'), (x, yy) => { if (!G) return; const m = Math.floor((x - G.L) / G.
 const go = v => { y = v; at = null; draw(); };
 $('cprev').onclick = () => go(y - 1); $('cnext').onclick = () => go(y + 1); $('cyr').onchange = e => go(+e.target.value);
 $('shareCal').onclick = e => share({title:`${$('calTitle').textContent}, ${y} in ${place()[1]}`, sub:`${$('calSay').textContent} ${$('calMore').textContent}`, svg:$('cal').querySelector('svg'), keys}, e.currentTarget);
-Views.calendar = {draw, reset(){ at = null; }};
+Views.calendar = {draw, reset(){ at = null; }, newDay(){ if (y === Y.parts(seen).y) y = Y.parts(today()).y; seen = today(); }};
 }
