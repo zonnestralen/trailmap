@@ -68,6 +68,9 @@ function forecast(j){
   return o;
 }
 
+/** The newest day there is something to show for: today, or the end of the forecast. */
+function reach(fc, n){ for (const d in fc) if (+d > n && has(fc[d]?.TG)) n = +d; return n; }
+
 // ---------- periods: {kind:'month'|'season'|'year', y, m}, y and m are where it starts ----------
 const LEN = {month:1, season:3, year:12};
 /** The days of a period as [month offset, day]. 29 February only when the chosen year has one. */
@@ -135,7 +138,10 @@ function compare(st, opt){
   if (upto >= 0) for (let y = parts(first).y - 1; y <= (last === null ? p.y : parts(last).y); y++) { const v = y === p.y ? value : stat(k, line(st, k, sl, y), sl, y, upto); if (has(v)) all.push({y, v}); }
   const norm = all.filter(o => o.y >= 1991 && o.y <= 2020);
   const withFc = fcTo > upto ? stat(k, full, sl, p.y, fcTo) : null;
-  return {sl, upto, fcTo, full, mine, years, band, value, avg, of:known.length + 1, hiRank, loRank, all,
+  // nothing measured yet: what the forecast expects for the first days, next to the same days in earlier years
+  const same = upto < 0 && fcTo >= 0 ? vis.map(o => stat(k, o.raw, sl, o.y, fcTo)).filter(has) : [];
+  const ahead = upto < 0 && has(withFc) ? {v:withFc, avg:mean(same), n:same.length} : null;
+  return {sl, upto, fcTo, full, mine, years, band, value, avg, of:known.length + 1, hiRank, loRank, all, ahead,
     normal:norm.length >= 27 ? mean(norm.map(o => o.v)) : null, withFc, done:upto === sl.length - 1};
 }
 
@@ -165,6 +171,6 @@ function thisDay(st, m, d, fc = {}, today = null){
   return {list, rec};
 }
 
-root.Years = {DAY, num, parts, dim, iso, fromIso, has, VARS, MEASURES, show, empty, rows, merge, at, lastDay, forecast, slots, slotDay, current, step, stat, cumulate, smooth, compare, places, thisDay};
+root.Years = {DAY, num, parts, dim, iso, fromIso, has, VARS, MEASURES, show, empty, rows, merge, at, lastDay, forecast, reach, slots, slotDay, current, step, stat, cumulate, smooth, compare, places, thisDay};
 if (typeof module !== 'undefined') module.exports = root.Years;
 })(typeof window !== 'undefined' ? window : globalThis);

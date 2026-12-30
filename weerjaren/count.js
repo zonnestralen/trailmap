@@ -2,7 +2,7 @@
 // Counters: frost to heat waves, the winter score and the heating demand, each year against the average.
 let openCount; // the start screen jumps here
 {
-let y = Y.parts(today()).y, at = null, hellAt = null, heatAt = null, G = null, GH = null, GT = null;
+let chosen = null, y = Y.parts(today()).y, at = null, hellAt = null, heatAt = null, G = null, GH = null, GT = null;
 const plural = (n, w) => `${n} ${n === 1 ? w.replace(/s$/, '') : w}`;
 const tenBefore = (list, y) => list.filter(o => o.y < y && o.y >= y - 10).map(o => o.n);
 const near = (n, a) => Math.abs(n - a) < .5 ? 'about as many as usual' : `${Math.abs(n - a).toFixed(Math.abs(n - a) < 3 ? 1 : 0)} ${n > a ? 'more' : 'fewer'} than usual`;
@@ -10,7 +10,8 @@ const near = (n, a) => Math.abs(n - a) < .5 ? 'about as many as usual' : `${Math
 function draw(){
   const {st, busy} = data(), end = Y.parts(today()).y, first = st.days ? Y.parts(st.start).y : end, winter = S.part === 'winter', lastW = Y.parts(today()).m >= 11 ? end : end - 1;
   segment($('parts'), S.part, v => { S.part = v; save(); draw(); });
-  const top = winter ? lastW : end; y = Math.max(first, Math.min(top, y));
+  // until you pick a year: the newest one with figures, so on 1 January still the year that just ended
+  const top = winter ? lastW : end, last = Y.lastDay(st), auto = winter || last === null ? top : Y.parts(last).y; y = Math.max(first, Math.min(top, chosen ?? auto));
   options($('nyr'), Array.from({length:top - first + 1}, (_, i) => [top - i, yearLabel(top - i, winter)]), y); $('nprev').disabled = y <= first; $('nnext').disabled = y >= top;
   for (const id of ['days', 'winter', 'heat']) $('p-' + id).hidden = S.part !== id;
   if (!st.days) { for (const id of ['countSay', 'hellSay', 'heatSay']) $(id).textContent = busy ? 'Getting the figures…' : 'No figures yet.'; return; }
@@ -19,14 +20,14 @@ function draw(){
 
 // ---------- days ----------
 function days(st){
-  const cut = K.cutoff(st, y), c = K.COUNTERS.find(o => o.id === S.count1) || K.COUNTERS[0], until = cut.open ? ` up to ${cut.d} ${MON[cut.m - 1]}` : '';
-  $('countSay').textContent = cut.open ? `${y} up to ${cut.d} ${MON[cut.m - 1]}, next to the same part of earlier years.` : `The whole of ${y}, next to the 10 years before.`;
+  const none = Y.parts(Y.lastDay(st)).y < y, cut = K.cutoff(st, y), c = K.COUNTERS.find(o => o.id === S.count1) || K.COUNTERS[0], until = cut.open ? ` up to ${cut.d} ${MON[cut.m - 1]}` : '';
+  $('countSay').textContent = cut.open ? `${y} up to ${cut.d} ${MON[cut.m - 1]}, next to the same part of earlier years.` : none ? `KNMI has no figures for ${y} yet. The count starts with its first day.` : `The whole of ${y}, next to the 10 years before.`;
   const list = K.counter(st, c.id, cut), W = widthOf($('countChart')), prev = tenBefore(list, y), avg = prev.length ? K.mean(prev) : null, me = list.find(o => o.y === y);
   $('countTitle').textContent = `${c.name} per year${until}`;
   if (list.length) {
     G = barsSvg(list.map(o => ({y:o.y, v:o.n})), W, {on:at ?? y, avg, whole:true, aria:`${c.name} per year`}); $('countChart').innerHTML = G.svg;
     const o = list.find(q => q.y === (at ?? y));
-    fill($('countRead'), el('b', '', `${at ?? y}: ${o ? plural(o.n, c.name.toLowerCase()) : 'too many days missing'}`), el('br'), o && prev.length ? `${o.n > avg ? 'Above' : o.n < avg ? 'Below' : 'Equal to'} the average of ${avg.toFixed(1)}. ${rankOf(list, o)}` : c.def);
+    fill($('countRead'), el('b', '', `${at ?? y}: ${o ? plural(o.n, c.name.toLowerCase()) : none && (at ?? y) === y ? 'nothing counted yet' : 'too many days missing'}`), el('br'), o && prev.length ? `${o.n > avg ? 'Above' : o.n < avg ? 'Below' : 'Equal to'} the average of ${avg.toFixed(1)}. ${rankOf(list, o)}` : c.def);
     legend($('countKey'), [['fill', 'var(--acc)', String(at ?? y)], ['fill', 'var(--bar)', 'Other years'], ...(prev.length ? [['', 'var(--ink)', `Average of the ${prev.length} years before ${y}`]] : [])]);
   } else { G = null; $('countChart').textContent = ''; fill($('countRead'), 'This station has no figures for this.'); legend($('countKey'), []); }
   const w = c.id === 'heat' ? K.heatwaves(st).filter(o => Y.parts(o.a).y === (at ?? y)) : []; $('waves').hidden = c.id !== 'heat';
@@ -104,11 +105,11 @@ function answer(st, yy, m){
 }
 $('useMonth').onchange = e => { useM = +e.target.value; use(data().st); };
 
-const go = v => { y = v; at = hellAt = heatAt = null; draw(); };
+const go = v => { chosen = v; at = hellAt = heatAt = null; draw(); };
 $('nprev').onclick = () => go(y - 1); $('nnext').onclick = () => go(y + 1); $('nyr').onchange = e => go(+e.target.value);
 $('shareCount').onclick = e => share({title:`${$('countTitle').textContent} in ${place()[1]}`, sub:$('countRead').innerText.replace('\n', '. '), svg:$('countChart').querySelector('svg'), keys:$('countKey').items}, e.currentTarget);
 $('shareHell').onclick = e => share({title:`Winter score in ${place()[1]}`, sub:`${$('hellRead').innerText.replace('\n', '. ')}. The Hellmann number adds up the cold of all days below zero.`, svg:$('hellChart').querySelector('svg'), keys:$('hellKey').items}, e.currentTarget);
 $('shareHeat').onclick = e => share({title:`Heating demand in ${place()[1]}, ${y}`, sub:$('heatSay').textContent, svg:$('heatChart').querySelector('svg'), keys:$('heatKey').items}, e.currentTarget);
-openCount = (part, id) => { S.part = part; if (id) S.count1 = id; save(); y = Y.parts(today()).y; if (part === 'winter' && Y.parts(today()).m < 11) y--; at = hellAt = heatAt = null; showTab('count', true); };
+openCount = (part, id, year) => { S.part = part; if (id) S.count1 = id; save(); chosen = year ?? null; at = hellAt = heatAt = null; showTab('count', true); };
 Views.count = {draw, reset(){ at = hellAt = heatAt = null; }};
 }
