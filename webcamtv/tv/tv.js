@@ -1,7 +1,7 @@
 'use strict';
 // What the TV does, apart from Google's and YouTube's own code: tested in Node (test/tv.test.js).
 // player: {load(id, sound)}; tell(state) goes to the phone; later(fn, s) and stop(timer) are the clock.
-const START = 30, PAUSE = 60; // seconds: to get a picture, and before trying again when no camera works
+const START = 90, PAUSE = 60; // seconds: to get a picture (YouTube's adverts come first), and before trying again when no camera works
 function makeTv({player, tell, later, stop}){
   let list = [], at = 0, secs = 0, sound = false, state = 'idle', tries = 0, failed = 0, timer = null;
   const wait = (fn, s) => { stop(timer); timer = fn ? later(fn, s) : null; };

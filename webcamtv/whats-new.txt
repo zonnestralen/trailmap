@@ -1,3 +1,2 @@
-- First version: 13 live webcams, by distance and on a map
-- Stars, and a slideshow of your favourites
-- Casting straight to your Chromecast
+- Cameras now go straight from this app to your Chromecast
+- A slideshow of your favourites plays on the TV
