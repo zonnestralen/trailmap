@@ -16,5 +16,6 @@
   {"id": "lanzarote-carmen", "yt": "EUkmKa47U7I", "name": "Beach of Puerto del Carmen", "town": "Lanzarote", "at": [28.9210, -13.6650], "tz": "Atlantic/Canary", "by": "LanzaroteWebcam"},
   {"id": "lanzarote-beachbar", "yt": "UUS0o7n2T5U", "name": "Beach bar in Costa Teguise", "town": "Lanzarote", "at": [28.9972, -13.4890], "tz": "Atlantic/Canary", "by": "Beach Bar Lanzarote"},
   {"id": "grancanaria-maspalomas", "yt": "2u8W916MO4A", "name": "Dunes and beach of Maspalomas", "town": "Gran Canaria", "at": [27.7400, -15.5860], "tz": "Atlantic/Canary", "by": "Harry Hurtig"},
-  {"id": "bali-jimbaran", "yt": "L1duJDAqbJY", "name": "View over the south of the island", "town": "Bali", "at": [-8.8100, 115.1600], "tz": "Asia/Makassar", "by": "Bali Weather Live Stream"}
+  {"id": "bali-jimbaran", "yt": "L1duJDAqbJY", "name": "View over the south of the island", "town": "Bali", "at": [-8.8100, 115.1600], "tz": "Asia/Makassar", "by": "Bali Weather Live Stream"},
+  {"id": "aruba-eagle", "yt": "_ZXMjk5K0_s", "name": "Eagle Beach", "town": "Aruba", "at": [12.5520, -70.0560], "tz": "America/Aruba", "by": "SHOWME Caribbean"}
 ]}
