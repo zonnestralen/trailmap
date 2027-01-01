@@ -132,7 +132,7 @@ const LIVE = 'https://raw.githubusercontent.com/zonnestralen/trailmap/main/webca
 let asked = 0;
 async function renew(){
   if (Date.now() - asked < 6 * 36e5) return; asked = Date.now();
-  try { const r = await fetch(window.TEST_LIVE || LIVE, {cache:'no-store', signal:AbortSignal.timeout(15000)}), d = await r.json(); if (r.ok && C.good(d)) { store.set('cams', {...d, build:BUILD}); cams = d.cams; sunny = C.sunny(d); draw(); weather(); } }
+  try { const r = await fetch(window.TEST_LIVE || LIVE, {cache:'no-store', signal:AbortSignal.timeout(15000)}), d = await r.json(); if (r.ok && C.good(d)) { d.sunny ??= sunny; store.set('cams', {...d, build:BUILD}); cams = d.cams; sunny = C.sunny(d); draw(); weather(); } }
   catch (e) { asked = 0; /* no connection, or not published yet: the list on the phone stays */ }
 }
 async function load(){ const own = await (await fetch('cams.json')).json(), kept = store.get('cams', null); const d = C.good(kept) && kept.build === BUILD ? kept : own; cams = d.cams; sunny = C.sunny(d); }
