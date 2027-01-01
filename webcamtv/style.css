@@ -26,6 +26,7 @@ header h1{flex:1}
 .cam .pic{height:100%;min-height:96px;background:var(--track);display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center;position:relative;overflow:hidden}
 .cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cam .txt{padding:10px 4px 10px 14px;line-height:1.3}.cam b{display:block;font-size:17px;line-height:1.2;overflow-wrap:anywhere}.cam .txt span{display:block;font-size:14px;color:var(--mute)}
+.cam .txt .there{color:var(--ink);font-weight:600}
 .cam .star{margin-right:10px;background:none}.star[aria-pressed=true]{color:var(--acc)}.star[aria-pressed=true] svg{fill:currentColor}
 .cam.now{box-shadow:0 0 0 3px var(--acc)}
 #mapBox{flex:1 0 380px;position:relative;border-radius:22px;overflow:hidden;background:var(--track);isolation:isolate}

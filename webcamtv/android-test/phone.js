@@ -30,12 +30,15 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 
 
   adb(`install -r ${path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')}`);
-  await open(); is('cameras are listed without a location', await until(`document.querySelectorAll('.cam').length === cams.length && cams.length > 5`, 30)); await sleep(2000); back(); await sleep(1500); adb(`shell am force-stop ${APP}`);
+  await open(); is('cameras are listed without a location', await until(`document.querySelectorAll('.cam').length === cams.length + sunny.length && cams.length > 5 && sunny.length > 3`, 30)); await sleep(2000); back(); await sleep(1500); adb(`shell am force-stop ${APP}`);
   for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb(`shell pm grant ${APP} android.permission.${p}`);
   for (let i = 0; i < 3; i++) adb('emu geo fix 4.4925 52.1475');
   await open(); let there = false; for (let i = 0; i < 10 && !there; i++) { adb(`emu geo fix ${4.4925 + i * 1e-5} 52.1475`); there = await until('me', 5); }
   is('location found', there, await run('return JSON.stringify(me)')); is('nearest first', await until(`document.querySelector('.cam b').textContent === 'Leiden'`, 10));
   is('previews load', await until(`[...document.querySelectorAll('.cam img')].filter(i => i.naturalWidth > 200).length > 2`, 40)); shot('1-list');
+  is('local time and weather at the sunny places', await until(`[...document.querySelectorAll('.there')].filter(e => /^\\d\\d:\\d\\d.*°, [a-z]/.test(e.textContent)).length === sunny.length`, 40), await run(`return [...document.querySelectorAll('.there')].map(e => e.textContent).join(' | ')`));
+  await run(`[...document.querySelectorAll('#list h2')].at(-1).scrollIntoView()`); is('sunny previews load', await until(`[...document.querySelectorAll('.there')].every(e => e.closest('.cam').querySelector('img')?.naturalWidth > 200)`, 40)); shot('11-sunny');
+  await run(`document.querySelectorAll('.there')[0].closest('.cam').querySelector('.star').click()`); await sleep(500); is('a sunny place can be a favourite', await run(`return favs[0] === sunny[0].id && favCams()[0] === sunny[0] && !!document.querySelector('#list h2 + .cam .there')`)); await run(`document.querySelector('.cam .star').click(); scrollTo(0, 0)`); await sleep(500);
   const st = await run('return JSON.stringify(await TV.status())'); is('the Cast part answers', /"ready":(true|false)/.test(st), st);
   await run(`document.querySelectorAll('.cam .star')[0].click(); document.querySelectorAll('.cam .star')[2].click()`); await sleep(800); is('two favourites', await run(`return favs.length === 2 && document.querySelector('#list h2').textContent === 'Favourites'`)); shot('2-stars');
   const rid = fs.readFileSync(path.join(__dirname, '..', 'receiver-id.txt'), 'utf8').trim();

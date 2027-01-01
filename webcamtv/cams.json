@@ -12,4 +12,9 @@
   {"id": "adam-movenpick", "yt": "9Pm6Ji6tm7s", "name": "View of Centraal station", "town": "Amsterdam", "at": [52.3779, 4.9130], "by": "Mövenpick Hotel"},
   {"id": "adam-stationseiland", "yt": "1phWWCgzXgM", "name": "Stationseiland", "town": "Amsterdam", "at": [52.3790, 4.9003], "by": "Bouwwebcam"},
   {"id": "leiden-canalcam", "yt": "xKb-BQ_w5q8", "name": "Fish in the canal (under water)", "town": "Leiden", "at": [52.1600, 4.4970], "by": "CanalCam Leiden"}
+], "sunny": [
+  {"id": "lanzarote-carmen", "yt": "EUkmKa47U7I", "name": "Beach of Puerto del Carmen", "town": "Lanzarote", "at": [28.9210, -13.6650], "tz": "Atlantic/Canary", "by": "LanzaroteWebcam"},
+  {"id": "lanzarote-beachbar", "yt": "UUS0o7n2T5U", "name": "Beach bar in Costa Teguise", "town": "Lanzarote", "at": [28.9972, -13.4890], "tz": "Atlantic/Canary", "by": "Beach Bar Lanzarote"},
+  {"id": "grancanaria-maspalomas", "yt": "2u8W916MO4A", "name": "Dunes and beach of Maspalomas", "town": "Gran Canaria", "at": [27.7400, -15.5860], "tz": "Atlantic/Canary", "by": "Harry Hurtig"},
+  {"id": "bali-jimbaran", "yt": "L1duJDAqbJY", "name": "View over the south of the island", "town": "Bali", "at": [-8.8100, 115.1600], "tz": "Asia/Makassar", "by": "Bali Weather Live Stream"}
 ]}
