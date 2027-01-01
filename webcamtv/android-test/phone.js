@@ -56,8 +56,15 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
   await run(`upd.newest = 99999; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('7-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
   if (!rid && !process.env.CAST_TEST) { await run(`document.querySelector('.cam .go').click()`); await sleep(6000); const front = adb('shell dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) || ''; is('a camera opens outside the app', /youtube|chrome|resolver/i.test(front), front.trim()); }
   if (rid) { // last, because the browser that opens here keeps the emulator busy and in front of the app
-    await run(`[...document.querySelectorAll('.way button')].find(b => b.textContent === 'YouTube app').click()`); adb('logcat -c'); await run(`document.querySelector('.cam .go').click()`); await sleep(5000);
-    const sent = adb('logcat -d').split('\n').find(l => /START u0.*VIEW.*youtube\.com/.test(l)) || ''; is('the camera then opens outside the app', !!sent, sent.slice(0, 220));
+    await run(`[...document.querySelectorAll('.way button')].find(b => b.textContent === 'YouTube app').click()`); // as on a phone that sends YouTube links to the browser
+    adb('shell pm set-app-links-allowed --user 0 --package com.google.android.youtube false');
+    const tap = async () => { adb('logcat -c'); await run(`document.querySelector('.cam .go').click()`); await sleep(5000); return adb('logcat -d').split('\n').filter(l => /START u0.*VIEW.*youtube\.com/.test(l)).map(l => l.slice(0, 520)); };
+    const mine = l => l.includes('from uid ' + uid), uid = /uid:(\d+)/.exec(adb(`shell pm list packages -U ${APP}`))[1];
+    let sent = await tap(); shot('8-youtube'); is('the camera opens in the YouTube app', sent.some(mine) && sent.filter(mine).every(l => /cmp=com\.google\.android\.youtube\//.test(l)), sent.filter(mine).join(' || '));
+    for (const l of sent.filter(l => !mine(l))) { const u = /from uid (\d+)/.exec(l)?.[1]; console.log('then', u && adb('shell pm list packages --uid ' + u).trim(), l); } // what YouTube itself does next
+    console.log('YouTube on this emulator:', /versionName=\S+/.exec(adb('shell dumpsys package com.google.android.youtube'))?.[0]);
+    adb('shell am force-stop com.google.android.youtube'); adb('shell pm disable-user --user 0 com.google.android.youtube'); adb(`shell am force-stop ${APP}`); await open(); await until(`typeof tv === 'object' && tv.ready`, 20);
+    sent = await tap(); is('without the YouTube app it opens in the browser', sent.length > 0 && !/cmp=com\.google\.android\.youtube\//.test(sent.join()), sent.join(' || ')); adb('shell pm enable com.google.android.youtube');
     adb('shell am force-stop com.android.chrome'); adb(`shell am force-stop ${APP}`); await open(); is('the choice is remembered', await until(`typeof tv === 'object' && tv.ready`, 20) && await run('return !direct()')); }
   adb('shell cmd connectivity airplane-mode enable'); adb(`shell am force-stop ${APP}`); await sleep(2000); await open(); is('works without a connection', await until(`document.querySelectorAll('.cam').length > 5`, 40)); adb('shell cmd connectivity airplane-mode disable');
 

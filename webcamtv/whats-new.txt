@@ -1,2 +1,1 @@
-- Lively: busy streets and boulevards in Florida, Sint Maarten and Gran Canaria, for people watching
-- With the local time and weather, and a star for your favourites
+- Cameras now open in the YouTube app instead of the browser, so that you can cast them from there
