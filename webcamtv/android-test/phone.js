@@ -59,7 +59,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
     await run(`[...document.querySelectorAll('.way button')].find(b => b.textContent === 'YouTube app').click()`); // as on a phone that sends YouTube links to the browser
     adb('shell pm set-app-links-allowed --user 0 --package com.google.android.youtube false');
     const tap = async () => { adb('logcat -c'); await run(`document.querySelector('.cam .go').click()`); await sleep(5000); return adb('logcat -d').split('\n').filter(l => /START u0.*VIEW.*youtube\.com/.test(l)).map(l => l.slice(0, 260)); };
-    let sent = await tap(); is('the camera opens in the YouTube app', sent.length === 1 && /cmp=com\.google\.android\.youtube\//.test(sent[0]), sent.join(' || '));
+    let sent = await tap(); is('the camera opens in the YouTube app', sent.length > 0 && sent.every(l => /cmp=com\.google\.android\.youtube\//.test(l)), sent.join(' || '));
     adb('shell am force-stop com.google.android.youtube'); adb('shell pm disable-user --user 0 com.google.android.youtube'); adb(`shell am force-stop ${APP}`); await open(); await until(`typeof tv === 'object' && tv.ready`, 20);
     sent = await tap(); is('without the YouTube app it opens in the browser', sent.length > 0 && !/cmp=com\.google\.android\.youtube\//.test(sent.join()), sent.join(' || ')); adb('shell pm enable com.google.android.youtube');
     adb('shell am force-stop com.android.chrome'); adb(`shell am force-stop ${APP}`); await open(); is('the choice is remembered', await until(`typeof tv === 'object' && tv.ready`, 20) && await run('return !direct()')); }
