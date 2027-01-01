@@ -20,17 +20,22 @@ html,body{margin:0;height:100%;background:#000;color:#cfd4d8;font:600 3.2vh syst
 <script>
 'use strict';
 const NS = 'urn:x-cast:io.github.zonnestralen.webcamtv', ctx = cast.framework.CastReceiverContext.getInstance();
-let yt = null, ready = false, want = null, last = null;
+let yt = null, ready = false, live = false, want = null, last = null;
 const tell = s => { last = s; document.body.classList.toggle('on', s.state === 'playing' || s.state === 'loading'); document.getElementById('wait').textContent = s.state === 'failed' ? `${s.town}: no picture right now. Trying again in a minute.` : 'Webcam TV'; try { ctx.sendCustomMessage(NS, undefined, s); } catch (e) { /* no phone connected: the TV goes on by itself */ } };
 const player = {load(id, sound){
   want = {id, sound}; if (!ready) return;
-  if (sound) yt.unMute(); else yt.mute(); yt.loadVideoById(id);
+  if (sound) yt.unMute(); else yt.mute(); live = false; yt.loadVideoById(id);
 }};
 const tv = makeTv({player, tell, later:(f, s) => setTimeout(f, s * 1000), stop:clearTimeout});
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player('yt', {width:'100%', height:'100%', playerVars:{autoplay:1, controls:0, playsinline:1, rel:0, origin:location.origin}, events:{
     onReady(){ ready = true; if (want) player.load(want.id, want.sound); },
-    onStateChange(e){ if (e.data === YT.PlayerState.PLAYING) tv.playing(); else if (e.data === YT.PlayerState.BUFFERING) tv.waiting(); else if (e.data === YT.PlayerState.ENDED) tv.bad(); },
+    onStateChange(e){
+      if (e.data === YT.PlayerState.PLAYING) {
+        tv.playing();
+        if (!live) { live = true; yt.seekTo(1e12, true); } // YouTube starts some live streams 12 hours back; this goes to now
+      } else if (e.data === YT.PlayerState.BUFFERING) tv.waiting(); else if (e.data === YT.PlayerState.ENDED) tv.bad();
+    },
     onError(){ tv.bad(); },
     onAutoplayBlocked(){ yt.mute(); yt.playVideo(); }
   }});

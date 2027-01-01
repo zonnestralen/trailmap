@@ -1,4 +1,4 @@
-{"v": 1, "cams": [
+{"v": 1, "n": 3, "cams": [
   {"id": "schev-boulevard", "yt": "A5kXiKzbBFs", "name": "Boulevard and beach", "town": "Scheveningen", "at": [52.1085, 4.2745], "by": "Strandweer.nu"},
   {"id": "schev-noord", "yt": "DaG5JReOYEw", "name": "North boulevard", "town": "Scheveningen", "at": [52.1185, 4.2920], "by": "Strandweer.nu"},
   {"id": "schev-hartbeach", "yt": "Cbp3Wg44fPo", "name": "Hart Beach surf", "town": "Scheveningen", "at": [52.1025, 4.2625], "by": "Hart Beach"},
@@ -17,5 +17,9 @@
   {"id": "lanzarote-beachbar", "yt": "UUS0o7n2T5U", "name": "Beach bar in Costa Teguise", "town": "Lanzarote", "at": [28.9972, -13.4890], "tz": "Atlantic/Canary", "by": "Beach Bar Lanzarote"},
   {"id": "grancanaria-maspalomas", "yt": "2u8W916MO4A", "name": "Dunes and beach of Maspalomas", "town": "Gran Canaria", "at": [27.7400, -15.5860], "tz": "Atlantic/Canary", "by": "Harry Hurtig"},
   {"id": "bali-jimbaran", "yt": "L1duJDAqbJY", "name": "View over the south of the island", "town": "Bali", "at": [-8.8100, 115.1600], "tz": "Asia/Makassar", "by": "Bali Weather Live Stream"},
-  {"id": "aruba-eagle", "yt": "_ZXMjk5K0_s", "name": "Eagle Beach", "town": "Aruba", "at": [12.5520, -70.0560], "tz": "America/Aruba", "by": "SHOWME Caribbean"}
+  {"id": "aruba-eagle", "yt": "_ZXMjk5K0_s", "name": "Eagle Beach", "town": "Aruba", "at": [12.5520, -70.0560], "tz": "America/Aruba", "by": "SHOWME Caribbean"},
+  {"id": "hollywood-broadwalk", "yt": "cmkAbDUEoyA", "name": "Hollywood Beach Broadwalk", "town": "Florida", "at": [26.0120, -80.1150], "tz": "America/New_York", "lively": true, "by": "City of Hollywood"},
+  {"id": "keywest-duval", "yt": "GYEdeLtxz6c", "name": "Duval Street, outside Sloppy Joe's Bar", "town": "Key West", "at": [24.5590, -81.8050], "tz": "America/New_York", "lively": true, "by": "Live Duval Street"},
+  {"id": "stmaarten-boardwalk", "yt": "N5Mb2bjYwZo", "name": "Boardwalk of Philipsburg", "town": "Sint Maarten", "at": [18.0230, -63.0460], "tz": "America/Lower_Princes", "lively": true, "by": "SHOWME Caribbean"},
+  {"id": "grancanaria-yumbo", "yt": "Ea48y09PuNc", "name": "Yumbo Centre, Playa del Inglés", "town": "Gran Canaria", "at": [27.7600, -15.5740], "tz": "Atlantic/Canary", "lively": true, "by": "Gran Canaria Live"}
 ]}
