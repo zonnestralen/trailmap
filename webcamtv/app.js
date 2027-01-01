@@ -78,7 +78,7 @@ function picture(c){
 let air = {at:0, tried:0, by:{}}; // by camera; weather older than two hours is not shown
 const there = c => { const w = Date.now() - air.at < 72e5 && air.by[c.id]; return [w && !w.day ? `${C.clock(c.tz, new Date())}, dark now` : C.clock(c.tz, new Date()), w && `${w.temp}°, ${w.text}`].filter(Boolean).join(', '); };
 async function weather(){
-  if (!sunny.length || Date.now() - air.at < 9e5 || Date.now() - air.tried < 6e4) return; air.tried = Date.now(); const list = sunny;
+  if (!sunny.length || Date.now() - air.at < 9e5 || Date.now() - air.tried < 3e4) return; air.tried = Date.now(); const list = sunny;
   try {
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${list.map(c => c.at[0])}&longitude=${list.map(c => c.at[1])}&current=temperature_2m,is_day,weather_code`, {signal:AbortSignal.timeout(15000)}), w = r.ok && C.weather(await r.json(), list.length);
     if (w) { air = {at:Date.now(), tried:Date.now(), by:Object.fromEntries(list.map((c, i) => [c.id, w[i]]))}; tick(); }
