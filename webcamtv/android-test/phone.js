@@ -30,7 +30,7 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 
 
   adb(`install -r ${path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')}`);
-  await open(); is('cameras are listed without a location', await until(`document.querySelectorAll('.cam').length === cams.length + sunny.length && cams.length > 5 && sunny.length > 3`, 30)); await sleep(2000); back(); await sleep(1500); adb(`shell am force-stop ${APP}`);
+  await open(); is('cameras are listed without a location', await until(`document.querySelectorAll('.cam').length === cams.length + sunny.length && cams.length > 5 && sunny.length > 3 && [...document.querySelectorAll('#list h2')].map(h => h.textContent).join() === 'All cameras,Sunny places,Lively'`, 30)); await sleep(2000); back(); await sleep(1500); adb(`shell am force-stop ${APP}`);
   for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb(`shell pm grant ${APP} android.permission.${p}`);
   for (let i = 0; i < 3; i++) adb('emu geo fix 4.4925 52.1475');
   await open(); let there = false; for (let i = 0; i < 10 && !there; i++) { adb(`emu geo fix ${4.4925 + i * 1e-5} 52.1475`); there = await until('me', 5); }

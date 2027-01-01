@@ -99,7 +99,7 @@ function draw(){
   for (const b of $('view').children) b.setAttribute('aria-pressed', b.dataset.v === view);
   $('list').hidden = view !== 'list'; $('mapBox').hidden = view !== 'map'; $('foot').hidden = view !== 'list';
   const fav = favCams(), {rest} = C.order(cams, favs, me), far = sunny.filter(c => !favs.includes(c.id));
-  if (view === 'list') $('list').replaceChildren(...(fav.length ? [el('h2', '', 'Favourites'), ...fav.map(c => card(c))] : []), ...(rest.length ? [el('h2', '', me ? 'Nearest first' : 'All cameras'), ...rest.map(c => card(c))] : []), ...(far.length ? [el('h2', '', 'Sunny places'), ...far.map(c => card(c))] : []));
+  if (view === 'list') $('list').replaceChildren(...(fav.length ? [el('h2', '', 'Favourites'), ...fav.map(c => card(c))] : []), ...(rest.length ? [el('h2', '', me ? 'Nearest first' : 'All cameras'), ...rest.map(c => card(c))] : []), ...[['Sunny places', far.filter(c => !c.lively)], ['Lively', far.filter(c => c.lively)]].flatMap(([t, l]) => l.length ? [el('h2', '', t), ...l.map(c => card(c))] : []));
   else drawMap();
   $('foot').textContent = me ? '' : 'Without your location the cameras are not sorted by distance.';
 }
@@ -129,13 +129,13 @@ for (const b of $('view').children) b.onclick = () => { view = b.dataset.v; draw
 // ---------- the list of cameras ----------
 // The app carries a list and fetches the newest one, because a camera gets a new address when its owner restarts the stream.
 const LIVE = 'https://raw.githubusercontent.com/zonnestralen/trailmap/main/webcamtv/cams.json';
-let asked = 0;
+let asked = 0, ownN = 0; // ownN: the number of the app's own list; raise n in cams.json with every change
 async function renew(){
   if (Date.now() - asked < 6 * 36e5) return; asked = Date.now();
-  try { const r = await fetch(window.TEST_LIVE || LIVE, {cache:'no-store', signal:AbortSignal.timeout(15000)}), d = await r.json(); if (r.ok && C.good(d)) { d.sunny ??= sunny; store.set('cams', {...d, build:BUILD}); cams = d.cams; sunny = C.sunny(d); draw(); weather(); } }
+  try { const r = await fetch(window.TEST_LIVE || LIVE, {cache:'no-store', signal:AbortSignal.timeout(15000)}), d = await r.json(); if (r.ok && C.good(d) && (d.n || 0) >= ownN) { d.sunny ??= sunny; store.set('cams', {...d, build:BUILD}); cams = d.cams; sunny = C.sunny(d); draw(); weather(); } }
   catch (e) { asked = 0; /* no connection, or not published yet: the list on the phone stays */ }
 }
-async function load(){ const own = await (await fetch('cams.json')).json(), kept = store.get('cams', null); const d = C.good(kept) && kept.build === BUILD ? kept : own; cams = d.cams; sunny = C.sunny(d); }
+async function load(){ const own = await (await fetch('cams.json')).json(), kept = store.get('cams', null); ownN = own.n || 0; const d = C.good(kept) && kept.build === BUILD ? kept : own; cams = d.cams; sunny = C.sunny(d); }
 
 const found = p => { const at = [p.coords.latitude, p.coords.longitude]; store.set('last', at.map(v => +v.toFixed(2))); if (me && C.metres(me, at) < 500) return; me = at; draw(); };
 /** First the quick way, by Wi-Fi and masts; when that gives nothing, by GPS. */
