@@ -113,7 +113,9 @@ async function renew(){
 }
 async function load(){ const own = await (await fetch('cams.json')).json(), kept = store.get('cams', null); cams = C.good(kept) && kept.build === BUILD ? kept.cams : own.cams; }
 
-function locate(){ navigator.geolocation?.getCurrentPosition(p => { const at = [p.coords.latitude, p.coords.longitude]; store.set('last', at.map(v => +v.toFixed(2))); if (me && C.metres(me, at) < 500) return; me = at; draw(); }, () => {}, {maximumAge:6e5, timeout:20000}); }
+const found = p => { const at = [p.coords.latitude, p.coords.longitude]; store.set('last', at.map(v => +v.toFixed(2))); if (me && C.metres(me, at) < 500) return; me = at; draw(); };
+/** First the quick way, by Wi-Fi and masts; when that gives nothing, by GPS. */
+function locate(){ navigator.geolocation?.getCurrentPosition(found, e => { if (e.code !== 1) navigator.geolocation.getCurrentPosition(found, () => {}, {enableHighAccuracy:true, maximumAge:6e5, timeout:60000}); }, {maximumAge:6e5, timeout:8000}); }
 
 // ---------- settings and the back key ----------
 function drawOpt(){ $('oSound').checked = opt.sound; $('mins').replaceChildren(...[1, 3, 5, 10].map(m => { const b = el('button', '', m + ' min'); b.type = 'button'; b.setAttribute('aria-pressed', opt.mins === m); b.onclick = () => { opt.mins = m; store.set('opt', opt); drawOpt(); }; return b; })); }
