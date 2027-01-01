@@ -30,22 +30,35 @@ let bad = 0; const is = (what, ok, more = '') => { if (!ok) bad++; console.log(o
 
 
   adb(`install -r ${path.join(__dirname, '..', 'android/app/build/outputs/apk/debug/app-debug.apk')}`);
-  await open(); is('cameras are listed without a location', await until(`document.querySelectorAll('.cam').length === cams.length && cams.length > 5`, 30)); await sleep(2000); back(); await sleep(1500); adb(`shell am force-stop ${APP}`);
+  await open(); is('cameras are listed without a location', await until(`document.querySelectorAll('.cam').length === cams.length + sunny.length && cams.length > 5 && sunny.length > 3`, 30)); await sleep(2000); back(); await sleep(1500); adb(`shell am force-stop ${APP}`);
   for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) adb(`shell pm grant ${APP} android.permission.${p}`);
   for (let i = 0; i < 3; i++) adb('emu geo fix 4.4925 52.1475');
   await open(); let there = false; for (let i = 0; i < 10 && !there; i++) { adb(`emu geo fix ${4.4925 + i * 1e-5} 52.1475`); there = await until('me', 5); }
   is('location found', there, await run('return JSON.stringify(me)')); is('nearest first', await until(`document.querySelector('.cam b').textContent === 'Leiden'`, 10));
   is('previews load', await until(`[...document.querySelectorAll('.cam img')].filter(i => i.naturalWidth > 200).length > 2`, 40)); shot('1-list');
+  // Open-Meteo counts requests per address, and this machine shares its address with others. When it says no (429), a stand-in answer tests the rest; any other trouble fails.
+  if (!await until('air.at', 45)) { const why = await run(`try { const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=28.9&longitude=-13.6&current=temperature_2m'); return r.status + ' ' + (await r.text()).slice(0, 200); } catch (e) { return String(e); }`); console.log('no weather, Open-Meteo answers:', why);
+    if (/^429 /.test(why)) { is('without weather the time is shown', await run(`return [...document.querySelectorAll('.there')].every(e => /^\\d\\d:\\d\\d$/.test(e.textContent))`));
+      await run(`const real = fetch; window.fetch = async () => new Response(JSON.stringify(sunny.map(() => ({current:{temperature_2m:21, weather_code:0, is_day:1}})))); air.tried = 0; try { await weather(); } finally { window.fetch = real; }`); } }
+  is('local time and weather at the sunny places', await until(`[...document.querySelectorAll('.there')].filter(e => /^\\d\\d:\\d\\d.*°, [a-z]/.test(e.textContent)).length === sunny.length && sunny.length > 3`, 40), await run(`return [...document.querySelectorAll('.there')].map(e => e.textContent).join(' | ')`));
+  await run(`[...document.querySelectorAll('#list h2')].at(-1).scrollIntoView()`); is('sunny previews load', await until(`[...document.querySelectorAll('.there')].every(e => e.closest('.cam').querySelector('img')?.naturalWidth > 200)`, 40)); await sleep(1500); is('the list stays where you scrolled', await run('return scrollY > 300'), await run('return scrollY')); shot('11-sunny');
+  await run(`document.querySelectorAll('.there')[0].closest('.cam').querySelector('.star').click()`); await sleep(500); is('a sunny place can be a favourite', await run(`return favs[0] === sunny[0].id && favCams()[0] === sunny[0] && !!document.querySelector('#list h2 + .cam .there')`)); await run(`document.querySelector('.cam .star').click(); scrollTo(0, 0)`); await sleep(500);
   const st = await run('return JSON.stringify(await TV.status())'); is('the Cast part answers', /"ready":(true|false)/.test(st), st);
   await run(`document.querySelectorAll('.cam .star')[0].click(); document.querySelectorAll('.cam .star')[2].click()`); await sleep(800); is('two favourites', await run(`return favs.length === 2 && document.querySelector('#list h2').textContent === 'Favourites'`)); shot('2-stars');
   const rid = fs.readFileSync(path.join(__dirname, '..', 'receiver-id.txt'), 'utf8').trim();
   if (rid) is('casting is ready', /"ready":true/.test(st), st); else is('says that casting is not set up', /"why":"no-id"/.test(st), st);
   if (process.env.CAST_TEST) { await run(`$('castBtn').click()`); await sleep(3000); const w = adb('exec-out uiautomator dump /dev/tty'); is('the list of TVs opens', /Cast to/.test(w), (w.match(/text="[^"]+"/g) || []).slice(0, 6).join(' ')); shot('3-choose'); back(); await sleep(1500); }
+  if (rid) { await run(`[...document.querySelectorAll('.way button')].find(b => b.textContent === 'YouTube app').click()`); await sleep(500); is('casting through YouTube can be chosen', await run(`return opt.via === 'youtube' && !/Slideshow/.test($('hero').innerText)`), await run(`return $('hero').innerText.replace(/\\n+/g, ' / ')`)); shot('31-youtube');
+    await run(`document.querySelector('.way button').click()`); }
   await run(`document.querySelector('[data-v=map]').click()`); is('map tiles', await until(`document.querySelectorAll('.leaflet-tile-loaded').length > 4`, 30)); await sleep(1500); shot('4-map');
   await run(`document.querySelector('[data-v=list]').click()`); adb('shell cmd uimode night yes'); await sleep(3000); is('dark', await run('return Look.isDark()')); shot('5-dark'); adb('shell cmd uimode night no'); await sleep(1000);
   await run(`$('gear').click()`); await sleep(900); shot('6-settings'); await run(`$('updBtn').click()`); await sleep(5000); is('update check answers', await run(`return !upd.busy && !!$('updState').textContent`), await run(`return $('updState').textContent`)); back(); await sleep(1200); is('back closes settings', await run(`return !$('set').open`));
   await run(`upd.newest = 99999; upd.text = '- First'; upd.popped = false; drawUpdate(); popUpdate()`); await sleep(900); is('pop-up for a newer build', await run(`return $('updDlg').open`)); shot('7-pop-up'); back(); await sleep(1200); is('back closes it, the bar stays', await run(`return !$('updDlg').open && !$('upd').hidden`));
   if (!rid && !process.env.CAST_TEST) { await run(`document.querySelector('.cam .go').click()`); await sleep(6000); const front = adb('shell dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) || ''; is('a camera opens outside the app', /youtube|chrome|resolver/i.test(front), front.trim()); }
+  if (rid) { // last, because the browser that opens here keeps the emulator busy and in front of the app
+    await run(`[...document.querySelectorAll('.way button')].find(b => b.textContent === 'YouTube app').click()`); adb('logcat -c'); await run(`document.querySelector('.cam .go').click()`); await sleep(5000);
+    const sent = adb('logcat -d').split('\n').find(l => /START u0.*VIEW.*youtube\.com/.test(l)) || ''; is('the camera then opens outside the app', !!sent, sent.slice(0, 220));
+    adb('shell am force-stop com.android.chrome'); adb(`shell am force-stop ${APP}`); await open(); is('the choice is remembered', await until(`typeof tv === 'object' && tv.ready`, 20) && await run('return !direct()')); }
   adb('shell cmd connectivity airplane-mode enable'); adb(`shell am force-stop ${APP}`); await sleep(2000); await open(); is('works without a connection', await until(`document.querySelectorAll('.cam').length > 5`, 40)); adb('shell cmd connectivity airplane-mode disable');
 
   console.log(adb('logcat -d').split('\n').filter(l => /AndroidRuntime.*(FATAL|Exception|at io)|Capacitor\/Console.*(Error|Uncaught)/.test(l)).slice(0, 12).join('\n'));
