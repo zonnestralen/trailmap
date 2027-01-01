@@ -1,0 +1,3 @@
+- First version: 13 live webcams, by distance and on a map
+- Stars, and a slideshow of your favourites
+- Casting straight to your Chromecast

@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.zonnestralen.webcamtv",
+  "appName": "Webcam TV",
+  "webDir": "www",
+  "backgroundColor": "#F2EFF0",
+  "android": {
+    "allowMixedContent": false
+  }
+}
