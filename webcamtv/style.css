@@ -18,6 +18,7 @@ header h1{flex:1}
 #hero .l-num{font-size:clamp(32px,10.5vw,48px);line-height:1;overflow-wrap:anywhere;text-wrap:balance}
 #hero p{text-wrap:pretty}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.acts .l-btn{flex:1 1 auto}
+.way{display:flex;align-items:center;gap:10px;margin-top:8px;font-weight:600;font-size:15px}.way .l-seg{flex:1}
 #view{margin:12px 0}
 #list h2{font-size:18px;font-weight:700;margin:6px 3px 8px}#list h2:not(:first-child){margin-top:18px}
 .cam{background:var(--card);border-radius:20px;overflow:hidden;margin-bottom:10px;display:grid;grid-template-columns:124px 1fr auto;align-items:center;min-height:96px}

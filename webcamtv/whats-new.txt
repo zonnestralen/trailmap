@@ -1,2 +1,3 @@
 - Cameras now go straight from this app to your Chromecast
 - A slideshow of your favourites plays on the TV
+- Or choose the YouTube app, which uses your own YouTube account

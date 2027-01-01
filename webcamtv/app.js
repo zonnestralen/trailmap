@@ -10,13 +10,16 @@ const visit = url => { const a = Object.assign(el('a'), {href:url, target:'_blan
 
 let cams = [], me = null, view = 'list', picked = '';
 let favs = store.get('favs', []);
-const opt = Object.assign({mins:5, sound:false}, store.get('opt', {}));
+const opt = Object.assign({mins:5, sound:false, via:'app'}, store.get('opt', {}));
 let tv = {ready:false, why:'', connected:false, connecting:false, name:''}, shown = null, pending = null; // shown: what the TV says; pending: waits for a connection
 
 // ---------- the TV ----------
 function playing(){ return tv.connected && shown && shown.count && shown.state !== 'idle' ? cams.find(c => c.yt === shown.yt) || shown : null; }
+/** Straight from this app, or through the YouTube app with your own account there. */
+const direct = () => tv.ready && opt.via !== 'youtube';
 async function cast(list){
   if (!list.length) return;
+  if (tv.ready && !direct()) { toast('Tap the cast button in YouTube.'); return visit('https://www.youtube.com/watch?v=' + list[0].yt); }
   if (!TV || !tv.ready) { // no direct casting on this phone: YouTube has its own cast button
     toast(tv.why === 'no-id' ? 'Direct casting is not set up yet, so this opens in YouTube. Tap the cast button there.' : 'Direct casting does not work on this phone, so this opens in YouTube.');
     return visit('https://www.youtube.com/watch?v=' + list[0].yt);
@@ -42,6 +45,12 @@ function heard(s){
 
 // ---------- the screen ----------
 const button = (text, main, go) => { const b = el('button', 'l-btn' + (main ? ' main' : ''), text); b.type = 'button'; b.onclick = go; return b; };
+/** The two ways to the TV. The slideshow needs this app; YouTube uses the account you have there. */
+function way(){
+  const seg = el('div', 'l-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Cast with');
+  for (const [v, t] of [['app', 'This app'], ['youtube', 'YouTube app']]) { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', opt.via === v); b.onclick = () => { opt.via = v; store.set('opt', opt); draw(); }; seg.append(b); }
+  return el('div', 'way', el('span', '', 'Cast with'), seg);
+}
 const favCams = () => C.order(cams, favs, me).fav;
 function hero(){
   const now = playing(), f = favCams(), n = [], acts = el('div', 'acts'), slides = f.length > 1;
@@ -52,8 +61,8 @@ function hero(){
     if (shown.count > 1) acts.append(button('Previous', false, () => send({type:'prev'})), button('Next', false, () => send({type:'next'}))); else if (slides) acts.append(show(false));
     acts.append(button('Stop', true, stopTv));
   } else {
-    n.push(el('div', 'l-num', 'Pick a camera'), el('p', '', tv.connected ? `It plays on ${tv.name || 'your TV'}.` : tv.why === 'no-id' ? 'It opens in YouTube, where you tap the cast button.' : 'Tap one and choose your TV.', slides || !tv.ready ? '' : ' With two or more stars you can also play a slideshow.'));
-    if (slides && tv.ready) acts.append(show(true)); if (tv.connected) acts.append(button('Disconnect', false, stopTv));
+    n.push(el('div', 'l-num', 'Pick a camera'), el('p', '', tv.connected && direct() ? `It plays on ${tv.name || 'your TV'}.` : !direct() ? 'It opens in YouTube, where you tap the cast button.' : 'Tap one and choose your TV.', slides || !direct() ? '' : ' With two or more stars you can also play a slideshow.'));
+    if (tv.ready) n.push(way()); if (slides && direct()) acts.append(show(true)); if (tv.connected) acts.append(button('Disconnect', false, stopTv));
   }
   $('hero').replaceChildren(...n, ...(acts.children.length ? [acts] : []));
 }
