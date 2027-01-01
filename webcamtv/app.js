@@ -8,6 +8,9 @@ const icon = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const STAR = icon('<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/>'), CAM = icon('<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3"/>');
 const visit = url => { const a = Object.assign(el('a'), {href:url, target:'_blank', rel:'noopener'}); document.body.append(a); a.click(); a.remove(); };
 
+/** In the YouTube app, which has the cast button; in the browser only when that app is not there. */
+async function youtube(id){ try { await TV.youtube({id}); } catch (e) { toast('The YouTube app is not on this phone, so this opens in the browser.'); visit('https://www.youtube.com/watch?v=' + id); } }
+
 let cams = [], sunny = [], me = null, view = 'list', picked = '';
 let favs = store.get('favs', []);
 const opt = Object.assign({mins:5, sound:false, via:'app'}, store.get('opt', {}));
@@ -21,10 +24,10 @@ function playing(){ return tv.connected && shown && shown.count && shown.state !
 const direct = () => tv.ready && opt.via !== 'youtube';
 async function cast(list){
   if (!list.length) return;
-  if (tv.ready && !direct()) { toast('Tap the cast button in YouTube.'); return visit('https://www.youtube.com/watch?v=' + list[0].yt); }
+  if (tv.ready && !direct()) { toast('Tap the cast button in YouTube.'); return youtube(list[0].yt); }
   if (!TV || !tv.ready) { // no direct casting on this phone: YouTube has its own cast button
     toast(tv.why === 'no-id' ? 'Direct casting is not set up yet, so this opens in YouTube. Tap the cast button there.' : 'Direct casting does not work on this phone, so this opens in YouTube.');
-    return visit('https://www.youtube.com/watch?v=' + list[0].yt);
+    return youtube(list[0].yt);
   }
   pending = C.play(list, opt.mins, opt.sound);
   if (tv.connected) return flush();

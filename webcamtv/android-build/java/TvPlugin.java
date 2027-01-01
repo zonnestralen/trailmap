@@ -1,5 +1,8 @@
 package io.github.zonnestralen.webcamtv;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import androidx.mediarouter.app.MediaRouteChooserDialog;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -74,6 +77,13 @@ public class TvPlugin extends Plugin implements SessionManagerListener<CastSessi
             if (s == null) { call.reject("The TV is not connected."); return; }
             s.sendMessage(NS, call.getString("text", "")).setResultCallback(r -> { if (r.isSuccess()) call.resolve(); else call.reject("The TV did not answer."); });
         });
+    }
+
+    /** The YouTube app by name: a plain link goes wherever this phone sends YouTube links, which can be the browser, and only the app can cast. */
+    @PluginMethod
+    public void youtube(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + Uri.encode(call.getString("id", "")))).setPackage("com.google.android.youtube");
+        try { getActivity().startActivity(i); call.resolve(); } catch (ActivityNotFoundException | SecurityException e) { call.reject("no-app"); } // not installed or switched off
     }
 
     @PluginMethod
