@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Webcam TV</title>
+<!-- The page that the Chromecast opens. The phone tells it which cameras to show; YouTube's own player shows them, with nothing on top. -->
+<style>
+html,body{margin:0;height:100%;background:#000;color:#cfd4d8;font:600 3.2vh system-ui,sans-serif;overflow:hidden}
+#wait{position:absolute;inset:0;display:grid;place-items:center}
+#box{position:absolute;inset:0;visibility:hidden}#box iframe{width:100%;height:100%;border:0;display:block}
+.on #box{visibility:visible}.on #wait{display:none}
+</style>
+</head>
+<body>
+<div id="wait">Webcam TV</div>
+<div id="box"><div id="yt"></div></div>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<script src="tv.js"></script>
+<script>
+'use strict';
+const NS = 'urn:x-cast:io.github.zonnestralen.webcamtv', ctx = cast.framework.CastReceiverContext.getInstance();
+let yt = null, ready = false, want = null, last = null;
+const tell = s => { last = s; document.body.classList.toggle('on', s.state === 'playing' || s.state === 'loading'); document.getElementById('wait').textContent = s.state === 'failed' ? `${s.town}: no picture right now. Trying again in a minute.` : 'Webcam TV'; try { ctx.sendCustomMessage(NS, undefined, s); } catch (e) { /* no phone connected: the TV goes on by itself */ } };
+const player = {load(id, sound){
+  want = {id, sound}; if (!ready) return;
+  if (sound) yt.unMute(); else yt.mute(); yt.loadVideoById(id);
+}};
+const tv = makeTv({player, tell, later:(f, s) => setTimeout(f, s * 1000), stop:clearTimeout});
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player('yt', {width:'100%', height:'100%', playerVars:{autoplay:1, controls:0, playsinline:1, rel:0, origin:location.origin}, events:{
+    onReady(){ ready = true; if (want) player.load(want.id, want.sound); },
+    onStateChange(e){ if (e.data === YT.PlayerState.PLAYING) tv.playing(); else if (e.data === YT.PlayerState.BUFFERING) tv.waiting(); else if (e.data === YT.PlayerState.ENDED) tv.bad(); },
+    onError(){ tv.bad(); },
+    onAutoplayBlocked(){ yt.mute(); yt.playVideo(); }
+  }});
+};
+ctx.addCustomMessageListener(NS, e => tv.hear(typeof e.data === 'string' ? JSON.parse(e.data) : e.data));
+const o = new cast.framework.CastReceiverOptions();
+o.disableIdleTimeout = true; // the video is YouTube's, so Google's own player would think that nothing plays
+o.skipPlayersLoad = true; o.customNamespaces = {[NS]:cast.framework.system.MessageType.JSON};
+ctx.start(o);
+document.head.append(Object.assign(document.createElement('script'), {src:'https://www.youtube.com/iframe_api'}));
+</script>
+</body>
+</html>

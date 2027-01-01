@@ -1,0 +1,15 @@
+{"v": 1, "cams": [
+  {"id": "schev-boulevard", "yt": "A5kXiKzbBFs", "name": "Boulevard and beach", "town": "Scheveningen", "at": [52.1085, 4.2745], "by": "Strandweer.nu"},
+  {"id": "schev-noord", "yt": "DaG5JReOYEw", "name": "North boulevard", "town": "Scheveningen", "at": [52.1185, 4.2920], "by": "Strandweer.nu"},
+  {"id": "schev-hartbeach", "yt": "Cbp3Wg44fPo", "name": "Hart Beach surf", "town": "Scheveningen", "at": [52.1025, 4.2625], "by": "Hart Beach"},
+  {"id": "katwijk-cees", "yt": "iMYgYh4hCko", "name": "Beach", "town": "Katwijk", "at": [52.2019, 4.3918], "by": "Webcam Cees Katwijk"},
+  {"id": "zandvoort-boulevard", "yt": "q0-DDh1zdY4", "name": "Boulevard and beach", "town": "Zandvoort", "at": [52.3790, 4.5290], "by": "Strandweer.nu"},
+  {"id": "zandvoort-barnaart", "yt": "UsQ_I3DRpxs", "name": "Boulevard Barnaart", "town": "Zandvoort", "at": [52.3835, 4.5335], "by": "Live webcams Zandvoort"},
+  {"id": "rdam-erasmusbrug", "yt": "nFozEhYTEMo", "name": "Erasmusbrug", "town": "Rotterdam", "at": [51.9091, 4.4870], "by": "Rotterdam Make It Happen"},
+  {"id": "rdam-binnenrotte", "yt": "2JyBX4a0-aA", "name": "Binnenrotte and Markthal", "town": "Rotterdam", "at": [51.9205, 4.4870], "by": "Rotterdam Make It Happen"},
+  {"id": "rdam-hofplein", "yt": "wHhs_Ef8LSU", "name": "Hofplein", "town": "Rotterdam", "at": [51.9249, 4.4776], "by": "Rotterdam Make It Happen"},
+  {"id": "adam-dam", "yt": "Gd9d4q6WvUY", "name": "Dam", "town": "Amsterdam", "at": [52.3731, 4.8926], "by": "Now4Rent"},
+  {"id": "adam-movenpick", "yt": "9Pm6Ji6tm7s", "name": "View of Centraal station", "town": "Amsterdam", "at": [52.3779, 4.9130], "by": "Mövenpick Hotel"},
+  {"id": "adam-stationseiland", "yt": "1phWWCgzXgM", "name": "Stationseiland", "town": "Amsterdam", "at": [52.3790, 4.9003], "by": "Bouwwebcam"},
+  {"id": "leiden-canalcam", "yt": "xKb-BQ_w5q8", "name": "Fish in the canal (under water)", "town": "Leiden", "at": [52.1600, 4.4970], "by": "CanalCam Leiden"}
+]}
